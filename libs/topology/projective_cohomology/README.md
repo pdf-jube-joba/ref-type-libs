@@ -46,8 +46,10 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.LocalPuncture` and `OpenToModel` | The northern punctured disk bundle retracts onto its boundary. The northern chart map preserves the boundary and the punctured disk pairs |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.BoundaryClass` | The northern chart pulls the canonical C03 point-disk generator back to the local Thom class |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.OpenToModel.BoundaryPullback` | The northern chart pulls the C03 standard disk generator back to the local boundary-relative Thom class |
+| `ComplexLineSphere.Section.Frame.DiskCoordinates.OpenToModel.PuncturedModel` | The standard punctured-disk class pulls back to the local punctured chart class whose restriction is the northern boundary-relative Thom class |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.EquatorialPull` | The angular section map induces the same integral degree-one pullback as the equatorial retraction |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.Connecting` | The connecting class of the punctured disk restricts to the connecting class of the boundary-circle pullback in the closed disk pair |
+| `ComplexLineSphere.Section.Frame.DiskCoordinates.Connecting.AngleComparison` | The angular boundary class agrees with the chosen integral circle class pulled back along the standard disk boundary homeomorphism |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.NorthBoundary` | The punctured-disk connecting class pulls back along the projected section to the standard northern relative class |
 | `ComplexLineSphere.Orientation` | The chosen integral generator of the standard two-sphere is obtained from its northern relative generator by the excision comparison and forgetting |
 | `ComplexLineSphere.Orientation.PositiveConnecting` | The positive-degree comparison from ordinary to reduced cohomology commutes with the connecting map of a pair |
