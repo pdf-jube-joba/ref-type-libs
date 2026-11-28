@@ -45,6 +45,7 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.Puncture` | The northern section gives a map into the disk relative to its punctured subspace. Its normalized equatorial restriction is the identity on the circle |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.LocalPuncture` and `OpenToModel` | The northern punctured disk bundle retracts onto its boundary. The northern chart map preserves the boundary and the punctured disk pairs |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.BoundaryClass` | The northern chart pulls the canonical C03 point-disk generator back to the local Thom class |
+| `ComplexLineSphere.Section.Frame.DiskCoordinates.OpenToModel.BoundaryPullback` | The northern chart pulls the C03 standard disk generator back to the local boundary-relative Thom class |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.EquatorialPull` | The angular section map induces the same integral degree-one pullback as the equatorial retraction |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.Connecting` | The connecting class of the punctured disk restricts to the connecting class of the boundary-circle pullback in the closed disk pair |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.NorthBoundary` | The punctured-disk connecting class pulls back along the projected section to the standard northern relative class |
@@ -59,6 +60,7 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.DiskOrientation.Cover.Center.Naturality` | Restricting from whole to small cochains commutes with the ordinary connecting map of the boundary pair |
 | `ComplexLineSphere.DiskOrientation.IntervalIndicator.PointOrientation` | The canonical C03 class of the rank-one point disk is the connecting class of its endpoint indicator |
 | `ComplexLineSphere.DiskOrientation.IntervalIndicator.Cochains.RelativeStep.Glue.Suspension` | The rank-one suspension of the point class equals the ordinary connecting class of the endpoint cocycle |
+| `ComplexLineSphere.DiskOrientation.IntervalIndicator.PointOrientation.Endpoints.Model` | The endpoint indicator of the C03 interval disk pulls back to the chosen integral class on the standard zero-sphere |
 | `RealPlane.ModTwo` | The Euler generator and its square pull back to the two distinguished positive-degree classes of the real projective plane model |
 | `ZeroDegree` | Evaluation of constant classes and surjectivity of degree-zero pullback from a path-connected source |
 
