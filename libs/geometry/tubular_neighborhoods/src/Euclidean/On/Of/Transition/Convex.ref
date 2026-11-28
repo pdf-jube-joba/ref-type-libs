@@ -1,0 +1,104 @@
+\import algebraic_topology.Interval[] \as Interval;
+\import dedekind_reals.DedekindReal[] \as Order;
+\import Order.Arithmetic[].Prop[] \as OrderedField;
+\import R.Estimates[] \as Estimates;
+\import Linear.Linear[V := E.Vector,W := E.Vector,source := E.space,target := E.space] \as Endomorphisms;
+\import Endomorphisms.Operations[] \as Operations;
+\import BaseOpen.Smooth[].Operations[] \as Smooth;
+\import std.Data[].FinSet[] \as Fin;
+\definition action[t: R.Real][x: M.Point]: End.LinearMap :=
+  Operations.plus (Operations.scale (R.sub R.one t) (a.action x)) (Operations.scale t (b.action x));
+\definition quadratic[t: R.Real][x: M.Point][v: E.Vector]:
+  E.dot v ((action t x).apply v) =
+    R.add (R.mul (R.sub R.one t) (E.dot v ((a.action x).apply v))) (R.mul t (E.dot v ((b.action x).apply v))) :=
+  trans!{{R.Real}} _ _ _
+    (E.form.addRight v (E.space.smul (R.sub R.one t) ((a.action x).apply v)) (E.space.smul t ((b.action x).apply v)))
+    (congr!{{R.Real} {R.Real} {R.Real}} R.add _ _ _ _
+      (E.form.scaleRight (R.sub R.one t) v ((a.action x).apply v)) (E.form.scaleRight t v ((b.action x).apply v)));
+\definition lowerBound[t: Interval.Carrier][p,q: R.Real]:
+  Order.Le (R.Distance[].min p q) (R.add (R.mul (Interval.reverse t) p) (R.mul t q)) := \block {
+  \let m: R.Real := R.Distance[].min p q \then
+  \let sum: R.add (R.mul (Interval.reverse t) m) (R.mul t m) = m := eq_reason_in!{{R.Real} _
+    "=" _ "by" { sym!{{R.Real}} _ _ (R.Algebra[].mulAddRight (Interval.reverse t) t m) }
+    "=" _ "by" { congr!{{R.Real} {R.Real}} (\fun (c: R.Real) => R.mul c m) _ _ (Interval.Convex[].weight t) }
+    "=" _ "by" { OrderedField.fieldMulOneLeft m }
+  } \then
+  \return Order.leReplaceLeft _ _ _ sum (Estimates.addLe _ _ _ _
+    (Estimates.mulMonotone (Interval.reverse t) m p (Interval.bounds (Interval.reverse t)).left (R.Distance[].minLeft p q))
+    (Estimates.mulMonotone t m q (Interval.bounds t).left (R.Distance[].minRight p q)))
+};
+\definition positive[t: Interval.Carrier][x: M.Point][v: Normal.Fiber x][nonzero: Logic.Not (v = E.space.zero)]:
+  Order.Lt R.zero (E.dot v ((action t x).apply v)) :=
+  Order.ltReplaceRight _ _ _ (sym!{{R.Real}} _ _ (quadratic t x v))
+    (Order.ltLeTrans R.zero _ _
+      (Estimates.Product[].minPositive _ _ (leftPositive x v nonzero) (rightPositive x v nonzero))
+      (lowerBound t (E.dot v ((a.action x).apply v)) (E.dot v ((b.action x).apply v))));
+\definition definite[t: Interval.Carrier][x: M.Point][v: Normal.Fiber x][vanishes: E.dot v ((action t x).apply v) = R.zero]: v = E.space.zero :=
+  Logic.orElim (v = E.space.zero) (Logic.Not (v = E.space.zero)) (v = E.space.zero)
+    (Classical.excludedMiddle (v = E.space.zero)) (\fun (zero: _) => zero)
+    (\fun (nonzero: _) => Logic.falseElim (v = E.space.zero)
+      (Order.Order[].ltNotEq _ _ (positive t x v nonzero) (sym!{{R.Real}} _ _ vanishes)));
+\definition smooth[t: R.Real][patch: Normal.Local]:
+  calculus.MatrixFamily[d := n,p := k,q := d].Regular patch.chart.image
+    (\fun (u: BaseOpen.Carrier patch.chart.image) => ComposeFrame.compose (action t (Charts.point patch.chart u)) (patch.decode (Charts.point patch.chart u))) :=
+  \fun (i: Fin.Fin d)(j: Fin.Fin k) => \block {
+    \let domain: BaseOpen.OpenSet := patch.chart.image \then
+    \let f: BaseOpen.ScalarFunction domain := \fun (u: BaseOpen.Carrier domain) =>
+      ((a.action (Charts.point patch.chart u)).apply ((patch.decode (Charts.point patch.chart u)).apply (Fiber.basis j))) i \then
+    \let g: BaseOpen.ScalarFunction domain := \fun (u: BaseOpen.Carrier domain) =>
+      ((b.action (Charts.point patch.chart u)).apply ((patch.decode (Charts.point patch.chart u)).apply (Fiber.basis j))) i \then
+    \return Smooth.addSmooth domain _ _
+      (Smooth.mulSmooth domain (\fun (_: BaseOpen.Carrier domain) => R.sub R.one t) f
+        (Smooth.constantSmooth domain (R.sub R.one t)) (a.smooth patch i j))
+      (Smooth.mulSmooth domain (\fun (_: BaseOpen.Carrier domain) => t) g
+        (Smooth.constantSmooth domain t) (b.smooth patch i j))
+  };
+\definition lift[t: Interval.Carrier]: Lift := Lift { action := action t,smooth := smooth t,definite := definite t };
+\definition leftFormula[x: M.Point][v: E.Vector]: (action Interval.start x).apply v = (a.action x).apply v :=
+  trans!{{E.Vector}} _ _ _ (congr!{{E.Vector} {E.Vector} {E.Vector}} E.space.add _ _ _ _
+    (trans!{{E.Vector}} _ _ _ (congr!{{R.Real} {E.Vector}} (\fun (c: R.Real) => E.space.smul c ((a.action x).apply v)) _ _ Interval.reverseStart)
+      (E.space.scalarOne ((a.action x).apply v))) (Laws.zeroScale ((b.action x).apply v))) (Laws.zeroRight ((a.action x).apply v));
+\definition rightFormula[x: M.Point][v: E.Vector]: (action Interval.end x).apply v = (b.action x).apply v :=
+  trans!{{E.Vector}} _ _ _ (congr!{{E.Vector} {E.Vector} {E.Vector}} E.space.add _ _ _ _
+    (trans!{{E.Vector}} _ _ _ (congr!{{R.Real} {E.Vector}} (\fun (c: R.Real) => E.space.smul c ((a.action x).apply v)) _ _ Interval.reverseEnd)
+      (Laws.zeroScale ((a.action x).apply v))) (E.space.scalarOne ((b.action x).apply v))) (Laws.zeroLeft ((b.action x).apply v));
+\definition mixed[t: R.Real][p: Normal.Point]: E.Vector :=
+  E.space.add (E.space.smul (R.sub R.one t) (L.endpoint p)) (E.space.smul t (Rgt.endpoint p));
+\definition endpointFormula[t: R.Real][p: Normal.Point]: mixed t p =
+  E.space.add (Maps.apply e p.base) ((action t p.base).apply (Normal.ambientVector p)) := \block {
+  \let x: E.Vector := Maps.apply e p.base \then
+  \let v: E.Vector := (a.action p.base).apply (Normal.ambientVector p) \then
+  \let w: E.Vector := (b.action p.base).apply (Normal.ambientVector p) \then
+  \let s: R.Real := R.sub R.one t \then
+  \return eq_reason_in!{{E.Vector} _
+    "=" _ "by" { congr!{{E.Vector} {E.Vector} {E.Vector}} E.space.add _ _ _ _
+      (E.space.vectorAdd s x v) (E.space.vectorAdd t x w) }
+    "=" _ "by" { Laws.shuffle (E.space.smul s x) (E.space.smul s v) (E.space.smul t x) (E.space.smul t w) }
+    "=" _ "by" { congr!{{E.Vector} {E.Vector}}
+      (\fun (y: E.Vector) => E.space.add y ((action t p.base).apply (Normal.ambientVector p))) _ _
+      (trans!{{E.Vector}} _ _ _ (sym!{{E.Vector}} _ _ (E.space.scalarAdd s t x))
+        (trans!{{E.Vector}} _ _ _ (congr!{{R.Real} {E.Vector}} (\fun (c: R.Real) => E.space.smul c x) _ _
+          (R.Distance[].subAddCancel R.one t)) (E.space.scalarOne x))) }
+  }
+};
+\definition atZero[t: R.Real][x: M.Point]: mixed t (zero x) = Maps.apply e x :=
+  trans!{{E.Vector}} _ _ _ (endpointFormula t (zero x))
+    (trans!{{E.Vector}} _ _ _
+      (congr!{{E.Vector} {E.Vector}} (E.space.add (Maps.apply e x)) _ _
+        ((action t x).preservesZero)) (Laws.zeroRight (Maps.apply e x)));
+\definition atStart[p: Normal.Point]: mixed Interval.start p = L.endpoint p :=
+  trans!{{E.Vector}} _ _ _ (endpointFormula Interval.start p)
+    (congr!{{E.Vector} {E.Vector}} (E.space.add (Maps.apply e p.base)) _ _ (leftFormula p.base p.vector));
+\definition atEnd[p: Normal.Point]: mixed Interval.end p = Rgt.endpoint p :=
+  trans!{{E.Vector}} _ _ _ (endpointFormula Interval.end p)
+    (congr!{{E.Vector} {E.Vector}} (E.space.add (Maps.apply e p.base)) _ _ (rightFormula p.base p.vector));
+\import calculus.Real[].OneDimension[] \as One;
+\import calculus.Blocks[n := One.dimension,m := d] \as Parameters;
+\import inverse_implicit.Product[n := One.dimension,m := d] \as ParameterInverse;
+\import linear_algebra.Euclidean[n := ParameterInverse.dimension] \as ParamVector;
+\import calculus.Real[].Multivariable[n := ParameterInverse.dimension].Open[] \as ParamOpen;
+\import calculus.Real[].Multivariable[n := One.dimension].Open[] \as TimeOpen;
+\module Frame(patch: Normal.Local);
+\module Joint;
+\module ParameterTopology;
+\module Compare(compact: BaseSpace.IsCompact M.space,left: L.DiskNeighborhood,right: Rgt.DiskNeighborhood);
