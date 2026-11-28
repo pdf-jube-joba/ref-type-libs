@@ -47,6 +47,7 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.BoundaryClass` | The northern chart pulls the canonical C03 point-disk generator back to the local Thom class |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.EquatorialPull` | The angular section map induces the same integral degree-one pullback as the equatorial retraction |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.Connecting` | The connecting class of the punctured disk restricts to the connecting class of the boundary-circle pullback in the closed disk pair |
+| `ComplexLineSphere.Section.Frame.DiskCoordinates.NorthBoundary` | The punctured-disk connecting class pulls back along the projected section to the standard northern relative class |
 | `ComplexLineSphere.Orientation` | The chosen integral generator of the standard two-sphere is obtained from its northern relative generator by the excision comparison and forgetting |
 | `ComplexLineSphere.Orientation.PositiveConnecting` | The positive-degree comparison from ordinary to reduced cohomology commutes with the connecting map of a pair |
 | `ComplexLineSphere.Orientation.PullCompatibility` | Positive-degree integral pullbacks commute with the reduced-to-ordinary comparison |
