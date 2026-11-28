@@ -1,0 +1,31 @@
+\import Real.FiniteSums[] \as Sum;
+\definition EntryBound[m: Real.Real][a: Amplitude][K: \Pow Point][dx, dxi: Directions][r: Row][c: Column]: \Set :=
+  \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate m a K dx dxi r c b });
+\definition weights[m: Real.Real][a: Symbol m][K: \Pow Point][compact: CompactIn K][dx, dxi: Directions]:
+  \exists (\forall (r: Row)(c: Column) -> EntryBound m a K dx dxi r c) :=
+  \axiom:classicalIndefiniteChoice(Row, (\fun (r: Row) => \forall (c: Column) -> EntryBound m a K dx dxi r c),
+    \fun (r: Row) => \axiom:classicalIndefiniteChoice(Column, (\fun (c: Column) => EntryBound m a K dx dxi r c),
+      \fun (c: Column) => estimates m a K compact dx dxi r c));
+\definition nonnegative[b: Tests.Nonnegative]: R.Le Real.zero b := \bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, b);
+\definition sharedEstimate[m: Real.Real][a: Symbol m][K: \Pow Point][compact: CompactIn K][dx, dxi: Directions]:
+  \exists ( b: Tests.Nonnegative \where \forall (r: Row)(c: Column) -> JetEstimate m a K dx dxi r c b ) := \block {
+    \takefrom bounds: (\forall (r: Row)(c: Column) -> EntryBound m a K dx dxi r c) \by weights m a K compact dx dxi \then
+    \let rowSums: Row -> Real.Real := \fun (r: Row) => Sum.sum columns (\fun (c: Column) => bounds r c) \then
+    \let rowsNonnegative: \forall (r: Row) -> R.Le Real.zero (rowSums r) :=
+      \fun (r: Row) => Sum.nonnegative columns (\fun (c: Column) => bounds r c) (\fun (c: Column) => nonnegative (bounds r c)) \then
+    \let total: Tests.Nonnegative := \into[Real.Real](Sum.sum rows rowSums, { t: Real.Real \where R.Le Real.zero t }) \by {
+      Sum.nonnegative rows rowSums rowsNonnegative
+    } \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where \forall (r: Row)(c: Column) -> JetEstimate m a K dx dxi r c b }]
+      total (\fun (r: Row)(c: Column)(x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => \block {
+        \let w: Real.Real := weight (decrease m dxi) xi \then
+        \let estimate: JetEstimate m a K dx dxi r c (bounds r c) :=
+          \bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where JetEstimate m a K dx dxi r c t }, bounds r c) \then
+        \let below: R.Le (bounds r c) total := R.leTrans _ (rowSums r) _
+          (Sum.coordinateUpper columns (\fun (j: Column) => bounds r j) (\fun (j: Column) => nonnegative (bounds r j)) c)
+          (Sum.coordinateUpper rows rowSums rowsNonnegative r) \then
+        \return R.leTrans _ _ _ (estimate x member xi)
+          (R.leReplace _ _ _ _ (Laws.fieldMulComm w (bounds r c)) (Laws.fieldMulComm w total)
+            (Estimates.mulMonotone w _ _ (Order.leOfLt _ _ (weightPositive (decrease m dxi) xi)) below))
+      })
+  };

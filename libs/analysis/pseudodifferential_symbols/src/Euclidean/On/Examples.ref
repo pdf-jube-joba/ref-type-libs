@@ -1,0 +1,86 @@
+\import JointOpen.Smooth[].Algebra[U := domain] \as Functions;
+\import Derivative.Linear[U := domain] \as Linear;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\import Real.Distance[] \as Distance;
+\definition constant[A: Matrix]: Amplitude := \fun (r: Row)(c: Column) => Entry[domain] {
+  realPart := Functions.constant (Complex.re (A r c)),
+  imaginaryPart := Functions.constant (Complex.im (A r c)),
+};
+\definition zeroMatrix: Matrix := \fun (r: Row)(c: Column) => C.zero;
+\definition zero: Amplitude := constant zeroMatrix;
+\definition constantValue[A: Matrix][p: JointOpen.Carrier domain][r: Row][c: Column]: value domain (constant A) p r c = A r c :=
+  Complex.Prop[].ext (value domain (constant A) p r c) (A r c) (\refl(Complex.re (A r c))) (\refl(Complex.im (A r c)));
+\definition absZero: Absolute.abs C.zero = Real.zero :=
+  trans!{Real.Real} _ _ _ (Scalars.realAxisAbs Real.zero) (Distance.distanceSelf Real.zero);
+\definition nonnegative[b: Real.Real][proof: R.Le Real.zero b]: Tests.Nonnegative :=
+  \into[Real.Real](b, { t: Real.Real \where R.Le Real.zero t }) \by { proof };
+\definition partialConstant[A: Matrix][i: JointCoordinate]: partial domain (constant A) i = zero :=
+  ext domain (partial domain (constant A) i) zero (\fun (r: Row)(c: Column) => congr!{{Functions.Function} {Functions.Function} {Entry[domain]}}
+    (Entry[domain]::#) _ _ _ _ (Linear.constant i (Complex.re (A r c))) (Linear.constant i (Complex.im (A r c))));
+\definition iterateZero[embed: Coordinate -> JointCoordinate]:
+  \forall (d: Directions) -> iterate domain embed zero d = zero :=
+  \induction (d: Directions) \return iterate domain embed zero d = zero \with {
+    | nil: \refl(zero)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => trans!{Amplitude} _ _ _
+      (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => partial domain a (embed i)) _ _ previous)
+      (partialConstant zeroMatrix (embed i))
+  };
+\definition jetZero[dx, dxi: Directions]: jet domain zero dx dxi = zero :=
+  trans!{Amplitude} _ _ _
+    (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => iterate domain Indices.left a dx) _ _ (iterateZero Indices.right dxi))
+    (iterateZero Indices.left dx);
+\definition zeroBound[m: Real.Real][K: \Pow Point][a: Amplitude][dx, dxi: Directions][r: Row][c: Column]:
+  jet domain a dx dxi = zero -> \exists ( b: Tests.Nonnegative \where JetEstimate m a K dx dxi r c b ) :=
+  \fun (allZero: _) => Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate m a K dx dxi r c b }]
+    (nonnegative Real.zero (R.leRefl Real.zero))
+    (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Amplitude Real.Real} (\fun (a: Amplitude) => Absolute.abs (value domain a (ProductDomain.joinPoint x xi) r c)) _ _ allZero) absZero))
+      (sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (weight (decrease m dxi) xi)))
+      (R.leRefl Real.zero));
+\definition zeroSymbol[m: Real.Real]: Symbol m :=
+  \into[Amplitude](zero, Symbol m) \by {
+    \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) =>
+      zeroBound m K zero dx dxi r c (jetZero dx dxi)
+  };
+\definition constantAtZero[A: Matrix][K: \Pow Point][r: Row][c: Column]:
+  \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero (constant A) K Directions::nil Directions::nil r c b ) :=
+  Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate Real.zero (constant A) K Directions::nil Directions::nil r c b }]
+    (nonnegative (Absolute.abs (A r c)) (Absolute.nonnegative (A r c)))
+    (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (constantValue A (ProductDomain.joinPoint x xi) r c)))
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (Absolute.abs (A r c))) _ _
+          (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (m: Real.Real) => weight m xi) _ _
+            (decreaseZero Real.zero)) (weightZero xi))) (Algebra.mulOneRight (Absolute.abs (A r c)))))
+      (R.leRefl (Absolute.abs (A r c))));
+\definition constantBound[A: Matrix][K: \Pow Point][r: Row][c: Column]: \forall (dx, dxi: Directions) ->
+  \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero (constant A) K dx dxi r c b ) :=
+  \induction (dx: Directions) \return \forall (dxi: Directions) ->
+    \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero (constant A) K dx dxi r c b ) \with {
+    | nil: \induction (dxi: Directions) \return \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero (constant A) K Directions::nil dxi r c b ) \with {
+      | nil: constantAtZero A K r c
+      | cons: \fun (j: Coordinate)(tail: Directions)(previous: _) =>
+        zeroBound Real.zero K (constant A) Directions::nil (Directions::cons j tail) r c
+          (trans!{Amplitude} _ _ _
+            (sym!{Amplitude} _ _ (jetFrequency domain (constant A) j Directions::nil tail))
+            (trans!{Amplitude} _ _ _
+              (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => jet domain a Directions::nil tail) _ _
+                (partialConstant A (Indices.right j)))
+              (jetZero Directions::nil tail)))
+    }
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _)(dxi: Directions) =>
+      zeroBound Real.zero K (constant A) (Directions::cons i tail) dxi r c
+        (trans!{Amplitude} _ _ _
+          (sym!{Amplitude} _ _ (jetSpatial domain (constant A) i tail dxi))
+          (trans!{Amplitude} _ _ _
+            (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => jet domain a tail dxi) _ _
+              (partialConstant A (Indices.left i)))
+            (jetZero tail dxi)))
+  };
+\definition constantSymbol[A: Matrix]: Symbol Real.zero := \into[Amplitude](constant A, Symbol Real.zero) \by {
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) => constantBound A K r c dx dxi
+};
+\definition constantOfNonnegativeOrder[m: Real.Real][A: Matrix][nonnegativeOrder: R.Le Real.zero m]: Symbol m :=
+  raiseOrder Real.zero m (constantSymbol A) nonnegativeOrder;
+\module FrequencyCoordinate(j: Coordinate);

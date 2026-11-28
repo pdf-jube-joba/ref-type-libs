@@ -11,3 +11,9 @@
 
 - [A06 Schwartz spaces and the Fourier transform](a06-schwartz-fourier.md)
 - [A08 Distributions and weak derivatives](../libs/analysis/distributions/README.md)
+
+## Implementation progress
+
+The [Euclidean symbol package](../libs/analysis/pseudodifferential_symbols/README.md) implements the real-order matrix-valued symbol classes, compact-set estimates, spatial and frequency differentiation, order inclusions, and concrete examples. It also defines classical expansions through homogeneous terms and finite remainder estimates on the exterior frequency region.
+
+The package converts A08 test functions to A06 Schwartz functions and supplies a pointwise left-quantization formula with an absolutely integrable Fourier integrand. It proves cutoff convergence for the Fourier integral. General oscillatory amplitudes, properly supported operators, distributional action, smoothing operators, principal-symbol uniqueness, differential operator agreement, and realization of asymptotic series remain open.
