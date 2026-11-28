@@ -61,6 +61,7 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.DiskOrientation.IntervalIndicator.PointOrientation` | The canonical C03 class of the rank-one point disk is the connecting class of its endpoint indicator |
 | `ComplexLineSphere.DiskOrientation.IntervalIndicator.Cochains.RelativeStep.Glue.Suspension` | The rank-one suspension of the point class equals the ordinary connecting class of the endpoint cocycle |
 | `ComplexLineSphere.DiskOrientation.IntervalIndicator.PointOrientation.Endpoints.Model` | The endpoint indicator of the C03 interval disk pulls back to the chosen integral class on the standard zero-sphere |
+| `ComplexLineSphere.DiskOrientation.StandardCylinder.OrderedCover.BoundarySign` | Reflecting the boundary circle to match the order of the covers pulls its chosen integral class to the negative of the unreflected pullback |
 | `RealPlane.ModTwo` | The Euler generator and its square pull back to the two distinguished positive-degree classes of the real projective plane model |
 | `ZeroDegree` | Evaluation of constant classes and surjectivity of degree-zero pullback from a path-connected source |
 
