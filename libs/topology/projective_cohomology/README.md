@@ -47,6 +47,7 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.BoundaryClass` | The northern chart pulls the canonical C03 point-disk generator back to the local Thom class |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.OpenToModel.BoundaryPullback` | The northern chart pulls the C03 standard disk generator back to the local boundary-relative Thom class |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.OpenToModel.PuncturedModel` | The standard punctured-disk class pulls back to the local punctured chart class whose restriction is the northern boundary-relative Thom class |
+| `ComplexLineSphere.Section.Frame.DiskCoordinates.OpenToModel.RelativeClass.Comparison` | The global punctured Thom class and the standard punctured-disk class have equal pullbacks to the northern chart |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.EquatorialPull` | The angular section map induces the same integral degree-one pullback as the equatorial retraction |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.Connecting` | The connecting class of the punctured disk restricts to the connecting class of the boundary-circle pullback in the closed disk pair |
 | `ComplexLineSphere.Section.Frame.DiskCoordinates.Connecting.AngleComparison` | The angular boundary class agrees with the chosen integral circle class pulled back along the standard disk boundary homeomorphism |
