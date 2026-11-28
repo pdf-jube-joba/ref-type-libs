@@ -55,6 +55,7 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.DiskOrientation.SphereCoverSign.CohomologyLaw` | The ordinary Mayer–Vietoris connecting map for the standard sphere cover agrees with the northern relative connecting map followed by inverse excision and forgetting |
 | `ComplexLineSphere.DiskOrientation.CircleSmallSign` | The normalized zero-sphere cocycle gives the chosen integral circle generator under the ordinary Mayer–Vietoris connecting map |
 | `ComplexLineSphere.DiskOrientation.DiskBoundary.Connecting` | The ordinary connecting maps of the round, box, and cylinder disk pairs agree under the C03 coordinate homeomorphisms |
+| `ComplexLineSphere.DiskOrientation.Cover.Center` | The signed cochain inclusion for the small relative complex is preserved when one identifies the induced cover on the subspace |
 | `RealPlane.ModTwo` | The Euler generator and its square pull back to the two distinguished positive-degree classes of the real projective plane model |
 | `ZeroDegree` | Evaluation of constant classes and surjectivity of degree-zero pullback from a path-connected source |
 
