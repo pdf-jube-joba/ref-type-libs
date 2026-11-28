@@ -72,6 +72,8 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.DiskOrientation.Cover.PairSign` | A negative boundary connecting class gives the positive relative connecting class after restriction to the two-set cover |
 | `ComplexLineSphere.DiskOrientation.Refinement.With` | Cohomological Mayer–Vietoris connecting maps commute with maps of two-set covers, including comparison with the whole cohomology |
 | `ComplexLineSphere.DiskOrientation.RankTwo.BottomSign` | On the boundary of the rank-two cylinder disk, the ordinary Mayer–Vietoris connecting class is the negative of the restriction of the unreflected circle generator |
+| `ComplexLineSphere.DiskOrientation.RankTwo.Alignment.Comparison` | The interval endpoint indicator and the reflected equatorial pullback give the same class on the boundary overlap |
+| `ComplexLineSphere.DiskOrientation.RankTwo.NativeDiskSign` | The C03 rank-two disk generator is the ordinary connecting class of the chosen integral circle generator pulled back to the disk boundary |
 | `RealPlane.ModTwo` | The Euler generator and its square pull back to the two distinguished positive-degree classes of the real projective plane model |
 | `ZeroDegree` | Evaluation of constant classes and surjectivity of degree-zero pullback from a path-connected source |
 
