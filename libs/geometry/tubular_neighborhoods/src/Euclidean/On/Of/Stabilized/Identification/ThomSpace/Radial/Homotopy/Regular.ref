@@ -1,0 +1,66 @@
+\import \parent.\parent.Topology[] \as RawTopology;
+\import std.Data[].FinSet[] \as Fin;
+\import topological_algebra.Euclidean[].Dimension[n := Larger.ambientDimension].Topology[] \as EuclideanTopology;
+\import topological_algebra.Coordinates[K := R.Real,I := Fin.Fin Larger.ambientDimension] \as Coordinates;
+\import topological_constructions.Product[A := M.Point,B := V.Vector] \as PairModel;
+\import metric_spaces.RealFunctions[A := Cylinder.Carrier] \as Functions;
+\definition source: topology.Structures[].Topology[Cylinder.Carrier] := Cylinder.topology RealProduct.topology;
+\definition value[p: Cylinder.Carrier]: New.Point := raw (Cylinder.time p) (Cylinder.point p);
+\definition first[p: Cylinder.Carrier]: V.Vector := (box (Cylinder.point p)).vector;
+\definition second[p: Cylinder.Carrier]: V.Vector := (round (Cylinder.point p)).vector;
+\definition time[p: Cylinder.Carrier]: R.Real := Cylinder.time p;
+\definition reverse[p: Cylinder.Carrier]: R.Real := I.reverse (Cylinder.time p);
+\definition vector[p: Cylinder.Carrier]: V.Vector := V.space.add (V.space.smul (reverse p) (first p)) (V.space.smul (time p) (second p));
+\definition vectorFormula[p: Cylinder.Carrier]: (value p).vector = vector p := \block {
+  \let q: RealProduct.Point := Cylinder.point p \then
+  \let v: V.Vector := (normal q).vector \then
+  \return eq_reason_in!{{V.Vector} _
+    "=" _ "by" { V.space.scalarAdd (R.mul (reverse p) (coefficient q)) (R.mul (time p) (Cap.factor (normal q))) v }
+    "=" _ "by" { congr!{{V.Vector} {V.Vector} {V.Vector}} V.space.add _ _ _ _
+      (V.space.scalarAssoc (reverse p) (coefficient q) v) (V.space.scalarAssoc (time p) (Cap.factor (normal q)) v) }
+    "=" _ "by" { congr!{{V.Vector} {V.Vector}} (\fun (w: V.Vector) => V.space.add (V.space.smul (reverse p) w) (V.space.smul (time p) (second p))) _ _
+      (sym!{{V.Vector}} _ _ (congr!{{New.Point} {V.Vector}} New.ambientVector _ _ (diskFormula q))) }
+  }
+};
+\import topology.Homeomorphism[A := Stable.Point,B := RealProduct.Point] \as Disks;
+\definition boxContinuous: topology.Continuity[A := RealProduct.Point,B := Stable.Point].Continuous RealProduct.topology Stable.topology box :=
+  (Disks.laws Stable.topology RealProduct.topology diskProduct).backwardContinuous;
+\definition roundContinuous: topology.Continuity[A := RealProduct.Point,B := Stable.Point].Continuous RealProduct.topology Stable.topology round :=
+  topology.Composition[A := RealProduct.Point,B := New.Point,C := Stable.Point].composeContinuous _ _ _ normal Cap.apply RawTopology.continuous Cap.continuous;
+\definition diskVectorContinuous: topology.Continuity[A := Stable.Point,B := V.Vector].Continuous Stable.topology Larger.ambient.space (\fun (p: Stable.Point) => p.vector) :=
+  topology.Continuity[A := New.Point,B := V.Vector].Restriction[S := Stable.closedBall].restrictContinuous _ _ New.ambientVector Stable.vectorContinuous;
+\definition liftVector[f: RealProduct.Point -> Stable.Point][reg: topology.Continuity[A := RealProduct.Point,B := Stable.Point].Continuous RealProduct.topology Stable.topology f]:
+    topology.Continuity[A := Cylinder.Carrier,B := V.Vector].Continuous source Larger.ambient.space (\fun (p: Cylinder.Carrier) => (f (Cylinder.point p)).vector) :=
+  topology.Composition[A := Cylinder.Carrier,B := Stable.Point,C := V.Vector].composeContinuous _ _ _ _ (\fun (p: Stable.Point) => p.vector)
+    (topology.Composition[A := Cylinder.Carrier,B := RealProduct.Point,C := Stable.Point].composeContinuous _ _ _
+      Cylinder.point f (Cylinder.pointContinuous RealProduct.topology) reg) diskVectorContinuous;
+\definition timeContinuous: Functions.Continuous source time :=
+  topology.Composition[A := Cylinder.Carrier,B := I.Carrier,C := R.Real].composeContinuous _ _ _ Cylinder.time (\fun (t: I.Carrier) => t)
+    (Cylinder.timeContinuous RealProduct.topology) I.inclusionContinuous;
+\definition reverseContinuous: Functions.Continuous source reverse :=
+  Functions.subContinuous source (\fun (_: Cylinder.Carrier) => R.one) time (Functions.constantContinuous source R.one) timeContinuous;
+\definition component[f: Cylinder.Carrier -> V.Vector][reg: topology.Continuity[A := Cylinder.Carrier,B := V.Vector].Continuous source Larger.ambient.space f][i: Fin.Fin Larger.ambientDimension]:
+    Functions.Continuous source (\fun (p: Cylinder.Carrier) => f p i) :=
+  topology.Composition[A := Cylinder.Carrier,B := V.Vector,C := R.Real].composeContinuous _ _ _ f (\fun (v: V.Vector) => v i) reg (EuclideanTopology.coordinateContinuous i);
+\definition components[i: Fin.Fin Larger.ambientDimension]: Functions.Continuous source (\fun (p: Cylinder.Carrier) => vector p i) :=
+  Functions.sumContinuous source _ _ (Functions.Product[].continuous source _ _ reverseContinuous (component first (liftVector box boxContinuous) i))
+    (Functions.Product[].continuous source _ _ timeContinuous (component second (liftVector round roundContinuous) i));
+\definition vectorContinuous: topology.Continuity[A := Cylinder.Carrier,B := V.Vector].Continuous source Larger.ambient.space vector :=
+  \fun (U: \Pow V.Vector)(open: _) => Coordinates.Universal[A := Cylinder.Carrier].continuous source RealLine.topology vector components U (EuclideanTopology.metricOpen U open);
+\definition baseContinuous: topology.Continuity[A := Cylinder.Carrier,B := M.Point].Continuous source M.space (\fun (p: Cylinder.Carrier) => (value p).base) :=
+  topology.Composition[A := Cylinder.Carrier,B := RealProduct.Point,C := M.Point].composeContinuous _ _ _ Cylinder.point
+    (\fun (q: RealProduct.Point) => (old q).base) (Cylinder.pointContinuous RealProduct.topology) RawTopology.baseContinuous;
+\definition projected[p: Cylinder.Carrier]: New.Point := Subspace.retraction (Pair.pair M.Point V.Vector (value p).base (vector p));
+\definition projectionFormula[p: Cylinder.Carrier]: projected p = value p :=
+  trans!{{New.Point}} _ _ _ (congr!{{V.Vector} {New.Point}} (\fun (v: V.Vector) => Subspace.retraction (Pair.pair M.Point V.Vector (value p).base v)) _ _
+    (sym!{{V.Vector}} _ _ (vectorFormula p))) (Subspace.retracts (value p));
+\definition rawContinuous: topology.Continuity[A := Cylinder.Carrier,B := New.Point].Continuous source New.topology value :=
+  \idelim projected = value \with f: (Cylinder.Carrier -> New.Point) => topology.Continuity[A := Cylinder.Carrier,B := New.Point].Continuous source New.topology f \by {
+    base: topology.Composition[A := Cylinder.Carrier,B := Subspace.ProductPoint,C := New.Point].composeContinuous _ _ _ _ Subspace.retraction
+      (PairModel.Universal[X := Cylinder.Carrier].pairContinuous source M.space Larger.ambient.space (\fun (p: Cylinder.Carrier) => (value p).base) vector baseContinuous vectorContinuous)
+      Subspace.retractionContinuous,
+    equality: \axiom:funext(projected,value,projectionFormula)
+  };
+\definition apply[p: Cylinder.Carrier]: Stable.Point := disk (Cylinder.time p) (Cylinder.point p);
+\definition continuous: topology.Continuity[A := Cylinder.Carrier,B := Stable.Point].Continuous source Stable.topology apply :=
+  topology.Continuity[A := Cylinder.Carrier,B := New.Point].Corestriction[S := Stable.closedBall].corestrictContinuous _ _ apply rawContinuous;

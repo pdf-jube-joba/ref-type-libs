@@ -13,12 +13,15 @@ Tubular neighborhoods and collapse maps for Euclidean embeddings, with half-spac
 | [Reflected.WithCollar.Using.Smooth.Immersion](src/ReflectedDouble/On/With/Into/Reflected/WithCollar/Using/Smooth/Immersion.ref) | Ordinary reflected embedding and normal derivative witnesses along the seam |
 | [Transverse.InCodimension.Of](src/ReflectedDouble/On/With/Into/Reflected/WithCollar/Using/Smooth/Immersion/Transverse/InCodimension/Of.ref) | Constructs the `Extension` required by `HalfSpace.Of` for a G05 product collar in the represented ambient dimension. Its tube is the boundary-preserving restriction of an ordinary diffeomorphism. |
 | [Reflected.WithCollar.Extend](src/ReflectedDouble/On/With/Into/Reflected/WithCollar/Extend.ref) | Local smooth coordinate extensions across the seam for arbitrary neat embeddings |
+| [Reflected.WithCollar.General.Of](src/ReflectedDouble/On/With/Into/Reflected/WithCollar/General/Of.ref) | Constructs an ordinary extension and a boundary-compatible tubular diffeomorphism for any compact neat embedding |
+| [RelativeHalfTube.Independent](src/Euclidean/On/Of/Neat/Crossing/RelativeHalfTube/Independent.ref) | Constructs a half-normal atlas from the ordinary normal projection and identifies it smoothly with the tube atlas |
+| [HalfSpaceComparison](src/HalfSpaceComparison.ref) | Compares disk placements and collapse maps for arbitrary supplied half-space extensions of the same compact neat embedding |
 | [Examples](src/Examples.ref) | The flat half-line tube, a compact isolated-point tube using the G05 point embedding, and the reflected G05 interval |
 | [With.Compare](src/Euclidean/On/Of/With/Compare.ref) | Neighborhood/radius comparisons and collapse homotopies for a fixed lift |
 | [Transition.Between](src/Euclidean/On/Of/Transition/Between.ref) | Diffeomorphism between two tubular choices over their common open image, fixing the zero section |
+| [Transition.Independence](src/Euclidean/On/Of/Transition/Independence.ref) | Compactly supported collapse homotopy for arbitrary definite lifts after pointed Thom transport |
 | [Collapse.Of](src/Collapse/Of.ref) and [DiskImage](src/DiskImage.ref) | Continuous collapse from disk coordinates, including seam conditions |
 | [Product.Of](src/Product/Of.ref) and [Stabilized](src/Euclidean/On/Of/Stabilized.ref) | Product-collapse compatibility, endpoint formulas, and product-model suspension |
-
-For a G05 collar-compatible embedding, the reflected map gives the ordinary embedded extension for the half-space tube. The resulting tube maps are restrictions of smooth maps on the doubled neighborhoods. For an arbitrary neat embedding, the local extensions still need to be glued with injectivity and the height sign controlled on the extended side. Intrinsic boundary tubular charts, homotopies between different lifts, and the stabilized normal Thom-space identification remain open.
+| [CompareRounded](src/Euclidean/On/Of/Stabilized/Identification/ThomSpace/CompareRounded.ref) | Compares round and suspended product collapses at arbitrary chosen widths with common compact support |
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [Status](../../../math/g06-tubular-neighborhoods.md#status)
