@@ -1,0 +1,73 @@
+\import topology.Topology[Carrier := Point] \as Sets;
+\import topological_algebra.Euclidean[].Dimension[n := n].Topology[] \as Ambient;
+\import Blocks.On[U := U, V := Open.whole] \as ProductDomain;
+\definition domain: JointOpen.OpenSet := ProductDomain.domain;
+\definition FrequencyPoint: \Set := Open.Carrier Open.whole;
+\definition Position: \Set := Open.Carrier U;
+\definition Amplitude: \Set := SmoothMatrix domain;
+\definition CompactIn[K: \Pow Point]: \Prop := Logic.And[
+  Sets.IsCompactIn Ambient.topology K, Sets.Subset K U.points];
+\definition JetEstimate[m: Real.Real][a: Amplitude][K: \Pow Point][dx, dxi: Directions][r: Row][c: Column][b: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: FrequencyPoint) ->
+    R.Le (Absolute.abs (value domain (jet domain a dx dxi) (ProductDomain.joinPoint x xi) r c))
+      (Real.mul b (weight (decrease m dxi) xi));
+\definition HasOrder[m: Real.Real][a: Amplitude]: \Prop :=
+  \forall (K: \Pow Point) -> CompactIn K -> \forall (dx, dxi: Directions)(r: Row)(c: Column) ->
+    \exists ( b: Tests.Nonnegative \where JetEstimate m a K dx dxi r c b );
+\definition Symbol[m: Real.Real]: \Set := \Cast[Amplitude] ({ a: Amplitude \where HasOrder m a });
+\definition estimates[m: Real.Real][a: Symbol m]: HasOrder m a :=
+  \bysub(Amplitude, { a: Amplitude \where HasOrder m a }, a);
+\definition spatialEstimate[m: Real.Real][a: Symbol m][i: Coordinate]: HasOrder m (spatial domain a i) :=
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) =>
+    \idelim jet domain a (Directions::cons i dx) dxi = jet domain (spatial domain a i) dx dxi
+      \with j: Amplitude => \exists ( b: Tests.Nonnegative \where \forall (x: Position) -> \In[Point] K x ->
+        \forall (xi: FrequencyPoint) -> R.Le (Absolute.abs (value domain j (ProductDomain.joinPoint x xi) r c))
+          (Real.mul b (weight (decrease m dxi) xi)) ) \by {
+        base: estimates m a K compact (Directions::cons i dx) dxi r c,
+        equality: sym!{Amplitude} _ _ (jetSpatial domain a i dx dxi)
+      };
+\definition frequencyEstimate[m: Real.Real][a: Symbol m][i: Coordinate]: HasOrder (Real.sub m Real.one) (frequency domain a i) :=
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) => \block {
+    \let used: Directions := Directions::cons i dxi \then
+    \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate m a K dx used r c b }) \by estimates m a K compact dx used r c \then
+    \let bound: JetEstimate m a K dx used r c b :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate m a K dx used r c b }, b) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { t: Tests.Nonnegative \where JetEstimate (Real.sub m Real.one) (frequency domain a i) K dx dxi r c t }] b
+      (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => R.leReplace _ _ _ _
+        (congr!{Amplitude Real.Real} (\fun (j: Amplitude) => Absolute.abs (value domain j (ProductDomain.joinPoint x xi) r c))
+          _ _ (sym!{Amplitude} _ _ (jetFrequency domain a i dx dxi)))
+        (congr!{Real.Real Real.Real} (\fun (k: Real.Real) => Real.mul b (weight k xi)) _ _ (decreaseStep m i dxi))
+        (bound x member xi))
+  };
+\definition partialX[m: Real.Real][a: Symbol m][i: Coordinate]: Symbol m :=
+  \into[Amplitude](spatial domain a i, Symbol m) \by { spatialEstimate m a i };
+\definition partialXi[m: Real.Real][a: Symbol m][i: Coordinate]: Symbol (Real.sub m Real.one) :=
+  \into[Amplitude](frequency domain a i, Symbol (Real.sub m Real.one)) \by { frequencyEstimate m a i };
+\definition raiseOrder[m, k: Real.Real][a: Symbol m][le: R.Le m k]: Symbol k :=
+  \into[Amplitude](a, Symbol k) \by {
+    \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) => \block {
+      \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate m a K dx dxi r c b }) \by estimates m a K compact dx dxi r c \then
+      \let bound: JetEstimate m a K dx dxi r c b := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate m a K dx dxi r c b }, b) \then
+      \return Logic.existsIntro[Tests.Nonnegative, { t: Tests.Nonnegative \where JetEstimate k a K dx dxi r c t }] b
+        (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => R.leTrans _ _ _ (bound x member xi)
+          (Estimates.mulMonotone b _ _ (\bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, b))
+            (weightMonotone (decrease m dxi) (decrease k dxi) xi (decreaseMonotone m k dxi le))))
+    }
+  };
+\module Operations;
+\module Examples;
+\module Jets;
+\module Classical;
+\module MatrixBounds;
+\module Smoothing;
+\module SchwartzBounds;
+\module FourierInput;
+\module FrequencySection(a: Amplitude, x: Position, r: Row, c: Column);
+\import Fourier.Integral[] \as Integral;
+\import Real.Sequence[] \as Sequence;
+\import Fourier.Decay[] \as Decay;
+\module FourierCutoff(f: Integral.Input, eta: Point, cutoff: N.Nat^ -> Integral.Bounded,
+  pointwise: \forall (xi: Point) -> Sequence.Converges (\fun (k: N.Nat^) => (cutoff k).function xi) Real.one);
+\module WeightedIntegrable(g: Fourier.Function, B: Tests.Nonnegative,
+  bound: \forall (xi: Point) -> R.Le (Real.mul (Fourier.weight Decay.degree xi) (Product.abs (Fourier.value g xi))) B);
+\module Quantization;

@@ -1,0 +1,117 @@
+\import real.Analysis[] \as Real;
+\import Real.Algebra[] \as Algebra;
+\import Real.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Product;
+\import dedekind_reals.DedekindReal[] \as R;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import R.Order[] \as Order;
+\import lp_spaces.Exponential[] \as Log;
+\import std.Data[].Nat[] \as N;
+\import std.Data[].FinSet[] \as Fin;
+\import std.Logic[].Proposition[] \as Logic;
+\import std.Logic[].Equality[] \as Equality;
+\use Equality.congr;
+\use Equality.sym;
+\use Equality.trans;
+\use Equality.eq_reason_in;
+\import calculus.Blocks[n := n, m := n] \as Blocks;
+\import Fin.Sum[m := n, n := n] \as Indices;
+\import calculus.Real[].Multivariable[n := n].Open[] \as Open;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Open[] \as JointOpen;
+\import JointOpen.Smooth[] \as Smooth;
+\import Smooth.Derivative[] \as Derivative;
+\import Smooth.Mixed[] \as Mixed;
+\import distributions.Euclidean[n := n] \as Tests;
+\import fourier_schwartz.Euclidean[n := n] \as Fourier;
+\import \root.OrderWeight[] \as Powers;
+\import functional_analysis.Powers[] \as Natural;
+\import complex.Complex[] \as Complex;
+\import Complex.Def[] \as C;
+\import Complex.Absolute[] \as Absolute;
+\definition Row: \Set := Fin.Fin rows;
+\definition Column: \Set := Fin.Fin columns;
+\definition Coordinate: \Set := Fin.Fin n;
+\definition JointCoordinate: \Set := Fin.Fin Blocks.dimension;
+\definition Point: \Set := Fourier.Point;
+\definition JointPoint: \Set := calculus.Real[].Multivariable[n := Blocks.dimension].Point;
+\definition Directions: \Set := Tests.Directions;
+\definition Matrix: \Set := Row -> Column -> Complex.Complex;
+\structure Entry[V: JointOpen.OpenSet]: \Set := {
+  realPart: Derivative.Function V,
+  imaginaryPart: Derivative.Function V,
+};
+\definition SmoothMatrix[V: JointOpen.OpenSet]: \Set := Row -> Column -> Entry[V];
+\definition entryValue[V: JointOpen.OpenSet][f: Entry[V]][p: JointOpen.Carrier V]: Complex.Complex :=
+  Complex.make (f.realPart p) (f.imaginaryPart p);
+\definition value[V: JointOpen.OpenSet][a: SmoothMatrix V][p: JointOpen.Carrier V]: Matrix :=
+  \fun (r: Row)(c: Column) => entryValue V (a r c) p;
+\definition partial[V: JointOpen.OpenSet][a: SmoothMatrix V][i: JointCoordinate]: SmoothMatrix V :=
+  \fun (r: Row)(c: Column) => Entry[V] {
+    realPart := Derivative.derivative V (a r c).realPart i,
+    imaginaryPart := Derivative.derivative V (a r c).imaginaryPart i,
+  };
+\definition ext[V: JointOpen.OpenSet][a, b: SmoothMatrix V]: (\forall (r: Row)(c: Column) -> a r c = b r c) -> a = b :=
+  \fun (equal: _) => \axiom:funext(a, b, \fun (r: Row) => \axiom:funext(a r, b r, equal r));
+\definition commute[V: JointOpen.OpenSet][a: SmoothMatrix V][i, j: JointCoordinate]:
+  partial V (partial V a i) j = partial V (partial V a j) i :=
+  ext V (partial V (partial V a i) j) (partial V (partial V a j) i) (\fun (r: Row)(c: Column) => congr!{{Derivative.Function V} {Derivative.Function V} {Entry[V]}}
+    (Entry[V]::#) _ _ _ _ (Mixed.commute V (a r c).realPart i j) (Mixed.commute V (a r c).imaginaryPart i j));
+\definition iterate[V: JointOpen.OpenSet][embed: Coordinate -> JointCoordinate][a: SmoothMatrix V]: Directions -> SmoothMatrix V :=
+  \induction (d: Directions) \return SmoothMatrix V \with {
+    | nil: a
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: SmoothMatrix V) => partial V previous (embed i)
+  };
+\definition iteratePartial[V: JointOpen.OpenSet][embed: Coordinate -> JointCoordinate][i: JointCoordinate]:
+  \forall (d: Directions)(a: SmoothMatrix V) -> iterate V embed (partial V a i) d = partial V (iterate V embed a d) i :=
+  \induction (d: Directions) \return \forall (a: SmoothMatrix V) -> iterate V embed (partial V a i) d = partial V (iterate V embed a d) i \with {
+    | nil: \fun (a: SmoothMatrix V) => \refl(partial V a i)
+    | cons: \fun (j: Coordinate)(tail: Directions)(previous: _)(a: SmoothMatrix V) =>
+      trans!{{SmoothMatrix V}} _ _ _
+        (congr!{{SmoothMatrix V} {SmoothMatrix V}} (\fun (b: SmoothMatrix V) => partial V b (embed j)) _ _ (previous a))
+        (commute V (iterate V embed a tail) i (embed j))
+  };
+\definition spatial[V: JointOpen.OpenSet][a: SmoothMatrix V][i: Coordinate]: SmoothMatrix V := partial V a (Indices.left i);
+\definition frequency[V: JointOpen.OpenSet][a: SmoothMatrix V][i: Coordinate]: SmoothMatrix V := partial V a (Indices.right i);
+\definition jet[V: JointOpen.OpenSet][a: SmoothMatrix V][x, xi: Directions]: SmoothMatrix V :=
+  iterate V Indices.left (iterate V Indices.right a xi) x;
+\definition jetSpatial[V: JointOpen.OpenSet][a: SmoothMatrix V][i: Coordinate][x, xi: Directions]:
+  jet V (spatial V a i) x xi = jet V a (Directions::cons i x) xi :=
+  trans!{{SmoothMatrix V}} _ _ _
+    (congr!{{SmoothMatrix V} {SmoothMatrix V}} (\fun (b: SmoothMatrix V) => iterate V Indices.left b x) _ _
+      (iteratePartial V Indices.right (Indices.left i) xi a))
+    (iteratePartial V Indices.left (Indices.left i) x (iterate V Indices.right a xi));
+\definition jetFrequency[V: JointOpen.OpenSet][a: SmoothMatrix V][i: Coordinate][x, xi: Directions]:
+  jet V (frequency V a i) x xi = jet V a x (Directions::cons i xi) :=
+  congr!{{SmoothMatrix V} {SmoothMatrix V}} (\fun (b: SmoothMatrix V) => iterate V Indices.left b x) _ _
+    (iteratePartial V Indices.right (Indices.right i) xi a);
+\definition decrease[m: Real.Real][d: Directions]: Real.Real := Real.sub m (Natural.natural (Tests.order d));
+\definition decreaseZero[m: Real.Real]: decrease m Directions::nil = m := Laws.subZeroRight m;
+\definition decreaseStep[m: Real.Real][i: Coordinate][d: Directions]:
+  decrease m (Directions::cons i d) = decrease (Real.sub m Real.one) d :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add m) _ _ (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.addComm (Natural.natural (Tests.order d)) Real.one))
+    (Laws.negAdd Real.one (Natural.natural (Tests.order d)))))
+    (sym!{Real.Real} _ _ (Laws.addAssoc m (Real.neg Real.one) (Real.neg (Natural.natural (Tests.order d)))));
+\definition decreaseMonotone[m, k: Real.Real][d: Directions]: R.Le m k -> R.Le (decrease m d) (decrease k d) :=
+  \fun (le: _) => Laws.addMonotoneRight _ _ _ le;
+\definition weightBase[xi: Point]: Log.Positive := \into[Real.Real](Fourier.weightBase xi, { a: Real.Real \where R.Lt Real.zero a }) \by {
+  R.ltLeTrans _ _ _ Product.onePositive (R.leReplaceLeft _ _ _ (Laws.addZeroRight Real.one)
+    (Laws.addMonotoneLeft Real.zero (Fourier.radiusSquared xi) Real.one (Fourier.radiusNonnegative xi)))
+};
+\definition weightBaseLower[xi: Point]: R.Le Real.one (weightBase xi) :=
+  R.leReplaceLeft _ _ _ (Laws.addZeroRight Real.one)
+    (Laws.addMonotoneLeft Real.zero (Fourier.radiusSquared xi) Real.one (Fourier.radiusNonnegative xi));
+\definition weight[m: Real.Real][xi: Point]: Real.Real := Powers.power (weightBase xi) (Real.mul Real.half m);
+\definition weightPositive[m: Real.Real][xi: Point]: R.Lt Real.zero (weight m xi) := Powers.positive _ _;
+\definition weightZero[xi: Point]: weight Real.zero xi = Real.one :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Powers.power (weightBase xi)) _ _ (Laws.fieldMulZeroRight Real.half)) (Powers.zero _);
+\definition weightAdd[m, k: Real.Real][xi: Point]: weight (Real.add m k) xi = Real.mul (weight m xi) (weight k xi) :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Powers.power (weightBase xi)) _ _ (Laws.fieldMulAdd Real.half m k))
+    (Powers.addition _ _ _);
+\definition weightMonotone[m, k: Real.Real][xi: Point]: R.Le m k -> R.Le (weight m xi) (weight k xi) :=
+  \fun (le: _) => Powers.monotone _ _ _ (weightBaseLower xi)
+    (Estimates.mulMonotone Real.half m k Estimates.halfNonnegative le);
+\module On(U: Open.OpenSet);
+\definition weightNaturalBound[m: Real.Real][k: N.Nat^][xi: Point]:
+  R.Le (Real.mul Real.half m) (Natural.natural k) -> R.Le (weight m xi) (Fourier.weight k xi) :=
+  \fun (below: _) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Log.Power[a := weightBase xi, p := m].basePower k))
+    (Powers.monotone (weightBase xi) (Real.mul Real.half m) (Natural.natural k) (weightBaseLower xi) below);
