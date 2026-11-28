@@ -1,0 +1,57 @@
+\import JointOpen.Smooth[].Algebra[U := domain] \as Functions;
+\import Derivative.Linear[U := domain] \as Linear;
+\definition add[a, b: Amplitude]: Amplitude :=
+  \fun (r: Row)(c: Column) => Entry[domain] {
+    realPart := Functions.plus (a r c).realPart (b r c).realPart,
+    imaginaryPart := Functions.plus (a r c).imaginaryPart (b r c).imaginaryPart,
+  };
+\definition partialAdd[a, b: Amplitude][i: JointCoordinate]:
+  partial domain (add a b) i = add (partial domain a i) (partial domain b i) :=
+  ext domain (partial domain (add a b) i) (add (partial domain a i) (partial domain b i)) (\fun (r: Row)(c: Column) => congr!{{Functions.Function} {Functions.Function} {Entry[domain]}}
+    (Entry[domain]::#) _ _ _ _ (Linear.addition i (a r c).realPart (b r c).realPart)
+    (Linear.addition i (a r c).imaginaryPart (b r c).imaginaryPart));
+\definition iterateAdd[embed: Coordinate -> JointCoordinate][a, b: Amplitude]:
+  \forall (d: Directions) -> iterate domain embed (add a b) d = add (iterate domain embed a d) (iterate domain embed b d) :=
+  \induction (d: Directions) \return iterate domain embed (add a b) d = add (iterate domain embed a d) (iterate domain embed b d) \with {
+    | nil: \refl(add a b)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) =>
+      trans!{Amplitude} _ _ _
+        (congr!{Amplitude Amplitude} (\fun (g: Amplitude) => partial domain g (embed i)) _ _ previous)
+        (partialAdd (iterate domain embed a tail) (iterate domain embed b tail) (embed i))
+  };
+\definition jetAdd[a, b: Amplitude][dx, dxi: Directions]:
+  jet domain (add a b) dx dxi = add (jet domain a dx dxi) (jet domain b dx dxi) :=
+  trans!{Amplitude} _ _ _
+    (congr!{Amplitude Amplitude} (\fun (g: Amplitude) => iterate domain Indices.left g dx) _ _
+      (iterateAdd Indices.right a b dxi))
+    (iterateAdd Indices.left (iterate domain Indices.right a dxi) (iterate domain Indices.right b dxi) dx);
+\definition sumEstimate[m: Real.Real][a, b: Symbol m]: HasOrder m (add a b) :=
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) => \block {
+    \takefrom A: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where JetEstimate m a K dx dxi r c t }) \by estimates m a K compact dx dxi r c \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where JetEstimate m b K dx dxi r c t }) \by estimates m b K compact dx dxi r c \then
+    \let nonnegative: R.Le Real.zero (Real.add A B) := Laws.addNonnegative A B
+      (\bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, A))
+      (\bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, B)) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { t: Tests.Nonnegative \where JetEstimate m (add a b) K dx dxi r c t }]
+      (\into[Real.Real](Real.add A B, { t: Real.Real \where R.Le Real.zero t }) \by { nonnegative })
+      (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => \block {
+        \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+        \let w: Real.Real := weight (decrease m dxi) xi \then
+        \let za: Complex.Complex := value domain (jet domain a dx dxi) p r c \then
+        \let zb: Complex.Complex := value domain (jet domain b dx dxi) p r c \then
+        \return R.leReplace _ _ _ _
+          (congr!{Amplitude Real.Real} (\fun (g: Amplitude) => Absolute.abs (value domain g p r c)) _ _
+            (sym!{Amplitude} _ _ (jetAdd a b dx dxi)))
+          (sym!{Real.Real} _ _ (Algebra.mulAddRight A B w))
+          (R.leTrans _ _ _ (Absolute.triangle za zb) (Estimates.addLe _ _ _ _
+            (\bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where JetEstimate m a K dx dxi r c t }, A) x member xi)
+            (\bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where JetEstimate m b K dx dxi r c t }, B) x member xi)))
+      })
+  };
+\definition sum[m: Real.Real][a, b: Symbol m]: Symbol m :=
+  \into[Amplitude](add a b, Symbol m) \by { sumEstimate m a b };
+\import Real.Distance[] \as Distance;
+\definition sumMax[m, k: Real.Real][a: Symbol m][b: Symbol k]: Symbol (Distance.max m k) :=
+  sum (Distance.max m k)
+    (raiseOrder m (Distance.max m k) a (Distance.maxLeft m k))
+    (raiseOrder k (Distance.max m k) b (Distance.maxRight m k));

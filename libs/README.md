@@ -90,6 +90,7 @@ Use `real.Analysis` for shared numerical lemmas, `Def` / `Prop` to separate oper
 | [geometry/boundary_manifolds](geometry/boundary_manifolds/README.md) | `boundary_manifolds` | Half-space/orthant charts, tangent cones and invariant derivatives, boundary/face tangent bundles, neat embeddings, products/intervals/disks |
 | [geometry/manifold_gluing](geometry/manifold_gluing/README.md) | `manifold_gluing` | Collars, boundary gluing, smooth structures and comparison maps |
 | [geometry/compact_embeddings](geometry/compact_embeddings/README.md) | `compact_embeddings` | Compact-manifold embeddings from finite charts/cutoffs, collar-compatible neat embeddings, stabilized relative embedding families |
+| [geometry/geometric_bordism](geometry/geometric_bordism/README.md) | `geometric_bordism` | Euclidean representatives, marked boundaries, and geometric constructions for cobordism |
 | [geometry/tubular_neighborhoods](geometry/tubular_neighborhoods/README.md) | `tubular_neighborhoods` | Tubular neighborhoods, collapse maps, boundary comparisons and product/stabilization identities; requirements and checks remain partly unverified |
 | [geometry/vector_bundles](geometry/vector_bundles/README.md) | `vector_bundles` | General real/complex bundles, locally constant rank, bundle maps/sections/pullbacks and universality |
 | [geometry/bundle_operations](geometry/bundle_operations/README.md) | `bundle_operations` | Cocycle gluing, direct sums/tensors/duals/Hom/exterior powers, realification/complexification and pullback |
