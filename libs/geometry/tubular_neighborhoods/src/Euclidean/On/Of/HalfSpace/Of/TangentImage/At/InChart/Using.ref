@@ -1,0 +1,97 @@
+\import calculus.Maps[n := n,m := d] \as Functions;
+\import Functions.Preimage[U := patch.neighborhood,W := Open.whole,V := t.tube.image,f := patch.map] \as Inside;
+\import Local.Using[e := patch] \as Original;
+\definition originalPoint[u: Model.Carrier c.constraints patch.neighborhood]: B.Point :=
+  Charts.point c (\into[BaseOpen.Carrier c.image](BaseOpen.inclusion patch.neighborhood c.image patch.included u,Model.region c.constraints c.image) \by {
+    \bysub(BaseOpen.Carrier patch.neighborhood,Model.region c.constraints patch.neighborhood,u)
+  });
+\definition originalValue[u: Model.Carrier c.constraints patch.neighborhood]: (patch.map.apply u \of E.Vector) =
+    coordinates (BoundaryMaps.apply f (originalPoint u)) :=
+  trans!{{E.Vector}} _ _ _ (patch.agrees u) (Intrinsic.formula (originalPoint u));
+\definition stays[u: Model.Carrier c.constraints patch.neighborhood]: \In[E.Vector] t.tube.image.points (patch.map.apply u) :=
+  \idelim coordinates (BoundaryMaps.apply f (originalPoint u)) = (patch.map.apply u \of E.Vector)
+    \with v: E.Vector => \In[E.Vector] t.tube.image.points v \by {
+      base: inWindow (originalPoint u),equality: sym!{{E.Vector}} _ _ (originalValue u)
+    };
+\definition atCenter: \In[Base.Vector] Inside.domain.points Local.source := Inside.intro Original.center (stays Original.center);
+\definition center: BaseOpen.Carrier Inside.domain := \into[Base.Vector](Local.source,Inside.domain.points) \by { atCenter };
+\definition old[u: Model.Carrier c.constraints Inside.domain]: Model.Carrier c.constraints patch.neighborhood :=
+  \into[BaseOpen.Carrier patch.neighborhood](Inside.input u,Model.region c.constraints patch.neighborhood) \by {
+    \bysub(BaseOpen.Carrier Inside.domain,Model.region c.constraints Inside.domain,u)
+  };
+\definition placed[u: Model.Carrier c.constraints Inside.domain]: Inside.output u = placement (originalPoint (old u)) :=
+  boundary_manifolds.Refinement[A := E.Vector].equality t.tube.image.points (Inside.output u) (placement (originalPoint (old u))) (originalValue (old u));
+\import Functions.Composition[U := Inside.domain,V := t.tube.image,f := Inside.map]
+  .After[l := d,W := Open.whole,g := Extract.map] \as Compose;
+\definition compatible[u: Model.Carrier c.constraints Inside.domain]: (Compose.compose.apply u \of E.Vector) = (patch.map.apply (old u) \of E.Vector) :=
+  eq_reason_in!{{E.Vector} _
+    "=" _ "by" { Extract.formula (Inside.output u) }
+    "=" _ "by" { congr!{{Window.smoothManifold.Point} {E.Vector}} retract.apply _ _ (placed u) }
+    "=" _ "by" { fixed (originalPoint (old u)) }
+    "=" _ "by" { sym!{{E.Vector}} _ _ (originalValue (old u)) }
+  };
+\definition newWitness: Local.Extension := Local.Extension {
+  neighborhood := Inside.domain,
+  included := \fun (v: Base.Vector)(member: \In[Base.Vector] Inside.domain.points v) => patch.included v (Inside.included v member),
+  contains := atCenter,map := Compose.compose,
+  inside := \fun (u: Model.Carrier c.constraints Inside.domain) => \refl(Intrinsic.map.apply (originalPoint (old u))),
+  agrees := \fun (u: Model.Carrier c.constraints Inside.domain) => trans!{{E.Vector}} _ _ _ (compatible u) (patch.agrees (old u)),
+};
+\import Compose.At[a := center] \as Chain;
+\import Extract.Differential[u := Inside.output center] \as RetractDerivative;
+\import Functions.Differential[U := Inside.domain,V := t.tube.image,f := Inside.map,a := center] \as Step;
+\definition chosenBase: M.Point := baseMap.apply (Inside.output center);
+\definition baseAgreement: chosenBase = extension.base x :=
+  trans!{{M.Point}} _ _ _
+    (congr!{{Window.smoothManifold.Point} {M.Point}} baseMap.apply _ _
+      (placed (\into[BaseOpen.Carrier Inside.domain](center,Model.region c.constraints Inside.domain) \by {
+        \bysub(BaseOpen.Carrier patch.neighborhood,Model.region c.constraints patch.neighborhood,Original.center)
+      })))
+    (trans!{{M.Point}} _ _ _ (baseAt (originalPoint Original.center))
+      (congr!{{B.Point} {M.Point}} extension.base _ _ (Charts.pointCoordinate c (Source.localPoint c))));
+\import manifolds.Tangent[n := n].On[M := M].At[x := chosenBase] \as Aim;
+\import Linear.Linear[V := Base.Vector,W := Aim.Vector,source := Base.space,target := Aim.space] \as Push;
+\import Linear.Linear[V := E.Vector,W := Aim.Vector,source := E.space,target := Aim.space].Composition[U := Base.Vector,domain := Base.space] \as PushCompose;
+\definition push: Push.Map := PushCompose.compose RetractDerivative.push Step.value;
+\import calculus.Vector[n := n,m := d] \as LinearMaps;
+\definition calculated[v: Base.Vector]: Matrix.jacobian.apply v = Normal.At[x := chosenBase].differential.apply (push.apply v) :=
+  eq_reason_in!{{E.Vector} _
+    "=" _ "by" { congr!{{LinearMaps.LinearMap} {E.Vector}} (\fun (L: LinearMaps.LinearMap) => L.apply v) _ _ (Local.ofExtension Matrix.smooth newWitness) }
+    "=" _ "by" { congr!{{LinearMaps.LinearMap} {E.Vector}} (\fun (L: LinearMaps.LinearMap) => L.apply v) _ _ Chain.jacobian }
+    "=" _ "by" { RetractDerivative.coordinates (Step.value.apply v) }
+  };
+\definition separates[v,w: Base.Vector][same: push.apply v = push.apply w]: v = w :=
+  injective v w (trans!{{E.Vector}} _ _ _ (calculated v)
+    (trans!{{E.Vector}} _ _ _ (congr!{{Aim.Vector} {E.Vector}} (Normal.At[x := chosenBase].differential.apply) _ _ same)
+      (sym!{{E.Vector}} _ _ (calculated w))));
+\module Basis(chart: Aim.Chart);
+\definition onto[w: Aim.Vector]: \exists (u: Base.Vector \where push.apply u = w) := \block {
+  \takefrom chart: Aim.Chart \by Aim.chartExists \then
+  \return Basis[chart := chart].onto w
+};
+\definition computed[w: E.Vector]: Logic.PropEquiv[Intrinsic.image x w,ambientImage chosenBase w] := Logic.PropEquiv[_,_] {
+  ltr := \block {
+    \fun (member: Intrinsic.image x w) \then
+    \takefrom v: \Cast[Source.Vector] ({ v: Source.Vector \where IntrinsicAt.coordinates v = w }) \by member \then
+    \return Logic.existsIntro[Aim.Vector,{ u: Aim.Vector \where Normal.At[x := chosenBase].differential.apply u = w }] (push.apply (Decode.decode v))
+      (trans!{{E.Vector}} _ _ _ (sym!{{E.Vector}} _ _ (calculated (Decode.decode v)))
+        (trans!{{E.Vector}} _ _ _ (sym!{{E.Vector}} _ _ (representative v))
+          (\bysub(Source.Vector,{ v: Source.Vector \where IntrinsicAt.coordinates v = w },v))))
+  },
+  rtl := \block {
+    \fun (member: ambientImage chosenBase w) \then
+    \takefrom u: \Cast[Aim.Vector] ({ u: Aim.Vector \where Normal.At[x := chosenBase].differential.apply u = w }) \by member \then
+    \takefrom v: \Cast[Base.Vector] ({ v: Base.Vector \where push.apply v = u }) \by onto u \then
+    \return Logic.existsIntro[Source.Vector,{ a: Source.Vector \where IntrinsicAt.coordinates a = w }] (Decode.encode v)
+      (trans!{{E.Vector}} _ _ _ (chartJacobian v)
+        (trans!{{E.Vector}} _ _ _ (calculated v)
+          (trans!{{E.Vector}} _ _ _
+            (congr!{{Aim.Vector} {E.Vector}} (Normal.At[x := chosenBase].differential.apply) _ _
+              (\bysub(Base.Vector,{ v: Base.Vector \where push.apply v = u },v)))
+            (\bysub(Aim.Vector,{ u: Aim.Vector \where Normal.At[x := chosenBase].differential.apply u = w },u)))))
+  },
+};
+\definition comparison[w: E.Vector]: Logic.PropEquiv[Intrinsic.image x w,ambientImage (extension.base x) w] :=
+  \idelim chosenBase = extension.base x \with y: M.Point => Logic.PropEquiv[Intrinsic.image x w,ambientImage y w] \by {
+    base: computed w,equality: baseAgreement
+  };

@@ -1,0 +1,89 @@
+\import JointOpen.Projection[U := domain] \as Projection;
+\import std.Data[].Bool[] \as Bool;
+\import N.Basic[].Prop[] \as NatLaws;
+\import Real.FiniteSums[] \as Sum;
+\import Real.SquareRoot[] \as Root;
+\import Fin.Sum[m := n, n := n].Tuples[A := Real.Real] \as Tuples;
+\definition symbolFunction: Amplitude := \fun (r: Row)(c: Column) => Entry[domain] {
+  realPart := Projection.function (Indices.right j),
+  imaginaryPart := Functions.constant Real.zero,
+};
+\definition coordinateValue[x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain symbolFunction (ProductDomain.joinPoint x xi) r c = Complex.make (xi j) Real.zero :=
+  congr!{Real.Real Complex.Complex} (\fun (t: Real.Real) => Complex.make t Real.zero) _ _ (Tuples.atRight x xi j);
+\definition partialCoordinate[i: JointCoordinate]: partial domain symbolFunction i =
+  constant (\fun (r: Row)(c: Column) => Complex.make (Projection.kronecker (Indices.right j) i) Real.zero) :=
+  ext domain (partial domain symbolFunction i) (constant (\fun (r: Row)(c: Column) => Complex.make (Projection.kronecker (Indices.right j) i) Real.zero))
+    (\fun (r: Row)(c: Column) => congr!{{Functions.Function} {Functions.Function} {Entry[domain]}}
+      (Entry[domain]::#) _ _ _ _ (Projection.partial (Indices.right j) i) (Linear.constant i Real.zero));
+\definition spatialZero[i: Coordinate]: spatial domain symbolFunction i = zero :=
+  trans!{Amplitude} _ _ _ (partialCoordinate (Indices.left i))
+    (congr!{Real.Real Amplitude} (\fun (t: Real.Real) => constant (\fun (r: Row)(c: Column) => Complex.make t Real.zero)) _ _
+      (congr!{{Bool.Bool^} Real.Real} (\fun (b: Bool.Bool^) => Bool.ite Real.Real b Real.one Real.zero) _ _
+        (NatLaws.eqbFalseOfNe (Fin.value Blocks.dimension (Indices.right j)) (Fin.value Blocks.dimension (Indices.left i))
+          (\fun (same: _) => Indices.different i j (sym!{N.Nat^} _ _ same)))));
+\definition weightOneSquare[xi: Point]: Real.mul (weight Real.one xi) (weight Real.one xi) = Fourier.weightBase xi :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sym!{Real.Real} _ _ (weightAdd Real.one Real.one xi) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Powers.power (weightBase xi)) _ _ (Laws.fieldMulAdd Real.half Real.one Real.one) }
+  "=" _ "by" { congr!{Real.Real Real.Real} (Powers.power (weightBase xi)) _ _ (Estimates.halfTwice Real.one) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Powers.power (weightBase xi)) _ _ (sym!{Real.Real} _ _ (Laws.addZeroLeft Real.one)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (Log.Power[a := weightBase xi, p := Real.one].basePower (N.Nat^::succ N.Nat^::zero)) }
+    "=" _ "by" { Algebra.mulOneRight (Fourier.weightBase xi) }
+  };
+\definition coordinateBound[xi: Point]: R.Le (Product.abs (xi j)) (weight Real.one xi) :=
+  Order.leOfNotLtReverse _ _ (\fun (above: _) =>
+    R.ltNotLeReverse _ _
+      (Root.squareStrict _ _ (Order.leOfLt _ _ (weightPositive Real.one xi)) above)
+      (R.leReplace _ _ _ _ (sym!{Real.Real} _ _ (Scalars.squareAbs (xi j))) (sym!{Real.Real} _ _ (weightOneSquare xi))
+        (R.leTrans _ _ _
+          (Sum.coordinateUpper n (\fun (i: Coordinate) => Real.mul (xi i) (xi i)) (\fun (i: Coordinate) => Algebra.squareNonnegative (xi i)) j)
+          (R.leReplaceRight _ _ _ (Laws.addComm (Fourier.radiusSquared xi) Real.one)
+            (Algebra.leAddRight _ _ Laws.oneNonnegative)))));
+\definition unDifferentiated[K: \Pow Point][r: Row][c: Column]:
+  \exists ( b: Tests.Nonnegative \where JetEstimate Real.one symbolFunction K Directions::nil Directions::nil r c b ) :=
+  Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate Real.one symbolFunction K Directions::nil Directions::nil r c b }]
+    (nonnegative Real.one Laws.oneNonnegative)
+    (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (coordinateValue x xi r c)) (Scalars.realAxisAbs (xi j))))
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ (Laws.fieldMulOneLeft _)
+        (congr!{Real.Real Real.Real} (\fun (m: Real.Real) => weight m xi) _ _ (decreaseZero Real.one))))
+      (coordinateBound xi));
+\definition differentiatedBound[K: \Pow Point][r: Row][c: Column][i: Coordinate]:
+  \forall (dx, tail: Directions) -> \exists ( b: Tests.Nonnegative \where JetEstimate Real.one symbolFunction K dx (Directions::cons i tail) r c b ) :=
+  \fun (dx, tail: Directions) => \block {
+    \let A: Matrix := \fun (r: Row)(c: Column) => Complex.make (Projection.kronecker (Indices.right j) (Indices.right i)) Real.zero \then
+    \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate Real.zero (constant A) K dx tail r c b })
+      \by constantBound A K r c dx tail \then
+    \let bound: JetEstimate Real.zero (constant A) K dx tail r c b :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate Real.zero (constant A) K dx tail r c b }, b) \then
+    \let same: jet domain symbolFunction dx (Directions::cons i tail) = jet domain (constant A) dx tail :=
+      trans!{Amplitude} _ _ _ (sym!{Amplitude} _ _ (jetFrequency domain symbolFunction i dx tail))
+        (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => jet domain a dx tail) _ _ (partialCoordinate (Indices.right i))) \then
+    \let order: decrease Real.one (Directions::cons i tail) = decrease Real.zero tail :=
+      trans!{Real.Real} _ _ _ (decreaseStep Real.one i tail)
+        (congr!{Real.Real Real.Real} (\fun (m: Real.Real) => decrease m tail) _ _ (Laws.subSelf Real.one)) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate Real.one symbolFunction K dx (Directions::cons i tail) r c b }] b
+      (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => R.leReplace _ _ _ _
+        (congr!{Amplitude Real.Real} (\fun (a: Amplitude) => Absolute.abs (value domain a (ProductDomain.joinPoint x xi) r c)) _ _ (sym!{Amplitude} _ _ same))
+        (congr!{Real.Real Real.Real} (\fun (m: Real.Real) => Real.mul b (weight m xi)) _ _ (sym!{Real.Real} _ _ order))
+        (bound x member xi))
+  };
+\definition onlySpatial[K: \Pow Point][r: Row][c: Column]:
+  \forall (dx: Directions) -> \exists ( b: Tests.Nonnegative \where JetEstimate Real.one symbolFunction K dx Directions::nil r c b ) :=
+  \induction (dx: Directions) \return \exists ( b: Tests.Nonnegative \where JetEstimate Real.one symbolFunction K dx Directions::nil r c b ) \with {
+    | nil: unDifferentiated K r c
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) =>
+      zeroBound Real.one K symbolFunction (Directions::cons i tail) Directions::nil r c
+        (trans!{Amplitude} _ _ _ (sym!{Amplitude} _ _ (jetSpatial domain symbolFunction i tail Directions::nil))
+          (trans!{Amplitude} _ _ _ (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => jet domain a tail Directions::nil) _ _ (spatialZero i))
+            (jetZero tail Directions::nil)))
+  };
+\definition symbol: Symbol Real.one := \into[Amplitude](symbolFunction, Symbol Real.one) \by {
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx: Directions)(dxi: Directions)(r: Row)(c: Column) =>
+    (\induction (d: Directions) \return \exists ( b: Tests.Nonnegative \where JetEstimate Real.one symbolFunction K dx d r c b ) \with {
+      | nil: onlySpatial K r c dx
+      | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => differentiatedBound K r c i dx tail
+    }) dxi
+};

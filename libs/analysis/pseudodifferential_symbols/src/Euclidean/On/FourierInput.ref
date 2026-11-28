@@ -1,0 +1,64 @@
+\import Fourier.Complex[] \as Schwartz;
+\import Fourier.Integrability[] \as Integrability;
+\import lp_spaces.Euclidean[n := n].Compact[p := lp_spaces.Powers[].one] \as Measurability;
+\import Tests.On[U := U] \as LocalTests;
+\import Tests.TestOperations[] \as TestOperations;
+\import functional_analysis.Support[A := Point] \as Support;
+\import lp_spaces.Euclidean[n := n] \as Lp;
+\import Open.Restriction[] \as Restriction;
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Derivative[] \as Partials;
+\import Smooth.Algebra[U := Open.whole] \as Functions;
+\import Open.Analysis[].Properties[] \as Uniqueness;
+\definition smoothTest[f: Tests.Test]: Fourier.Function :=
+  \into[Open.ScalarFunction Open.whole](Restriction.function Open.whole f, Fourier.Function) \by {
+    (Lp.smoothCompactLaws f).smooth
+  };
+\definition partialAgreement[f: Tests.Test][i: Coordinate]:
+  Partials.derivative Open.whole (smoothTest f) i = smoothTest (TestOperations.partial f i) :=
+  Functions.ext (Partials.derivative Open.whole (smoothTest f) i) (smoothTest (TestOperations.partial f i))
+    (\fun (xi: FrequencyPoint) => Uniqueness.partialUnique Open.whole (smoothTest f) i xi _ _
+      (Partials.partialLaw Open.whole (smoothTest f) i xi) (TestOperations.partialLaw f i xi));
+\definition jetAgreement[f: Tests.Test]:
+  \forall (d: Directions) -> Fourier.jet (smoothTest f) d = smoothTest (TestOperations.jet d f) :=
+  \induction (d: Directions) \return Fourier.jet (smoothTest f) d = smoothTest (TestOperations.jet d f) \with {
+    | nil: \refl(smoothTest f)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) =>
+      trans!{Fourier.Function} _ _ _
+        (congr!{Fourier.Function Fourier.Function} (\fun (g: Fourier.Function) => Partials.derivative Open.whole g i) _ _ previous)
+        (partialAgreement (TestOperations.jet tail f) i)
+  };
+\definition momentVanishing[f: Tests.Test][k: N.Nat^][d: Directions][x: Point]:
+  Logic.Not (Sets.Member (Support.support Ambient.topology f) x) -> Integrability.moment (smoothTest f) k d x = Real.zero :=
+  \fun (outside: _) => eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Fourier.Function Real.Real} (\fun (g: Fourier.Function) => Real.mul (Fourier.weight k x) (Fourier.value g x))
+      _ _ (jetAgreement f d) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Fourier.weight k x)) _ _
+      (Support.zeroOutsideSupport Ambient.topology (TestOperations.jet d f) x
+        (\fun (member: _) => outside (TestOperations.jetSupport d f x member))) }
+    "=" _ "by" { Laws.fieldMulZeroRight _ }
+  };
+\definition momentCompact[f: Tests.Test][k: N.Nat^][d: Directions]:
+  Sets.IsCompactIn Ambient.topology (Support.support Ambient.topology (Integrability.moment (smoothTest f) k d)) :=
+  Support.compactSupportWithin Ambient.topology (Integrability.moment (smoothTest f) k d) (Support.support Ambient.topology f)
+    (Lp.smoothCompactLaws f).compact
+    (Support.supportWithinClosed Ambient.topology (Integrability.moment (smoothTest f) k d) (Support.support Ambient.topology f)
+      (Support.supportClosed Ambient.topology f) (momentVanishing f k d));
+\definition rapidTest[f: Tests.Test]: Fourier.Rapid (smoothTest f) :=
+  \fun (k: N.Nat^)(d: Directions) => \block {
+    \let moment: Point -> Real.Real := Integrability.moment (smoothTest f) k d \then
+    \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (moment x)) b })
+      \by Measurability.absoluteBound moment
+        (Measurability.smoothContinuous moment (Integrability.momentSmooth (smoothTest f) k d)) (momentCompact f k d) \then
+    \return Logic.existsIntro[Real.Real, { b: Real.Real \where \forall (x: Point) -> R.Le (Fourier.weighted (smoothTest f) k d x) b }] b
+      (\fun (x: Point) => R.leReplaceLeft _ _ _ (Integrability.weightedAbsolute k x (Fourier.value (Fourier.jet (smoothTest f) d) x))
+        ((\bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (moment x)) b }, b)) x))
+  };
+\definition schwartz[f: Tests.Test]: Fourier.Schwartz :=
+  \into[Fourier.Function](smoothTest f, Fourier.Schwartz) \by { rapidTest f };
+\structure ComplexTest: \Set := {
+  realPart: LocalTests.Test,
+  imaginaryPart: LocalTests.Test,
+};
+\definition lift[f: ComplexTest]: Schwartz.Function :=
+  Schwartz.Function { real := schwartz f.realPart, imaginary := schwartz f.imaginaryPart, };

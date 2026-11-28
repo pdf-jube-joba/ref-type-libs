@@ -1,0 +1,71 @@
+\import Normal.At[x := x] \as Geometry;
+\import Geometry.Quotient[] \as Quotient;
+\import Geometry.Splitting[] \as Splitting;
+\import manifolds.Tangent[n := n].On[M := M] \as Tangent;
+\definition N: \Set := Normal.Fiber x;
+\definition fiber: Linear.VectorSpace N := Normal.fiberSpace x;
+\import Linear.DirectSum[V := Tangent.Vector x,W := N,left := Tangent.space x,right := fiber] \as Sum;
+\import Linear.Isomorphism[V := Sum.Carrier,W := E.Vector,source := Sum.space,target := E.space] \as Splittings;
+\import Linear.Linear[V := E.Vector,W := N,source := E.space,target := fiber] \as Project;
+\import Linear.Linear[V := N,W := E.Vector,source := fiber,target := E.space] \as Include;
+\import Linear.Linear[V := N,W := N,source := fiber,target := fiber] \as Maps;
+\import Linear.Isomorphism[V := N,W := N,source := fiber,target := fiber] \as Isomorphisms;
+\definition projection: Project.Map := Quotient.projection;
+\definition inclusion: Include.Map := Include.Map {
+  apply := \fun (v: N) => v,preservesAdd := \fun (v,w: N) => \refl(E.space.add v w),
+  preservesScale := \fun (a: R.Real)(v: N) => \refl(E.space.smul a v)
+};
+\definition components[w: E.Vector]: Sum.Carrier := Splitting.isomorphism.backward.apply w;
+\definition projectionDot[v: N][w: E.Vector]: E.dot v w = E.dot v (projection.apply w) :=
+  eq_reason_in!{{R.Real} _
+    "=" _ "by" { congr!{{E.Vector} {R.Real}} (E.dot v) _ _
+      (sym!{{E.Vector}} _ _ ((Splittings.laws Splitting.isomorphism).rightInverse w)) }
+    "=" _ "by" { E.form.addRight v (Geometry.differential.apply (Sum.first (components w))) (projection.apply w) }
+    "=" _ "by" { congr!{{R.Real} {R.Real}}
+      (\fun (a: R.Real) => R.add a (E.dot v (projection.apply w))) _ _
+      ((\bysub(E.Vector,Geometry.subspace.carrier,v)) (Sum.first (components w))) }
+    "=" _ "by" { dedekind_reals.DedekindReal[].Arithmetic[].Prop[].addZeroLeft _ }
+  };
+\import Project.Composition[U := E.Vector,domain := E.space] \as ActionToNormal;
+\import Project.Composition[U := N,domain := fiber] \as NormalIn;
+\definition projectedAction: Project.Map := ActionToNormal.compose projection (lift.action x);
+\definition normalMap: Maps.Map := NormalIn.compose projectedAction inclusion;
+\definition kernel[v: N][vanishes: normalMap.apply v = fiber.zero]: v = fiber.zero :=
+  boundary_manifolds.Refinement[A := E.Vector].equality Geometry.subspace.carrier v fiber.zero
+    (lift.definite x v (eq_reason_in!{{R.Real} _
+      "=" _ "by" { projectionDot v ((lift.action x).apply v) }
+      "=" _ "by" { congr!{{N} {R.Real}} (\fun (w: N) => E.dot v w) _ _ vanishes }
+      "=" _ "by" { E.form.zeroRight v }
+    }));
+\definition injective[v,w: N]: normalMap.apply v = normalMap.apply w -> v = w :=
+  Maps.injectiveOfZeroKernel normalMap kernel v w;
+\module Frame(patch: Normal.Local,inside: Charts.Contains patch.chart x);
+\definition onto[w: N]: \exists (v: N \where normalMap.apply v = w) := \block {
+  \takefrom patch: \Cast[Normal.Local] ({ p: Normal.Local \where Charts.Contains p.chart x }) \by Normal.covers x \then
+  \let inside: Charts.Contains patch.chart x := \bysub(Normal.Local,{ p: Normal.Local \where Charts.Contains p.chart x },patch) \then
+  \return Frame[patch := patch,inside := inside].onto w
+};
+\definition isomorphism: Isomorphisms.Isomorphism :=
+  Isomorphisms.OfBijective[f := normalMap].isomorphism injective onto;
+\definition leftInverse[v: N]: isomorphism.backward.apply (normalMap.apply v) = v := (Isomorphisms.laws isomorphism).leftInverse v;
+\definition rightInverse[v: N]: normalMap.apply (isomorphism.backward.apply v) = v := (Isomorphisms.laws isomorphism).rightInverse v;
+\import Include.Composition[U := E.Vector,domain := E.space] \as FromNormal;
+\import Maps.Composition[U := E.Vector,domain := E.space] \as Rescale;
+\import Endomorphisms.Composition[U := E.Vector,domain := E.space] \as EndComposition;
+\definition directNormal: End.LinearMap := FromNormal.compose inclusion projectedAction;
+\definition inverseNormal: End.LinearMap := FromNormal.compose inclusion (Rescale.compose isomorphism.backward projection);
+\definition adjusted: End.LinearMap :=
+  EndComposition.compose (lift.action x) (FromNormal.compose inclusion (Rescale.compose isomorphism.backward projection));
+\definition projectionIdentity[v: N]: projection.apply v = v := Quotient.normalRetraction v;
+\definition preimage[v: N]: isomorphism.backward.apply (projection.apply v) = isomorphism.backward.apply v :=
+  congr!{{N} {N}} isomorphism.backward.apply _ _ (Quotient.normalRetraction v);
+\definition adjustedProjection[v: N]: projection.apply (adjusted.apply v) = v :=
+  trans!{{N}} _ _ _
+    (congr!{{N} {N}} normalMap.apply _ _ (preimage v))
+    (rightInverse v);
+\definition energy[v: N]: E.dot v (adjusted.apply v) = E.squared v :=
+  trans!{{R.Real}} _ _ _ (projectionDot v (adjusted.apply v))
+    (congr!{{N} {R.Real}} (\fun (w: N) => E.dot v w) _ _ (adjustedProjection v));
+\definition reinstates[v: N]: adjusted.apply (normalMap.apply v) = (lift.action x).apply v :=
+  congr!{{N} {E.Vector}} (\fun (w: N) => (lift.action x).apply w) _ _
+    (trans!{{N}} _ _ _ (preimage (normalMap.apply v)) (leftInverse v));
