@@ -68,6 +68,8 @@ The real and complex spaces in dimension (n) are the rank-one Grassmannians in a
 | `ComplexLineSphere.DiskOrientation.StandardCylinder.OrderedCover.BoundarySign` | Reflecting the boundary circle to match the order of the covers pulls its chosen integral class to the negative of the unreflected pullback |
 | `ComplexLineSphere.DiskOrientation.Cover.MiddleColumn` | The direct sums of the relative, absolute, and boundary cochains on the two cover sets form a short exact sequence |
 | `ComplexLineSphere.DiskOrientation.Cover.Restriction`, `MiddleColumn.ProjectionLaw`, and `RightColumn.ProjectionLaw` | The projections on the two cover sets and their intersection are induced by boundary inclusion |
+| `ComplexLineSphere.DiskOrientation.Cover.ConnectingSigns` | The commutative diagram of relative, absolute, and boundary cochains gives opposite signs to the two composites of connecting maps |
+| `ComplexLineSphere.DiskOrientation.Cover.PairSign` | A negative boundary connecting class gives the positive relative connecting class after restriction to the two-set cover |
 | `ComplexLineSphere.DiskOrientation.Refinement.With` | Cohomological Mayer–Vietoris connecting maps commute with maps of two-set covers, including comparison with the whole cohomology |
 | `ComplexLineSphere.DiskOrientation.RankTwo.BottomSign` | On the boundary of the rank-two cylinder disk, the ordinary Mayer–Vietoris connecting class is the negative of the restriction of the unreflected circle generator |
 | `RealPlane.ModTwo` | The Euler generator and its square pull back to the two distinguished positive-degree classes of the real projective plane model |
