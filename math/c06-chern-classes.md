@@ -7,6 +7,53 @@
 - Prove naturality, normalization, rank vanishing, and the Whitney sum formula.
 - Use splitting to prove dual, conjugate, tensor, and exterior-power formulas; compute values for line bundles and projective spaces.
 
+## Projective-relation construction
+
+The `chern_classes` package constructs integral Chern classes for continuous
+positive-rank complex orthogonal projector families on finite CW bases.
+In `Complex.Over`, the exponent `j` in the projective basis indexes the
+class of order `r - j` in degree `2(r - j)`, where `r` is the rank.
+`InDegree` selects the class by its positive order, and `zeroClass` is the
+unit in degree zero.
+
+The construction takes the coordinates of the first power outside the C05
+basis, transports each summand to its nonnegative degree, and passes from
+the empty-pair model to ordinary integral cohomology. For the Euler
+generator `u` of the tautological line, the coefficient on the right of
+the equation for `u^r` is `(-1)^(r-j+1) c_(r-j)` at exponent `j`.
+`Relation` gives the finite sum of the shifted pullback cup terms,
+proves the equation, and proves that it uniquely determines the signed
+classes.
+
+`Naturality` uses the C05 comparison square for empty pairs to transport
+the relation along a continuous map of finite CW bases. Taking the
+coordinate in each projective summand and applying the empty-pair
+comparison proves ordinary cohomological pullback of the class.
+
+## Rank-one normalization and rank bounds
+
+For a complex line with projector family `P`, C05 has a single projective
+summand, at exponent zero. In `Line.Over`, the C06 relation becomes
+`π* c₁ = u` in ordinary integral cohomology. The continuous section
+`x ↦ (x, P(x))` of the projective projection pulls the tautological
+classifier back to `P`. Pullback along the section identifies `c₁` with
+the Euler class of the given complex line, defined by pulling back the
+universal Euler generator along `P`.
+
+`Complex.Over.Orders` gives the class in degree `2j` for every order `j`.
+It agrees with the projective-relation class in positive orders through
+the rank, is the unit at order zero, and vanishes above the rank.
+`ZeroRank.Over` gives the unit at order zero and zero in every positive
+order for a rank-zero projector family. The pullback laws hold in every
+order for both constructions.
+
+## Remaining work
+
+Prove independence of the projector representation and the Whitney sum
+formula. The splitting formulas and projective-space computations remain
+open in this package.
+
+
 ## Dependencies
 
 - [C05 Projective bundle theorem and splitting principle](c05-projective-bundle.md)

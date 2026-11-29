@@ -68,9 +68,16 @@
     | real: Scalars.realAbsolute z
     | imaginary: Scalars.imaginaryAbsolute z
   };
-\definition scalarEstimate[A: WholeDomain.Symbol m][part: Spatial.Component][h, f: Tests.Test]:
-  Sets.Subset (Bumps.support f) K -> G.JetBound (wave A part h f) Directions::nil :=
-  \fun (within: _) => \block {
+\import lp_spaces.Powers[].Algebra[] \as Nonnegative;
+\definition ScalarControl[A: WholeDomain.Symbol m][part: Spatial.Component][h: Tests.Test][C: Tests.Nonnegative]: \Prop :=
+  \forall (f: Tests.Test) -> Sets.Subset (Bumps.support f) K ->
+  \forall (bnd: Tests.Nonnegative) -> (\forall (x: Point) -> R.Le (Product.abs (f x)) bnd) ->
+    G.pointBound (wave A part h f) Directions::nil (Nonnegative.product C bnd);
+\module Scalar(A: WholeDomain.Symbol m, part: Spatial.Component, h: Tests.Test, B, C0: Tests.Nonnegative,
+  symbolBound: WholeDomain.JetEstimate m A K Directions::nil Directions::nil r c B,
+  hBound: \forall (x: Point) -> R.Le (Product.abs (h x)) C0);
+\definition uniformScalar[A: WholeDomain.Symbol m][part: Spatial.Component][h: Tests.Test]:
+  \exists (C: Tests.Nonnegative \where ScalarControl A part h C) := \block {
     \let whole: WholeDomain.CompactIn K := Logic.And[_, _]::# compact (\fun (x: Point)(inK: _) => \refl(x)) \then
     \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where
       WholeDomain.JetEstimate m A K Directions::nil Directions::nil r c b })
@@ -78,50 +85,18 @@
     \let symbolBound: WholeDomain.JetEstimate m A K Directions::nil Directions::nil r c B :=
       \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where WholeDomain.JetEstimate m A K Directions::nil Directions::nil r c b }, B) \then
     \takefrom C0: \Cast[Tests.Nonnegative] ({ v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (h x)) v }) \by TestJets.scalarBound h \then
+    \return Scalar[A := A, part := part, h := h, B := B, C0 := C0, symbolBound := symbolBound,
+      hBound := \bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (h x)) v }, C0)].existsControl
+  };
+\definition scalarEstimate[A: WholeDomain.Symbol m][part: Spatial.Component][h, f: Tests.Test]:
+  Sets.Subset (Bumps.support f) K -> G.JetBound (wave A part h f) Directions::nil :=
+  \fun (within: _) => \block {
+    \takefrom C: \Cast[Tests.Nonnegative] ({ v: Tests.Nonnegative \where ScalarControl A part h v }) \by uniformScalar A part h \then
     \takefrom D0: \Cast[Tests.Nonnegative] ({ v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (f x)) v }) \by TestJets.scalarBound f \then
-    \let C: Real.Real := Real.mul C0 D0 \then
-    \let Cpositive: R.Le Real.zero C := Laws.fieldMulNonnegative _ _ (Exponents.baseNonnegative C0) (Exponents.baseNonnegative D0) \then
-    \let constant: Tests.Nonnegative := \into[Real.Real](Real.mul C B, Tests.Nonnegative) \by {
-      Laws.fieldMulNonnegative _ _ Cpositive (Exponents.baseNonnegative B)
-    } \then
-    \return Logic.existsIntro[Tests.Nonnegative, { v: Tests.Nonnegative \where G.pointBound (wave A part h f) Directions::nil v }] constant
-      (\fun (y, xi, x: Point) => Logic.orElim (Sets.Member K x) (Logic.Not (Sets.Member K x))
-        (R.Le (Product.abs (wave A part h f y xi x)) (Real.mul constant (weight m xi)))
-        (Classical.excludedMiddle (Sets.Member K x))
-        (\fun (inK: Sets.Member K x) => \block {
-          \let z: Complex.Complex := value WholeDomain.domain A (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c \then
-          \let t: Real.Real := Product.abs (Spatial.project part z) \then
-          \let w: Real.Real := weight m xi \then
-          \let aBound: R.Le t (Real.mul B w) := R.leTrans _ _ _ (projectionBound z part)
-            (R.leReplaceRight _ _ _
-              (congr!{Real.Real Real.Real} (\fun (p: Real.Real) => Real.mul B (weight p xi)) _ _ (decreaseZero m))
-              (symbolBound (Whole.point x) inK (Whole.point xi))) \then
-          \let factorBound: R.Le (Real.mul (Product.abs (h (Coordinates.subPoint x y))) (Product.abs (f x))) C :=
-            R.leTrans _ _ _
-              (Estimates.mulMonotone (Product.abs (h (Coordinates.subPoint x y))) _ _ (Product.absNonnegative (h (Coordinates.subPoint x y)))
-                ((\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (f x)) v }, D0)) x))
-              (R.leReplace _ _ _ _ (Laws.fieldMulComm D0 _) (Laws.fieldMulComm D0 C0)
-                (Estimates.mulMonotone D0 _ _ (Exponents.baseNonnegative D0)
-                  ((\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (h x)) v }, C0)) (Coordinates.subPoint x y)))) \then
-          \let expand: Product.abs (wave A part h f y xi x) =
-            Real.mul t (Real.mul (Product.abs (h (Coordinates.subPoint x y))) (Product.abs (f x))) :=
-            eq_reason_in!{Real.Real _
-              "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _ (agrees A h f x y xi part) }
-              "=" _ "by" { Product.absProduct (Spatial.project part z) (Real.mul (h (Coordinates.subPoint x y)) (f x)) }
-              "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul t) _ _ (Product.absProduct (h (Coordinates.subPoint x y)) (f x)) }
-            } \then
-          \return R.leReplace _ _ _ _ (sym!{Real.Real} _ _ expand) (sym!{Real.Real} _ _ (Laws.fieldMulAssoc C B w))
-            (R.leTrans _ _ _
-              (R.leReplaceRight _ _ _ (Laws.fieldMulComm t C) (Estimates.mulMonotone t _ _ (Product.absNonnegative (Spatial.project part z)) factorBound))
-              (Estimates.mulMonotone C _ _ Cpositive aBound))
-        })
-        (\fun (outside: _) => R.leReplaceLeft _ _ _
-          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
-            (congr!{Real.Real Real.Real} Product.abs _ _
-              (Support.zeroOutsideSupport Ambient.topology (wave A part h f y xi) x
-                (\fun (present: _) => outside (within x (support A part h f y xi x present)))))
-            (Distance.distanceSelf Real.zero)))
-          (Laws.fieldMulNonnegative constant (weight m xi) (Exponents.baseNonnegative constant) (G.positiveWeight xi))))
+    \return Logic.existsIntro[Tests.Nonnegative, { v: Tests.Nonnegative \where G.pointBound (wave A part h f) Directions::nil v }]
+      (Nonnegative.product C D0)
+      ((\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where ScalarControl A part h v }, C)) f within D0
+        (\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (f x)) v }, D0)))
   };
 \definition jetEstimate[part: Spatial.Component]: \forall (d: Directions)(A: WholeDomain.Symbol m)(h, f: Tests.Test) ->
   Sets.Subset (Bumps.support f) K -> G.JetBound (wave A part h f) d :=

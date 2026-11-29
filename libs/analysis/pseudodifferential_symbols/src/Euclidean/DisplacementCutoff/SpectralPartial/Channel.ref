@@ -1,0 +1,62 @@
+\import \parent.\parent.TransposeDecay[m := m, a := a, r := r, c := c] \as Decay;
+\import Decay.FourierFormula[] \as Formula;
+\import Smoothing.Separated[] \as Separated;
+\definition test[part: Spatial.Component]: Tests.Test := Products.multiply (Decay.coefficient xi part) (local f);
+\definition coefficientValue[x: Point]: \forall (part: Spatial.Component) ->
+  Decay.coefficient xi part (Whole.point x) = Spatial.project part (Formula.symbol x xi) :=
+  \induction (part: Spatial.Component) \return Decay.coefficient xi part (Whole.point x) = Spatial.project part (Formula.symbol x xi) \with {
+    | real: \refl(Complex.re (Formula.symbol x xi))
+    | imaginary: \refl(Complex.im (Formula.symbol x xi))
+  };
+\definition testValue[x: Point][part: Spatial.Component]:
+  test part x = Real.mul (f x) (Spatial.project part (Formula.symbol x xi)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Products.Product[g := Decay.coefficient xi part].value (local f) (Whole.point x) }
+    "=" _ "by" { Laws.fieldMulComm (Decay.coefficient xi part (Whole.point x)) (f x) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (f x)) _ _ (coefficientValue x part) }
+  };
+\definition input: Schwartz.Function :=
+  Schwartz.Function { real := Inputs.schwartz (test Spatial.Component::real), imaginary := Inputs.schwartz (test Spatial.Component::imaginary) };
+\definition inputValue[x: Point]: Schwartz.value input x = C.scale (f x) (Formula.symbol x xi) :=
+  ComplexLaws.ext _ _ (testValue x Spatial.Component::real) (testValue x Spatial.Component::imaginary);
+\definition opposite[x, y: Point]: Coordinates.negPoint (Coordinates.subPoint x y) = Coordinates.subPoint y x :=
+  Separated.pointEqual _ _ (\fun (i: Coordinate) => Algebra.negSub (x i) (y i));
+\definition reflectedDisplacement[x, y: Point]: Coordinates.subPoint Coordinates.origin (RealConvolution.difference y x) = Coordinates.subPoint x y :=
+  Separated.pointEqual _ _ (\fun (i: Coordinate) => eq_reason_in!{Real.Real _
+    "=" _ "by" { Laws.addZeroLeft (Real.neg (RealConvolution.difference y x i)) }
+    "=" _ "by" { congr!{Point Real.Real} (\fun (w: Point) => Real.neg (w i)) _ _ (RealConvolution.subtract y x) }
+    "=" _ "by" { Algebra.negSub (y i) (x i) }
+  });
+\definition phaseDisplacement[x, y: Point]: Kernel.value (RealConvolution.difference y x) xi = Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Point Complex.Complex} (\fun (w: Point) => Kernel.value w xi) _ _ (RealConvolution.subtract y x) }
+    "=" _ "by" { congr!{Point Complex.Complex} (\fun (w: Point) => Kernel.value w xi) _ _ (sym!{Point} _ _ (opposite x y)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Formula.phaseNegative (Coordinates.subPoint x y) xi) }
+  };
+\definition waveAt[x, y: Point]: Schwartz.value wave (RealConvolution.difference y x) =
+  C.scale (b (Coordinates.subPoint x y)) (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi)) :=
+  trans!{Complex.Complex} _ _ _ (waveValue (RealConvolution.difference y x))
+    (congr!{Real.Real Complex.Complex Complex.Complex} C.scale _ _ _ _
+      (congr!{Point Real.Real} (\fun (z: Point) => b z) _ _ (reflectedDisplacement x y)) (phaseDisplacement x y));
+\definition integrand[x, y: Point]: Convolution.section input wave y x = Formula.section f y xi x :=
+  \block {
+    \let s: Complex.Complex := Formula.symbol x xi \then
+    \let p: Complex.Complex := Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi) \then
+    \let h: Real.Real := b (Coordinates.subPoint x y) \then
+    \return eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _ (inputValue x) (waveAt x y) }
+      "=" _ "by" { Scalars.scaleRight h (C.scale (f x) s) p }
+      "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.scaleMulLeft h (C.scale (f x) s) p) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z p) _ _ (Scalars.scaleCompose h (f x) s) }
+      "=" _ "by" { sym!{Complex.Complex} _ _ (Formula.sectionValue f x y xi) }
+    }
+  };
+\definition function: Schwartz.Function := Convolution.function wave input;
+\definition pointwise[y: Point]: Schwartz.value function y = Decay.spectralTerm f y xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Convolution.commutative wave input y }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Convolution.integral input wave y) }
+    "=" _ "by" { IntegralLaws.integralPointwise (Convolution.section input wave y) (Formula.section f y xi)
+      (\fun (x: Point) => integrand x y) }
+    "=" _ "by" { Formula.integral f y xi }
+  };

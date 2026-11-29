@@ -19,6 +19,14 @@
 \definition add[g, h: Family]: Family := \fun (y, xi: Point) => TestOps.add (g y xi) (h y xi);
 \definition scale[t: Real.Real][g: Family]: Family := \fun (y, xi: Point) => TestOps.scale t (g y xi);
 \definition partial[g: Family][i: Coordinate]: Family := \fun (y, xi: Point) => TestOps.partial (g y xi) i;
+\definition addPointBound[g, h: Family][d: Directions][B, C: Tests.Nonnegative]: pointBound g d B -> pointBound h d C -> pointBound (add g h) d (total B C) :=
+  \fun (left: _)(right: _) => (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
+        (sym!{Real.Real} _ _ (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _
+          (TestOps.jetAdd d (g y xi) (h y xi))))
+        (sym!{Real.Real} _ _ (Algebra.mulAddRight B C (weight m xi)))
+        (R.leTrans _ _ _
+          (Products.triangle (TestOps.jet d (g y xi) x) (TestOps.jet d (h y xi) x))
+          (Estimates.addLe _ _ _ _ (left y xi x) (right y xi x))));
 \definition addBound[g, h: Family][d: Directions]: JetBound g d -> JetBound h d -> JetBound (add g h) d :=
   \fun (L: JetBound g d)(R0: JetBound h d) => \block {
     \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where pointBound g d b }) \by L \then
@@ -26,27 +34,27 @@
     \let left: pointBound g d B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound g d b }, B) \then
     \let right: pointBound h d C := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound h d b }, C) \then
     \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound (add g h) d b }] (total B C)
-      (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
-        (sym!{Real.Real} _ _ (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _
-          (TestOps.jetAdd d (g y xi) (h y xi))))
-        (sym!{Real.Real} _ _ (Algebra.mulAddRight B C (weight m xi)))
-        (R.leTrans _ _ _
-          (Products.triangle (TestOps.jet d (g y xi) x) (TestOps.jet d (h y xi) x))
-          (Estimates.addLe _ _ _ _ (left y xi x) (right y xi x))))
+      (addPointBound g h d B C left right)
   };
-\definition scaleBound[t: Real.Real][g: Family][d: Directions]: JetBound g d -> JetBound (scale t g) d :=
-  \fun (given: JetBound g d) => \block {
-    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where pointBound g d b }) \by given \then
-    \let own: pointBound g d B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound g d b }, B) \then
-    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound (scale t g) d b }] (times t B)
-      (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
+\definition scalePointBound[t: Real.Real][g: Family][d: Directions][B: Tests.Nonnegative]: pointBound g d B -> pointBound (scale t g) d (times t B) :=
+  \fun (own: _) => (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
         (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
           (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _
             (TestOps.jetScale d t (g y xi)))
           (Product.absProduct t (TestOps.jet d (g y xi) x))))
         (sym!{Real.Real} _ _ (Laws.fieldMulAssoc (Product.abs t) B (weight m xi)))
-        (Estimates.mulMonotone (Product.abs t) _ _ (Product.absNonnegative t) (own y xi x)))
+        (Estimates.mulMonotone (Product.abs t) _ _ (Product.absNonnegative t) (own y xi x)));
+\definition scaleBound[t: Real.Real][g: Family][d: Directions]: JetBound g d -> JetBound (scale t g) d :=
+  \fun (given: JetBound g d) => \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where pointBound g d b }) \by given \then
+    \let own: pointBound g d B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound g d b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound (scale t g) d b }] (times t B)
+      (scalePointBound t g d B own)
   };
+\definition partialPointBound[g: Family][i: Coordinate][d: Directions][B: Tests.Nonnegative]: pointBound g (Directions::cons i d) B -> pointBound (partial g i) d B :=
+  \fun (own: _) => (\fun (y, xi, x: Point) => R.leReplaceLeft _ _ _
+        (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _ (TestJets.jetPartialCommute d (g y xi) i))
+        (own y xi x));
 \definition partialBound[g: Family][i: Coordinate][d: Directions]:
   JetBound g (Directions::cons i d) -> JetBound (partial g i) d :=
   \fun (given: _) => \block {
@@ -54,9 +62,7 @@
     \let own: pointBound g (Directions::cons i d) B :=
       \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound g (Directions::cons i d) b }, B) \then
     \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound (partial g i) d b }] B
-      (\fun (y, xi, x: Point) => R.leReplaceLeft _ _ _
-        (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _ (TestJets.jetPartialCommute d (g y xi) i))
-        (own y xi x))
+      (partialPointBound g i d B own)
   };
 \definition sum[g, h: Family]: Controlled[g] -> Controlled[h] -> Controlled[add g h] :=
   \fun (left: Controlled[g])(right: Controlled[h]) => Controlled[add g h] {
@@ -75,13 +81,15 @@
     jets := \fun (d: Directions) => partialBound g i d (law.jets (Directions::cons i d)),
   };
 \definition zero: Family := \fun (y, xi: Point) => TestOps.zero;
+\definition zeroPointBound[d: Directions]: pointBound zero d (\into[Real.Real](Real.zero, Tests.Nonnegative) \by { R.leRefl Real.zero }) :=
+  \fun (y, xi, x: Point) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} Product.abs _ _ (congr!{Tests.Test Real.Real} (\fun (v: Tests.Test) => v x) _ _ (TestOps.jetZero d)))
+        (Distance.distanceSelf Real.zero)))
+      (sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (weight m xi))) (R.leRefl Real.zero);
 \definition zeroControlled: Controlled[zero] := Controlled[zero] {
   support := \fun (y, xi, x: Point)(inside: _) => Logic.falseElim (Sets.Member K x) (TestOps.zeroSupport x inside),
   jets := \fun (d: Directions) => Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound zero d b }]
     (\into[Real.Real](Real.zero, Tests.Nonnegative) \by { R.leRefl Real.zero })
-    (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
-      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
-        (congr!{Real.Real Real.Real} Product.abs _ _ (congr!{Tests.Test Real.Real} (\fun (v: Tests.Test) => v x) _ _ (TestOps.jetZero d)))
-        (Distance.distanceSelf Real.zero)))
-      (sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (weight m xi))) (R.leRefl Real.zero)),
+    (zeroPointBound d),
 };
