@@ -1,0 +1,95 @@
+\import Fourier.Polynomial[] \as P;
+\import \parent.DifferentialSymbols[] \as Basic;
+
+\definition differential[j: Coordinate][u: Schwartz.Function]: Schwartz.Function :=
+  Schwartz.scale (C.neg C.i) (Schwartz.partial u j);
+\definition differentialTransform[j: Coordinate][u: Schwartz.Function][xi: Point]:
+  FourierTransform.function (differential j u) xi = C.scale (xi j) (FourierTransform.function u xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { TransformLaws.scalar (C.neg C.i) (Schwartz.partial u j) xi }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _
+      (TransformLaws.spatialDerivative u xi j) }
+    "=" _ "by" { Basic.cancelRotation (xi j) (FourierTransform.function u xi) }
+  };
+
+\definition frequencyProduct[u: Schwartz.Function]: P.Expression -> Schwartz.Function :=
+  \induction (p: P.Expression) \return Schwartz.Function \with {
+    | constant: \fun (c: Real.Real) => Schwartz.realScale c u
+    | add: \fun (p: P.Expression)(left: Schwartz.Function)(q: P.Expression)(right: Schwartz.Function) => Schwartz.add left right
+    | scale: \fun (c: Real.Real)(p: P.Expression)(previous: Schwartz.Function) => Schwartz.realScale c previous
+    | coordinate: \fun (j: Coordinate)(p: P.Expression)(previous: Schwartz.Function) => Schwartz.coordinate previous j
+  };
+\definition action[u: Schwartz.Function]: P.Expression -> Schwartz.Function :=
+  \induction (p: P.Expression) \return Schwartz.Function \with {
+    | constant: \fun (c: Real.Real) => Schwartz.realScale c u
+    | add: \fun (p: P.Expression)(left: Schwartz.Function)(q: P.Expression)(right: Schwartz.Function) => Schwartz.add left right
+    | scale: \fun (c: Real.Real)(p: P.Expression)(previous: Schwartz.Function) => Schwartz.realScale c previous
+    | coordinate: \fun (j: Coordinate)(p: P.Expression)(previous: Schwartz.Function) => differential j previous
+  };
+
+\definition frequencyProductValue[u: Schwartz.Function][xi: Point]: \forall (p: P.Expression) ->
+  Schwartz.value (frequencyProduct u p) xi = C.scale (Fourier.value (P.function p) xi) (Schwartz.value u xi) :=
+  \induction (p: P.Expression) \return
+    Schwartz.value (frequencyProduct u p) xi = C.scale (Fourier.value (P.function p) xi) (Schwartz.value u xi) \with {
+    | constant: \fun (c: Real.Real) => \refl(C.scale c (Schwartz.value u xi))
+    | add: \fun (p: P.Expression)(left: _)(q: P.Expression)(right: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { Schwartz.jetAdd (frequencyProduct u p) (frequencyProduct u q) Directions::nil xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ left right }
+      "=" _ "by" { Scalars.scaleAdd (Fourier.value (P.function p) xi) (Fourier.value (P.function q) xi) (Schwartz.value u xi) }
+    }
+    | scale: \fun (c: Real.Real)(p: P.Expression)(previous: _) => trans!{Complex.Complex} _ _ _
+      (congr!{Complex.Complex Complex.Complex} (C.scale c) _ _ previous)
+      (Scalars.scaleCompose c (Fourier.value (P.function p) xi) (Schwartz.value u xi))
+    | coordinate: \fun (j: Coordinate)(p: P.Expression)(previous: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { Schwartz.coordinateValue (frequencyProduct u p) j xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (xi j)) _ _ previous }
+      "=" _ "by" { Scalars.scaleCompose (xi j) (Fourier.value (P.function p) xi) (Schwartz.value u xi) }
+    }
+  };
+\definition actionTransform[u: Schwartz.Function][xi: Point]: \forall (p: P.Expression) ->
+  FourierTransform.function (action u p) xi = C.scale (Fourier.value (P.function p) xi) (FourierTransform.function u xi) :=
+  \induction (p: P.Expression) \return
+    FourierTransform.function (action u p) xi = C.scale (Fourier.value (P.function p) xi) (FourierTransform.function u xi) \with {
+    | constant: \fun (c: Real.Real) => TransformLaws.realScalar c u xi
+    | add: \fun (p: P.Expression)(left: _)(q: P.Expression)(right: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { TransformLaws.addition (action u p) (action u q) xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ left right }
+      "=" _ "by" { Scalars.scaleAdd (Fourier.value (P.function p) xi) (Fourier.value (P.function q) xi) (FourierTransform.function u xi) }
+    }
+    | scale: \fun (c: Real.Real)(p: P.Expression)(previous: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { TransformLaws.realScalar c (action u p) xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale c) _ _ previous }
+      "=" _ "by" { Scalars.scaleCompose c (Fourier.value (P.function p) xi) (FourierTransform.function u xi) }
+    }
+    | coordinate: \fun (j: Coordinate)(p: P.Expression)(previous: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { differentialTransform j (action u p) xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (xi j)) _ _ previous }
+      "=" _ "by" { Scalars.scaleCompose (xi j) (Fourier.value (P.function p) xi) (FourierTransform.function u xi) }
+    }
+  };
+\definition agreement[p: P.Expression][u: Schwartz.Function][x: Position]:
+  inverseIntegral (Integrability.complex (frequencyProduct (Transform.value u) p)) x = Schwartz.value (action u p) x :=
+  eq_reason_in!{Complex.Complex _
+    "=" { inverseIntegral (Integrability.complex (Transform.value (action u p))) x } "by" {
+      congr!{Complex.Complex Complex.Complex} (C.scale (Normalization.inverse n)) _ _
+        (transformPointwise (Integrability.complex (frequencyProduct (Transform.value u) p))
+          (Integrability.complex (Transform.value (action u p))) (Coordinates.negPoint x)
+          (\fun (xi: Point) => trans!{Complex.Complex} _ _ _
+            (frequencyProductValue (Transform.value u) xi p) (sym!{Complex.Complex} _ _ (actionTransform u xi p))))
+    }
+    "=" _ "by" { Inversion.theorem (action u p) x }
+  };
+
+\module LocalComplex;
+\import LocalComplex[] \as Local;
+\structure Term: \Set := {
+  polynomial: P.Expression,
+  coefficient: Row -> Column -> Local.Function,
+};
+\definition symbolValue[k: N.Nat^][terms: Fin.Fin k -> Term][x: Position][r: Row][c: Column][xi: Point]: Complex.Complex :=
+  complexSum k (\fun (j: Fin.Fin k) => C.scale (Fourier.value (P.function (terms j).polynomial) xi)
+    (Local.value ((terms j).coefficient r c) x));
+\module Separated(k: N.Nat^, terms: Fin.Fin k -> Term, m: Real.Real, a: Symbol m,
+  represented: \forall (x: Position)(r: Row)(c: Column)(xi: Point) ->
+    value domain a (ProductDomain.joinPoint x (Whole.point xi)) r c = symbolValue k terms x r c xi);
+\module SpatialCoordinate(j: Coordinate);
