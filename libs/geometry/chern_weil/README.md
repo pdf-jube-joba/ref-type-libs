@@ -16,13 +16,15 @@ Curvature and trace forms for smooth real vector bundles with connection.
 | `Global.On.Family.Of.Curvature` | Bundle curvature assembled from the local matrices and their overlap laws, with the Bianchi identity in every bundle chart |
 | `Global.On.Family.Of.Curvature.TraceForm` | The global closed form `tr(F)` and its de Rham class |
 | `Global.On.Family.Of.Curvature.QuadraticTrace` | The global closed form `tr(F ∧ F)`, its de Rham class, and closed evaluations of quadratic trace polynomials |
+| `Global.On.Family.Of.Curvature.QuadraticTrace.Pontryagin` | Closed real first Pontryagin form, its coordinate formula, and its de Rham class |
 | `Global.On.Family.Of.Curvature.QuadraticTrace.SecondChern` | Closed unnormalized second Chern polynomial and its de Rham class |
 | `Global.On.Family.Of.Transgression` | The trace of the connection difference as a primitive of the difference of the degree-two trace forms, and connection independence of their classes |
 | `Global.On.Family.Of.Transgression.TraceSquare` | Global primitive for the difference of `tr(F) ∧ tr(F)` and equality of its de Rham classes |
 | `Global.On.Family.Of.Transgression.QuadraticTrace` | Global primitive for the difference of `tr(F ∧ F)` and equality of its de Rham classes |
 | `Global.On.Family.Of.Transgression.SecondChern` | Global primitive for the second Chern polynomial difference and connection independence of its class |
-| `Pullback.Between.Family.Of.Naturality` | Pullback of the trace forms, the second Chern polynomial, and their de Rham classes along smooth maps |
-| `Pullback.Between.Family.Of.Transgression` | Pullback of the trace and second Chern polynomial primitives along smooth maps |
+| `Global.On.Family.Of.Transgression.Pontryagin` | Scaled trace-of-curvature-square primitive and connection independence of the first Pontryagin class |
+| `Pullback.Between.Family.Of.Naturality` | Pullback of the trace forms, the second Chern polynomial, the first Pontryagin form, and their de Rham classes |
+| `Pullback.Between.Family.Of.Transgression` | Pullback of the trace, second Chern polynomial, and first Pontryagin primitives |
 
 The local curvature and covariant derivative use the convention (D_A F = dF + A \wedge F - F \wedge A).
 
@@ -33,5 +35,7 @@ The unnormalized second Chern polynomial is `e₂(F) = 1/2 (tr(F) ∧ tr(F) − 
 The paired bundle API uses the frames of the second bundle over the first bundle’s chart cover. `Connections.value` assembles the block-diagonal connection on the smooth bundle direct sum. `CharacteristicForms` gives the global Whitney equality, and `CharacteristicForms.Cohomology.For` gives the class formula for any connection on the sum.
 
 For independently presented bundles, the intersection charts restrict each first-bundle chart to its overlap with a second-bundle chart. The refined connections use the induced coordinate maps. The resulting Whitney formula refers to the original curvature forms and classes.
+
+The real first Pontryagin form uses `p₁(F) = −tr(F ∧ F)/(8π²)`. The normalization uses the circle constant from `fourier_schwartz.Normalization` with a proof that `8π²` is nonzero. `Independent.With.Connections.CharacteristicForms.Pontryagin` proves form additivity for the block-diagonal connection on the sum of independently presented bundles. Its `For` module gives class additivity for any connection on that sum. The comparison with the squared Euler form for oriented metric rank-two bundles remains open.
 
 [D02 requirements](../../../math/d02-chern-weil.md) · [Dependencies](ref.toml) · [Checking](../../USAGE.md)
