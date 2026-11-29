@@ -1,0 +1,190 @@
+\import \parent.Growth[] \as G;
+\import \parent.Elliptic[] \as Elliptic;
+\import Tests.JetBounds[] \as TestJets;
+\import Complex.Prop[] \as ComplexLaws;
+\definition shiftedTest[h, f: Tests.Test][y: Point]: LocalTests.Test := Products.multiply (shifted y h) (local f);
+\definition factor[A: WholeDomain.Symbol m][xi: Point]: Spatial.Component -> Fourier.Function :=
+  \induction (part: Spatial.Component) \return Fourier.Function \with {
+    | real: \parent.\parent.Slice[xi := xi].function (A r c).realPart
+    | imaginary: \parent.\parent.Slice[xi := xi].function (A r c).imaginaryPart
+  };
+\definition wave[A: WholeDomain.Symbol m][part: Spatial.Component][h, f: Tests.Test]: G.Family :=
+  \fun (y, xi: Point) => Products.multiply (factor A xi part) (shiftedTest h f y);
+\definition support[A: WholeDomain.Symbol m][part: Spatial.Component][h, f: Tests.Test][y, xi: Point]:
+  Sets.Subset (Bumps.support (wave A part h f y xi)) (Bumps.support f) :=
+  Sets.subsetTrans _ _ _
+    (Products.Product[g := factor A xi part].support (shiftedTest h f y))
+    (Products.Product[g := shifted y h].support (local f));
+\definition agrees[A: WholeDomain.Symbol m][h, f: Tests.Test][x, y, xi: Point]: \forall (part: Spatial.Component) ->
+  wave A part h f y xi x = Real.mul
+    (Spatial.project part (value WholeDomain.domain A (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c))
+    (Real.mul (h (Coordinates.subPoint x y)) (f x)) :=
+  \fun (part: Spatial.Component) => \block {
+    \let inner: shiftedTest h f y x = Real.mul (h (Coordinates.subPoint x y)) (f x) :=
+      trans!{Real.Real} _ _ _ (Products.Product[g := shifted y h].value (local f) (Whole.point x))
+        (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (f x)) _ _ (shiftedValue x y h)) \then
+    \return trans!{Real.Real} _ _ _ (Products.Product[g := factor A xi part].value (shiftedTest h f y) (Whole.point x))
+      (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+        ((\induction (k: Spatial.Component) \return factor A xi k (Whole.point x) =
+          Spatial.project k (value WholeDomain.domain A (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c) \with {
+            | real: \refl((A r c).realPart (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)))
+            | imaginary: \refl((A r c).imaginaryPart (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)))
+          }) part) inner)
+  };
+\definition shiftPartial[h: Tests.Test][y: Point][i: Coordinate]:
+  Differential.apply i (shifted y h) = shifted y (TestOps.partial h i) :=
+  trans!{Fourier.Function} _ _ _ (Translation.partial (Coordinates.negPoint y) (Inputs.smoothTest h) i)
+    (congr!{Fourier.Function Fourier.Function} (translate y) _ _ (Inputs.partialAgreement h i));
+\definition factorPartial[A: WholeDomain.Symbol m][xi: Point][i: Coordinate]: \forall (part: Spatial.Component) ->
+  Differential.apply i (factor A xi part) = factor (WholeDomain.partialX m A i) xi part :=
+  \induction (part: Spatial.Component) \return
+    Differential.apply i (factor A xi part) = factor (WholeDomain.partialX m A i) xi part \with {
+      | real: \parent.\parent.Slice[xi := xi].partial (A r c).realPart i
+      | imaginary: \parent.\parent.Slice[xi := xi].partial (A r c).imaginaryPart i
+    };
+\definition shiftedPartial[h, f: Tests.Test][y: Point][i: Coordinate]:
+  TestOps.partial (shiftedTest h f y) i =
+    TestOps.add (shiftedTest (TestOps.partial h i) f y) (shiftedTest h (TestOps.partial f i) y) :=
+  trans!{Tests.Test} _ _ _
+    (Products.productPartial (shifted y h) (local f) i)
+    (congr!{Fourier.Function Tests.Test}
+      (\fun (g: Fourier.Function) => TestOps.add (Products.multiply g (local f)) (shiftedTest h (TestOps.partial f i) y))
+      _ _ (shiftPartial h y i));
+\definition partialLaw[A: WholeDomain.Symbol m][part: Spatial.Component][h, f: Tests.Test][i: Coordinate][y, xi: Point]:
+  G.partial (wave A part h f) i y xi =
+    G.add (wave (WholeDomain.partialX m A i) part h f)
+      (G.add (wave A part (TestOps.partial h i) f) (wave A part h (TestOps.partial f i))) y xi :=
+  eq_reason_in!{Tests.Test _
+    "=" _ "by" { Products.productPartial (factor A xi part) (shiftedTest h f y) i }
+    "=" _ "by" { congr!{Tests.Test Tests.Test Tests.Test} TestOps.add _ _ _ _
+      (congr!{Fourier.Function Tests.Test} (\fun (g: Fourier.Function) => Products.multiply g (shiftedTest h f y)) _ _ (factorPartial A xi i part))
+      (congr!{Tests.Test Tests.Test} (\fun (v: Tests.Test) => Products.multiply (factor A xi part) (local v)) _ _ (shiftedPartial h f y i)) }
+    "=" _ "by" { congr!{Tests.Test Tests.Test} (TestOps.add (wave (WholeDomain.partialX m A i) part h f y xi)) _ _
+      (Products.Product[g := factor A xi part].additive (shiftedTest (TestOps.partial h i) f y) (shiftedTest h (TestOps.partial f i) y)) }
+  };
+\definition projectionBound[z: Complex.Complex]: \forall (part: Spatial.Component) ->
+  R.Le (Product.abs (Spatial.project part z)) (Absolute.abs z) :=
+  \induction (part: Spatial.Component) \return R.Le (Product.abs (Spatial.project part z)) (Absolute.abs z) \with {
+    | real: Scalars.realAbsolute z
+    | imaginary: Scalars.imaginaryAbsolute z
+  };
+\definition scalarEstimate[A: WholeDomain.Symbol m][part: Spatial.Component][h, f: Tests.Test]:
+  Sets.Subset (Bumps.support f) K -> G.JetBound (wave A part h f) Directions::nil :=
+  \fun (within: _) => \block {
+    \let whole: WholeDomain.CompactIn K := Logic.And[_, _]::# compact (\fun (x: Point)(inK: _) => \refl(x)) \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where
+      WholeDomain.JetEstimate m A K Directions::nil Directions::nil r c b })
+      \by WholeDomain.estimates m A K whole Directions::nil Directions::nil r c \then
+    \let symbolBound: WholeDomain.JetEstimate m A K Directions::nil Directions::nil r c B :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where WholeDomain.JetEstimate m A K Directions::nil Directions::nil r c b }, B) \then
+    \takefrom C0: \Cast[Tests.Nonnegative] ({ v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (h x)) v }) \by TestJets.scalarBound h \then
+    \takefrom D0: \Cast[Tests.Nonnegative] ({ v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (f x)) v }) \by TestJets.scalarBound f \then
+    \let C: Real.Real := Real.mul C0 D0 \then
+    \let Cpositive: R.Le Real.zero C := Laws.fieldMulNonnegative _ _ (Exponents.baseNonnegative C0) (Exponents.baseNonnegative D0) \then
+    \let constant: Tests.Nonnegative := \into[Real.Real](Real.mul C B, Tests.Nonnegative) \by {
+      Laws.fieldMulNonnegative _ _ Cpositive (Exponents.baseNonnegative B)
+    } \then
+    \return Logic.existsIntro[Tests.Nonnegative, { v: Tests.Nonnegative \where G.pointBound (wave A part h f) Directions::nil v }] constant
+      (\fun (y, xi, x: Point) => Logic.orElim (Sets.Member K x) (Logic.Not (Sets.Member K x))
+        (R.Le (Product.abs (wave A part h f y xi x)) (Real.mul constant (weight m xi)))
+        (Classical.excludedMiddle (Sets.Member K x))
+        (\fun (inK: Sets.Member K x) => \block {
+          \let z: Complex.Complex := value WholeDomain.domain A (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c \then
+          \let t: Real.Real := Product.abs (Spatial.project part z) \then
+          \let w: Real.Real := weight m xi \then
+          \let aBound: R.Le t (Real.mul B w) := R.leTrans _ _ _ (projectionBound z part)
+            (R.leReplaceRight _ _ _
+              (congr!{Real.Real Real.Real} (\fun (p: Real.Real) => Real.mul B (weight p xi)) _ _ (decreaseZero m))
+              (symbolBound (Whole.point x) inK (Whole.point xi))) \then
+          \let factorBound: R.Le (Real.mul (Product.abs (h (Coordinates.subPoint x y))) (Product.abs (f x))) C :=
+            R.leTrans _ _ _
+              (Estimates.mulMonotone (Product.abs (h (Coordinates.subPoint x y))) _ _ (Product.absNonnegative (h (Coordinates.subPoint x y)))
+                ((\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (f x)) v }, D0)) x))
+              (R.leReplace _ _ _ _ (Laws.fieldMulComm D0 _) (Laws.fieldMulComm D0 C0)
+                (Estimates.mulMonotone D0 _ _ (Exponents.baseNonnegative D0)
+                  ((\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (h x)) v }, C0)) (Coordinates.subPoint x y)))) \then
+          \let expand: Product.abs (wave A part h f y xi x) =
+            Real.mul t (Real.mul (Product.abs (h (Coordinates.subPoint x y))) (Product.abs (f x))) :=
+            eq_reason_in!{Real.Real _
+              "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _ (agrees A h f x y xi part) }
+              "=" _ "by" { Product.absProduct (Spatial.project part z) (Real.mul (h (Coordinates.subPoint x y)) (f x)) }
+              "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul t) _ _ (Product.absProduct (h (Coordinates.subPoint x y)) (f x)) }
+            } \then
+          \return R.leReplace _ _ _ _ (sym!{Real.Real} _ _ expand) (sym!{Real.Real} _ _ (Laws.fieldMulAssoc C B w))
+            (R.leTrans _ _ _
+              (R.leReplaceRight _ _ _ (Laws.fieldMulComm t C) (Estimates.mulMonotone t _ _ (Product.absNonnegative (Spatial.project part z)) factorBound))
+              (Estimates.mulMonotone C _ _ Cpositive aBound))
+        })
+        (\fun (outside: _) => R.leReplaceLeft _ _ _
+          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} Product.abs _ _
+              (Support.zeroOutsideSupport Ambient.topology (wave A part h f y xi) x
+                (\fun (present: _) => outside (within x (support A part h f y xi x present)))))
+            (Distance.distanceSelf Real.zero)))
+          (Laws.fieldMulNonnegative constant (weight m xi) (Exponents.baseNonnegative constant) (G.positiveWeight xi))))
+  };
+\definition jetEstimate[part: Spatial.Component]: \forall (d: Directions)(A: WholeDomain.Symbol m)(h, f: Tests.Test) ->
+  Sets.Subset (Bumps.support f) K -> G.JetBound (wave A part h f) d :=
+  \induction (d: Directions) \return \forall (A: WholeDomain.Symbol m)(h, f: Tests.Test) ->
+    Sets.Subset (Bumps.support f) K -> G.JetBound (wave A part h f) d \with {
+    | nil: \fun (A: WholeDomain.Symbol m)(h, f: Tests.Test) => scalarEstimate A part h f
+    | cons: \fun (i: Coordinate)(tail: Directions)
+      (previous: \forall (A: WholeDomain.Symbol m)(h, f: Tests.Test) -> Sets.Subset (Bumps.support f) K -> G.JetBound (wave A part h f) tail)
+      (A: WholeDomain.Symbol m)(h, f: Tests.Test)(within: Sets.Subset (Bumps.support f) K) => \block {
+      \let L: G.Family := wave (WholeDomain.partialX m A i) part h f \then
+      \let M: G.Family := wave A part (TestOps.partial h i) f \then
+      \let N0: G.Family := wave A part h (TestOps.partial f i) \then
+      \let combined: G.Family := G.add L (G.add M N0) \then
+      \let prior: G.JetBound combined tail := G.addBound L (G.add M N0) tail
+        (previous (WholeDomain.partialX m A i) h f within)
+        (G.addBound M N0 tail (previous A (TestOps.partial h i) f within)
+          (previous A h (TestOps.partial f i)
+            (Sets.subsetTrans (Bumps.support (TestOps.partial f i)) (Bumps.support f) K (TestOps.partialSupport f i) within))) \then
+      \takefrom B: \Cast[Tests.Nonnegative] ({ v: Tests.Nonnegative \where G.pointBound combined tail v }) \by prior \then
+      \let bound: G.pointBound combined tail B := \bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where G.pointBound combined tail v }, B) \then
+      \return Logic.existsIntro[Tests.Nonnegative, { v: Tests.Nonnegative \where G.pointBound (wave A part h f) (Directions::cons i tail) v }] B
+        (\fun (y, xi, x: Point) => R.leReplaceLeft _ _ _
+          (sym!{Real.Real} _ _ (congr!{Tests.Test Real.Real}
+            (\fun (v: Tests.Test) => Product.abs (v x)) _ _
+            (trans!{Tests.Test} _ _ _ (TestJets.jetPartialCommute tail (wave A part h f y xi) i)
+              (congr!{Tests.Test Tests.Test} (TestOps.jet tail) _ _ (partialLaw A part h f i y xi)))))
+          (bound y xi x))
+    }
+  };
+\definition controlled[A: WholeDomain.Symbol m][part: Spatial.Component][h, f: Tests.Test]:
+  Sets.Subset (Bumps.support f) K -> G.Controlled[wave A part h f] :=
+  \fun (within: _) => G.Controlled[wave A part h f] {
+    support := \fun (y, xi: Point) => Sets.subsetTrans _ _ _ (support A part h f y xi) within,
+    jets := \fun (d: Directions) => jetEstimate part d A h f within,
+  };
+\import Real.FiniteSums[] \as Sums;
+\definition weightEven[xi: Point][q: N.Nat^]: Fourier.weight q (Coordinates.negPoint xi) = Fourier.weight q xi :=
+  congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Natural.power (Real.add Real.one s) q) _ _
+    (Sums.congruent n (\fun (i: Coordinate) => Real.mul (Real.neg (xi i)) (Real.neg (xi i)))
+      (\fun (i: Coordinate) => Real.mul (xi i) (xi i)) (\fun (i: Coordinate) => Laws.fieldMulNegBoth (xi i) (xi i)));
+\definition spectralModulus[f: Tests.Test][y, xi: Point]:
+  Absolute.abs (spectralTerm f y xi) = Absolute.abs (Transform.function (fiber f y xi) (Coordinates.negPoint xi)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Absolute.multiplicative (Kernel.value y xi) (Transform.function (fiber f y xi) (Coordinates.negPoint xi)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (Absolute.abs (Transform.function (fiber f y xi) (Coordinates.negPoint xi))))
+      _ _ (Kernel.modulus y xi) }
+    "=" _ "by" { Laws.fieldMulOneLeft (Absolute.abs (Transform.function (fiber f y xi) (Coordinates.negPoint xi))) }
+  };
+\definition SpectralBound[f: Tests.Test][q: N.Nat^][B: Tests.Nonnegative]: \Prop :=
+  \forall (y, xi: Point) -> R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (spectralTerm f y xi)))
+    (Real.mul B (weight m xi));
+\definition spectralDecay[f: Tests.Test][q: N.Nat^]:
+  Sets.Subset (Bumps.support f) K -> \exists (B: Tests.Nonnegative \where SpectralBound f q B) :=
+  \fun (within: _) => \block {
+    \let fR: G.Family := wave a Spatial.Component::real b f \then
+    \let fI: G.Family := wave a Spatial.Component::imaginary b f \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Elliptic.Weighted fR fI q b })
+      \by Elliptic.bound fR fI q (controlled a Spatial.Component::real b f within)
+        (controlled a Spatial.Component::imaginary b f within) \then
+    \let decays: Elliptic.Weighted fR fI q B :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where Elliptic.Weighted fR fI q b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where SpectralBound f q b }] B
+      (\fun (y, xi: Point) => R.leReplaceLeft _ _ _
+        (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ (weightEven xi q) (sym!{Real.Real} _ _ (spectralModulus f y xi)))
+        (decays y xi (Coordinates.negPoint xi)))
+  };
