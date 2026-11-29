@@ -1,0 +1,127 @@
+\definition polynomialValue[j: Fin.Fin k][xi: Point]: Real.Real := Fourier.value (P.function (terms j).polynomial) xi;
+\definition coefficient[j: Fin.Fin k][r: Row][c: Column]: Local.Function := (terms j).coefficient r c;
+\definition coefficientValue[x: Position][r: Row][c: Column][j: Fin.Fin k]: Complex.Complex :=
+  Local.value (coefficient j r c) x;
+\definition symbolTerm[x: Position][r: Row][c: Column][xi: Point][j: Fin.Fin k]: Complex.Complex :=
+  C.scale (polynomialValue j xi) (coefficientValue x r c j);
+\definition physicalTerm[x: Position][r: Row][c: Column][j: Fin.Fin k]: Schwartz.Function :=
+  Schwartz.scale (coefficientValue x r c j) (action (u c) (terms j).polynomial);
+\definition preimage[x: Position][r: Row][c: Column]: Schwartz.Function := Transform.sum k (physicalTerm x r c);
+\definition frequency[x: Position][r: Row][c: Column]: Schwartz.Function := Transform.value (preimage x r c);
+\definition source[x: Position][r: Row][c: Column]: Integral.Input := integrand m a x r c (Transform.value (u c));
+
+\definition factor[x: Position][r: Row][c: Column][xi: Point][j: Fin.Fin k]:
+  C.mul (symbolTerm x r c xi j) (FourierTransform.function (u c) xi) =
+    C.mul (coefficientValue x r c j) (C.scale (polynomialValue j xi) (FourierTransform.function (u c) xi)) :=
+  trans!{Complex.Complex} _ _ _
+    (ComplexLaws.scaleMulLeft (polynomialValue j xi) (coefficientValue x r c j) (FourierTransform.function (u c) xi))
+    (sym!{Complex.Complex} _ _ (Scalars.scaleRight (polynomialValue j xi) (coefficientValue x r c j) (FourierTransform.function (u c) xi)));
+\definition termTransform[x: Position][r: Row][c: Column][xi: Point][j: Fin.Fin k]:
+  FourierTransform.function (physicalTerm x r c j) xi = C.mul (symbolTerm x r c xi j) (FourierTransform.function (u c) xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { TransformLaws.scalar (coefficientValue x r c j) (action (u c) (terms j).polynomial) xi }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (coefficientValue x r c j)) _ _
+      (actionTransform (u c) xi (terms j).polynomial) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (factor x r c xi j) }
+  };
+\definition expandedSource[x: Position][r: Row][c: Column][xi: Point]:
+  source x r c xi = complexSum k (\fun (j: Fin.Fin k) => C.mul (symbolTerm x r c xi j) (FourierTransform.function (u c) xi)) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z (FourierTransform.function (u c) xi)) _ _
+      (represented x r c xi))
+    (multiplySum (FourierTransform.function (u c) xi) k (symbolTerm x r c xi));
+\definition preimageTransform[x: Position][r: Row][c: Column][xi: Point]:
+  FourierTransform.function (preimage x r c) xi = source x r c xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { sumTransform k (physicalTerm x r c) xi }
+    "=" { complexSum k (\fun (j: Fin.Fin k) => C.mul (symbolTerm x r c xi j) (FourierTransform.function (u c) xi)) } "by" {
+      sumCongruence k (\fun (j: Fin.Fin k) => FourierTransform.function (physicalTerm x r c j) xi)
+        (\fun (j: Fin.Fin k) => C.mul (symbolTerm x r c xi j) (FourierTransform.function (u c) xi)) (termTransform x r c xi)
+    }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (expandedSource x r c xi) }
+  };
+\definition frequencyAgreement[x: Position][r: Row][c: Column][xi: Point]:
+  Schwartz.value (frequency x r c) xi = source x r c xi := preimageTransform x r c xi;
+\definition channelAgreement[x: Position][r: Row][c: Column]:
+  inverseIntegral (source x r c) x = Schwartz.value (preimage x r c) x :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.scale (Normalization.inverse n)) _ _
+      (transformPointwise (source x r c) (Integrability.complex (Transform.value (preimage x r c))) (Coordinates.negPoint x)
+        (\fun (xi: Point) => sym!{Complex.Complex} _ _ (preimageTransform x r c xi))))
+    (Inversion.theorem (preimage x r c) x);
+
+\definition differentialTerm[j: Fin.Fin k][c: Column]: Local.Function := Local.local (action (u c) (terms j).polynomial);
+\definition term[j: Fin.Fin k][r: Row][c: Column]: Local.Function :=
+  Local.product (coefficient j r c) (differentialTerm j c);
+\definition channel[r: Row][c: Column]: Local.Function := Local.sum k (\fun (j: Fin.Fin k) => term j r c);
+\definition output[r: Row]: Local.Function := Local.sum columns (channel r);
+\definition termValue[x: Position][r: Row][c: Column][j: Fin.Fin k]: Local.value (term j r c) x =
+  Schwartz.value (physicalTerm x r c j) x :=
+  trans!{Complex.Complex} _ _ _ (Local.productValue (coefficient j r c) (differentialTerm j c) x)
+    (sym!{Complex.Complex} _ _ (Schwartz.jetScale (coefficientValue x r c j) (action (u c) (terms j).polynomial) Directions::nil x));
+\definition channelValue[x: Position][r: Row][c: Column]: Local.value (channel r c) x = Schwartz.value (preimage x r c) x :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Local.sumValue k (\fun (j: Fin.Fin k) => term j r c) x }
+    "=" { complexSum k (\fun (j: Fin.Fin k) => Schwartz.value (physicalTerm x r c j) x) } "by" {
+      sumCongruence k (\fun (j: Fin.Fin k) => Local.value (term j r c) x)
+        (\fun (j: Fin.Fin k) => Schwartz.value (physicalTerm x r c j) x) (termValue x r c)
+    }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (sumValue k (physicalTerm x r c) x) }
+  };
+\definition agrees[x: Position][r: Row]: quantize m a u x r = Local.value (output r) x :=
+  eq_reason_in!{Complex.Complex _
+    "=" { complexSum columns (\fun (c: Column) => inverseIntegral (source x r c) x) } "by" {
+      scaleSum (Normalization.inverse n) columns (\fun (c: Column) => Integral.transform (source x r c) (Coordinates.negPoint x))
+    }
+    "=" { complexSum columns (\fun (c: Column) => Local.value (channel r c) x) } "by" {
+      sumCongruence columns (\fun (c: Column) => inverseIntegral (source x r c) x)
+        (\fun (c: Column) => Local.value (channel r c) x)
+        (\fun (c: Column) => trans!{Complex.Complex} _ _ _ (channelAgreement x r c)
+          (sym!{Complex.Complex} _ _ (channelValue x r c)))
+    }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Local.sumValue columns (channel r) x) }
+  };
+
+\definition channelFormula[x: Position][r: Row][c: Column]:
+  Local.value (channel r c) x = complexSum k (\fun (j: Fin.Fin k) =>
+    C.mul (coefficientValue x r c j) (Schwartz.value (action (u c) (terms j).polynomial) x)) :=
+  trans!{Complex.Complex} _ _ _ (Local.sumValue k (\fun (j: Fin.Fin k) => term j r c) x)
+    (sumCongruence k (\fun (j: Fin.Fin k) => Local.value (term j r c) x)
+      (\fun (j: Fin.Fin k) => C.mul (coefficientValue x r c j) (Schwartz.value (action (u c) (terms j).polynomial) x))
+      (\fun (j: Fin.Fin k) => Local.productValue (coefficient j r c) (differentialTerm j c) x));
+\definition differentialFormula[x: Position][r: Row]:
+  quantize m a u x r = complexSum columns (\fun (c: Column) => complexSum k (\fun (j: Fin.Fin k) =>
+    C.mul (coefficientValue x r c j) (Schwartz.value (action (u c) (terms j).polynomial) x))) :=
+  trans!{Complex.Complex} _ _ _ (agrees x r)
+    (trans!{Complex.Complex} _ _ _ (Local.sumValue columns (channel r) x)
+      (sumCongruence columns (\fun (c: Column) => Local.value (channel r c) x)
+        (\fun (c: Column) => complexSum k (\fun (j: Fin.Fin k) =>
+          C.mul (coefficientValue x r c j) (Schwartz.value (action (u c) (terms j).polynomial) x)))
+        (channelFormula x r)));
+
+\definition differentiatedTerm[i: Coordinate][x: Position][r: Row][c: Column][j: Fin.Fin k]: Complex.Complex :=
+  C.add (C.mul (Local.value (Local.partial i (coefficient j r c)) x) (Local.value (differentialTerm j c) x))
+    (C.mul (coefficientValue x r c j) (Local.value (Local.partial i (differentialTerm j c)) x));
+\definition channelPartial[i: Coordinate][x: Position][r: Row][c: Column]:
+  Local.value (Local.partial i (channel r c)) x = complexSum k (differentiatedTerm i x r c) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Local.Function Complex.Complex} (\fun (f: Local.Function) => Local.value f x) _ _
+      (Local.partialSum i k (\fun (j: Fin.Fin k) => term j r c)) }
+    "=" { complexSum k (\fun (j: Fin.Fin k) => Local.value (Local.partial i (term j r c)) x) } "by" {
+      Local.sumValue k (\fun (j: Fin.Fin k) => Local.partial i (term j r c)) x
+    }
+    "=" _ "by" { sumCongruence k (\fun (j: Fin.Fin k) => Local.value (Local.partial i (term j r c)) x)
+      (differentiatedTerm i x r c) (\fun (j: Fin.Fin k) => Local.productRule i (coefficient j r c) (differentialTerm j c) x) }
+  };
+\definition spatialDerivative[i: Coordinate][x: Position][r: Row]:
+  Local.value (Local.partial i (output r)) x =
+    complexSum columns (\fun (c: Column) => complexSum k (differentiatedTerm i x r c)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Local.Function Complex.Complex} (\fun (f: Local.Function) => Local.value f x) _ _
+      (Local.partialSum i columns (channel r)) }
+    "=" { complexSum columns (\fun (c: Column) => Local.value (Local.partial i (channel r c)) x) } "by" {
+      Local.sumValue columns (\fun (c: Column) => Local.partial i (channel r c)) x
+    }
+    "=" _ "by" { sumCongruence columns (\fun (c: Column) => Local.value (Local.partial i (channel r c)) x)
+      (\fun (c: Column) => complexSum k (differentiatedTerm i x r c)) (channelPartial i x r) }
+  };

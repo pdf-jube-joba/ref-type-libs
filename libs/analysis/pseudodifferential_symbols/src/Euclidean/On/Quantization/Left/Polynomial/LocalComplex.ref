@@ -1,0 +1,98 @@
+\import LocalDerivative.Linear[U := U] \as Differential;
+
+\structure Function: \Set := {
+  realPart: LocalFunctions.Function,
+  imaginaryPart: LocalFunctions.Function,
+};
+\definition value[f: Function][x: Position]: Complex.Complex := Complex.make (f.realPart x) (f.imaginaryPart x);
+\definition included: Open.Included U Open.whole := \fun (x: Point)(member: _) => \refl(x);
+\definition restrict[f: Fourier.Function]: LocalFunctions.Function :=
+  \into[Open.ScalarFunction U](Open.restrict U Open.whole included f, LocalFunctions.Function) \by {
+    Restriction.localSmooth U Open.whole included f
+      (\bysub(Open.ScalarFunction Open.whole, { g: Open.ScalarFunction Open.whole \where LocalSmooth.SmoothOn Open.whole g }, f))
+  };
+\definition local[u: Schwartz.Function]: Function := Function {
+  realPart := restrict u.real,
+  imaginaryPart := restrict u.imaginary,
+};
+\definition zero: Function := Function { realPart := LocalFunctions.origin, imaginaryPart := LocalFunctions.origin };
+\definition add[f, g: Function]: Function := Function {
+  realPart := LocalFunctions.plus f.realPart g.realPart,
+  imaginaryPart := LocalFunctions.plus f.imaginaryPart g.imaginaryPart,
+};
+\definition partial[i: Coordinate][f: Function]: Function := Function {
+  realPart := Differential.apply i f.realPart,
+  imaginaryPart := Differential.apply i f.imaginaryPart,
+};
+\definition difference[f, g: LocalFunctions.Function]: LocalFunctions.Function :=
+  LocalFunctions.plus f (LocalFunctions.scale (Real.neg Real.one) g);
+\definition differenceValue[f, g: LocalFunctions.Function][x: Position]:
+  difference f g x = Real.sub (f x) (g x) :=
+  congr!{Real.Real Real.Real} (Real.add (f x)) _ _
+    (trans!{Real.Real} _ _ _ (Laws.fieldMulNegLeft Real.one (g x))
+      (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulOneLeft (g x))));
+\definition product[f, g: Function]: Function := Function {
+  realPart := difference (LocalFunctions.product f.realPart g.realPart) (LocalFunctions.product f.imaginaryPart g.imaginaryPart),
+  imaginaryPart := LocalFunctions.plus (LocalFunctions.product f.realPart g.imaginaryPart) (LocalFunctions.product f.imaginaryPart g.realPart),
+};
+\definition productValue[f, g: Function][x: Position]: value (product f g) x = C.mul (value f x) (value g x) :=
+  ComplexLaws.ext (value (product f g) x) (C.mul (value f x) (value g x))
+    (differenceValue (LocalFunctions.product f.realPart g.realPart) (LocalFunctions.product f.imaginaryPart g.imaginaryPart) x)
+    (\refl(Complex.im (C.mul (value f x) (value g x))));
+
+\definition sum: \forall (h: N.Nat^) -> (Fin.Fin h -> Function) -> Function :=
+  \induction (h: N.Nat^) \return (Fin.Fin h -> Function) -> Function \with {
+    | zero: \fun (f: _) => zero
+    | succ: \fun (h: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ h) -> Function) =>
+      add (f (Fin.zero h)) (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j)))
+  };
+\definition sumValue: \forall (h: N.Nat^)(f: Fin.Fin h -> Function)(x: Position) ->
+  value (sum h f) x = complexSum h (\fun (j: Fin.Fin h) => value (f j) x) :=
+  \induction (h: N.Nat^) \return \forall (f: Fin.Fin h -> Function)(x: Position) ->
+    value (sum h f) x = complexSum h (\fun (j: Fin.Fin h) => value (f j) x) \with {
+    | zero: \fun (f: _)(x: Position) => \refl(C.zero)
+    | succ: \fun (h: N.Nat^)(previous: _)(f: _)(x: Position) =>
+      congr!{Complex.Complex Complex.Complex} (C.add (value (f (Fin.zero h)) x)) _ _
+        (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j)) x)
+  };
+
+\definition entryCongruence[f, g: Function]: f.realPart = g.realPart -> f.imaginaryPart = g.imaginaryPart -> f = g :=
+  \fun (real: _)(imaginary: _) => \block {
+    \let eta: \forall (p: Function) -> Function::# p.realPart p.imaginaryPart = p :=
+      \induction (p: Function) \return Function::# p.realPart p.imaginaryPart = p \with {
+        | # : \fun (re, im: LocalFunctions.Function) => \refl(Function::# re im)
+      } \then
+    \return eq_reason_in!{Function f
+      "=" { Function::# f.realPart f.imaginaryPart } "by" { sym!{Function} _ _ (eta f) }
+      "=" { Function::# g.realPart g.imaginaryPart } "by" {
+        congr!{LocalFunctions.Function LocalFunctions.Function Function} (Function::#) _ _ _ _ real imaginary
+      }
+      "=" g "by" { eta g }
+    }
+  };
+\definition partialAdd[i: Coordinate][f, g: Function]: partial i (add f g) = add (partial i f) (partial i g) :=
+  entryCongruence (partial i (add f g)) (add (partial i f) (partial i g)) (Differential.addition i f.realPart g.realPart) (Differential.addition i f.imaginaryPart g.imaginaryPart);
+\definition partialZero[i: Coordinate]: partial i zero = zero :=
+  entryCongruence (partial i zero) zero (Differential.constant i Real.zero) (Differential.constant i Real.zero);
+\definition partialSum[i: Coordinate]: \forall (h: N.Nat^)(f: Fin.Fin h -> Function) ->
+  partial i (sum h f) = sum h (\fun (j: Fin.Fin h) => partial i (f j)) :=
+  \induction (h: N.Nat^) \return \forall (f: Fin.Fin h -> Function) ->
+    partial i (sum h f) = sum h (\fun (j: Fin.Fin h) => partial i (f j)) \with {
+    | zero: \fun (f: _) => partialZero i
+    | succ: \fun (h: N.Nat^)(previous: _)(f: _) => trans!{Function} _ _ _
+      (partialAdd i (f (Fin.zero h)) (sum h (\fun (j: Fin.Fin h) => f (Fin.succ h j))))
+      (congr!{Function Function} (add (partial i (f (Fin.zero h)))) _ _
+        (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j))))
+  };
+\definition partialDifference[i: Coordinate][f, g: LocalFunctions.Function]:
+  Differential.apply i (difference f g) = difference (Differential.apply i f) (Differential.apply i g) :=
+  trans!{LocalFunctions.Function} _ _ _ (Differential.addition i f (LocalFunctions.scale (Real.neg Real.one) g))
+    (congr!{LocalFunctions.Function LocalFunctions.Function} (LocalFunctions.plus (Differential.apply i f)) _ _
+      (Differential.scalar i (Real.neg Real.one) g));
+
+\module ProductRule(i: Coordinate, f, g: Function);
+\definition productRule[i: Coordinate][f, g: Function][x: Position]: value (partial i (product f g)) x =
+  C.add (C.mul (value (partial i f) x) (value g x)) (C.mul (value f x) (value (partial i g) x)) :=
+  ComplexLaws.ext (value (partial i (product f g)) x)
+    (C.add (C.mul (value (partial i f) x) (value g x)) (C.mul (value f x) (value (partial i g) x)))
+    (ProductRule[i := i, f := f, g := g].real x) (ProductRule[i := i, f := f, g := g].imaginary x);
