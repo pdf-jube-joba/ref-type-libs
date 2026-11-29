@@ -171,6 +171,39 @@ suspension of the original universal sphere map.
 [RankEndpoint](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/BoxEndpoint/Suspended/RankEndpoint.ref)
 and [BoxEndpoint.oneCoordinate](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/BoxEndpoint.ref)
 
+## Common ambient embedding family
+
+For two embeddings of the same compact smooth manifold,
+[CommonEmbedding](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding.ref)
+uses the orthogonally reindexed sum of their ambient spaces.
+[Between](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between.ref)
+constructs `((1−t)e₀, t e₁)`. The first coordinate recovers `e₀`
+at zero, and the rescaled second coordinate recovers `e₁` for
+nonzero `t`. These recoveries give injectivity and injectivity of the
+differential. Compactness then gives a smooth embedding at every
+parameter. The endpoints have, respectively, a trailing zero block
+and a leading zero block before the common dimension reindexing.
+The level-preserving graph on `[0,1] × M` is a closed embedding.
+[Graph](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Graph.ref)
+
+[Collared](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared.ref)
+reparametrizes the family by a smooth step constant on each exterior
+collar. The spatial differential of the joint chart map agrees with
+the differential of the fixed-time embedding. Gram–Schmidt then gives
+smooth local orthogonal projectors of rank equal to the common
+codimension. Their fixed vectors are exactly the spatial normals,
+so the projectors agree on chart overlaps.
+[FixedTime](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/InChart/FixedTime.ref)
+and [Overlap](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/Overlap.ref)
+
+[Classifier](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/Classifier.ref)
+identifies each spatial normal plane in the finite real Grassmannian
+in split ambient coordinates. The chart formulas give continuous matrix
+entries over `ℝ × M`. The atlas cover then gives a continuous
+classifier and the corresponding T02 pullback disk and sphere over the
+entire collared family.
+[Glued](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/Classifier/Glued.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -180,10 +213,18 @@ and [BoxEndpoint.oneCoordinate](../libs/topology/pontryagin_thom_collapse/src/Eu
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- To compare different embeddings of the same manifold, place them in a
-  common stabilized ambient space, compare the normal classifiers and
-  tubular collapses along an embedding family, and identify the stabilized
-  endpoints with the T02 suspension and ambient stabilization maps.
+- Assemble the collared graph as a smooth embedding on an open time
+  domain. Relate its normal bundle to the spatial normal bundle by
+  projection onto the ambient summand. Prove that the inverse takes
+  a spatial normal `w` to `(−⟨w,∂ₜF⟩,w)` smoothly. Use the resulting vertical lift
+  and the compact time strip in G06 to construct a uniform tube. Prove
+  the shell, outside, and basepoint laws for the moving collapse in one
+  round enclosure and identify its endpoint Thom maps.
+- Relate the two block inclusions to iterated one-coordinate
+  stabilization. Check the coordinate permutations on both the source
+  sphere and the target rank step, including their effect on orientation.
+  These identifications and the moving based collapse remain necessary
+  for general embedding independence.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
