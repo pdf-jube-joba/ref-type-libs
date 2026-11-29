@@ -178,6 +178,13 @@ model. Their certificates give actual bundle isomorphisms for both
 pulled families. The Chern classes of both families on the common model
 are pullbacks of their original classes.
 
+## Concatenation of ordered splittings
+
+The orthogonal block projector of two split families has an ordered
+splitting into the concatenated lines. The coordinate embeddings
+preserve the Euler classes, and the blockwise sum, containment, and
+orthogonality certificate gives an external direct-sum isomorphism.
+
 ## Remaining work
 
 Over the common splitting base,
