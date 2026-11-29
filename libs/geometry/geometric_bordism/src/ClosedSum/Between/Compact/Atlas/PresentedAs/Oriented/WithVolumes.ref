@@ -1,0 +1,76 @@
+\import \parent.\parent.Components[] \as Components;
+\import std.Data[].Bool[] \as Bool;
+\import std.Data[].FinSet[] \as Fin;
+\import real.Analysis[] \as R;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.eq_reason_in;
+\use Eq.congr;
+\use Eq.trans;
+\use Eq.sym;
+\import manifolds.Dimension[n := n].Chart[M := model.Point, space := model.space] \as Charts;
+\definition domains: Bool.Bool^ -> Charts.OpenSubset :=
+  \induction (i: Bool.Bool^) \return Charts.OpenSubset \with {
+    | false: Components.leftDomain
+    | true: Components.rightDomain
+  };
+\import differential_forms.Gluing[n := n].On[M := model].Cover[I := Bool.Bool^, domains := domains] \as Cover;
+\import manifolds.Diffeomorphism[n := n, m := n].Between[M := M, N := Components.leftModel] \as LeftMaps;
+\import manifolds.Diffeomorphism[n := n, m := n].Between[M := N, N := Components.rightModel] \as RightMaps;
+\import \root.Oriented[n := n].Between[M := Components.leftModel, N := M].Along[
+  d := LeftMaps.Of[d := Components.leftDiffeomorphism].inverse] \as LeftPull;
+\import \root.Oriented[n := n].Between[M := Components.rightModel, N := N].Along[
+  d := RightMaps.Of[d := Components.rightDiffeomorphism].inverse] \as RightPull;
+\module Local(i: Bool.Bool^) {
+  \import \root.Oriented[n := n].On[M := Cover.Piece[i := i].manifold] \as Forms;
+  \definition Volume: \Set := Forms.Orientation;
+}
+\definition localOrientation[i: Bool.Bool^]: \Set := Local[i := i].Volume;
+\definition local: \forall (i: Bool.Bool^) -> localOrientation i :=
+  \induction (i: Bool.Bool^) \return localOrientation i \with { | false: LeftPull.apply alpha | true: RightPull.apply beta };
+\definition forms[i: Bool.Bool^]: Cover.LocalForm i n := local i;
+\import Cover.At[k := n, forms := forms] \as Glue;
+\definition leftIndex[y: model.Point][inside: \In[model.Point] Components.leftDomain y]: Cover.Indices y :=
+  \into[Bool.Bool^](Bool.Bool^::false, { i: Bool.Bool^ \where \In[model.Point] (domains i) y }) \by { inside };
+\definition rightIndex[y: model.Point][inside: \In[model.Point] Components.rightDomain y]: Cover.Indices y :=
+  \into[Bool.Bool^](Bool.Bool^::true, { i: Bool.Bool^ \where \In[model.Point] (domains i) y }) \by { inside };
+\definition covers[y: model.Point]: \exists Cover.Indices y :=
+  Logic.orElim (\In[model.Point] Components.leftDomain y) (\In[model.Point] Components.rightDomain y)
+    (\exists Cover.Indices y) (Components.covers y)
+    (\fun (inside: _) => \exact(leftIndex y inside, Cover.Indices y))
+    (\fun (inside: _) => \exact(rightIndex y inside, Cover.Indices y));
+\definition uniqueIndex[y: model.Point]:
+  \forall (i, j: Bool.Bool^) -> \In[model.Point] (domains i) y -> \In[model.Point] (domains j) y -> i = j :=
+  Bool.cases2 (\fun (i,j: Bool.Bool^) => \In[model.Point] (domains i) y -> \In[model.Point] (domains j) y -> i = j)
+    (\fun (a,b: _) => \refl(Bool.Bool^::false))
+    (\fun (a: \In[model.Point] Components.leftDomain y)(b: \In[model.Point] Components.rightDomain y) =>
+      Logic.falseElim (Bool.Bool^::false = Bool.Bool^::true) (Components.disjoint y a b))
+    (\fun (a: \In[model.Point] Components.rightDomain y)(b: \In[model.Point] Components.leftDomain y) =>
+      Logic.falseElim (Bool.Bool^::true = Bool.Bool^::false) (Components.disjoint y b a))
+    (\fun (a,b: _) => \refl(Bool.Bool^::true));
+\definition compatible: Glue.Compatible :=
+  \fun (y: model.Point)(i,j: Cover.Indices y) => congr!{{Cover.Indices y} {differential_forms.Forms[n := n].On[M := model].PointForm n y}}
+    (Glue.localValue y) _ _
+    (boundary_manifolds.Refinement[A := Bool.Bool^].equality ({ q: Bool.Bool^ \where \In[model.Point] (domains q) y }) i j
+      (uniqueIndex y i j (\bysub(Bool.Bool^, { q: Bool.Bool^ \where \In[model.Point] (domains q) y }, i))
+        (\bysub(Bool.Bool^, { q: Bool.Bool^ \where \In[model.Point] (domains q) y }, j))));
+\import differential_forms.Forms[n := n].On[M := model] \as Forms;
+\definition form: Forms.Form n := Glue.apply covers compatible;
+\module OnPiece(i: Bool.Bool^);
+\definition Nonzero[y: model.Point]: \Prop := \exists (u: F.Arguments y \where Logic.Not (F.value form y u = R.zero));
+\definition nonzero[y: model.Point]: Nonzero y :=
+  Logic.orElim (\In[model.Point] Components.leftDomain y) (\In[model.Point] Components.rightDomain y)
+    (Nonzero y) (Components.covers y)
+    (\fun (inside: \In[model.Point] Components.leftDomain y) =>
+      OnPiece[i := Bool.Bool^::false].nonzero (\into[model.Point](y, Components.leftDomain) \by { inside }))
+    (\fun (inside: \In[model.Point] Components.rightDomain y) =>
+      OnPiece[i := Bool.Bool^::true].nonzero (\into[model.Point](y, Components.rightDomain) \by { inside }));
+\definition volume: F.Orientation := \into[Forms.Form n](form, F.VolumeForms) \by { nonzero };
+
+\import manifolds.Differential[n := n, m := n].Between[M := M, N := model] \as LeftDerivative;
+\import manifolds.Differential[n := n, m := n].Between[M := N, N := model] \as RightDerivative;
+\definition evaluatesLeft[x: M.Point][u: A.Arguments x]:
+  F.value volume (Components.leftAmbientMap.apply x) (\fun (j: Fin.Fin n) => LeftDerivative.At[f := Components.leftAmbientMap, x := x].value.apply (u j)) = A.value alpha x u :=
+  OnPiece[i := Bool.Bool^::false].Along[X := M, d := Components.leftDiffeomorphism].evaluates alpha (\refl(forms Bool.Bool^::false)) x u;
+\definition evaluatesRight[x: N.Point][u: B.Arguments x]:
+  F.value volume (Components.rightAmbientMap.apply x) (\fun (j: Fin.Fin n) => RightDerivative.At[f := Components.rightAmbientMap, x := x].value.apply (u j)) = B.value beta x u :=
+  OnPiece[i := Bool.Bool^::true].Along[X := N, d := Components.rightDiffeomorphism].evaluates beta (\refl(forms Bool.Bool^::true)) x u;
