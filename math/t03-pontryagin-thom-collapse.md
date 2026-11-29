@@ -607,6 +607,40 @@ dimension. This proof uses no reflection of equality along ambient
 padding.
 [Fixed spatial tower comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial.ref)
 
+## Simultaneous action of the coordinate exchange
+
+An orthogonal path induces a jointly continuous action on the finite
+unoriented Thom target. On disk representatives it sends a projector
+and vector to ((Q P Q^{-1},Qv)). Continuity of the inverse uses
+((Q^{-1}v)_i=langle Qe_i,v
+angle). The action preserves the disk
+norm and sends the sphere boundary and the adjoined point to the
+basepoint. Combining it with the inverse action on the source sphere
+gives a based homotopy between simultaneous transports.
+[Thom family](../libs/topology/pontryagin_thom_collapse/src/OrthogonalPath/Thom.ref)
+[Simultaneous homotopy](../libs/topology/pontryagin_thom_collapse/src/OrthogonalPath/Simultaneous.ref)
+
+The right endpoint transport factors into an order-preserving
+reindexing, the normalized exchange of the two ambient blocks, and
+another order-preserving reindexing. The factorization holds on the
+actual sphere and Thom quotient maps. The positive exchange path ends
+at the identity. For a negative exchange choose the path's reference
+axis in the trailing zero block of the right stabilized embedding.
+The endpoint reflection fixes that embedding pointwise. Tubular
+and classifier equivariance identifies its simultaneous action on
+the collapse class with the identity.
+[Right endpoint factorization](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds/Iteration/RightIsometry/Factor.ref)
+[Reflection fixing the embedding](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds/Iteration/RightIsometry/Factor/Reference/Fixed.ref)
+
+If the trailing block is empty, the exchange sign is positive. If
+both ambient blocks are empty, the coordinate change is the identity
+on the sphere and Thom target. Thus the fixed spatial tower identifies
+the images of the two canonically stabilized collapse representatives
+using just the order-preserving coordinate and rank identifications.
+The initial-to-stabilized equalities still take place in each original
+T02 rank tower.
+[Ordered comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -616,10 +650,10 @@ padding.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Identify the explicit source and target coordinate transports in the
-  fixed spatial tower with a canonical comparison of the original rank
-  towers. This includes comparing the right target block exchange
-  together with its source action.
+- Check that the ordered comparison on the chosen collapse
+  representatives extends to a comparison compatible with every stage
+  of the two original rank towers, and relate that comparison to
+  general stable embedding independence.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
