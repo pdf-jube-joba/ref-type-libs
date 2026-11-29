@@ -369,6 +369,35 @@ basepoint.
 [Finite Thom exchange](../libs/topology/pontryagin_thom_collapse/src/BlockExchange/Thom.ref)
 [RankLineExchange](../libs/topology/pontryagin_thom_collapse/src/RankLineExchange.ref)
 
+## Orientation of the coordinate exchange
+
+The normalized top form evaluates the actual exchange of ordered
+coordinate blocks of sizes \(a\) and \(b\) as \((-1)^{ab}\). The proof
+orders the coordinate basis through the two index injections and counts
+the alternating swaps. Dimension reindexing preserves this top form.
+The common right source sphere uses this exchange followed by
+reindexing on disk representatives.
+[BlockExchange.Orientation](../libs/topology/pontryagin_thom_collapse/src/BlockExchange/Orientation.ref)
+[Common right source](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds/Orientation.ref)
+
+For a manifold of dimension \(n\), old normal rank \(k\), and added
+block size \(b\), the ambient and normal exchanges have exponents
+\((n+k)b\) and \(kb\). Their determinant product is \((-1)^{nb}\).
+The block sign for \(b+1\) factors as the sign for one line times the
+sign for \(b\), with the old block fixed.
+[BlockSigns](../libs/topology/pontryagin_thom_collapse/src/BlockSigns.ref)
+
+For an actual oriented T02 rank-step disk, the reordered decoder
+places the new line before the old normal coordinates after the
+ambient exchange. The orientation value in that frame is the old
+value times \((-1)^k\). Extending both frames by any finite number of
+trailing lines preserves their transition sign and their orientation
+values. The disk recursion applies the T02 oriented rank-step maps
+to successive quotient representatives for any sequence of interval
+parameters, with the same oriented bases as the frame recursion.
+[RankLineExchange.Orientation](../libs/topology/pontryagin_thom_collapse/src/RankLineExchange/Orientation.ref)
+[RankOrientationIteration](../libs/topology/pontryagin_thom_collapse/src/RankOrientationIteration.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -381,8 +410,9 @@ basepoint.
 - Compare the collapse maps of the identified common-slice embeddings
   with the original chosen collapses after iterated one-coordinate
   stabilization. The block exchange acts on the source spheres and
-  finite target stages. Relate those actions to repeated rank steps
-  on stable classes and prove the orientation signs.
+  finite target stages. Prove compatibility of the full pointed
+  comparisons with repeated rank steps, and identify the action of the
+  source-sphere exchange and the target permutation on stable classes.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
