@@ -121,13 +121,23 @@ along the incidence projection gives the global factor
 `u − π* c₁(Lᵢ)`, which restricts to zero on that open. The finite cup
 product of the factors is therefore zero in degree `2r`, for rank `r`.
 
+## Elementary symmetric coefficients in rank two
+
+For a rank-two complex projector with a certified ordered splitting into
+lines, let `a` and `b` be the Euler classes of the two actual summand
+classifiers. Bilinearity and degree-two cup commutativity expand the
+checked vanishing relation as
+`u² = π*(a + b) ∪ u − π*(a ∪ b)`.
+The constant coefficient has degree four and the linear coefficient has
+degree two. Applying uniqueness of the integral projective-bundle
+coefficients gives `c₁ = a + b` and `c₂ = a ∪ b` in their native grades.
+
 ## Remaining work
 
-Expand the split product in the ordinary projective-bundle basis and
-identify its coefficients as the elementary symmetric polynomials.
-Then use flag injectivity to descend the Whitney sum formula for
-arbitrary sums. The subsequent splitting formulas and projective-space
-computations remain open.
+Identify the coefficients of the split product in the ordinary
+projective-bundle basis in every rank. Then use flag injectivity to
+descend the Whitney sum formula for arbitrary sums. The subsequent
+splitting formulas and projective-space computations remain open.
 
 
 ## Dependencies
