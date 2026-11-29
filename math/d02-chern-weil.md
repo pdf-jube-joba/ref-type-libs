@@ -16,7 +16,9 @@
 - Intersection refinement handles independently indexed bundle atlases. The induced connections preserve the original trace and second Chern forms and classes, so the global Whitney formula applies to the original presentations.
 - The real first Pontryagin form `−tr(F ∧ F)/(8π²)` is closed and natural. Its explicit scaled primitive is natural and proves connection independence. Whitney additivity holds on independently presented bundles, and descends to the class for any connection on their sum.
 - On a rank-two oriented orthonormal atlas, metric compatibility gives skew curvature. The normalized entry `F₁₂/(2π)` glues to a closed Euler form whose wedge square is the first Pontryagin form of the same connection.
-- Comparison with topological Euler and integral Pontryagin classes, complex normalization, general invariant polynomials, and other product formulas remain open.
+- The normalized difference entry `(A₁ − A₀)₁₂/(2π)` glues to a primitive of the Euler form difference for connections preserving the same metric. The Euler form and its de Rham class commute with pullback of the metric, connection, and oriented orthonormal frames.
+- Reversing both ordered frame indices in each chart gives the negative Euler form.
+- Identifying the curvature class with the real image of the topological Euler class still requires a comparison with the Thom-class definition. Integral Pontryagin comparison, complex normalization, and general invariant polynomials remain open.
 
 ## Dependencies
 
