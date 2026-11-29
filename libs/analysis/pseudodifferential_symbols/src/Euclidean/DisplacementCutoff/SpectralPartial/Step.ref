@@ -1,0 +1,102 @@
+\import \parent.Channel[a := a, f := f] \as Current;
+\import \parent.Channel[a := WholeDomain.partialX m a i, f := f] \as Symbol;
+\import \parent.Channel[a := a, f := TestOps.partial f i] \as Test;
+\import \parent.\parent.TransposeDecay[m := m, a := a, r := r, c := c] \as Decay;
+\import Decay.OnWindow[K := Bumps.support f, compact := (L.smoothCompactLaws f).compact].Amplitude[] \as Amplitude;
+\definition testPartial[part: Spatial.Component]:
+  TestOps.partial (Current.test part) i = TestOps.add (Symbol.test part) (Test.test part) :=
+  trans!{Tests.Test} _ _ _ (Products.productPartial (Decay.coefficient xi part) (local f) i)
+    (congr!{Fourier.Function Tests.Test}
+      (\fun (g: Fourier.Function) => TestOps.add (Products.multiply g (local f)) (Test.test part)) _ _
+      (Amplitude.factorPartial a xi i part));
+\definition testPartialValue[x: Point][part: Spatial.Component]:
+  TestOps.partial (Current.test part) i x = Real.add (Symbol.test part x) (Test.test part x) :=
+  congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => h x) _ _ (testPartial part);
+\definition differentiatedInput[x: Point]:
+  Schwartz.value (Schwartz.partial Current.input i) x = C.add (Schwartz.value Symbol.input x) (Schwartz.value Test.input x) :=
+  ComplexLaws.ext _ _
+    (trans!{Real.Real} _ _ _
+      (congr!{Fourier.Function Real.Real} (\fun (h: Fourier.Function) => Fourier.value h x) _ _
+        (Inputs.partialAgreement (Current.test Spatial.Component::real) i))
+      (testPartialValue x Spatial.Component::real))
+    (trans!{Real.Real} _ _ _
+      (congr!{Fourier.Function Real.Real} (\fun (h: Fourier.Function) => Fourier.value h x) _ _
+        (Inputs.partialAgreement (Current.test Spatial.Component::imaginary) i))
+      (testPartialValue x Spatial.Component::imaginary));
+\definition integrateSum[y: Point]:
+  Integral.mass (Convolution.section wave (Schwartz.partial Current.input i) y) =
+  C.add (Schwartz.value Symbol.function y) (Schwartz.value Test.function y) :=
+  eq_reason_in!{Complex.Complex _
+    "=" { Integral.mass (Integral.addInput (Convolution.section wave Symbol.input y) (Convolution.section wave Test.input y)) } "by" {
+      IntegralLaws.integralPointwise (Convolution.section wave (Schwartz.partial Current.input i) y)
+        (Integral.addInput (Convolution.section wave Symbol.input y) (Convolution.section wave Test.input y))
+        (\fun (w: Point) => trans!{Complex.Complex} _ _ _
+          (congr!{Complex.Complex Complex.Complex} (C.mul (Schwartz.value wave w)) _ _
+            (differentiatedInput (RealConvolution.difference y w)))
+          (ComplexLaws.mulAddLeft (Schwartz.value wave w)
+            (Schwartz.value Symbol.input (RealConvolution.difference y w)) (Schwartz.value Test.input (RealConvolution.difference y w))))
+    }
+    "=" _ "by" { CI.integralAdd (Convolution.section wave Symbol.input y) (Convolution.section wave Test.input y) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+      (Convolution.integral wave Symbol.input y) (Convolution.integral wave Test.input y) }
+  };
+\definition differentiated[y: Point]:
+  Schwartz.value (Schwartz.partial Current.function i) y = C.add (spectral (WholeDomain.partialX m a i) f y) (spectral a (TestOps.partial f i) y) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Convolution.partial wave Current.input i y }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Convolution.integral wave (Schwartz.partial Current.input i) y) }
+    "=" _ "by" { integrateSum y }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (Symbol.pointwise y) (Test.pointwise y) }
+  };
+\definition component[h: Schwartz.Function]: Spatial.Component -> Fourier.Function :=
+  \induction (part: Spatial.Component) \return Fourier.Function \with {
+    | real: h.real
+    | imaginary: h.imaginary
+  };
+\definition componentValue[h: Schwartz.Function][y: Point]: \forall (part: Spatial.Component) ->
+  Fourier.value (component h part) y = Spatial.project part (Schwartz.value h y) :=
+  \induction (part: Spatial.Component) \return Fourier.value (component h part) y = Spatial.project part (Schwartz.value h y) \with {
+    | real: \refl(Fourier.value h.real y)
+    | imaginary: \refl(Fourier.value h.imaginary y)
+  };
+\definition sumProjection[u, v: Complex.Complex]: \forall (part: Spatial.Component) ->
+  Spatial.project part (C.add u v) = Real.add (Spatial.project part u) (Spatial.project part v) :=
+  \induction (part: Spatial.Component) \return Spatial.project part (C.add u v) = Real.add (Spatial.project part u) (Spatial.project part v) \with {
+    | real: \refl(Real.add (Complex.re u) (Complex.re v))
+    | imaginary: \refl(Real.add (Complex.im u) (Complex.im v))
+  };
+\definition componentPartial: \forall (part: Spatial.Component) ->
+  Differential.apply i (component Current.function part) = component (Schwartz.partial Current.function i) part :=
+  \induction (part: Spatial.Component) \return
+    Differential.apply i (component Current.function part) = component (Schwartz.partial Current.function i) part \with {
+    | real: \refl(Differential.apply i Current.function.real)
+    | imaginary: \refl(Differential.apply i Current.function.imaginary)
+  };
+\definition target[part: Spatial.Component]: Open.ScalarFunction Open.whole :=
+  Partial.plus Open.whole (evaluate (WholeDomain.partialX m a i) f part) (evaluate a (TestOps.partial f i) part);
+\definition source[part: Spatial.Component]: Open.ScalarFunction Open.whole := component Current.function part;
+\definition derivative[part: Spatial.Component]: Open.ScalarFunction Open.whole :=
+  Derivative.partial Open.whole (component Current.function part) i;
+\definition sourceEquality[part: Spatial.Component]: source part = evaluate a f part :=
+  \axiom:funext(source part, evaluate a f part,
+    \fun (y: Open.Carrier Open.whole) => trans!{Real.Real} _ _ _
+      (componentValue Current.function y part)
+      (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (Current.pointwise y)));
+\definition targetEquality[part: Spatial.Component]: derivative part = target part :=
+  \axiom:funext(derivative part, target part,
+    \fun (y: Open.Carrier Open.whole) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Fourier.Function Real.Real} (\fun (h: Fourier.Function) => h y) _ _ (componentPartial part) }
+      "=" _ "by" { componentValue (Schwartz.partial Current.function i) y part }
+      "=" _ "by" { congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (differentiated y) }
+      "=" _ "by" { sumProjection (spectral (WholeDomain.partialX m a i) f y) (spectral a (TestOps.partial f i) y) part }
+    });
+\definition partial[part: Spatial.Component]: Analysis.HasPartialDerivative Open.whole (evaluate a f part) i (target part) :=
+  \idelim source part = evaluate a f part
+    \with h: (Open.ScalarFunction Open.whole) => Analysis.HasPartialDerivative Open.whole h i (target part) \by {
+      base: \idelim derivative part = target part
+        \with dh: (Open.ScalarFunction Open.whole) => Analysis.HasPartialDerivative Open.whole (source part) i dh \by {
+          base: Derivative.partialLaw Open.whole (component Current.function part) i,
+          equality: targetEquality part
+        },
+      equality: sourceEquality part
+    };

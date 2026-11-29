@@ -1,0 +1,73 @@
+\import Tests.TestTopology[] \as Topology;
+\import Fin.Thresholds[] \as Thresholds;
+\import N.Order[].Prop[] \as NatOrder;
+\import std.Data[].Bool[].Prop[] \as BoolLaws;
+\definition Until[P: Smooth.Directions -> N.Nat^ -> \Prop][q, k: N.Nat^]: \Prop :=
+  \forall (d: Smooth.Directions) -> Nat.Le (Smooth.order d) q -> P d k;
+\definition Tail[P: Smooth.Directions -> N.Nat^ -> \Prop][q: N.Nat^][i: Coordinate][k: N.Nat^]: \Prop :=
+  Until (\fun (d: Smooth.Directions)(j: N.Nat^) => P (Smooth.Directions::cons i d) j) q k;
+\module Successor(q: N.Nat^, P: Smooth.Directions -> N.Nat^ -> \Prop, head, tail: N.Nat^,
+  first: \forall (k: N.Nat^) -> Nat.Le head k -> P Smooth.Directions::nil k,
+  rest: Thresholds.Uniform n (Tail P q) tail);
+\definition finite: \forall (q: N.Nat^)(P: Smooth.Directions -> N.Nat^ -> \Prop) ->
+  (\forall (d: Smooth.Directions) -> Thresholds.Eventual (P d)) -> Thresholds.Eventual (Until P q) :=
+  \induction (q: N.Nat^) \return \forall (P: Smooth.Directions -> N.Nat^ -> \Prop) ->
+    (\forall (d: Smooth.Directions) -> Thresholds.Eventual (P d)) -> Thresholds.Eventual (Until P q) \with {
+      | zero: \fun (P: Smooth.Directions -> N.Nat^ -> \Prop)(all: \forall (d: Smooth.Directions) -> Thresholds.Eventual (P d)) => \block {
+        \takefrom h: \Cast[N.Nat^] ({ h: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le h k -> P Smooth.Directions::nil k })
+          \by all Smooth.Directions::nil \then
+        \return Logic.existsIntro[N.Nat^, { z: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le z k -> Until P N.Nat^::zero k }] h
+          (\fun (k: N.Nat^)(later: _) =>
+            \induction (d: Smooth.Directions) \return Nat.Le (Smooth.order d) N.Nat^::zero -> P d k \with {
+              | nil: \fun (order: _) => (\bysub(N.Nat^, { z: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le z j -> P Smooth.Directions::nil j }, h)) k later
+              | cons: \fun (i: Coordinate)(d: Smooth.Directions)(prior: _)(order: _) => BoolLaws.absurd _ order
+            })
+      }
+      | succ: \fun (q: N.Nat^)
+        (prior: \forall (Q: Smooth.Directions -> N.Nat^ -> \Prop) ->
+          (\forall (d: Smooth.Directions) -> Thresholds.Eventual (Q d)) -> Thresholds.Eventual (Until Q q))
+        (P: Smooth.Directions -> N.Nat^ -> \Prop)(all: \forall (d: Smooth.Directions) -> Thresholds.Eventual (P d)) => \block {
+        \takefrom h: \Cast[N.Nat^] ({ z: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le z k -> P Smooth.Directions::nil k })
+          \by all Smooth.Directions::nil \then
+        \takefrom t: \Cast[N.Nat^] ({ z: N.Nat^ \where Thresholds.Uniform n (Tail P q) z })
+          \by Thresholds.finite n (Tail P q)
+            (\fun (i: Coordinate) => prior (\fun (d: Smooth.Directions)(k: N.Nat^) => P (Smooth.Directions::cons i d) k)
+              (\fun (d: Smooth.Directions) => all (Smooth.Directions::cons i d))) \then
+        \return Successor[q := q, P := P, head := h, tail := t,
+          first := \bysub(N.Nat^, { z: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le z k -> P Smooth.Directions::nil k }, h),
+          rest := \bysub(N.Nat^, { z: N.Nat^ \where Thresholds.Uniform n (Tail P q) z }, t)].eventual
+      }
+    };
+\definition JetClose[epsilon: Real.Real][d: Smooth.Directions][k: N.Nat^]: \Prop :=
+  \forall (part: Spatial.Component)(y: Point) ->
+    R.Le (Real.distance (TestOps.jet d (test e within (Stage::cutoff k) part) y)
+      (TestOps.jet d (test e within Stage::limit part) y)) epsilon;
+\definition jetEventually[epsilon: Real.Real][positive: R.Lt Real.zero epsilon][d: Smooth.Directions]:
+  Thresholds.Eventual (JetClose epsilon d) := \block {
+  \takefrom rho: \Cast[(N.Nat^ -> Real.Real)] ({ g: N.Nat^ -> Real.Real \where TestRate[e, within, d, g] })
+    \by testRate e within d \then
+  \let rate: TestRate[e, within, d, rho] := \bysub((N.Nat^ -> Real.Real), { g: N.Nat^ -> Real.Real \where TestRate[e, within, d, g] }, rho) \then
+  \takefrom t: \Cast[N.Nat^] ({ z: N.Nat^ \where CutoffSequence.LimitControl rho Real.zero epsilon z })
+    \by rate.converges epsilon positive \then
+  \let close: CutoffSequence.LimitControl rho Real.zero epsilon t :=
+    \bysub(N.Nat^, { z: N.Nat^ \where CutoffSequence.LimitControl rho Real.zero epsilon z }, t) \then
+  \return Logic.existsIntro[N.Nat^, { z: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le z k -> JetClose epsilon d k }] t
+    (\fun (k: N.Nat^)(later: _)(part: Spatial.Component)(y: Point) =>
+      R.leTrans _ _ _ (rate.error k part y)
+        (Order.leOfLt _ _ (R.leLtTrans _ _ _
+          (R.leReplaceRight _ _ _ (trans!{Real.Real} _ _ _
+            (sym!{Real.Real} _ _ (Product.absExpression (rho k))) (Distance.distanceSymmetric Real.zero (rho k)))
+            (Distance.maxRight (Real.neg (rho k)) (rho k))) (close k later))))
+};
+\definition eventually[q: N.Nat^][epsilon: Real.Real][positive: R.Lt Real.zero epsilon]:
+  \exists (t: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le t k -> \forall (part: Spatial.Component) ->
+    Topology.Near (test e within (Stage::cutoff k) part) (test e within Stage::limit part) q epsilon) :=
+  \block {
+    \takefrom t: \Cast[N.Nat^] ({ z: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le z k -> Until (JetClose epsilon) q k })
+      \by finite q (JetClose epsilon) (jetEventually epsilon positive) \then
+    \let all: \forall (k: N.Nat^) -> Nat.Le t k -> Until (JetClose epsilon) q k :=
+      \bysub(N.Nat^, { z: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le z k -> Until (JetClose epsilon) q k }, t) \then
+    \return Logic.existsIntro[N.Nat^, { z: N.Nat^ \where \forall (k: N.Nat^) -> Nat.Le z k -> \forall (part: Spatial.Component) ->
+      Topology.Near (test e within (Stage::cutoff k) part) (test e within Stage::limit part) q epsilon }] t
+      (\fun (k: N.Nat^)(later: _)(part: Spatial.Component)(d: Smooth.Directions)(order: _)(y: Point) => all k later d order part y)
+  };
