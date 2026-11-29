@@ -1,0 +1,62 @@
+\import calculus.Maps[n := n, m := n] \as Maps;
+\import Open.Examples[] \as Examples;
+\import Open.Projection[U := Open.whole] \as Projection;
+\import Open.Smooth[].Operations[] \as SmoothOps;
+\import Open.Smooth[].Algebra[U := Open.whole] \as Scalar;
+\import Open.Smooth[].Derivative[].Linear[U := Open.whole] \as Differential;
+\import Fourier.Kernel[].Differentiation[xi := Coordinates.origin] \as Basis;
+\import Real.FiniteSums[] \as Sums;
+\definition point[x: Point]: Point := Coordinates.scale a x;
+\definition map: Maps.Map Open.whole Open.whole :=
+  \into[Maps.Data[Open.whole, Open.whole]](Maps.Data[Open.whole, Open.whole]::#
+    (\fun (x: FrequencyPoint) => Whole.point (point x)), Maps.Map Open.whole Open.whole) \by {
+      Maps.Laws[Open.whole, Open.whole, Maps.Data[Open.whole, Open.whole]::# (\fun (x: FrequencyPoint) => Whole.point (point x))] {
+        smooth := \fun (i: Coordinate) => SmoothOps.scaleSmooth Open.whole a (\fun (x: FrequencyPoint) => x i)
+          (Examples.projectionSmooth Open.whole i)
+      }
+    };
+\import Maps.Composition[U := Open.whole, V := Open.whole, f := map] \as Composition;
+\definition function[f: Fourier.Function]: Fourier.Function := Composition.function f;
+\definition coordinate[j: Coordinate]: Maps.coordinateFunction Open.whole Open.whole map j = Scalar.scale a (Projection.function j) :=
+  Scalar.ext _ _ (\fun (x: FrequencyPoint) => \refl(Real.mul a (x j)));
+\definition inner[j,i: Coordinate]: Composition.innerPartial j i = Scalar.scale a (Scalar.constant (Projection.kronecker j i)) :=
+  eq_reason_in!{Fourier.Function _
+    "=" _ "by" { congr!{Fourier.Function Fourier.Function} (Differential.apply i) _ _ (coordinate j) }
+    "=" _ "by" { Differential.scalar i a (Projection.function j) }
+    "=" _ "by" { congr!{Fourier.Function Fourier.Function} (Scalar.scale a) _ _ (Projection.partial j i) }
+  };
+\definition rewriteTerm[f: Fourier.Function][i,j: Coordinate][x: FrequencyPoint]:
+  Composition.term f i j x = Real.mul a (Real.mul (function (Differential.apply j f) x) (Projection.kronecker j i)) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Fourier.Function Real.Real}
+      (\fun (h: Fourier.Function) => Real.mul (Composition.scalar (Differential.apply j f) x) (h x)) _ _ (inner j i))
+    (Algebra.mulSwap (Composition.scalar (Differential.apply j f) x) a (Projection.kronecker j i));
+\definition gradient[f: Fourier.Function][i: Coordinate][x: FrequencyPoint]:
+  Composition.gradient f i x = Real.mul a (function (Differential.apply i f) x) :=
+  trans!{Real.Real} _ _ _
+    (Sums.congruent n _ _ (\fun (j: Coordinate) => rewriteTerm f i j x))
+    (trans!{Real.Real} _ _ _
+      (Sums.scalar n a (\fun (j: Coordinate) => Real.mul (function (Differential.apply j f) x) (Projection.kronecker j i)))
+      (congr!{Real.Real Real.Real} (Real.mul a) _ _
+        (Basis.pairingBasis (\fun (j: Coordinate) => function (Differential.apply j f) x) i)));
+\definition partial[f: Fourier.Function][i: Coordinate]:
+  Differential.apply i (function f) = Scalar.scale a (function (Differential.apply i f)) :=
+  Scalar.ext _ _ (\fun (x: FrequencyPoint) => trans!{Real.Real} _ _ _ (Composition.derivative f i x) (gradient f i x));
+\definition jets: \forall (d: Directions)(f: Fourier.Function) ->
+  Fourier.jet (function f) d = Scalar.scale (Natural.power a (Tests.order d)) (function (Fourier.jet f d)) :=
+  \induction (d: Directions) \return \forall (f: Fourier.Function) ->
+    Fourier.jet (function f) d = Scalar.scale (Natural.power a (Tests.order d)) (function (Fourier.jet f d)) \with {
+    | nil: \fun (f: Fourier.Function) => Scalar.ext _ _ (\fun (x: FrequencyPoint) => sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (function f x)))
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: _)(f: Fourier.Function) => \block {
+        \let b: Real.Real := Natural.power a (Tests.order tail) \then
+        \let g: Fourier.Function := function (Differential.apply i (Fourier.jet f tail)) \then
+        \return eq_reason_in!{Fourier.Function _
+          "=" _ "by" { congr!{Fourier.Function Fourier.Function} (Differential.apply i) _ _ (prior f) }
+          "=" _ "by" { Differential.scalar i b (function (Fourier.jet f tail)) }
+          "=" _ "by" { congr!{Fourier.Function Fourier.Function} (Scalar.scale b) _ _ (partial (Fourier.jet f tail) i) }
+          "=" _ "by" { Scalar.ext _ _ (\fun (x: FrequencyPoint) =>
+            trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulAssoc b a (g x)))
+              (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (g x)) _ _ (Laws.fieldMulComm b a))) }
+        }
+      }
+  };

@@ -1,0 +1,62 @@
+\import \parent.\parent.Bounds[] \as Bounds;
+\import \parent.\parent.Subtraction[] \as Subtract;
+\import \parent.\parent.\parent.Smoothing[] \as Smoothing;
+\definition epsilonBound: Tests.Nonnegative :=
+  \into[Real.Real](epsilon, Tests.Nonnegative) \by { Order.leOfLt _ _ (Log.positive epsilon) };
+\definition scale[j: N.Nat^]: Log.Positive :=
+  \into[Real.Real](Real.add stageRadius (Natural.natural j), Log.Positive) \by {
+    R.ltLeTrans _ _ _ (Product.mulPositive Bounds.two Bounds.two (Log.positive Bounds.two) (Log.positive Bounds.two))
+      (R.leTrans _ _ _ (R.leReplaceLeft _ _ _ Bounds.baseFour (radiusAbove k))
+        (Algebra.leAddRight stageRadius (Natural.natural j) (Exponents.naturalNonnegative j)))
+  };
+\definition atStage[j: N.Nat^]: R.Le stageRadius (scale j) :=
+  Algebra.leAddRight stageRadius (Natural.natural j) (Exponents.naturalNonnegative j);
+\definition atIndex[j: N.Nat^]: R.Le (Natural.natural j) (scale j) :=
+  R.leReplaceRight _ _ _ (Laws.addComm (Natural.natural j) stageRadius)
+    (Algebra.leAddRight (Natural.natural j) stageRadius (R.leTrans _ _ _ baseNonnegative (radiusAbove k)));
+\definition unitLower[j: N.Nat^]: R.Le Real.one (scale j) :=
+  R.leTrans _ _ _ (Algebra.leAddRight Real.one Real.one Laws.oneNonnegative)
+    (R.leTrans _ _ _ (Algebra.leAddRight Bounds.two Bounds.two (Order.leOfLt _ _ (Log.positive Bounds.two)))
+      (R.leTrans _ _ _ (radiusAbove k) (atStage j)));
+\module At(j: N.Nat^);
+\definition eventual[d: JetLabel][j: N.Nat^]: \Prop :=
+  \forall (l: N.Nat^) -> NatLe.Le j l -> At[j := l].small d;
+\module Label(d: JetLabel);
+\definition candidate[ds: List.List[JetLabel]][j: N.Nat^]: \Prop :=
+  All.Holds (\fun (d: JetLabel) => eventual d j) ds;
+\definition later[ds: List.List[JetLabel]][j,l: N.Nat^]: NatLe.Le j l -> candidate ds j -> candidate ds l :=
+  \fun (le: _) => All.transform (\fun (d: JetLabel) => eventual d j) (\fun (d: JetLabel) => eventual d l) ds
+    (\fun (d: JetLabel)(bound: _)(h: N.Nat^)(after: _) => bound h (NatLe.leTrans j l h le after));
+\definition exists: \forall (ds: List.List[JetLabel]) -> \exists (j: N.Nat^ \where candidate ds j) :=
+  \induction (ds: List.List[JetLabel]) \return \exists (j: N.Nat^ \where candidate ds j) \with {
+    | nil: Logic.existsIntro[N.Nat^, { j: N.Nat^ \where candidate List.List[JetLabel]::nil j }] N.Nat^::zero Logic.True::intro
+    | cons: \fun (d: JetLabel)(rest: List.List[JetLabel])(prior: _) => \block {
+        \takefrom a: \Cast[N.Nat^] ({ j: N.Nat^ \where eventual d j }) \by Label[d := d].existsIndex \then
+        \takefrom b: \Cast[N.Nat^] ({ j: N.Nat^ \where candidate rest j }) \by prior \then
+        \let j: N.Nat^ := NatOrder.commonBound a b \then
+        \let bound: eventual d a := \bysub(N.Nat^, { l: N.Nat^ \where eventual d l }, a) \then
+        \return Logic.existsIntro[N.Nat^, { l: N.Nat^ \where candidate (List.List[JetLabel]::cons d rest) l }] j
+          (Logic.And[_, _]::#
+            (\fun (l: N.Nat^)(after: _) => bound l (NatLe.leTrans a j l (NatOrder.leftLeCommonBound a b) after))
+            (later rest b j (NatOrder.rightLeCommonBound a b) (\bysub(N.Nat^, { l: N.Nat^ \where candidate rest l }, b))))
+      }
+  };
+\definition least[j: Induction.LeastValue (candidate labels)]: Induction.LeastLaws[candidate labels, j] :=
+  \bysub(N.Nat^, { l: N.Nat^ \where Induction.LeastLaws[candidate labels, l] }, j);
+\definition unique[a,b: Induction.LeastValue (candidate labels)]: a = b :=
+  NatLe.leAntisym a b ((least a).least b (least b).member) ((least b).least a (least a).member);
+\definition selected: Induction.LeastValue (candidate labels) :=
+  \choice Induction.LeastValue (candidate labels) \by {
+    existence: Induction.leastExists (candidate labels) (exists labels),
+    uniqueness: unique
+  };
+\definition estimates: All.Holds At[j := selected].small labels :=
+  All.transform (\fun (d: JetLabel) => eventual d selected) At[j := selected].small labels
+    (\fun (d: JetLabel)(bound: _) => bound selected (NatLe.leRefl selected)) (least selected).member;
+\definition output: Symbol (order k) := At[j := selected].amplitude;
+\definition correction: Smoothing.SmoothingSymbol := At[j := selected].correction;
+\definition corrected: Subtract.EqualsSum output (terms k) correction := At[j := selected].corrected;
+\definition vanishes[x: Position][xi: FrequencyPoint][r: Row][c: Column][dx,dxi: Directions]:
+  R.Lt (distance xi) stageRadius ->
+  value domain (jet domain output dx dxi) (ProductDomain.joinPoint x xi) r c = C.zero :=
+  At[j := selected].vanishes x xi r c dx dxi;
