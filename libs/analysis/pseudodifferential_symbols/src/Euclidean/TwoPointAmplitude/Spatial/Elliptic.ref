@@ -1,0 +1,72 @@
+\definition sum: \forall (k: N.Nat^) -> (Fin.Fin k -> Family) -> Family :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> Family) -> Family \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Family) => zero
+    | succ: \fun (k: N.Nat^)(prior: (Fin.Fin k -> Family) -> Family)(f: Fin.Fin (N.Nat^::succ k) -> Family) =>
+      add (f (Fin.zero k)) (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j)))
+  };
+\definition sumSupport: \forall (k: N.Nat^)(f: Fin.Fin k -> Family) ->
+  (\forall (j: Fin.Fin k) -> Supported (f j)) -> Supported (sum k f) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Family) ->
+    (\forall (j: Fin.Fin k) -> Supported (f j)) -> Supported (sum k f) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Family)(given: _) => zeroSupport
+      | succ: \fun (k: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ k) -> Family)(given: _) =>
+        addSupport (f (Fin.zero k)) (sum k (\fun (j: Fin.Fin k) => f (Fin.succ k j))) (given (Fin.zero k))
+          (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j)) (\fun (j: Fin.Fin k) => given (Fin.succ k j)))
+    };
+\definition count[B: Tests.Nonnegative]: N.Nat^ -> Tests.Nonnegative :=
+  \induction (k: N.Nat^) \return Tests.Nonnegative \with {
+    | zero: zeroCoefficient
+    | succ: \fun (k: N.Nat^)(prior: Tests.Nonnegative) => Nonnegative.sum B prior
+  };
+\definition sumBound[q: N.Nat^][B: Tests.Nonnegative]: \forall (k: N.Nat^)(f: Fin.Fin k -> Family) ->
+  (\forall (j: Fin.Fin k) -> Bound (f j) q B) -> Bound (sum k f) q (count B k) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Family) ->
+    (\forall (j: Fin.Fin k) -> Bound (f j) q B) -> Bound (sum k f) q (count B k) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Family)(given: _) => zeroBound q
+      | succ: \fun (k: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ k) -> Family)(given: _) =>
+        addBound (f (Fin.zero k)) (sum k (\fun (j: Fin.Fin k) => f (Fin.succ k j))) q B (count B k) (given (Fin.zero k))
+          (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j)) (\fun (j: Fin.Fin k) => given (Fin.succ k j)))
+    };
+\definition second[f: Family][i: JointCoordinate]: Family := negative (partial (partial f i) i);
+\definition operator[f: Family]: Family := add f (sum Blocks.dimension (second f));
+\definition operatorSupport[f: Family]: Supported f -> Supported (operator f) :=
+  \fun (given: Supported f) => addSupport f (sum Blocks.dimension (second f)) given
+    (sumSupport Blocks.dimension (second f)
+      (\fun (i: JointCoordinate) => negativeSupport (partial (partial f i) i)
+        (partialSupport (partial f i) i (partialSupport f i given))));
+\definition step[A: Tests.Nonnegative]: Tests.Nonnegative := Nonnegative.sum A (count A Blocks.dimension);
+\definition operatorBound[f: Family][q: N.Nat^][B: Tests.Nonnegative]:
+  Bound f (N.Nat^::succ (N.Nat^::succ q)) B -> Bound (operator f) q (step B) :=
+  \fun (given: Bound f (N.Nat^::succ (N.Nat^::succ q)) B) =>
+    addBound f (sum Blocks.dimension (second f)) q B (count B Blocks.dimension)
+      (weaken f q B (weaken f (N.Nat^::succ q) B given))
+      (sumBound q B Blocks.dimension (second f) (\fun (i: JointCoordinate) =>
+        negativeBound (partial (partial f i) i) q B
+          (partialBound (partial f i) q B i (partialBound f (N.Nat^::succ q) B i given))));
+\definition iterate[f: Family]: N.Nat^ -> Family :=
+  \induction (k: N.Nat^) \return Family \with {
+    | zero: f
+    | succ: \fun (k: N.Nat^)(prior: Family) => operator prior
+  };
+\definition iterateSupport[f: Family][given: Supported f]: \forall (k: N.Nat^) -> Supported (iterate f k) :=
+  \induction (k: N.Nat^) \return Supported (iterate f k) \with {
+    | zero: given
+    | succ: \fun (k: N.Nat^)(prior: _) => operatorSupport (iterate f k) prior
+  };
+\definition required: N.Nat^ -> N.Nat^ -> N.Nat^ :=
+  \induction (k: N.Nat^) \return N.Nat^ -> N.Nat^ \with {
+    | zero: \fun (q: N.Nat^) => q
+    | succ: \fun (k: N.Nat^)(prior: N.Nat^ -> N.Nat^)(q: N.Nat^) => prior (N.Nat^::succ (N.Nat^::succ q))
+  };
+\definition coefficient[B: Tests.Nonnegative]: N.Nat^ -> Tests.Nonnegative :=
+  \induction (k: N.Nat^) \return Tests.Nonnegative \with {
+    | zero: B
+    | succ: \fun (k: N.Nat^)(prior: Tests.Nonnegative) => step prior
+  };
+\definition iterateBound[f: Family][B: Tests.Nonnegative]: \forall (k, q: N.Nat^) ->
+  Bound f (required k q) B -> Bound (iterate f k) q (coefficient B k) :=
+  \induction (k: N.Nat^) \return \forall (q: N.Nat^) -> Bound f (required k q) B -> Bound (iterate f k) q (coefficient B k) \with {
+    | zero: \fun (q: N.Nat^)(given: Bound f q B) => given
+    | succ: \fun (k: N.Nat^)(prior: _)(q: N.Nat^)(given: _) =>
+      operatorBound (iterate f k) q (coefficient B k) (prior (N.Nat^::succ (N.Nat^::succ q)) given)
+  };
