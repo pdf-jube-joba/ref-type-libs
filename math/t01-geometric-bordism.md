@@ -64,4 +64,8 @@ The oriented graded family exposes the additive groups, graded product and point
 
 The oriented direct sum identifies finite lists of homogeneous classes by equality in each degree. Every resulting class has finitely supported coefficients, and truncation at any valid support bound recovers the class. Addition and orientation reversal act coefficientwise. Multiplication sums the ordered products of pairs of homogeneous terms. Transposing the two finite sums preserves the coefficient while keeping the order of the factors in each product. This proves independence of either list presentation and hence of either truncation bound. The direct sum is a ring with the point class as unit. Products of homogeneous classes satisfy the degree-dependent sign law.
 
-The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
+The smooth stable tangent frame of a closed representative determines a linear framing at every point. The normalized cylinder has an actual fiberwise tangent splitting into the base tangent space and the time line. Together with the unchanged stabilization coordinates, this splitting extends the base framing to the cylinder fibers.
+
+At the two marked ends, the outward-first splitting sends the line unit to the negative of the proved strict inward vector. On the tangent part it is the differential of the actual end marking followed by boundary inclusion. Restricting the cylinder product framing reflects the extra line at the incoming end and preserves it at the outgoing end. Both restrictions retain the given stable framing on the base part.
+
+Smoothness of the stabilized cylinder and end frame fields, restriction for general collars, stable tangent and normal comparison, and the framed relation and quotient remain open.
