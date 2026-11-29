@@ -1,0 +1,134 @@
+\import algebraic_topology.Interval[] \as Time;
+\import algebraic_topology.Cylinder[A := PuncturedPoint] \as Cylinder;
+\import Model.Geometry[] \as Norm;
+\import Model.Contraction[] \as Scaling;
+\import R.Estimates[].Product[] \as Products;
+\import Reals.Order[] \as Order;
+\import std.Logic[].Classical[] \as Classical;
+\definition normPositive[x: PuncturedPoint]: Reals.Lt R.zero (Norm.norm x) :=
+  Order.ltOfLeNotEq R.zero (Norm.norm x) (R.SquareRoot[].nonnegative (Model.normSquared x))
+    (\fun (e: R.zero = Norm.norm x) => Normalization.normNonzero (nonzero x) (sym!{R.Real} _ _ e));
+\definition inverse[x: PuncturedPoint]: R.Real := Laws.fieldInv (Norm.norm x);
+\definition inversePositive[x: PuncturedPoint]: Reals.Lt R.zero (inverse x) :=
+  Products.invPositive (Norm.norm x) (normPositive x);
+\definition coefficient[t: Time.Carrier][r: R.Real]: R.Real := R.add (Time.reverse t) (R.mul t r);
+\definition initialCoefficient[r: R.Real]: coefficient Time.start r = R.one :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _ Time.reverseStart (Laws.fieldMulZeroLeft r))
+    (Laws.addZeroRight R.one);
+\definition finalCoefficient[r: R.Real]: coefficient Time.end r = r :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _ Time.reverseEnd (Laws.fieldMulOneLeft r))
+    (Laws.addZeroLeft r);
+\definition coefficientPositive[t: Time.Carrier][r: R.Real][positive: Reals.Lt R.zero r]: Reals.Lt R.zero (coefficient t r) :=
+  Logic.orElim (R.zero = t) (Logic.Not (R.zero = t)) (Reals.Lt R.zero (coefficient t r))
+    (Classical.excludedMiddle (R.zero = t))
+    (\fun (e: R.zero = t) =>
+      \idelim Time.start = t \with u: Time.Carrier => Reals.Lt R.zero (coefficient u r) \by {
+        base: Reals.ltReplaceRight _ R.one _ (sym!{R.Real} _ _ (initialCoefficient r)) Products.onePositive,
+        equality: e
+      })
+    (\fun (different: Logic.Not (R.zero = t)) =>
+      Reals.ltLeTrans _ (R.mul t r) _
+        (Products.mulPositive t r (Order.ltOfLeNotEq R.zero t (Time.bounds t).left different) positive)
+        (Reals.leReplaceRight _ (R.add (R.mul t r) (Time.reverse t)) _ (Laws.addComm (R.mul t r) (Time.reverse t))
+          (R.Algebra[].leAddRight (R.mul t r) (Time.reverse t) (Time.bounds (Time.reverse t)).left)));
+\definition normSquaredPositive[x: PuncturedPoint]: Reals.Lt R.zero (Model.normSquared x) :=
+  Order.ltOfLeNotEq R.zero (Model.normSquared x) (Norm.normSquaredNonnegative x)
+    (\fun (e: R.zero = Model.normSquared x) => (\bysub(Point, Normalization.Nonzero, nonzero x)) (sym!{R.Real} _ _ e));
+\definition raw[t: Time.Carrier][x: PuncturedPoint]: Point := Scaling.scale (coefficient t (inverse x)) x;
+\definition rawPositive[t: Time.Carrier][x: PuncturedPoint]: Reals.Lt R.zero (Model.normSquared (raw t x)) :=
+  \block {
+    \let weight: R.Real := coefficient t (inverse x) \then
+    \let pos: Reals.Lt R.zero weight := coefficientPositive t (inverse x) (inversePositive x) \then
+    \return Reals.ltReplaceRight _ (R.mul (R.mul weight weight) (Model.normSquared x)) _
+      (sym!{R.Real} _ _ (Scaling.normScale weight x))
+      (Products.mulPositive (R.mul weight weight) (Model.normSquared x) (Products.mulPositive weight weight pos pos) (normSquaredPositive x))
+  };
+\definition motion[t: Time.Carrier][x: PuncturedPoint]: PuncturedPoint :=
+  \into[Point](raw t x, Puncture.domain.points) \by {
+    Nonvanishing.intro (Parameters.planePoint (raw t x))
+      (\fun (equal: SmoothPuncture.radiusSquared (Parameters.planePoint (raw t x)) = R.zero) =>
+        Order.ltNotEq _ _ (rawPositive t x) (sym!{R.Real} _ _ (trans!{R.Real} _ _ _ (squaredLaw (raw t x)) equal)))
+  };
+\definition family[p: Cylinder.Carrier]: PuncturedPoint := motion (Cylinder.time p) (Cylinder.point p);
+\definition source: topology.Topology[Carrier := Cylinder.Carrier].Topology := Cylinder.topology PuncturedTopology;
+\import metric_spaces.RealLine[] \as RealLine;
+\import metric_spaces.RealFunctions[A := Cylinder.Carrier] \as Functions;
+\import Functions.Product[] \as ProductFunctions;
+\import Functions.Reciprocal[] \as Reciprocal;
+\import topological_algebra.Coordinates[K := R.Real, I := Index].Universal[A := Cylinder.Carrier] \as Coordinates;
+\import topology.Composition[A := Cylinder.Carrier, B := Time.Carrier, C := R.Real] \as TimeComposition;
+\import topology.Composition[A := Cylinder.Carrier, B := PuncturedPoint, C := Point] \as PointComposition;
+\import topology.Composition[A := Cylinder.Carrier, B := Point, C := R.Real] \as ScalarComposition;
+\import topology.Continuity[A := Cylinder.Carrier, B := Point].Corestriction[S := Puncture.domain.points] \as CylinderInto;
+\definition time[p: Cylinder.Carrier]: R.Real := Cylinder.time p;
+\definition timeContinuous: Functions.Continuous source time :=
+  TimeComposition.composeContinuous source Time.topology RealLine.topology Cylinder.time (\fun (t: Time.Carrier) => t)
+    (Cylinder.timeContinuous PuncturedTopology) Time.inclusionContinuous;
+\definition point[p: Cylinder.Carrier]: Point := Cylinder.point p;
+\definition pointContinuous: topology.Continuity[A := Cylinder.Carrier, B := Point].Continuous source Model.topology point :=
+  PointComposition.composeContinuous source PuncturedTopology Model.topology Cylinder.point Pair.inclusion
+    (Cylinder.pointContinuous PuncturedTopology)
+    (\fun (U: \Pow Point)(open: _) => Pair.inclusionContinuous U (EuclideanPlane.coordinateOpen U open));
+\definition inverseContinuous: Functions.Continuous source (\fun (p: Cylinder.Carrier) => inverse (Cylinder.point p)) :=
+  Reciprocal.continuous source (\fun (p: Cylinder.Carrier) => Norm.norm (point p))
+    (ScalarComposition.composeContinuous source Model.topology RealLine.topology point Norm.norm pointContinuous Norm.normContinuous)
+    (\fun (p: Cylinder.Carrier) => Normalization.normNonzero (nonzero (Cylinder.point p)));
+\definition weightContinuous:
+    Functions.Continuous source (\fun (p: Cylinder.Carrier) => coefficient (Cylinder.time p) (inverse (Cylinder.point p))) :=
+  Functions.sumContinuous source (\fun (p: Cylinder.Carrier) => R.sub R.one (time p))
+    (\fun (p: Cylinder.Carrier) => R.mul (time p) (inverse (Cylinder.point p)))
+    (Functions.subContinuous source (\fun (_: Cylinder.Carrier) => R.one) time (Functions.constantContinuous source R.one) timeContinuous)
+    (ProductFunctions.continuous source time (\fun (p: Cylinder.Carrier) => inverse (Cylinder.point p)) timeContinuous inverseContinuous);
+\definition familyContinuous: topology.Continuity[A := Cylinder.Carrier, B := PuncturedPoint].Continuous source PuncturedTopology family :=
+  CylinderInto.corestrictContinuous source PointTopology family
+    (\fun (U: \Pow Point)(open: _) =>
+      Coordinates.continuous source RealLine.topology (\fun (p: Cylinder.Carrier) => family p)
+        (\fun (i: Index) => ProductFunctions.continuous source
+          (\fun (p: Cylinder.Carrier) => coefficient (Cylinder.time p) (inverse (Cylinder.point p)))
+          (\fun (p: Cylinder.Carrier) => point p i) weightContinuous
+          (ScalarComposition.composeContinuous source Model.topology RealLine.topology point (\fun (x: Point) => x i)
+            pointContinuous (topological_algebra.Coordinates[K := R.Real, I := Index].evaluationContinuous RealLine.topology i)))
+        U (EuclideanPlane.metricOpen U open));
+\definition start[x: PuncturedPoint]: motion Time.start x = x :=
+  \axiom:funext(motion Time.start x, x, \fun (i: Index) => trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (x i)) _ _ (initialCoefficient (inverse x)))
+    (Laws.fieldMulOneLeft (x i)));
+\definition end[x: PuncturedPoint]: motion Time.end x = include (project x) :=
+  \axiom:funext(motion Time.end x, include (project x), \fun (i: Index) =>
+    congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (x i)) _ _ (finalCoefficient (inverse x)));
+\import algebraic_topology.Homotopy[A := PuncturedPoint, B := PuncturedPoint] \as Motion;
+\definition roundTrip[x: PuncturedPoint]: PuncturedPoint := include (project x);
+\definition homotopy: Motion.Homotopy[PuncturedTopology, PuncturedTopology, (\fun (x: PuncturedPoint) => x), roundTrip] :=
+  \into[Motion.Family](family, Motion.Homotopy[PuncturedTopology, PuncturedTopology, (\fun (x: PuncturedPoint) => x), roundTrip]) \by {
+    Motion.Laws[PuncturedTopology, PuncturedTopology, (\fun (x: PuncturedPoint) => x), roundTrip, family] {
+      continuous := familyContinuous, start := start, end := end,
+    }
+  };
+\import algebraic_topology.HomotopyEquivalence[A := PuncturedPoint, B := Model.Sphere] \as Equivalences;
+\import algebraic_topology.Homotopy[A := Model.Sphere, B := Model.Sphere] \as CircleMotion;
+\definition circleRoundTrip[x: Model.Sphere]: Model.Sphere := project (include x);
+\definition circleFixed:
+    CircleMotion.Homotopic[Model.sphereTopology, Model.sphereTopology, circleRoundTrip, (\fun (x: Model.Sphere) => x)] :=
+  \idelim (\fun (x: Model.Sphere) => x) = circleRoundTrip
+    \with f: (Model.Sphere -> Model.Sphere) => CircleMotion.Homotopic[Model.sphereTopology, Model.sphereTopology, f, (\fun (x: Model.Sphere) => x)] \by {
+      base: CircleMotion.reflexive Model.sphereTopology Model.sphereTopology (\fun (x: Model.Sphere) => x)
+        (topology.Maps[A := Model.Sphere, B := Model.Sphere].Identity[].continuous Model.sphereTopology),
+      equality: \axiom:funext((\fun (x: Model.Sphere) => x), circleRoundTrip,
+        \fun (x: Model.Sphere) => sym!{Model.Sphere} _ _ (fixed x))
+    };
+\definition equivalence: Equivalences.Equivalence[PuncturedTopology, Model.sphereTopology] :=
+  Equivalences.Equivalence[PuncturedTopology, Model.sphereTopology] {
+    forward := project, backward := include, forwardContinuous := continuous, backwardContinuous := includeContinuous,
+    leftInverse := \exact(Motion.reverse PuncturedTopology PuncturedTopology (\fun (x: PuncturedPoint) => x) roundTrip homotopy,
+      Motion.Homotopy[PuncturedTopology, PuncturedTopology, roundTrip, (\fun (x: PuncturedPoint) => x)]),
+    rightInverse := circleFixed,
+  };
+\import singular_cohomology.Equivalence[A := PuncturedPoint, B := Model.Sphere,
+  source := PuncturedTopology, target := Model.sphereTopology].Reduced[].On[e := equivalence].Homology[z := RelativeCycle.degreeOne] \as EquivalenceHomology;
+\definition isomorphism: IntegerModules.Isomorphism[V := PunctureHomology.Homology, W := CircleHomology.Homology,
+    source := PunctureHomology.homologySpace, target := CircleHomology.homologySpace].Isomorphism :=
+  EquivalenceHomology.isomorphism;
+\definition forwardLaw[q: PunctureHomology.Homology]: (isomorphism.forward).apply q = (Action.induced chainMap).apply q :=
+  \refl((Action.induced chainMap).apply q);
