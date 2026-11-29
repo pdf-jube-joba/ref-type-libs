@@ -857,19 +857,46 @@ $r_0,r_1,r_2$, the corresponding reorderings have exponents
 $(r_1+r_2)r_0$ and $r_2r_1$.
 [Normal-frame coefficient](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/Oriented/Reframe.ref)
 
+The two permutations take the three-block direct-sum projector to
+the ordered direct-sum projector after the corresponding rank cast.
+They take the normal disk vector and the source disk vector to
+the same reordered coordinates. This includes the shared padded
+centers $(0,y,0)$ and $(0,0,z)$ in order $012$. The induced sphere
+and Thom maps send the disk representatives to their reordered
+classes and preserve the basepoints.
+[Rotation on disks](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Normal/Rotate.ref)
+[Last-block exchange on disks](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Normal/ExchangeLast.ref)
+
+For an arbitrary pointed map, apply one canonical T02 rank step.
+The leading-coordinate reflection of the new source sphere
+reverses suspension time under the disk-sphere homeomorphism.
+The trailing-coordinate reflection of the new target fixes the
+enlarged projector. Time reversal preserves the radial scale and
+negates the new line coordinate. Reflecting that line restores
+the disk vector. The two reflections together give the original
+unoriented pointed rank-step map and its stable class.
+[Source sphere reflection](../libs/topology/pontryagin_thom_collapse/src/RankReflection/Source/Physical.ref)
+[Unoriented rank-step cancellation](../libs/topology/pontryagin_thom_collapse/src/RankReflection/Plain.ref)
+
+For the oriented Thom target, the trailing reflection changes
+the sign in the appended normal frame. The joint source and target
+reflections give the rank-step map followed by reversal of the
+oriented plane, keeping its disk vector. This reversal is a pointed
+involution of the finite oriented Thom space. Applying it again
+gives equality with the original oriented pointed map.
+[Oriented correction](../libs/topology/pontryagin_thom_collapse/src/RankReflection/Oriented.ref)
+
 ## Remaining proofs
 
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Identify the actual promoted source alignments of the shared
-  embedding with the reordered sphere alignments and identify their
-  oriented Thom maps with the same ordered frame and rank-line
-  conventions. To replace an odd permutation by the identity using
-  an isometry path, first account for its reflection component.
-  Stable cancellation would require a comparison of the actual
-  source reflection and the actual oriented Thom action on
-  arbitrary classes.
+- Comparing the two canonical pair promotions on arbitrary classes
+  of the shared embedding still requires identifying the iterated
+  source ladder alignments with the reordered sphere maps and
+  checking that the promoted oriented target frames use the
+  corresponding rank-line convention. The fresh-line reflection
+  identity applies once those identifications are supplied.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct

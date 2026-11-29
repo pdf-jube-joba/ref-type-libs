@@ -1,0 +1,88 @@
+\import std.Data[].FinSet[] \as Fin;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\import real.Analysis[] \as R;
+\import grassmannians.Real[n := n, k := k].Model[] \as Base;
+\import grassmannian_cells.OrientedReal[n := n, k := k] \as Model;
+\import grassmannian_cells.Signs[] \as Signs;
+\definition data[p: Model.Carrier]: Model.OrientationData[p.base] :=
+  Model.OrientationData[p.base] { value := \fun (f: Model.Frame p.base) => Signs.opposite (p.orientation.value f) };
+\definition orientation[p: Model.Carrier]: Model.Orientation p.base :=
+  \into[Model.OrientationData[p.base]](data p, Model.Orientation p.base) \by {
+    \fun (f,g: Model.Frame p.base) => trans!{Signs.Carrier} _ _ _
+      (congr!{Signs.Carrier Signs.Carrier} Signs.opposite _ _ (Model.orientationLaws p.base p.orientation f g))
+      (sym!{Signs.Carrier} _ _ (Signs.associative Signs.negative (p.orientation.value f) (Model.transition p.base f g)))
+  };
+\definition reverse[p: Model.Carrier]: Model.Carrier := Model.Carrier { base := p.base, orientation := orientation p };
+\definition value[p: Model.Carrier][f: Model.Frame p.base]:
+  (reverse p).orientation.value f = Signs.opposite (p.orientation.value f) :=
+  \refl(Signs.opposite (p.orientation.value f));
+\definition atFrame[p: Model.Carrier][f: Model.Frame p.base]:
+  Model.include p.base f (Signs.opposite (p.orientation.value f)) = reverse p :=
+  trans!{Model.Carrier} _ _ _
+    (congr!{{Model.Orientation p.base} Model.Carrier} (Model.Carrier::# p.base) _ _
+      (Model.reconstruct p.base f (orientation p)))
+    (Model.eta (reverse p));
+\definition undo[p: Model.Carrier]: reverse (reverse p) = p := \block {
+  \takefrom f: Model.Frame p.base \by Model.frameExists p.base \then
+  \return trans!{Model.Carrier} _ _ _
+    (sym!{Model.Carrier} _ _ (Model.eta (reverse (reverse p))))
+    (trans!{Model.Carrier} _ _ _
+      (congr!{{Model.Orientation p.base} Model.Carrier} (Model.Carrier::# p.base) _ _
+        (Model.orientationExt p.base (reverse (reverse p)).orientation p.orientation f
+          (Signs.cancel Signs.negative (p.orientation.value f))))
+      (Model.eta p))
+};
+\import Model.Atlas[] \as Atlas;
+\import topology.Continuity[A := Model.Carrier, B := Model.Carrier].Covered[I := Atlas.Patch, domains := Atlas.Domain] \as Cover;
+\definition open[c: Atlas.Patch]: topology.Topology[Carrier := Model.Carrier].IsOpenIn Model.topology (Atlas.Domain c) :=
+  Model.projectionContinuous c.domain c.open;
+\definition covers[p: Model.Carrier]: \exists (c: Atlas.Patch \where \In[Model.Carrier] (Atlas.Domain c) p) := Atlas.covers p.base;
+\module In(c: Atlas.Patch) {
+  \import Atlas.In[c := c] \as Patch;
+  \import topological_constructions.Product[A := Patch.BasePoint, B := Signs.Carrier] \as Product;
+  \import std.Data[].Pair[] \as Pair;
+  \definition projected[x: Patch.TotalPoint]: Base.Carrier := (Patch.base x \of Base.Carrier);
+  \definition projectedContinuous: topology.Continuity[A := Patch.TotalPoint, B := Base.Carrier].Continuous
+    Patch.totalTopology Base.topology projected :=
+    topology.Composition[A := Patch.TotalPoint, B := Patch.BasePoint, C := Base.Carrier].composeContinuous
+      Patch.totalTopology Patch.baseTopology Base.topology Patch.base (\fun (p: Patch.BasePoint) => p) Patch.baseContinuous
+      (topology.Continuity[A := Patch.BasePoint, B := Base.Carrier].Corestriction[S := c.domain].inclusionContinuous Base.topology);
+  \definition frame[x: Patch.TotalPoint]: Model.Frame (projected x) := c.value (Patch.base x);
+  \import linear_algebra.Euclidean[n := n] \as Ambient;
+  \import linear_algebra.Euclidean[n := k] \as Rank;
+  \import hermitian_frames.Hermitian[].Real[] \as RealHermitian;
+  \definition regular[v: Rank.Vector][i: Fin.Fin n]:
+    metric_spaces.RealFunctions[A := Patch.TotalPoint].Continuous Patch.totalTopology (\fun (x: Patch.TotalPoint) => (frame x).basis.value.apply v i) :=
+    topology.Composition[A := Patch.TotalPoint, B := Patch.BasePoint, C := R.Real].composeContinuous
+      Patch.totalTopology Patch.baseTopology RealHermitian.topological.space Patch.base
+      (\fun (p: Patch.BasePoint) => (c.value p).basis.value.apply v i) Patch.baseContinuous (c.regular v i);
+  \definition coordinates[v: Ambient.Vector][i: Fin.Fin k]:
+    metric_spaces.RealFunctions[A := Patch.TotalPoint].Continuous Patch.totalTopology (\fun (x: Patch.TotalPoint) => (frame x).basis.coordinate.apply v i) :=
+    topology.Composition[A := Patch.TotalPoint, B := Patch.BasePoint, C := R.Real].composeContinuous
+      Patch.totalTopology Patch.baseTopology RealHermitian.topological.space Patch.base
+      (\fun (p: Patch.BasePoint) => (c.value p).basis.coordinate.apply v i) Patch.baseContinuous (c.coordinates v i);
+  \import Model.Family[X := Patch.TotalPoint, source := Patch.totalTopology, p := projected, baseContinuous := projectedContinuous,
+    frame := frame, regular := regular, coordinates := coordinates] \as Family;
+  \definition original: Signs.Functions[X := Patch.TotalPoint].Continuous Patch.totalTopology (Atlas.evaluate c) :=
+    topology.Composition[A := Patch.TotalPoint, B := Patch.ProductPoint, C := Signs.Carrier].composeContinuous
+      Patch.totalTopology Patch.productTopology Signs.topology Patch.forward (Pair.second Patch.BasePoint Signs.Carrier)
+      Patch.forwardContinuous (Product.Maps[].secondContinuous Patch.baseTopology Signs.topology);
+  \definition signs[x: Patch.TotalPoint]: Signs.Carrier := Signs.opposite (Atlas.evaluate c x);
+  \definition signsContinuous: Signs.Functions[X := Patch.TotalPoint].Continuous Patch.totalTopology signs :=
+    Signs.Functions[X := Patch.TotalPoint].product Patch.totalTopology (\fun (_: Patch.TotalPoint) => Signs.negative) (Atlas.evaluate c)
+      (Signs.Functions[X := Patch.TotalPoint].constant Patch.totalTopology Signs.negative) original;
+  \import topology.Continuity[A := Patch.TotalPoint, B := Model.Carrier] \as Maps;
+  \definition continuous: Maps.Continuous Patch.totalTopology Model.topology (\fun (p: Patch.TotalPoint) => reverse p) :=
+    \idelim Family.map signs = (\fun (p: Patch.TotalPoint) => reverse p)
+      \with f: (Patch.TotalPoint -> Model.Carrier) => Maps.Continuous Patch.totalTopology Model.topology f \by {
+        base: Family.continuous signs signsContinuous,
+        equality: \axiom:funext(Family.map signs, (\fun (p: Patch.TotalPoint) => reverse p),
+          \fun (p: Patch.TotalPoint) => atFrame p (frame p))
+      };
+}
+\definition continuous: topology.Continuity[A := Model.Carrier, B := Model.Carrier].Continuous Model.topology Model.topology reverse :=
+  Cover.continuous Model.topology Model.topology reverse open covers (\fun (c: Atlas.Patch) => In[c := c].continuous);
+\module Thom;
