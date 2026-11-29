@@ -1,0 +1,60 @@
+\import \root.Cylinder[n := n].Over[M := M].Framing[k := k].ProductChart[p := p, q := q].Split[] \as Differential;
+\import calculus.Real[].Multivariable[n := n].Open[] \as BaseOpen;
+\import LocalOpen.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as Operations;
+\import calculus.Blocks[n := n, m := One.dimension] \as Blocks;
+\import Fin.Sum[m := n, n := One.dimension] \as Indices;
+\import Indices.Tuples[A := R.Real] \as Tuples;
+\import Spaces.DirectSum[V := TangentCoordinates.Vector, W := Euclidean.Vector, left := TangentCoordinates.space, right := Euclidean.space] \as Model;
+\definition Point: \Set := LocalOpen.Carrier Differential.neighborhood;
+\definition stable[u: Point][v: Coordinates.Vector]: Coordinates.Vector :=
+  (LocalFrame.matrix s (baseParameter (Differential.original u))).forward.apply v;
+\import calculus.MatrixFamily[d := Geometry.dimension, p := BaseFrames.rank, q := BaseFrames.rank] \as Matrices;
+\import calculus.MatrixFamily[d := Geometry.dimension, p := Geometry.dimension, q := Geometry.dimension] \as Square;
+\definition component[i, j: Fin.Fin BaseFrames.rank]: BasePartials.Function p.source.image :=
+  \into[BaseOpen.ScalarFunction p.source.image](
+    (\fun (a: BaseOpen.Carrier p.source.image) => (LocalFrame.matrix s a).forward.apply (StableVectors.basis j) i),
+    BasePartials.Function p.source.image) \by { Seed.inverseRegular i j };
+\definition stableRegular[v: Coordinates.Vector][i: Fin.Fin BaseFrames.rank]:
+  Smooth.SmoothOn Differential.neighborhood (\fun (u: Point) => stable u v i) :=
+  Matrices.evaluate Differential.neighborhood
+    (\fun (u: Point) => (LocalFrame.matrix s (baseParameter (Differential.original u))).forward)
+    (\fun (a, b: Fin.Fin BaseFrames.rank) =>
+      LocalOpen.Restriction[].localSmooth Differential.neighborhood domain Differential.included
+        (\fun (u: LocalOpen.Carrier domain) => (LocalFrame.matrix s (baseParameter u)).forward.apply (StableVectors.basis b) a)
+        (Pullback.smooth (component a b))) v i;
+\definition argument[u: Point][t: Line.Vector][v: Coordinates.Vector]: TangentCoordinates.Vector :=
+  Blocks.join (StableBlocks.left (stable u v)) t;
+\definition move[f, g: Point -> R.Real][smooth: Smooth.SmoothOn Differential.neighborhood f]
+  [same: \forall (u: Point) -> f u = g u]: Smooth.SmoothOn Differential.neighborhood g :=
+  \idelim f = g \with h: (Point -> R.Real) => Smooth.SmoothOn Differential.neighborhood h \by {
+    base: smooth, equality: \axiom:funext(f, g, same)
+  };
+\definition smoothByIndex[t: Line.Vector][v: Coordinates.Vector]: \forall (j: Indices.Index) ->
+  Smooth.SmoothOn Differential.neighborhood (\fun (u: Point) => argument u t v (Indices.inflate j)) :=
+  \induction (j: Indices.Index) \return Smooth.SmoothOn Differential.neighborhood
+    (\fun (u: Point) => argument u t v (Indices.inflate j)) \with {
+      | inl: \fun (i: Fin.Fin n) => move
+        (\fun (u: Point) => StableBlocks.left (stable u v) i) (\fun (u: Point) => argument u t v (Indices.left i))
+        (stableRegular v (StableIndices.left i))
+        (\fun (u: Point) => sym!{{R.Real}} _ _ (Tuples.atLeft (StableBlocks.left (stable u v)) t i))
+      | inr: \fun (i: One.Index) => move
+        (\fun (u: Point) => t i) (\fun (u: Point) => argument u t v (Indices.right i))
+        (Operations.constantSmooth Differential.neighborhood (t i))
+        (\fun (u: Point) => sym!{{R.Real}} _ _ (Tuples.atRight (StableBlocks.left (stable u v)) t i))
+    };
+\definition smoothArgument[t: Line.Vector][v: Coordinates.Vector][i: Fin.Fin Geometry.dimension]:
+  Smooth.SmoothOn Differential.neighborhood (\fun (u: Point) => argument u t v i) :=
+  \idelim Indices.inflate (Indices.split i) = i \with j: Fin.Fin Geometry.dimension =>
+    Smooth.SmoothOn Differential.neighborhood (\fun (u: Point) => argument u t v j) \by {
+      base: smoothByIndex t v (Indices.split i), equality: Indices.inflateSplit i
+    };
+\definition model[u: Point][t: Line.Vector][v: Coordinates.Vector]: Model.Carrier := Model.make
+  ((Differential.inverse u).apply (argument u t v)) (StableBlocks.right (stable u v));
+\definition regularTangent[t: Line.Vector][v: Coordinates.Vector][i: Fin.Fin Geometry.dimension]:
+  Smooth.SmoothOn Differential.neighborhood (\fun (u: Point) => Model.first (model u t v) i) :=
+  Square.action Differential.neighborhood Differential.inverse Differential.inverseRegular (\fun (u: Point) => argument u t v)
+    (smoothArgument t v) i;
+\definition regularStabilization[t: Line.Vector][v: Coordinates.Vector][i: Fin.Fin k]:
+  Smooth.SmoothOn Differential.neighborhood (\fun (u: Point) => Model.second (model u t v) i) :=
+  stableRegular v (StableIndices.right i);
