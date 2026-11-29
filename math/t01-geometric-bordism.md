@@ -14,6 +14,8 @@
 
 ## Implementation status
 
-[Geometric bordism](../libs/geometry/geometric_bordism/README.md) supplies Euclidean presentations for compact manifolds and their boundaries, marked unoriented witnesses and their reversal, and full-boundary gluing. Closed representatives have disjoint sums and products, orientation reversal, and stable tangent framing data. The cylinder has a neat presentation and the boundary is partitioned into two open ends.
+[Geometric bordism](../libs/geometry/geometric_bordism/README.md) constructs a set of closed Euclidean representatives in each degree, with a diffeomorphism from any compact smooth manifold to a representative and an explicit point in degree zero. Closed representatives support disjoint sums and products. The fixed-degree oriented and framed representative types carry top forms and stable tangent framings. Orientation pullback along a diffeomorphism preserves nonvanishing and commutes with reversal.
 
-To construct the bordism equivalence relation, identify the cylinder ends smoothly and glue along selected boundary components while preserving the other marked components. Transport the smooth structures to Euclidean images to form a set of representatives in each degree. Establish induced boundary orientations and stable framings, then prove that the operations descend to the resulting quotient sets.
+The two cylinder ends are smoothly identified with the base, giving a neat marked reflexivity witness. The direct unoriented witness relation on compact Euclidean models is symmetric. Partial gluing has a compact Hausdorff, second-countable topological pushout that keeps the two unglued faces disjoint.
+
+Transport the marked cylinder into the fixed-degree witness type and construct the smooth partial gluing atlas and its remaining boundary identifications. These steps are needed for the equivalence relation and its quotient. Induced boundary orientations and framings, the stable tangent and normal comparison, and the operations on bordism classes remain open.
