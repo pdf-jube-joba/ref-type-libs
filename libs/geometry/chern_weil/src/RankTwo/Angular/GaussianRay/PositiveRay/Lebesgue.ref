@@ -1,0 +1,148 @@
+\import euclidean_measure.RealLine[] \as Line;
+\import euclidean_measure.Exhaustion[n := one] \as Exhaustion;
+\import topological_algebra.Euclidean[].Dimension[n := one].Norm[] \as Norm;
+\import calculus.Real[].OneDimension[] \as One;
+\import N.Basic[].Prop[] \as Nat;
+\import functional_analysis.Measure[A := R.Real] \as Measure;
+\import Measure.Integral[mu := Line.measure] \as Lebesgue;
+\import Lebesgue.Absolute[] \as Absolute;
+\import Lebesgue.Convergence[] \as Convergence;
+\import Convergence.Monotone[] \as Monotone;
+\import product_integration.IntegralTools[A := R.Real, mu := Line.measure] \as Tools;
+\import Reals.Order[] \as Order;
+\import R.Estimates[].Product[] \as Product;
+\import std.Logic[].Classical[] \as Classical;
+\definition radius[k: N.Nat^]: Radius :=
+  \into[R.Real](Exhaustion.radius k, Radial.Radii) \by { Order.leOfLt _ _ (Exhaustion.radiusPositive k) };
+\definition covers[b: R.Real][positive: Reals.Le R.zero b]: \exists ( k: N.Nat^ \where Reals.Le b (radius k) ) := \block {
+  \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Reals.Le (topological_algebra.Euclidean[].Dimension[n := one].Def[].norm (Line.point b)) (Exhaustion.radius k) })
+    \by Exhaustion.boundExists (Line.point b) \then
+  \return Logic.existsIntro[N.Nat^, { j: N.Nat^ \where Reals.Le b (radius j) }] k
+    (Reals.leTrans _ _ _
+      (Reals.leReplaceLeft _ _ _
+        (trans!{R.Real} _ _ _ (R.Distance[].distanceSymmetric b R.zero) (Product.absOfNonnegative b positive))
+        (Norm.coordinate (Line.point b) One.index))
+      (\bysub(N.Nat^, { j: N.Nat^ \where Reals.Le (topological_algebra.Euclidean[].Dimension[n := one].Def[].norm (Line.point b)) (Exhaustion.radius j) }, k)))
+};
+\module Truncation(b: Radius) {
+  \import integration.Real[].Riemann[interval := Radial.bounds b].Def[] \as Proper;
+  \definition data: Proper.Function := Proper.Function {
+    function := integrand, integral := mass b, hasIntegral := integral b
+  };
+  \import Line.RiemannMap[interval := Radial.bounds b] \as RiemannMap;
+  \import Line.IntervalIntegral[interval := Radial.bounds b] \as Indicator;
+  \definition value: Lebesgue.Representatives := RiemannMap.representative data;
+  \definition intervalMass: Lebesgue.integral value = mass b := RiemannMap.integral data;
+  \definition inside[x: R.Real]: Reals.Le R.zero x -> Reals.Le x b -> value x = integrand x :=
+    \fun (lower: _)(upper: _) => trans!{R.Real} _ _ _
+      (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (integrand x)) _ _ (Indicator.pointwiseInside x lower upper))
+      (Spaces.mulOneLeft (integrand x));
+  \definition outside[x: R.Real]: Logic.Not (Logic.And[Reals.Le R.zero x, Reals.Le x b]) -> value x = R.zero :=
+    \fun (outside: _) => trans!{R.Real} _ _ _
+      (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (integrand x)) _ _ (Indicator.pointwiseOutside x outside))
+      (Spaces.mulZeroLeft (integrand x));
+}
+\definition weight[x: R.Real]: R.Real := R.mul (gaussian x) (gaussian (R.mul s x));
+\definition weightNonnegative[x: R.Real]: Reals.Le R.zero (weight x) :=
+  Arithmetic.fieldMulNonnegative _ _
+    (Order.leOfLt _ _ (Gaussian.positive (Line.point x)))
+    (Order.leOfLt _ _ (Gaussian.positive (Line.point (R.mul s x))));
+\definition function[x: R.Real]: R.Real := R.mul (R.Distance[].max R.zero x) (weight x);
+\definition nonnegative[x: R.Real]: Reals.Le R.zero (function x) :=
+  Arithmetic.fieldMulNonnegative _ _ (R.Distance[].maxLeft R.zero x) (weightNonnegative x);
+\definition onRay[x: R.Real]: Reals.Le R.zero x -> function x = integrand x :=
+  \fun (sign: _) => congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (weight x)) _ _
+    (R.Distance[].maxOfLe R.zero x sign);
+\definition offRay[x: R.Real]: Reals.Le x R.zero -> function x = R.zero :=
+  \fun (sign: _) => trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (weight x)) _ _
+      (R.Distance[].maxOfGe R.zero x sign))
+    (Spaces.mulZeroLeft (weight x));
+\definition truncationBound[b: Radius][x: R.Real]: Reals.Le (Truncation[b := b].value x) (function x) :=
+  either!{{Classical.excludedMiddle (Logic.And[Reals.Le R.zero x, Reals.Le x b])} {Reals.Le (Truncation[b := b].value x) (function x)}
+    {\fun (inside: Logic.And[Reals.Le R.zero x, Reals.Le x b]) =>
+      Reals.leReplaceLeft _ _ _
+        (trans!{R.Real} _ _ _ (onRay x inside.left) (sym!{R.Real} _ _ (Truncation[b := b].inside x inside.left inside.right)))
+        (Reals.leRefl (function x))}
+    {\fun (outside: _) => Reals.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (Truncation[b := b].outside x outside)) (nonnegative x)}
+  };
+\definition truncationNonnegative[b: Radius][x: R.Real]: Reals.Le R.zero (Truncation[b := b].value x) :=
+  either!{{Classical.excludedMiddle (Logic.And[Reals.Le R.zero x, Reals.Le x b])} {Reals.Le R.zero (Truncation[b := b].value x)}
+    {\fun (inside: Logic.And[Reals.Le R.zero x, Reals.Le x b]) =>
+      Reals.leReplaceRight _ _ _ (sym!{R.Real} _ _ (Truncation[b := b].inside x inside.left inside.right))
+        (Arithmetic.fieldMulNonnegative _ _ inside.left (weightNonnegative x))}
+    {\fun (outside: _) => Reals.leReplaceRight _ _ _ (sym!{R.Real} _ _ (Truncation[b := b].outside x outside)) (Reals.leRefl R.zero)}
+  };
+\definition truncationMono[a, b: Radius][inclusion: Reals.Le a b][x: R.Real]: Reals.Le (Truncation[b := a].value x) (Truncation[b := b].value x) :=
+  either!{{Classical.excludedMiddle (Logic.And[Reals.Le R.zero x, Reals.Le x a])} {Reals.Le (Truncation[b := a].value x) (Truncation[b := b].value x)}
+    {\fun (inside: Logic.And[Reals.Le R.zero x, Reals.Le x a]) =>
+      Reals.leReplace _ _ _ _
+        (sym!{R.Real} _ _ (Truncation[b := a].inside x inside.left inside.right))
+        (sym!{R.Real} _ _ (Truncation[b := b].inside x inside.left (Reals.leTrans _ _ _ inside.right inclusion)))
+        (Reals.leRefl (integrand x))}
+    {\fun (outside: _) => Reals.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (Truncation[b := a].outside x outside))
+      (truncationNonnegative b x)}
+  };
+\definition sequence: Convergence.MeasurableSequence :=
+  \into[N.Nat^ -> R.Real -> R.Real]((\fun (k: N.Nat^) (x: R.Real) => Truncation[b := radius k].value x), Convergence.MeasurableSequence) \by {
+    \fun (k: N.Nat^) => (Lebesgue.integralLaw (Truncation[b := radius k].value)).integrable.left
+  };
+\definition increasing: Convergence.FunctionIncreasing sequence :=
+  \fun (k: N.Nat^)(x: R.Real) => truncationMono (radius k) (radius (N.Nat^::succ k))
+    (Exhaustion.radiusGrowing k (N.Nat^::succ k) (Nat.leStep k k (Nat.leRefl k))) x;
+\definition attained[x: R.Real]: \exists ( k: N.Nat^ \where function x = sequence k x ) :=
+  either!{{Classical.excludedMiddle (Reals.Le R.zero x)} {\exists ( k: N.Nat^ \where function x = sequence k x )}
+    {\fun (inside: Reals.Le R.zero x) => \block {
+      \takefrom k: \Cast[N.Nat^] ({ j: N.Nat^ \where Reals.Le x (radius j) }) \by covers x inside \then
+      \return Logic.existsIntro[N.Nat^, { j: N.Nat^ \where function x = sequence j x }] k
+        (trans!{R.Real} _ _ _ (onRay x inside)
+          (sym!{R.Real} _ _ (Truncation[b := radius k].inside x inside (\bysub(N.Nat^, { j: N.Nat^ \where Reals.Le x (radius j) }, k)))))
+    }}
+    {\fun (outside: Logic.Not (Reals.Le R.zero x)) =>
+      Logic.existsIntro[N.Nat^, { j: N.Nat^ \where function x = sequence j x }] zero
+        (trans!{R.Real} _ _ _ (offRay x (Order.leOfNotLtReverse x R.zero
+          (\fun (positive: Reals.Lt R.zero x) => outside (Order.leOfLt _ _ positive))))
+          (sym!{R.Real} _ _ (Truncation[b := radius zero].outside x (\fun (inside: Logic.And[Reals.Le R.zero x, Reals.Le x (radius zero)]) => outside inside.left))))}
+  };
+\definition pointwise: Convergence.PointwiseSup sequence function :=
+  \fun (x: R.Real) => Complete.LeastUpperBound[Convergence.PointValues sequence x, function x] {
+    upper := \fun (z: R.Real)(member: _) => \block {
+      \takefrom k: \Cast[N.Nat^] ({ j: N.Nat^ \where z = sequence j x }) \by member \then
+      \return Reals.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (\bysub(N.Nat^, { j: N.Nat^ \where z = sequence j x }, k)))
+        (truncationBound (radius k) x)
+    },
+    least := \fun (z: R.Real)(bound: _) => bound (function x) (attained x),
+  };
+\definition lower: Lebesgue.lowerIntegral function = Convergence.Sup (\fun (k: N.Nat^) => Lebesgue.lowerIntegral (sequence k)) :=
+  Monotone.monotone sequence function pointwise increasing;
+\definition truncationSup[b: Radius]: Complete.LeastUpperBound[Lebesgue.lowerIntegral (Truncation[b := b].value), mass b] :=
+  \idelim Lebesgue.integral (Truncation[b := b].value) = mass b \with v: R.Real =>
+    Complete.LeastUpperBound[Lebesgue.lowerIntegral (Truncation[b := b].value), v] \by {
+      base: Absolute.nonnegativeIntegralSup (Truncation[b := b].value) _
+        (truncationNonnegative b) (Lebesgue.integralLaw (Truncation[b := b].value)),
+      equality: Truncation[b := b].intervalMass
+    };
+\definition inverse: R.Real := R.Algebra[].field.inv quadratic;
+\definition upper: Complete.UpperBound (Lebesgue.lowerIntegral function) inverse := \block {
+  \fun (r: R.Real)(inside: _) \then
+  \let member: Measure.below (Convergence.Sup (\fun (k: N.Nat^) => Lebesgue.lowerIntegral (sequence k))) r :=
+    \idelim Lebesgue.lowerIntegral function = Convergence.Sup (\fun (k: N.Nat^) => Lebesgue.lowerIntegral (sequence k))
+      \with v: Measure.Value => Measure.below v r \by { base: inside, equality: lower } \then
+  \takefrom k: \Cast[N.Nat^] ({ j: N.Nat^ \where Measure.below (Lebesgue.lowerIntegral (sequence j)) r }) \by member \then
+  \return Reals.leTrans _ _ _
+    ((truncationSup (radius k)).upper r (\bysub(N.Nat^, { j: N.Nat^ \where Measure.below (Lebesgue.lowerIntegral (sequence j)) r }, k)))
+    (Radial.bound (radius k))
+};
+\definition least[z: R.Real]: Complete.UpperBound (Lebesgue.lowerIntegral function) z -> Reals.Le inverse z :=
+  \fun (upper: _) => improperIntegral.least z (\fun (a: R.Real)(member: _) => \block {
+    \takefrom b: \Cast[Radius] ({ r: Radius \where mass r = a }) \by member \then
+    \return Reals.leReplaceLeft _ _ _ (\bysub(Radius, { r: Radius \where mass r = a }, b))
+      ((truncationSup b).least z (\fun (val: R.Real)(inside: _) =>
+        upper val (Lebesgue.lowerIntegralMono (Truncation[b := b].value) function (truncationBound b) val inside)))
+  });
+\definition sup: Complete.LeastUpperBound[Lebesgue.lowerIntegral function, inverse] :=
+  Complete.LeastUpperBound[Lebesgue.lowerIntegral function, inverse] { upper := upper, least := least };
+\definition integral: Lebesgue.HasIntegral[function, inverse] :=
+  Tools.nonnegativeSup function inverse nonnegative
+    (Convergence.pointwiseSupMeasurable sequence function pointwise
+      (\fun (k: N.Nat^) => (Lebesgue.integralLaw (Truncation[b := radius k].value)).integrable.left)) sup;

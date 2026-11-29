@@ -29,7 +29,9 @@ Curvature and trace forms for smooth real vector bundles with connection.
 | `RankTwo.OnManifold.Family.Of.Euler.Angular.PuncturedTotal` | Smooth punctured bundle, smooth projection, and the global form in `Tautological` |
 | `RankTwo.Angular.PhasePath` | Positive unit-speed phase and its normalized interval integral |
 | `RankTwo.OnManifold.Family.Of.Euler.Angular.PuncturedTotal.Tautological.Fiber` | Smooth unit-circle phase curve and the global angular form’s pullback along it |
-| `RankTwo.Angular.GaussianRay` | Proper interval integrals and the positive-ray mass of the weighted Cartesian Gaussian |
+| `RankTwo.Angular.RationalArc` | Rational semicircle and its antipodal arc, with unit vectors, positive angular density, coverage, and endpoint identities |
+| `RankTwo.OnManifold.Family.Of.Euler.Angular.PuncturedTotal.Tautological.RationalFiber` | Rational circuit in an orthonormal bundle chart and the integral of the global angular form along its two arcs |
+| `RankTwo.Angular.GaussianRay` | Proper interval integrals and the Riemann and Lebesgue positive-ray mass of the weighted Cartesian Gaussian |
 | `RankTwo.On.Orthogonal.Euler` | Closed normalized curvature entry and its local square formula for a rank-two orthonormal metric connection |
 | `RankTwo.OnManifold.Family.Of.Euler` | Euler form on an oriented orthonormal bundle atlas and its global square formula |
 | `RankTwo.OnManifold.Family.Of.Transgression` | The global Euler primitive for two connections compatible with the same metric and equality of their de Rham classes |
@@ -61,6 +63,6 @@ On a punctured fiber chart, write `r² = u² + v²` for the squared fiber radius
 
 For a nowhere-zero smooth section, the fiber coordinates in the oriented orthonormal frames give a global one-form with exterior derivative `−e(F)`. On the punctured smooth total space, the tautological section of the pullback bundle sends `(x, v)` to `v`. Its angular form has exterior derivative `−p*e(F)`, where `p` is the bundle projection. The phase curve on a fixed metric unit circle pulls the form back to a constant positive density of `1/(2π)`. Its integral over `[a,b]` is `(b − a)/(2π)`.
 
-For slope `s` the positive-ray mass of `x g(x) g(sx)` is `1/(1+s²)`, where `g` is the repository’s Gaussian. A positively oriented circuit still needs to be identified with the Gaussian duration `2π`. The radial cutoff relative form remains open.
+For slope `s` the positive-ray mass of `x g(x) g(sx)` is `1/(1+s²)`, where `g` is the repository’s Gaussian. The rational semicircle and its antipodal copy give a positively oriented circuit in each orthonormal fiber chart. The global angular integral along the two arcs is `4 J/(2π)`, where `J = ∫₋₁¹ (1+s²)⁻¹ ds`. Each Gaussian ray section has Lebesgue integral `(1+s²)⁻¹`. The remaining normalization step is to prove `4 J = 2π` by Gaussian wedge symmetry and change of variables. The radial cutoff relative form remains open.
 
 [D02 requirements](../../../math/d02-chern-weil.md) · [Dependencies](ref.toml) · [Checking](../../USAGE.md)
