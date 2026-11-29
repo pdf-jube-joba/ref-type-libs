@@ -1,0 +1,134 @@
+\import std.Data[].Sum[] \as Sum;
+\import Indices.Tuples[A := Real.Real] \as Tuples;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as Coordinates;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Norm[] \as Geometry;
+\import JointOpen.Whole[] \as Whole;
+\import JointOpen.Restriction[] \as Restriction;
+\import JointOpen.Analysis[] \as Analysis;
+\import JointOpen.Examples[] \as Examples;
+\import calculus.Maps[n := Blocks.dimension, m := Blocks.dimension] \as CalculusMaps;
+\import lp_spaces.Euclidean[n := Blocks.dimension] \as L;
+\import topology.Maps[A := JointPoint, B := JointPoint] \as Maps;
+\import topology.Compactness[A := JointPoint, B := JointPoint] \as Images;
+\import topology.Continuity[A := JointPoint, B := JointPoint] \as Continuity;
+\import metric_spaces.MetricSpace[Carrier := JointPoint].Lipschitz[B := JointPoint].Between[metric := Geometry.metric, other := Geometry.metric] \as Lipschitz;
+\import Real.Distance[] \as Distance;
+\definition reflect: Indices.Index -> Indices.Index :=
+  \induction (j: Indices.Index) \return Indices.Index \with {
+    | inl: Sum.Sum[Coordinate, Coordinate]::inr
+    | inr: Sum.Sum[Coordinate, Coordinate]::inl
+  };
+\definition inverseIndex: \forall (j: Indices.Index) -> reflect (reflect j) = j :=
+  \induction (j: Indices.Index) \return reflect (reflect j) = j \with {
+    | inl: \fun (i: Coordinate) => \refl(Sum.Sum[Coordinate, Coordinate]::inl i)
+    | inr: \fun (i: Coordinate) => \refl(Sum.Sum[Coordinate, Coordinate]::inr i)
+  };
+\definition index[j: JointCoordinate]: JointCoordinate := Indices.inflate (reflect (Indices.split j));
+\definition indexInverse[j: JointCoordinate]: index (index j) = j :=
+  eq_reason_in!{JointCoordinate _
+    "=" _ "by" { congr!{Indices.Index JointCoordinate} (\fun (s: Indices.Index) => Indices.inflate (reflect s)) _ _
+      (Indices.splitInflate (reflect (Indices.split j))) }
+    "=" _ "by" { congr!{Indices.Index JointCoordinate} Indices.inflate _ _ (inverseIndex (Indices.split j)) }
+    "=" _ "by" { Indices.inflateSplit j }
+  };
+\definition indexInjective[i, j: JointCoordinate]: index i = index j -> i = j :=
+  \fun (same: _) => trans!{JointCoordinate} _ _ _ (sym!{JointCoordinate} _ _ (indexInverse i))
+    (trans!{JointCoordinate} _ _ _ (congr!{JointCoordinate JointCoordinate} index _ _ same) (indexInverse j));
+\definition point[z: JointPoint][j: JointCoordinate]: Real.Real := z (index j);
+\definition joined[z: JointPoint]: JointPoint := Blocks.join (Blocks.right z) (Blocks.left z);
+\definition joinedCoordinate[z: JointPoint][j: JointCoordinate]: point z j = joined z j :=
+  (\induction (k: Indices.Index) \return z (Indices.inflate (reflect k)) = Tuples.evaluate (Blocks.right z) (Blocks.left z) k \with {
+    | inl: \fun (i: Coordinate) => \refl(z (Indices.right i))
+    | inr: \fun (i: Coordinate) => \refl(z (Indices.left i))
+  }) (Indices.split j);
+\definition coordinateBound[z, w: JointPoint][b: Real.Real]: R.Le Real.zero b ->
+  (\forall (j: JointCoordinate) -> R.Le (Real.distance (z j) (w j)) b) -> R.Le (Geometry.metric.distance z w) b :=
+  \fun (positive: _)(given: _) => Geometry.finiteUpper Blocks.dimension (Coordinates.subPoint z w) b positive
+    (\fun (j: JointCoordinate) => R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Geometry.distanceDifference (z j) (w j))) (given j));
+\definition equal[z, w: JointPoint]: (\forall (j: JointCoordinate) -> z j = w j) -> z = w :=
+  \fun (given: _) => Geometry.distanceSeparated z w (R.leAntisym _ _ (coordinateBound z w Real.zero (R.leRefl Real.zero)
+    (\fun (j: JointCoordinate) => R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.distance (z j)) _ _ (sym!{Real.Real} _ _ (given j))) (Distance.distanceSelf (z j))))
+      (R.leRefl Real.zero))) (Geometry.metric.nonnegative z w));
+\definition asJoin[z: JointPoint]: point z = joined z := equal (point z) (joined z) (joinedCoordinate z);
+\definition involutive[z: JointPoint]: point (point z) = z :=
+  equal (point (point z)) z (\fun (j: JointCoordinate) => congr!{JointCoordinate Real.Real} z _ _ (indexInverse j));
+\definition atPair[x, y: Point]: point (Blocks.join x y) = Blocks.join y x :=
+  trans!{JointPoint} _ _ _ (asJoin (Blocks.join x y))
+    (congr!{Point Point JointPoint} Blocks.join _ _ _ _ (Blocks.rightJoin x y) (Blocks.leftJoin x y));
+\definition left[z: JointPoint]: Blocks.left (point z) = Blocks.right z :=
+  trans!{Point} _ _ _ (congr!{JointPoint Point} Blocks.left _ _ (asJoin z)) (Blocks.leftJoin (Blocks.right z) (Blocks.left z));
+\definition right[z: JointPoint]: Blocks.right (point z) = Blocks.left z :=
+  trans!{Point} _ _ _ (congr!{JointPoint Point} Blocks.right _ _ (asJoin z)) (Blocks.rightJoin (Blocks.right z) (Blocks.left z));
+\definition continuous: Continuity.Continuous JointAmbient.topology JointAmbient.topology point :=
+  Lipschitz.continuous point Real.one (\fun (z, w: JointPoint) => R.leReplaceRight _ _ _
+    (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (Geometry.metric.distance z w)))
+    (coordinateBound (point z) (point w) (Geometry.metric.distance z w) (Geometry.metric.nonnegative z w)
+      (\fun (j: JointCoordinate) => Geometry.coordinateDistance z w (index j))));
+\definition window: \Pow JointPoint := Maps.Image point K;
+\definition windowCompact: JointSets.IsCompactIn JointAmbient.topology window :=
+  Images.continuousImage JointAmbient.topology JointAmbient.topology point continuous K compact;
+\definition data: CalculusMaps.Data[JointOpen.whole, JointOpen.whole] :=
+  CalculusMaps.Data[JointOpen.whole, JointOpen.whole] { apply := \fun (z: JointOpen.Carrier JointOpen.whole) => Whole.point (point z) };
+\definition map: CalculusMaps.Map JointOpen.whole JointOpen.whole :=
+  \into[CalculusMaps.Data[JointOpen.whole, JointOpen.whole]](data, CalculusMaps.Map JointOpen.whole JointOpen.whole) \by {
+    CalculusMaps.Laws[JointOpen.whole, JointOpen.whole, data] {
+      smooth := \fun (j: JointCoordinate) => Examples.projectionSmooth JointOpen.whole (index j),
+    }
+  };
+\import CalculusMaps.Composition[U := JointOpen.whole, V := JointOpen.whole, f := map] \as Pullback;
+\definition smoothTest[h: JointTests.Test]: Derivative.Function JointOpen.whole :=
+  \into[JointOpen.ScalarFunction JointOpen.whole](Restriction.function JointOpen.whole h, Derivative.Function JointOpen.whole) \by {
+    (L.smoothCompactLaws h).smooth
+  };
+\definition carrier[h: JointTests.Test]: \Pow JointPoint := Maps.Image point (JointBumps.support h);
+\definition carrierCompact[h: JointTests.Test]: JointSets.IsCompactIn JointAmbient.topology (carrier h) :=
+  Images.continuousImage JointAmbient.topology JointAmbient.topology point continuous (JointBumps.support h) (L.smoothCompactLaws h).compact;
+\definition outside[h: JointTests.Test][z: JointPoint]: Logic.Not (JointSets.Member (carrier h) z) -> h (point z) = Real.zero :=
+  \fun (off: _) => JointSupport.zeroOutsideSupport JointAmbient.topology h (point z) (\fun (inside: _) => off
+    (\idelim point (point z) = z \with w: JointPoint => JointSets.Member (carrier h) w \by {
+      base: Maps.imageMember point (JointBumps.support h) (point z) inside, equality: involutive z
+    }));
+\definition support[h: JointTests.Test]: JointSets.Subset (JointBumps.support (\fun (z: JointPoint) => h (point z))) (carrier h) :=
+  JointSupport.supportWithinClosed JointAmbient.topology (\fun (z: JointPoint) => h (point z)) (carrier h)
+    (JointSets.Compactness[].compactClosed JointAmbient.topology JointAmbient.hausdorff (carrier h) (carrierCompact h)) (outside h);
+\definition test[h: JointTests.Test]: JointTests.Test :=
+  \into[L.Function]((\fun (z: JointPoint) => h (point z)), JointTests.Test) \by {
+    L.SmoothCompactLaws[\fun (z: JointPoint) => h (point z)] {
+      smooth := Pullback.smooth (smoothTest h),
+      compact := JointSupport.compactSupportWithin JointAmbient.topology (\fun (z: JointPoint) => h (point z)) (carrier h) (carrierCompact h) (support h),
+    }
+  };
+\definition supported[h: JointTests.Test]:
+  JointSets.Subset (JointBumps.support h) K -> JointSets.Subset (JointBumps.support (test h)) window :=
+  \fun (given: _)(z: JointPoint)(inside: _) => Maps.imageElim point (JointBumps.support h) z (JointSets.Member window z)
+    (\fun (w: JointPoint)(present: _)(same: _) =>
+      \idelim point w = z \with a: JointPoint => JointSets.Member window a \by {
+        base: Maps.imageMember point K w (given w present), equality: same
+      }) (support h z inside);
+\module Replacement(z: JointPoint, i: JointCoordinate, t: Real.Real);
+\module Partial(h: JointTests.Test, i: JointCoordinate, z: JointPoint);
+\definition partial[h: JointTests.Test][i: JointCoordinate]:
+  TestOps.partial (test h) i = test (TestOps.partial h (index i)) :=
+  TestOps.ext _ _ (\fun (z: JointPoint) => Partial[h := h, i := i, z := z].law);
+\import std.Data[].List[] \as Lists;
+\definition directions: JointTests.Directions -> JointTests.Directions :=
+  \induction (d: JointTests.Directions) \return JointTests.Directions \with {
+    | nil: JointTests.Directions::nil
+    | cons: \fun (i: JointCoordinate)(tail: JointTests.Directions)(prior: JointTests.Directions) => JointTests.Directions::cons (index i) prior
+  };
+\definition order: \forall (d: JointTests.Directions) -> JointTests.order (directions d) = JointTests.order d :=
+  \induction (d: JointTests.Directions) \return JointTests.order (directions d) = JointTests.order d \with {
+    | nil: \refl(N.Nat^::zero)
+    | cons: \fun (i: JointCoordinate)(tail: JointTests.Directions)(prior: _) => congr!{N.Nat^ N.Nat^} N.Nat^::succ _ _ prior
+  };
+\definition jet[h: JointTests.Test]: \forall (d: JointTests.Directions) ->
+  TestOps.jet d (test h) = test (TestOps.jet (directions d) h) :=
+  \induction (d: JointTests.Directions) \return TestOps.jet d (test h) = test (TestOps.jet (directions d) h) \with {
+    | nil: \refl(test h)
+    | cons: \fun (i: JointCoordinate)(tail: JointTests.Directions)(prior: _) =>
+      trans!{JointTests.Test} _ _ _ (congr!{JointTests.Test JointTests.Test} (\fun (v: JointTests.Test) => TestOps.partial v i) _ _ prior)
+        (partial (TestOps.jet (directions tail) h) i)
+  };
+\module Mass(h, k: JointTests.Test, matches: \forall (x, y: Point) -> h (Blocks.join y x) = k (Blocks.join x y));
