@@ -718,17 +718,201 @@ images of the two original stable classes under their actual ambient
 and orthogonal transports.
 [Compatible realizations](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/CompareRealizations/Compatible.ref)
 
+## Common norm-preserving interpolation
+
+The linear fiber map of each realization is continuous on the whole
+normal bundle. To check this from continuity on the unit disk, shrink
+a vector by the reciprocal of one plus its norm and recover its
+image by linearity. This also extends the squared-norm and
+projector-image laws to every fiber vector.
+
+Apply the T02 bundle interpolation to the two continuous linear
+embeddings. It supplies a continuous rank-$k$ projector onto the
+image of the unscaled interpolation over the interval times the
+base manifold. For the collapse map, use the vector
+
+$$
+\frac{((1-t)f_0(v),\,t f_1(v))}
+     {\sqrt{(1-t)^2+t^2}}.
+$$
+
+The denominator is positive, and orthogonality of the two ambient
+blocks makes the squared norm equal to that of $v$. The vector is
+fixed by the interpolated projector, so the family maps the closed
+disk bundle into the universal disk and sends the unit sphere bundle
+to its boundary. It descends to a based homotopy of the fixed normal
+collapse.
+
+At either endpoint, the normalized vector is the original image in
+its designated block. The interpolation projector and the placed
+endpoint projector both have rank $k$. The first image lies in the
+second, and the coordinate maps of their bases have a one-sided
+inverse in dimension $k$. This proves equality of the projectors.
+The resulting homotopy identifies the two stable images in the
+common T02 tower. The left placement pads with zeros and the right
+placement pads and exchanges the blocks.
+[Full fiber extension](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/Realization/Of/WholeFiber.ref)
+[Common interpolation and stable equality](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/BundleModel/Interpolate/Endpoints/Stable.ref)
+
+## Stabilized embedding comparison
+
+The two ordered tail maps into the common spatial tower are
+invertible. Removing a finite prefix gives a tail restriction with
+inverse inclusion.
+Each source alignment is a pointed homeomorphism. Its successor is
+obtained by suspending both directions and conjugating by the sphere
+successor homeomorphisms. On the target, inverse rank and ambient
+reindexing and the inverse orthogonal Thom map give inverses on the
+Thom quotient. The inverse orthogonal map preserves the Thom
+basepoint and recovers each disk representative. These inverse
+maps act on pointed homotopy classes at each grade. The forward
+adjacent-stage square and the two inverse laws give the inverse
+adjacent-stage square, so both directions descend to stable classes.
+
+Composing the left tail comparison with the inverse right comparison
+gives a specified bijection between the original rank towers' stable
+class sets. It sends the original left collapse class to the original
+right collapse class for every choice of the two straight tubular
+collapses and enclosing disks. The equality uses the collared split
+embedding path, its compact time-preserving graph tube, and the
+spatial endpoint comparisons. Compactness supplies the tube and
+enclosure choices used by the theorem.
+[Stable tower equivalence](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/Equivalence.ref)
+[Stabilized embedding comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedIndependence.ref)
+
+## Coherence of ordered rank promotion
+
+The sphere and Thom coordinates of the degree-$n$ T02 tower start
+at $(n,n,0)$. Its tail at rank $k$ reindexes to the tower starting
+at $(k+n,k+n,k)$. The inverse tail comparison gives a single
+stable presentation for these degree-$n$ towers. Reindexing acts on
+the actual pointed maps and commutes with the rank-step transition.
+
+Shifting first by $a$ and then by $b$ agrees with shifting by
+$a+b$. At each grade, the two maps are casts of the same pointed
+map along equal source dimension, target dimension, and rank
+indices. The cast comparison descends using representatives in
+the common cofinal tail. Thus actual rank promotion agrees with
+the comparison through the single degree tower, whose identity and
+composition laws hold on all stable classes.
+[Composed rank shifts](../libs/topology/pontryagin_thom_collapse/src/RankTower/Shift/Then.ref)
+[Degree tower comparison](../libs/topology/pontryagin_thom_collapse/src/DiagonalTower/At/Promote.ref)
+
+For the three ambient dimensions $d_i=k_i+n$, promoting the
+$01$, $12$, and $02$ receivers by $d_2$, $d_0$, and $d_1$ rank
+lines gives one rank and the ambient dimension $d_0+d_1+d_2$.
+The ordered maps from either side of each pair commute with
+successive rank steps after promotion. Within each pair, the
+promoted maps preserve the comparison of arbitrary stable classes
+and the equality of the chosen collapse classes. In Euclidean
+coordinates, appending two zero blocks successively agrees with
+appending their ordered sum. This also holds for the checked
+iterated embedding formula.
+[Triple receiver](../libs/topology/pontryagin_thom_collapse/src/DiagonalTower/Triple.ref)
+[Promotion of pair maps](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/RankPromotion.ref)
+[Iterated embedding padding](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Formula/Further.ref)
+
+For actual collapse classes, the comparison of an embedding with
+itself fixes its class. The composite through a middle embedding
+and the direct comparison send the left class to the same right
+class for every chosen straight tube and enclosure. Transporting
+that right class into the triple receiver gives one value on both
+routes.
+[Identity and composition on collapses](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedIndependence/WithThird/For.ref)
+
+## Reordering the triple receiver
+
+Let $a,b,c$ be the ambient dimensions of blocks 0, 1, and 2.
+The coordinate maps send $(y,z,x)$ and $(x,z,y)$ to $(x,y,z)$
+for orders $120$ and $021$, respectively. The associating
+casts preserve the ordered basis. The determinants in these bases
+are $(-1)^{(b+c)a}$ and $(-1)^{cb}$, also after normalizing
+both maps to endomorphisms. For three one-dimensional blocks these
+signs are $+1$ and $-1$.
+[Rotation](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Rotate/Sign.ref)
+[Last-block exchange](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/ExchangeLast/Sign.ref)
+
+An ambient reorder acts on a pointed map by precomposition with
+the inverse source sphere isometry and postcomposition with the
+orthogonal Thom map. At a suspension step the source inverse keeps
+the new suspension coordinate and acts on the old sphere. The
+target extends the ambient isometry by the identity on each new
+rank line. The actual adjacent square descends to stable classes
+for both Thom towers. The routes $120\to102\to012$ and
+$120\to210\to021\to012$ have the same composite isometry as the
+direct rotation. Their induced tower maps agree at every oriented
+pointed stage and on all oriented and unoriented stable classes.
+[Pointed tower transport](../libs/topology/pontryagin_thom_collapse/src/CoordinateTransport/Stable/Oriented.ref)
+[Comparison of the two routes](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Factor/At.ref)
+
+The oriented Thom map carries an ordered normal frame to its
+pushforward and preserves the coefficient in that frame. If the
+pushed decoder is then composed with a rank-coordinate isometry
+$Q$, the coefficient in the resulting frame is multiplied by
+$\det Q$. A reflection of the normal coordinates therefore
+reverses that coefficient. Appending each T02 rank line to both
+frames preserves the coefficient comparison. The relevant
+determinant is on the rank coordinates of the frame. For rank blocks of lengths
+$r_0,r_1,r_2$, the corresponding reorderings have exponents
+$(r_1+r_2)r_0$ and $r_2r_1$.
+[Normal-frame coefficient](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/Oriented/Reframe.ref)
+
+The two permutations take the three-block direct-sum projector to
+the ordered direct-sum projector after the corresponding rank cast.
+They take the normal disk vector and the source disk vector to
+the same reordered coordinates. This includes the shared padded
+centers $(0,y,0)$ and $(0,0,z)$ in order $012$. The induced sphere
+and Thom maps send the disk representatives to their reordered
+classes and preserve the basepoints.
+[Rotation on disks](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Normal/Rotate.ref)
+[Last-block exchange on disks](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Normal/ExchangeLast.ref)
+
+For an arbitrary pointed map, apply one canonical T02 rank step.
+The leading-coordinate reflection of the new source sphere
+reverses suspension time under the disk-sphere homeomorphism.
+The trailing-coordinate reflection of the new target fixes the
+enlarged projector. Time reversal preserves the radial scale and
+negates the new line coordinate. Reflecting that line restores
+the disk vector. The two reflections together give the original
+unoriented pointed rank-step map and its stable class.
+[Source sphere reflection](../libs/topology/pontryagin_thom_collapse/src/RankReflection/Source/Physical.ref)
+[Unoriented rank-step cancellation](../libs/topology/pontryagin_thom_collapse/src/RankReflection/Plain.ref)
+
+For the oriented Thom target, the trailing reflection changes
+the sign in the appended normal frame. The joint source and target
+reflections give the rank-step map followed by reversal of the
+oriented plane, keeping its disk vector. This reversal is a pointed
+involution of the finite oriented Thom space. Applying it again
+gives equality with the original oriented pointed map.
+[Oriented correction](../libs/topology/pontryagin_thom_collapse/src/RankReflection/Oriented.ref)
+
+The adjacent square for simultaneous sphere and Thom transport
+iterates on the actual pointed rank maps in both towers. For a
+fixed geometric pair and a representative in either endpoint
+tail, advancing by the extra ranks before applying the collar
+map gives the same pointed representative as advancing in the
+common receiver and applying the rank and dimension casts. Both
+representatives give the image of the original class in the
+promoted receiver. Applying the oriented reflection compensation
+at each new rank step also gives the ordinary iterated oriented
+rank map on every pointed representative.
+[Repeated sphere and Thom transport](../libs/topology/pontryagin_thom_collapse/src/CoordinateTransport/Stable/Oriented.ref)
+[Representatives of geometric promotion](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/RankPromotion/Representatives.ref)
+[Iterated oriented compensation](../libs/topology/pontryagin_thom_collapse/src/RankReflection/OrientedIteration.ref)
+
 ## Remaining proofs
 
-- For arbitrary normal classifying realizations, construct a common
-  norm-preserving fiber homotopy with continuous projectors and verify
-  its disk and sphere endpoint identifications.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Relate the common spatial images to the stable classes used for
-  general embedding independence, with the needed naturality under
-  further changes of ambient coordinates and dimensions.
+- The pairwise collar maps have adjacent squares within each pair.
+  A comparison of arbitrary classes across pairs needs a starting
+  square identifying, for example, the $01$ right source alignment
+  with the reordered $12$ left source alignment on the common
+  grade. The geometric comparison currently takes values in the
+  unoriented rank tower. An oriented geometric comparison would
+  also require chosen compatible endpoint orientations and the
+  corresponding square on the oriented Thom maps.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
