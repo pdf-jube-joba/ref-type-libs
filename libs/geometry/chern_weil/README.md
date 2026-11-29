@@ -9,6 +9,7 @@ Curvature and trace forms for smooth real vector bundles with connection.
 | `Local.On.Curvature.MixedTrace` | Local Bianchi formula for the differential of `tr(B ∧ F)` for any matrix-valued one-form `B` |
 | `Local.On.QuadraticTransgression` | Endpoint curvature comparison, cubic correction, and the local transgression identity |
 | `DirectSum.On.Connections.SecondChern` | Local Whitney sum formula for block-diagonal connections on a common coordinate domain |
+| `Global.On.Family.Of.Paired.Using.Connections` | Direct-sum connection for paired bundles on a common chart cover, with global block curvature, trace additivity, and Whitney formulas |
 | `Global.On.Family.Of.Curvature` | Bundle curvature assembled from the local matrices and their overlap laws, with the Bianchi identity in every bundle chart |
 | `Global.On.Family.Of.Curvature.TraceForm` | The global closed form `tr(F)` and its de Rham class |
 | `Global.On.Family.Of.Curvature.QuadraticTrace` | The global closed form `tr(F ∧ F)`, its de Rham class, and closed evaluations of quadratic trace polynomials |
@@ -25,5 +26,7 @@ The local curvature and covariant derivative use the convention (D_A F = dF + A 
 For `B = A1 − A0`, the primitive for the difference of `tr(F ∧ F)` is `tr(B ∧ F1) + tr(B ∧ F0) − (1/3) tr(B ∧ B ∧ B)`. The chart overlap laws glue the mixed terms and the cubic term.
 
 The unnormalized second Chern polynomial is `e₂(F) = 1/2 (tr(F) ∧ tr(F) − tr(F ∧ F))`. On a common coordinate domain, the block-diagonal connection has `e₂(F₁ ⊕ F₂) = e₂(F₁) + e₂(F₂) + tr(F₁) ∧ tr(F₂)`.
+
+The paired bundle API uses the frames of the second bundle over the first bundle’s chart cover. `Connections.value` assembles the block-diagonal connection on the smooth bundle direct sum. `CharacteristicForms` gives the global Whitney equality, and `CharacteristicForms.Cohomology.For` gives the class formula for any connection on the sum.
 
 [D02 requirements](../../../math/d02-chern-weil.md) · [Dependencies](ref.toml) · [Checking](../../USAGE.md)
