@@ -12,3 +12,83 @@
 - [T01 Geometric cobordism groups and products](t01-geometric-bordism.md)
 - [T02 Stable homotopy classes and Thom spectra](t02-stable-thom.md)
 - [G06 Tubular neighborhoods and collapse maps](g06-tubular-neighborhoods.md)
+
+## Finite unoriented representative
+
+For a compact smooth manifold without boundary and a chosen embedding in
+`ℝ^(n+k)`, [Classifier](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Classifier.ref)
+gives a continuous map to `Gr_k(ℝ^(n+k))`. In each local orthonormal normal
+frame with decoder `Q`, the classifier is the orthogonal projector
+`QQᵀ`. Its fixed vectors are exactly the vectors orthogonal to the
+embedded tangent space. Uniqueness of the orthogonal projector gives
+equality on frame overlaps.
+
+[Pullback](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Pullback.ref)
+identifies the G06 unit normal disk bundle with the T02 `FiniteThom`
+pullback by keeping the base point and ambient vector. The identification
+preserves the squared norm and identifies the sphere boundaries. The
+induced Thom map sends the class of a normal disk vector to the class of
+that same vector in the pullback. [Chosen](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen.ref)
+composes the supplied straight G06 tubular collapse, this induced map,
+and `FiniteThom.ToUniversal.map`. It also proves that the tubular disk
+image lies strictly inside a larger round disk. Rescaling that disk to
+the unit disk and collapsing its boundary via T02 `Sphere.Disk` gives a
+pointed map `S^(n+k) → Th(γ_k → Gr_k(ℝ^(n+k)))` and its finite pointed
+homotopy class. [Of.choices](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of.ref)
+supplies the tubular and enclosing disks by compactness.
+
+[Examples.Point](../libs/topology/pontryagin_thom_collapse/src/Examples/Point.ref)
+uses the G05 embedding of a point at the origin of a line. The sphere
+representative sends the class of the disk centre to the class of the
+zero normal vector over the classified line, which is distinct from the
+Thom basepoint.
+
+## Choice independence for a fixed embedding
+
+Any two enclosing radii for the same tubular collapse give based-homotopic
+maps. Each enclosing disk of radius `r` is parametrized by `v ↦ rv` on
+the unit disk, so the source at every time is the same T02 `Sphere.Disk`.
+The linear interpolation of the radii stays at least as large as the
+smaller radius and keeps the tube image strictly inside the enclosing
+disk. The disk cylinder therefore maps its entire side to the Thom
+basepoint. Descent through the product quotient proves joint continuity,
+fixes the adjoined basepoint, and recovers both given maps on quotient
+representatives. [CompareEnclosures](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/CompareEnclosures.ref) and [SphereFamily.Descend](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/SphereFamily/Descend.ref)
+
+For any two choices of straight tubular disk neighborhood and enclosing
+disk, the two finite pointed homotopy classes are equal. The G06 convex
+comparison for the straight lift supplies a homotopy of the ambient
+collapses with common compact support. Postcomposing with the normal disk
+identification and `ToUniversal.map` gives a homotopy into the same
+universal Thom space. A single larger radius encloses the support and
+both original disks. The sphere homotopy at that radius is concatenated
+with the two enclosing-radius homotopies to recover the original
+pointed maps. [CompareTubes](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/CompareTubes.ref)
+
+Any classifier into the original Grassmannian whose projectors fix
+exactly the embedded normal planes equals the orthogonal normal
+classifier as a function. [Classifier.sameNormalPlanes](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Classifier.ref)
+
+## Remaining proofs
+
+- For alternate normal classifying data that change the ambient fiber
+  embedding, construct the finite-stage homotopy after a common ambient
+  enlargement and verify that the pullback disk and sphere identifications
+  restrict to the two chosen identifications.
+- For tubular lifts other than the straight lift, transport G06's
+  comparison through the normalized Thom identifications and verify
+  compatibility with the map into the universal Thom space.
+- To compare different embeddings of the same manifold, place them in a
+  common stabilized ambient space, compare the normal classifiers and
+  tubular collapses along an embedding family, and identify the stabilized
+  endpoints with the T02 suspension and ambient stabilization maps.
+- For bordism descent, use a neat embedding of the compact bordism with
+  its two collared ends. Identify the G06 boundary normal disks and
+  classifying maps with those of the endpoint embeddings, then construct
+  the compactly supported collapse over the height parameter and descend
+  it to a pointed homotopy with the required stabilized endpoints.
+- Construct the oriented lift and the framed comparison and prove the
+  disjoint-union and product formulas on finite representatives. Use
+  the stable group and direct-sum operations and the T01 bordism
+  operations to obtain the three sum- and product-compatible
+  homomorphisms.
