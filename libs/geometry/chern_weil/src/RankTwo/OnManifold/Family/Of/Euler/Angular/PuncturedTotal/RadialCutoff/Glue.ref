@@ -1,0 +1,68 @@
+\import \parent.Domains[] \as Domains;
+\import \parent.PuncturedPrimitive[] \as Punctured;
+\import std.Data[].Bool[] \as Bool;
+\import std.Logic[].Classical[] \as Classical;
+\import manifolds.OpenSubmanifold[n := dimension].On[M := Build.manifold].In[U := Domains.near] \as Near;
+\import differential_forms.Forms[n := dimension].On[M := Near.manifold] \as NearForms;
+\import differential_forms.Forms[n := dimension].On[M := Build.manifold] \as TotalForms;
+\import NearForms.At[k := one] \as NearOne;
+\import NearForms.Pointwise[k := one] \as NearPoints;
+\import manifolds.Tangent[n := dimension].On[M := Build.manifold] \as TotalTangent;
+\import manifolds.Tangent[n := dimension].On[M := Near.manifold] \as NearTangent;
+\import manifolds.Tangent[n := dimension].On[M := manifold] \as PuncturedTangent;
+\definition domains[i: Bool.Bool^]: TotalCharts.OpenSubset := Bool.ite TotalCharts.OpenSubset i openSubset Domains.near;
+\import differential_forms.Gluing[n := dimension].On[M := Build.manifold].Cover[I := Bool.Bool^, domains := domains] \as Cover;
+\definition pieces: \forall (i: Bool.Bool^) -> Cover.LocalForm i one :=
+  \induction (i: Bool.Bool^) \return Cover.LocalForm i one \with {
+    | false: NearOne.zero
+    | true: Punctured.beta
+  };
+\import Cover.At[k := one, forms := pieces] \as Glue;
+\definition index[q: Family.Point][i: Bool.Bool^][member: \In[Family.Point] (domains i) q]: Cover.Indices q :=
+  \into[Bool.Bool^](i, { j: Bool.Bool^ \where \In[Family.Point] (domains j) q }) \by { member };
+\definition cover: Cover.Covers :=
+  \fun (q: Family.Point) => either!{{Classical.excludedMiddle (q.vector = (space q.base).zero)} {\exists Cover.Indices q}
+    {\fun (zero: _) => \exact(index q Bool.Bool^::false (Domains.vectorZeroNear q zero), Cover.Indices q)}
+    {\fun (nonzero: _) => \exact(index q Bool.Bool^::true nonzero, Cover.Indices q)}
+  };
+\definition nearZero[q: Cover.Point Bool.Bool^::false][arguments: Fin.Fin one -> NearTangent.Vector q]:
+    NearPoints.value NearOne.zero q arguments = R.zero := \block {
+  \takefrom chart: NearTangent.At[x := q].Chart \by NearTangent.At[x := q].chartExists \then
+  \return congr!{{NearForms.PointForm one q} R.Real} (\fun (f: NearForms.PointForm one q) => f arguments)
+      _ _ (NearPoints.At[x := q].inChart NearOne.zero chart)
+};
+\definition nearValue[q: Cover.Point Bool.Bool^::false][arguments: Fin.Fin one -> TotalTangent.Vector q]:
+    Glue.AtPoint[i := Bool.Bool^::false, x := q].value arguments = R.zero :=
+  nearZero q (\fun (j: Fin.Fin one) => (Near.Inclusion[].Differential[].At[x := q].inverse).apply (arguments j));
+\definition puncturedValue[q: Cover.Point Bool.Bool^::true][arguments: Fin.Fin one -> TotalTangent.Vector q]:
+    \In[Family.Point] Domains.near q -> Glue.AtPoint[i := Bool.Bool^::true, x := q].value arguments = R.zero :=
+  \fun (near: _) => Punctured.zeroNear q
+    (\fun (j: Fin.Fin one) => (Puncture.Inclusion[].Differential[].At[x := q].inverse).apply (arguments j)) near;
+\definition comparison[q: Family.Point][near: \In[Family.Point] Domains.near q][nonzero: \In[Family.Point] punctured q]:
+    Glue.localValue q (index q Bool.Bool^::false near) = Glue.localValue q (index q Bool.Bool^::true nonzero) :=
+  \axiom:funext(Glue.localValue q (index q Bool.Bool^::false near), Glue.localValue q (index q Bool.Bool^::true nonzero),
+    \fun (arguments: Fin.Fin one -> TotalTangent.Vector q) =>
+      trans!{R.Real} _ _ _
+        (nearValue (Glue.point q (index q Bool.Bool^::false near)) arguments)
+        (sym!{R.Real} _ _ (puncturedValue (Glue.point q (index q Bool.Bool^::true nonzero)) arguments near)));
+\definition Compare[q: Family.Point][i, j: Bool.Bool^]: \Prop :=
+  \forall (hi: \In[Family.Point] (domains i) q)(hj: \In[Family.Point] (domains j) q) ->
+    Glue.localValue q (index q i hi) = Glue.localValue q (index q j hj);
+\definition compare[q: Family.Point][i, j: Bool.Bool^]: Compare q i j :=
+  Bool.cases (\fun (i: Bool.Bool^) => \forall (j: Bool.Bool^) -> Compare q i j)
+    (\fun (j: Bool.Bool^) => Bool.cases (Compare q Bool.Bool^::false)
+      (\fun (hi: _)(hj: _) => \refl(Glue.localValue q (index q Bool.Bool^::false hi)))
+      (comparison q) j)
+    (\fun (j: Bool.Bool^) => Bool.cases (Compare q Bool.Bool^::true)
+      (\fun (hi: _)(hj: _) => sym!{{TotalForms.PointForm one q}} _ _ (comparison q hj hi))
+      (\fun (hi: _)(hj: _) => \refl(Glue.localValue q (index q Bool.Bool^::true hi))) j)
+    i j;
+\definition compatible: Glue.Compatible :=
+  \fun (q: Family.Point)(i, j: Cover.Indices q) => compare q i j
+    (\bysub(Bool.Bool^, { k: Bool.Bool^ \where \In[Family.Point] (domains k) q }, i))
+    (\bysub(Bool.Bool^, { k: Bool.Bool^ \where \In[Family.Point] (domains k) q }, j));
+\definition beta: TotalForms.Form one := Glue.apply cover compatible;
+\definition nearBeta: differential_forms.Restriction[n := dimension].On[M := Build.manifold].To[U := Domains.near].apply one beta = NearOne.zero :=
+  Glue.Restriction[i := Bool.Bool^::false].law cover compatible;
+\definition puncturedBeta: differential_forms.Restriction[n := dimension].On[M := Build.manifold].To[U := openSubset].apply one beta = Punctured.beta :=
+  Glue.Restriction[i := Bool.Bool^::true].law cover compatible;
