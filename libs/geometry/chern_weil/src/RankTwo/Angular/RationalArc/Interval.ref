@@ -1,0 +1,75 @@
+\import \parent.Hemisphere[] \as Hemisphere;
+\import integration.Real[] \as Integration;
+\import calculus.Real[].OneDimension[].On[U := Time.whole] \as Lift;
+\import calculus.Real[].Derivative[].Operations[] \as Differentiation;
+\import euclidean_measure.RealLine[] \as RealLine;
+\import functional_analysis.Measure[A := R.Real].Integral[mu := RealLine.measure] \as Lebesgue;
+\definition bounds: Integration.Interval := Integration.Interval {
+  left := R.neg R.one, right := R.one,
+  ordered := Reals.leTrans _ R.zero _
+    (Product.negNonnegative R.one Arithmetic.oneNonnegative) Arithmetic.oneNonnegative,
+};
+\import Integration.Riemann[interval := bounds] \as Riemann;
+\import Riemann.Continuous[] \as Continuous;
+\import Riemann.Def[] \as Def;
+\import calculus.Real[].Limit[].Topology[].Subset[S := Hemisphere.Interval] \as Relative;
+\definition sampled[f: Functions.Function][t: R.Real]: R.Real := f (TimePath.sample t);
+\definition sampling[x: Time.Carrier Time.whole]: TimePath.sample (x Line.index) = x :=
+  \axiom:funext(TimePath.sample (x Line.index), x, \fun (j: Line.Index) =>
+    congr!{Line.Index R.Real} x _ _ (sym!{Line.Index} _ _ (Fin.singletonValue j)));
+\definition raw[f: Functions.Function]: Time.ScalarFunction Time.whole := f;
+\definition liftSampled[f: Functions.Function]: raw f = Lift.lift (sampled f) :=
+  \axiom:funext(raw f, Lift.lift (sampled f), \fun (x: Time.Carrier Time.whole) =>
+    congr!{{Time.Carrier Time.whole} R.Real} f _ _ (sym!{{Time.Carrier Time.whole}} _ _ (sampling x)));
+\definition sampledContinuous[f: Functions.Function][t: R.Real]:
+    calculus.Real[].Limit[].Def[].ContinuousAt (sampled f) t := \block {
+  \let x: Time.Carrier Time.whole := TimePath.sample t \then
+  \let d: R.Real := Partial.partial Time.whole f Line.index x \then
+  \return Differentiation.continuousOfDerivative (sampled f) t d
+    (Lift.derivativeAt (sampled f) x d
+      (\idelim raw f = Lift.lift (sampled f)
+        \with g: Time.ScalarFunction Time.whole => Time.Analysis[].HasPartialDerivativeAt Time.whole g Line.index x d \by {
+          base: Partial.partialLaw Time.whole f Line.index x, equality: liftSampled f
+        }))
+};
+\definition continuous[f: Functions.Function]: Continuous.Function :=
+  \into[R.Real -> R.Real](sampled f, Continuous.Function) \by {
+    Relative.topologicalOfContinuous (sampled f)
+      (Relative.continuousOfGlobal (sampled f) (sampledContinuous f))
+  };
+\definition kernel[t: R.Real]: R.Real := h (TimePath.sample t);
+\definition factor: R.Real := R.mul Normalization.coefficient Constants.twice;
+\definition density[t: R.Real]: R.Real := R.mul Normalization.coefficient (speed (TimePath.sample t));
+\definition densityScale[t: R.Real]: density t = R.mul factor (kernel t) :=
+  sym!{R.Real} _ _ (Spaces.mulAssoc Normalization.coefficient Constants.twice (kernel t));
+\import Continuous.Of[f := continuous h] \as Kernel;
+\import Continuous.Of[f := continuous (Functions.scale Normalization.coefficient speed)] \as Density;
+\definition kernelValue: R.Real := Kernel.value;
+\definition HasIntegral[f: R.Real -> R.Real, value: R.Real]: \Prop := Def.HasIntegral[f, value];
+\definition kernelIntegral: Def.HasIntegral[kernel, Kernel.value] := Kernel.hasIntegral;
+\definition densityIntegral: Def.HasIntegral[density, Density.value] := Density.hasIntegral;
+\import RealLine.RiemannMap[interval := bounds] \as RiemannMap;
+\import RealLine.IntervalIntegral[interval := bounds] \as Indicator;
+\import Lebesgue.Scaling[] \as Scaling;
+\definition kernelData: Def.Function := Def.Function { function := kernel, integral := Kernel.value, hasIntegral := kernelIntegral };
+\definition densityData: Def.Function := Def.Function { function := density, integral := Density.value, hasIntegral := densityIntegral };
+\definition kernelRep: Lebesgue.Representatives := RiemannMap.representative kernelData;
+\definition densityRep: Lebesgue.Representatives := RiemannMap.representative densityData;
+\definition maskedScale[t: R.Real]: densityRep t = R.mul factor (kernelRep t) :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real} (R.mul (Indicator.representative t)) _ _ (densityScale t))
+    (R.Algebra[].mulSwap (Indicator.representative t) factor (kernel t));
+\definition scaledLaw: Density.value = R.mul factor Kernel.value := \block {
+  \let scaled: Lebesgue.Representatives := Scaling.scalarRepresentative factor kernelRep \then
+  \let same: densityRep = scaled := \axiom:funext(densityRep, scaled, maskedScale) \then
+  \return eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (RiemannMap.integral densityData) }
+    "=" _ "by" { congr!{{Lebesgue.Representatives} R.Real} Lebesgue.integral _ _ same }
+    "=" _ "by" { Scaling.integralScalar factor kernelRep }
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul factor) _ _ (RiemannMap.integral kernelData) }
+  }
+};
+\definition integral: Def.HasIntegral[density, R.mul factor Kernel.value] :=
+  \idelim Density.value = R.mul factor Kernel.value \with v: R.Real => Def.HasIntegral[density, v] \by {
+    base: densityIntegral, equality: scaledLaw
+  };
