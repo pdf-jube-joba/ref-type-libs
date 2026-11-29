@@ -1,0 +1,74 @@
+\import \parent.Homogeneous[] \as Monomial;
+\definition row[a: Term][x: Expression]: Expression := Lists.map Term Term (Monomial.product a) x;
+\definition column[b: Term][x: Expression]: Expression := Lists.map Term Term (\fun (a: Term) => Monomial.product a b) x;
+\definition product[x, y: Expression]: Expression :=
+  Lists.foldr Term Expression (\fun (a: Term)(rest: Expression) => append (row a y) rest) empty x;
+\import Lists.Folding[A := Term, B := Expression].Prop[] \as Folding;
+\definition joinRows[a: Term][x, y: Expression]: row a (append x y) = append (row a x) (row a y) :=
+  Mapping.mapAppend (Monomial.product a) x y;
+\module WithRight(z: Expression);
+\definition appendFirst[x, y, z: Expression]: product (append x y) z = append (product x z) (product y z) := \block {
+  \let step: Term -> Expression -> Expression := \fun (a: Term)(rest: Expression) => append (row a z) rest \then
+  \return trans!{Expression} _ _ _ (Folding.foldrAppend step empty x y) (WithRight[z := z].withTail x (product y z))
+};
+
+\definition leftSingle[a: Term][x: Expression]: product (single a) x = row a x := ListLaws.appendNilRight (row a x);
+\definition rightSingle[b: Term]: \forall (x: Expression) -> product x (single b) = column b x :=
+  \induction (x: Expression) \return product x (single b) = column b x \with {
+    | nil: \refl(empty)
+    | cons: \fun (a: Term)(tail: Expression)(ih: product tail (single b) = column b tail) =>
+      congr!{Expression Expression} (cons (Monomial.product a b)) _ _ ih
+  };
+\definition rowUnit: \forall (x: Expression) -> row Monomial.point x = x :=
+  \induction (x: Expression) \return row Monomial.point x = x \with {
+    | nil: \refl(empty)
+    | cons: \fun (a: Term)(tail: Expression)(ih: row Monomial.point tail = tail) =>
+      congr!{Term Expression Expression} cons _ _ _ _ (Monomial.leftUnit a) ih
+  };
+\definition leftUnit[x: Expression]: product (single Monomial.point) x = x :=
+  trans!{Expression} _ _ _ (leftSingle Monomial.point x) (rowUnit x);
+\definition columnUnit: \forall (x: Expression) -> column Monomial.point x = x :=
+  \induction (x: Expression) \return column Monomial.point x = x \with {
+    | nil: \refl(empty)
+    | cons: \fun (a: Term)(tail: Expression)(ih: column Monomial.point tail = tail) =>
+      congr!{Term Expression Expression} cons _ _ _ _ (Monomial.rightUnit a) ih
+  };
+\definition rightUnit[x: Expression]: product x (single Monomial.point) = x :=
+  trans!{Expression} _ _ _ (rightSingle Monomial.point x) (columnUnit x);
+\definition transpose[x, y: Expression]: Expression :=
+  Lists.foldr Term Expression (\fun (b: Term)(rest: Expression) => append (column b x) rest) empty y;
+\definition rightZero: \forall (x: Expression) -> product x empty = empty :=
+  \induction (x: Expression) \return product x empty = empty \with {
+    | nil: \refl(empty)
+    | cons: \fun (a: Term)(tail: Expression)(ih: product tail empty = empty) => ih
+  };
+\definition rowAssociative[a, b: Term]: \forall (x: Expression) -> row (Monomial.product a b) x = row a (row b x) :=
+  \induction (x: Expression) \return row (Monomial.product a b) x = row a (row b x) \with {
+    | nil: \refl(empty)
+    | cons: \fun (c: Term)(tail: Expression)(ih: row (Monomial.product a b) tail = row a (row b tail)) =>
+      congr!{Term Expression Expression} cons _ _ _ _ (Monomial.associative a b c) ih
+  };
+\definition rowThrough[a: Term][z: Expression]: \forall (x: Expression) -> product (row a x) z = row a (product x z) :=
+  \induction (x: Expression) \return product (row a x) z = row a (product x z) \with {
+    | nil: \refl(empty)
+    | cons: \fun (b: Term)(tail: Expression)(ih: product (row a tail) z = row a (product tail z)) =>
+      trans!{Expression} _ _ _
+        (congr!{Expression Expression Expression} append _ _ _ _ (rowAssociative a b z) ih)
+        (sym!{Expression} _ _ (joinRows a (row b z) (product tail z)))
+  };
+\definition associative[y, z: Expression]: \forall (x: Expression) -> product (product x y) z = product x (product y z) :=
+  \induction (x: Expression) \return product (product x y) z = product x (product y z) \with {
+    | nil: \refl(empty)
+    | cons: \fun (a: Term)(tail: Expression)(ih: product (product tail y) z = product tail (product y z)) =>
+      trans!{Expression} _ _ _ (appendFirst (row a y) (product tail y) z)
+        (congr!{Expression Expression Expression} append _ _ _ _ (rowThrough a z y) ih)
+  };
+\module AtDegree(d: Index);
+\definition appendSecond[x, y, z: Expression]: Equivalent (product x (append y z)) (append (product x y) (product x z)) :=
+  \fun (d: Index) => AtDegree[d := d].appendSecond y z x;
+\definition respectsSecond[x, y, z: Expression][same: Equivalent y z]: Equivalent (product x y) (product x z) :=
+  \fun (d: Index) => AtDegree[d := d].respectsSecond y z (same) x;
+\definition respectsFirst[x, y, z: Expression][same: Equivalent x y]: Equivalent (product x z) (product y z) :=
+  \fun (d: Index) => AtDegree[d := d].respectsFirst x y same z;
+\definition respects[x, y, u, v: Expression][first: Equivalent x y][second: Equivalent u v]: Equivalent (product x u) (product y v) :=
+  equivalence.trans (product x u) (product y u) (product y v) (respectsFirst x y u first) (respectsSecond y u v second);
