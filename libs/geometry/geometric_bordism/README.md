@@ -30,10 +30,11 @@
 | AmbientTangent | The tangent space of an adapted region is linearly isomorphic to the ordinary tangent space of its ambient manifold. The adapted chart derivative is independent of the selected patch. |
 | Cylinder.Over.Oriented, Cylinder.Over.Ends.AtEnd.Smooth.MarkingDerivative | The normalized cylinder carries a nowhere-zero product top-form field with smooth Euclidean chart extensions. The smooth end markings give the negative incoming and positive outgoing orientation rays. The field and end rays respect positive rescaling of the base form. |
 | Cylinder.Over.Ends.OrientedTransfer, Oriented.Fixed.Relation | Pulling back the cylinder volume to its neat Euclidean presentation preserves the signed laws under the transported end markings and proves reflexivity. Reversing the ambient orientation and swapping the markings proves symmetry. Positive rescaling at either endpoint preserves the relation. |
+| PartialBoundaryGluing atlas orientation | At the actual signed seam, the two collar paths have opposite transverse velocities and the marked zero section supplies the horizontal derivative. A nonzero top form on the glued tangent space gives the required outgoing and incoming contractions, up to positive rescaling of the original marked boundary forms. |
 | Framed.Fixed | A closed Euclidean representative carries a smooth frame-bundle section of the tangent bundle plus a trivial summand. |
 
 The closed representative type stores an ambient dimension, a subset, a maximal atlas on its subtype, and compactness. Cobordism models carry an atlas with boundary and a cover by half-space charts at boundary points. Each marked cobordism model admits a neat presentation.
 
-Oriented gluing, transitivity, and the oriented quotient remain open. The framed boundary construction and the stable tangent and normal comparison also remain open.
+Extending the pointwise seam form to a continuous glued volume, transporting the retained endpoint orientations to a neat presentation, and proving transitivity and the oriented quotient remain open. The framed boundary construction and the stable tangent and normal comparison also remain open.
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [T01 plan](../../../math/t01-geometric-bordism.md)
