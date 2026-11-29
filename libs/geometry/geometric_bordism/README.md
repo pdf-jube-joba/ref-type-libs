@@ -23,6 +23,7 @@
 | ProductUnit, ProductDistributivity | The point class is a two-sided product unit, with degree transport for the right-unit law. Cartesian product distributes over addition in both variables. The laws use smooth identifications of the geometric representatives. |
 | ProductAssociativity, ProductCommutativity | Smooth reassociation and factor exchange give the class laws after transport along the corresponding equalities of degrees. |
 | UnorientedGraded | Homogeneous classes have an additive commutative group in every degree and a unital, distributive product with explicit graded associativity and commutativity. Degree transport composes, is independent of the equality proof, and preserves zero, addition, and multiplication. Degree zero is a commutative ring. |
+| UnorientedDirectSum | Finite lists of homogeneous classes modulo coefficient equality are in bijection with the families that vanish from some degree onward. Addition is pointwise. Convolution sums the transported products of pairs of terms that contribute to each degree. The point is the unit of the resulting commutative ring. |
 | Oriented.Fixed, Oriented.Between.Along | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Pullback along a diffeomorphism preserves nonvanishing and commutes with orientation reversal. |
 | Framed.Fixed | A closed Euclidean representative carries a smooth frame-bundle section of the tangent bundle plus a trivial summand. |
 

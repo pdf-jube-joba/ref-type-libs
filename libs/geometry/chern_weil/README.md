@@ -23,6 +23,8 @@ Curvature and trace forms for smooth real vector bundles with connection.
 | `Global.On.Family.Of.Transgression.QuadraticTrace` | Global primitive for the difference of `tr(F ∧ F)` and equality of its de Rham classes |
 | `Global.On.Family.Of.Transgression.SecondChern` | Global primitive for the second Chern polynomial difference and connection independence of its class |
 | `Global.On.Family.Of.Transgression.Pontryagin` | Scaled trace-of-curvature-square primitive and connection independence of the first Pontryagin class |
+| `RankTwo.On.Orthogonal.Euler` | Closed normalized curvature entry and its local square formula for a rank-two orthonormal metric connection |
+| `RankTwo.OnManifold.Family.Of.Euler` | Euler form on an oriented orthonormal bundle atlas and its global square formula |
 | `Pullback.Between.Family.Of.Naturality` | Pullback of the trace forms, the second Chern polynomial, the first Pontryagin form, and their de Rham classes |
 | `Pullback.Between.Family.Of.Transgression` | Pullback of the trace, second Chern polynomial, and first Pontryagin primitives |
 
@@ -36,6 +38,8 @@ The paired bundle API uses the frames of the second bundle over the first bundle
 
 For independently presented bundles, the intersection charts restrict each first-bundle chart to its overlap with a second-bundle chart. The refined connections use the induced coordinate maps. The resulting Whitney formula refers to the original curvature forms and classes.
 
-The real first Pontryagin form uses `p₁(F) = −tr(F ∧ F)/(8π²)`. The normalization uses the circle constant from `fourier_schwartz.Normalization` with a proof that `8π²` is nonzero. `Independent.With.Connections.CharacteristicForms.Pontryagin` proves form additivity for the block-diagonal connection on the sum of independently presented bundles. Its `For` module gives class additivity for any connection on that sum. The comparison with the squared Euler form for oriented metric rank-two bundles remains open.
+The real first Pontryagin form uses `p₁(F) = −tr(F ∧ F)/(8π²)`. The normalization uses the circle constant from `fourier_schwartz.Normalization` with a proof that `8π²` is nonzero. `Independent.With.Connections.CharacteristicForms.Pontryagin` proves form additivity for the block-diagonal connection on the sum of independently presented bundles. Its `For` module gives class additivity for any connection on that sum.
+
+For a rank-two connection compatible with the bundle metric, use an atlas whose ordered frames have identity Gram matrix and whose transitions have the form `[[a, b], [−b, a]]` with `a² + b² = 1`. The Euler form uses `F₁₂/(2π)`, with the first frame vector indexing the row and the second indexing the column. The connection and curvature matrices are skew, and the actual transition matrices preserve the normalized entry on overlaps. The resulting closed degree-two form satisfies `p₁(F) = e(F) ∧ e(F)` for the same connection.
 
 [D02 requirements](../../../math/d02-chern-weil.md) · [Dependencies](ref.toml) · [Checking](../../USAGE.md)
