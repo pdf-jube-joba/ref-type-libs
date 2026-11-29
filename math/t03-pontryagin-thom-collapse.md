@@ -820,19 +820,56 @@ that right class into the triple receiver gives one value on both
 routes.
 [Identity and composition on collapses](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedIndependence/WithThird/For.ref)
 
+## Reordering the triple receiver
+
+Let $a,b,c$ be the ambient dimensions of blocks 0, 1, and 2.
+The coordinate maps send $(y,z,x)$ and $(x,z,y)$ to $(x,y,z)$
+for orders $120$ and $021$, respectively. The associating
+casts preserve the ordered basis. The determinants in these bases
+are $(-1)^{(b+c)a}$ and $(-1)^{cb}$, also after normalizing
+both maps to endomorphisms. For three one-dimensional blocks these
+signs are $+1$ and $-1$.
+[Rotation](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Rotate/Sign.ref)
+[Last-block exchange](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/ExchangeLast/Sign.ref)
+
+An ambient reorder acts on a pointed map by precomposition with
+the inverse source sphere isometry and postcomposition with the
+orthogonal Thom map. At a suspension step the source inverse keeps
+the new suspension coordinate and acts on the old sphere. The
+target extends the ambient isometry by the identity on each new
+rank line. The actual adjacent square descends to stable classes
+for both Thom towers. The routes $120\to102\to012$ and
+$120\to210\to021\to012$ have the same composite isometry as the
+direct rotation. Their induced tower maps agree at every oriented
+pointed stage and on all oriented and unoriented stable classes.
+[Pointed tower transport](../libs/topology/pontryagin_thom_collapse/src/CoordinateTransport/Stable/Oriented.ref)
+[Comparison of the two routes](../libs/topology/pontryagin_thom_collapse/src/TriplePermutation/Factor/At.ref)
+
+The oriented Thom map carries an ordered normal frame to its
+pushforward and preserves the coefficient in that frame. If the
+pushed decoder is then composed with a rank-coordinate isometry
+$Q$, the coefficient in the resulting frame is multiplied by
+$\det Q$. A reflection of the normal coordinates therefore
+reverses that coefficient. Appending each T02 rank line to both
+frames preserves the coefficient comparison. The relevant
+determinant is on the rank coordinates of the frame. For rank blocks of lengths
+$r_0,r_1,r_2$, the corresponding reorderings have exponents
+$(r_1+r_2)r_0$ and $r_2r_1$.
+[Normal-frame coefficient](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/Oriented/Reframe.ref)
+
 ## Remaining proofs
 
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Compare the two promoted actions on the shared embedding at
-  the same grade of the triple receiver. Appending the omitted
-  block to the $12$ and $02$ orders gives $120$ and $021$,
-  respectively. The comparison still needs the permutations into
-  order $012$, with compatible actions on the suspended source
-  spheres and Thom targets. This would identify the geometric
-  pairwise maps on arbitrary stable classes and compare collapse
-  images without routing through a chosen reference endpoint.
+- Identify the actual promoted source alignments of the shared
+  embedding with the reordered sphere alignments and identify their
+  oriented Thom maps with the same ordered frame and rank-line
+  conventions. To replace an odd permutation by the identity using
+  an isometry path, first account for its reflection component.
+  Stable cancellation would require a comparison of the actual
+  source reflection and the actual oriented Thom action on
+  arbitrary classes.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
