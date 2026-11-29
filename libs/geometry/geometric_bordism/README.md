@@ -21,11 +21,13 @@
 | BoundaryProduct.Between.With.Using | A marked bordism times a closed manifold has boundary smoothly identified with the old boundary times the closed factor. The identification transports both markings. |
 | UnorientedProduct.Quotient | Cartesian product preserves direct bordism in each variable and descends in the sum degree. A Euclidean presentation of the smooth product computes its class. |
 | ProductUnit, ProductDistributivity | The point class is a two-sided product unit, with degree transport for the right-unit law. Cartesian product distributes over addition in both variables. The laws use smooth identifications of the geometric representatives. |
+| ProductAssociativity, ProductCommutativity | Smooth reassociation and factor exchange give the class laws after transport along the corresponding equalities of degrees. |
+| UnorientedGraded | Homogeneous classes have an additive commutative group in every degree and a unital, distributive product with explicit graded associativity and commutativity. Degree transport composes, is independent of the equality proof, and preserves zero, addition, and multiplication. Degree zero is a commutative ring. |
 | Oriented.Fixed, Oriented.Between.Along | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Pullback along a diffeomorphism preserves nonvanishing and commutes with orientation reversal. |
 | Framed.Fixed | A closed Euclidean representative carries a smooth frame-bundle section of the tangent bundle plus a trivial summand. |
 
 The closed representative type stores an ambient dimension, a subset, a maximal atlas on its subtype, and compactness. Cobordism models carry an atlas with boundary and a cover by half-space charts at boundary points. Each marked cobordism model admits a neat presentation.
 
-Product associativity, factor exchange on classes with degree transport, and the graded ring structure remain open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
+The direct-sum ring of finite sums of homogeneous classes remains open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [T01 plan](../../../math/t01-geometric-bordism.md)
