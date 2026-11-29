@@ -1,0 +1,64 @@
+\import \root.CupSupport[A := Space, source := topology].Finite[] \as Support;
+\import singular_products.Cochains[A := Space, source := topology, R := I.Int^, ring := Integers.commutativeRing].Cohomology[] \as Total;
+\import N.Basic[].Def[] \as Nat;
+\import N.Basic[].Prop[] \as NatLaws;
+\import Eq.Transport[A := N.Nat^] \as Regrade;
+\definition term[i: Fin.Fin rank]: Support.Term := Support.Term {
+  part := \parent.At[i := i].part, open := \parent.At[i := i].open, degree := Degrees.two,
+  value := \parent.At[i := i].Factor[].value, vanishes := \parent.At[i := i].Factor[].vanishes,
+};
+\definition factors: \forall (n: N.Nat^) -> (Fin.Fin n -> Support.Term) -> Lists.List[Support.Term] :=
+  \induction (n: N.Nat^) \return (Fin.Fin n -> Support.Term) -> Lists.List[Support.Term] \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Support.Term) => Lists.List[Support.Term]::nil
+    | succ: \fun (n: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ n) -> Support.Term) =>
+      Lists.List[Support.Term]::cons (f (Fin.zero n)) (previous (\fun (i: Fin.Fin n) => f (Fin.succ n i)))
+  };
+\definition coversFactor: \forall (n: N.Nat^)(f: Fin.Fin n -> Support.Term)(e: Space)(i: Fin.Fin n) ->
+  \In[Space] (f i).part e -> Support.coversAt (factors n f) e :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Support.Term)(e: Space)(i: Fin.Fin n) ->
+    \In[Space] (f i).part e -> Support.coversAt (factors n f) e \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Support.Term)(e: Space)(i: Fin.Fin N.Nat^::zero)(member: _) =>
+        Logic.falseElim _ (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))
+      | succ: \fun (n: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ n) -> Support.Term)(e: Space) =>
+        Fin.cases n (\fun (i: Fin.Fin (N.Nat^::succ n)) => \In[Space] (f i).part e -> Support.coversAt (factors (N.Nat^::succ n) f) e)
+          (\fun (member: _) => Logic.Or[_, _]::left member)
+          (\fun (i: Fin.Fin n)(member: _) => Logic.Or[_, _]::right
+            (previous (\fun (j: Fin.Fin n) => f (Fin.succ n j)) e i member))
+    };
+\import \parent.Cover[] \as Cover;
+\definition covered[e: Space]: Support.coversAt (factors rank term) e := \block {
+  \takefrom i: \Cast[Index] (Cover.WeightNonzero e) \by Cover.covered e \then
+  \return coversFactor rank term e i (\bysub(Index, Cover.WeightNonzero e, i))
+};
+\definition first: Support.Term := term (Fin.zero dimension);
+\definition rest: Lists.List[Support.Term] := factors dimension (\fun (i: Fin.Fin dimension) => term (Fin.succ dimension i));
+\import Support.Product[first := first, rest := rest] \as Cup;
+\definition step[n: N.Nat^]: Nat.add Degrees.two (Degrees.double n) = Degrees.double (N.Nat^::succ n) :=
+  trans!{N.Nat^} _ _ _ (NatLaws.addComm Degrees.two (Degrees.double n)) (sym!{N.Nat^} _ _ (Degrees.doubleSucc n));
+\definition degreeLaw: \forall (n: N.Nat^)(f: Fin.Fin n -> Support.Term)(first: Support.Term) ->
+  (\forall (i: Fin.Fin n) -> (f i).degree = Degrees.two) ->
+  (Support.product first (factors n f)).degree = Nat.add first.degree (Degrees.double n) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Support.Term)(first: Support.Term) ->
+    (\forall (i: Fin.Fin n) -> (f i).degree = Degrees.two) ->
+    (Support.product first (factors n f)).degree = Nat.add first.degree (Degrees.double n) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Support.Term)(first: Support.Term)(degree: _) => \refl(first.degree)
+      | succ: \fun (n: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ n) -> Support.Term)(first: Support.Term)(degree: _) =>
+        eq_reason_in!{N.Nat^ _
+          "=" _ "by" { previous (\fun (i: Fin.Fin n) => f (Fin.succ n i)) (Support.combine first (f (Fin.zero n)))
+            (\fun (i: Fin.Fin n) => degree (Fin.succ n i)) }
+          "=" _ "by" { congr!{N.Nat^ N.Nat^} (\fun (d: N.Nat^) => Nat.add (Nat.add first.degree d) (Degrees.double n)) _ _ (degree (Fin.zero n)) }
+          "=" _ "by" { NatLaws.addAssoc first.degree Degrees.two (Degrees.double n) }
+          "=" _ "by" { congr!{N.Nat^ N.Nat^} (Nat.add first.degree) _ _ (step n) }
+        }
+    };
+\definition totalDegree: N.Nat^ := Degrees.double rank;
+\definition productDegree: Cup.result.degree = totalDegree :=
+  trans!{N.Nat^} _ _ _ (degreeLaw dimension (\fun (i: Fin.Fin dimension) => term (Fin.succ dimension i)) first
+    (\fun (i: Fin.Fin dimension) => \refl(Degrees.two))) (step dimension);
+\definition value: Total.Group totalDegree := Regrade.cast Total.Group Cup.result.degree totalDegree productDegree Cup.result.value;
+\definition law: value = (Total.moduleSpace totalDegree).zero :=
+  trans!{{Total.Group totalDegree}} _ _ _
+    (congr!{{Total.Group Cup.result.degree} {Total.Group totalDegree}}
+      (Regrade.cast Total.Group Cup.result.degree totalDegree productDegree) _ _ (Cup.vanishes covered))
+    (Regrade.pointNatural Total.Group (\fun (n: N.Nat^) => (Total.moduleSpace n).zero)
+      Cup.result.degree totalDegree productDegree);

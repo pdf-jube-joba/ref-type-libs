@@ -107,17 +107,27 @@ reciprocal of `tr(TQT)` are continuous linear bundle maps and inverse to
 each other. C05 compares the pulled-back universal Euler powers for the
 two classifiers using this isomorphism.
 
+## The relation for a split sum of complex lines
+
+`SplitProjective` starts with the actual ordered orthogonal projector
+sum for the given bundle. On its projectivization, every tautological
+line projects nontrivially to at least one summand because the summand
+projections sum to the identity on each bundle fiber. The nonzero loci
+form an open cover.
+
+On the open for the `i`th summand, the local projection isomorphism
+identifies its Euler class with the tautological Euler class. Pullback
+along the incidence projection gives the global factor
+`u − π* c₁(Lᵢ)`, which restricts to zero on that open. The finite cup
+product of the factors is therefore zero in degree `2r`, for rank `r`.
+
 ## Remaining work
 
-On the projectivization of a split sum of lines, use the opens where
-the projection from the tautological line to a summand is nonzero.
-Prove that these opens cover and that the corresponding projection
-identifies the two line bundles over each open. Their Euler classes
-then agree there, so each factor `u − π* c₁(Lᵢ)` vanishes on its open.
-Apply finite-cover cup vanishing, identify the coefficients as the
-elementary symmetric polynomials, and descend the Whitney sum formula
-by flag injectivity. The subsequent splitting formulas and
-projective-space computations remain open.
+Expand the split product in the ordinary projective-bundle basis and
+identify its coefficients as the elementary symmetric polynomials.
+Then use flag injectivity to descend the Whitney sum formula for
+arbitrary sums. The subsequent splitting formulas and projective-space
+computations remain open.
 
 
 ## Dependencies
