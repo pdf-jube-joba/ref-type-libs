@@ -185,15 +185,29 @@ splitting into the concatenated lines. The coordinate embeddings
 preserve the Euler classes, and the blockwise sum, containment, and
 orthogonality certificate gives an external direct-sum isomorphism.
 
+## Whitney sum formula
+
+The Grassmannian block classifier represents the direct sum of the two
+projector families. On the common finite CW model, its block diagonal
+projector is the sum of the orthogonal projections onto the concatenated
+ordered families. The external-sum construction turns this certificate
+into a bundle isomorphism. The two isometric coordinate embeddings and
+pullback composition identify the Euler classes of the embedded lines
+with their original classes on the common model.
+
+The split coefficient theorem therefore identifies the pulled-back
+Chern family of the block sum with the convolution of the pulled-back
+Chern families of the two summands. Naturality and pullback of the
+convolution give the two sides of the formula as pullbacks from the base.
+Injectivity in degree `2j` gives
+`c_j(E ⊕ F) = Σ_{i=0}^j c_i(E) ∪ c_{j−i}(F)`
+for every order `j` and both summands of positive rank. The finite CW
+models used in the proof come from the checked existence theorem.
+
 ## Remaining work
 
-Over the common splitting base,
-compare the direct sum projector with the concatenated ordered line
-splitting and identify the Euler classes of the embedded lines.
-Then use naturality and injectivity to descend the Whitney sum formula.
-The subsequent splitting formulas and projective-space computations
-remain open.
-
+The dual, conjugate, tensor, and exterior-power formulas and the
+projective-space computations remain open.
 
 ## Dependencies
 
