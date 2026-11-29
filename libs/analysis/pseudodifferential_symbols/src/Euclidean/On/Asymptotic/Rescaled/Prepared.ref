@@ -1,0 +1,55 @@
+\import \parent.\parent.\parent.Smoothing[] \as Smoothing;
+\import Smoothing.FrequencyCutoff[] \as Multiplication;
+\definition original: Symbol (order k) := \into[Amplitude](terms k, Symbol (order k)) \by { orderLaw };
+\definition correction: Smoothing.SmoothingSymbol := Multiplication.regularize (order k) original negative;
+\definition prepared: Symbol (order k) := MatrixOps.sum (order k) original (Smoothing.atOrder correction (order k));
+\import \parent.\parent.Subtraction[] \as Subtract;
+\definition corrected: Subtract.EqualsSum prepared (terms k) correction :=
+  \fun (p: JointOpen.Carrier domain)(r: Row)(c: Column) => addValue original correction p r c;
+\definition cancels[x: Position][xi: FrequencyPoint][r: Row][c: Column]: cutoff xi = Real.one ->
+  value domain prepared (ProductDomain.joinPoint x xi) r c = C.zero :=
+  \fun (one: _) => \block {
+    \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+    \let z: Complex.Complex := value domain (terms k) p r c \then
+    \let coeff: negative xi = Real.neg Real.one :=
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul (Real.neg Real.one)) _ _ one)
+        (Algebra.mulOneRight (Real.neg Real.one)) \then
+    \let negate: C.scale (Real.neg Real.one) z = C.neg z :=
+      ComplexLaws.ext _ _
+        (trans!{Real.Real} _ _ _ (Laws.fieldMulNegLeft Real.one (Complex.re z)) (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulOneLeft (Complex.re z))))
+        (trans!{Real.Real} _ _ _ (Laws.fieldMulNegLeft Real.one (Complex.im z)) (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulOneLeft (Complex.im z)))) \then
+    \return eq_reason_in!{Complex.Complex _
+      "=" _ "by" { corrected p r c }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add z) _ _ (Multiplication.pointwise negative original x xi r c) }
+      "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (v: Real.Real) => C.add z (C.scale v z)) _ _ coeff }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add z) _ _ negate }
+      "=" _ "by" { ComplexLaws.addNegRight z }
+    }
+  };
+\definition inside: Open.OpenSet := Open.Topology[].ofOpen (Metric.Ball Geometry.metric Coordinates.origin q)
+  (MetricTopology.ballOpenIn Geometry.metric Coordinates.origin q);
+\import \parent.\parent.FrequencyLift[V := inside] \as Lift;
+\import \parent.\parent.Germ[V := Lift.patch, included := Lift.included] \as Germ;
+\definition one[xi: Open.Carrier inside]: cutoff (Whole.point xi) = Real.one :=
+  Bump.oneNear xi (R.ltReplaceLeft _ _ _ (Geometry.metric.symmetric Coordinates.origin xi) (\bysub(Point, inside.points, xi)));
+\definition germ: Germ.Same prepared zero :=
+  \fun (p: JointOpen.Carrier Lift.patch)(r: Row)(c: Column) => \block {
+    \let x: Position := Lift.position p \then
+    \let xi: FrequencyPoint := Whole.point (Lift.frequency p) \then
+    \return trans!{Complex.Complex} _ _ _
+      (congr!{{JointOpen.Carrier domain} Complex.Complex} (\fun (z: JointOpen.Carrier domain) => value domain prepared z r c)
+        _ _ (sym!{{JointOpen.Carrier domain}} _ _ (Lift.recovers p)))
+      (trans!{Complex.Complex} _ _ _ (cancels x xi r c (one (Lift.frequency p)))
+        (sym!{Complex.Complex} _ _ (zeroValue (Lift.input p) r c)))
+  };
+\definition jetVanishing[x: Position][xi: FrequencyPoint][r: Row][c: Column][dx,dxi: Directions]:
+  R.Lt (distance xi) q -> value domain (jet domain prepared dx dxi) (ProductDomain.joinPoint x xi) r c = C.zero :=
+  \fun (near: _) => \block {
+    \let y: Open.Carrier inside := \into[Point](xi, inside.points) \by { near } \then
+    \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+    \return trans!{Complex.Complex} _ _ _
+      (Germ.jets prepared zero dx dxi germ (Lift.contains x y) r c)
+      (trans!{Complex.Complex} _ _ _
+        (congr!{Amplitude Complex.Complex} (\fun (a: Amplitude) => value domain a p r c) _ _ (jetZero dx dxi))
+        (zeroValue p r c))
+  };
