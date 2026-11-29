@@ -18,7 +18,7 @@
 - On a rank-two oriented orthonormal atlas, metric compatibility gives skew curvature. The normalized entry `F₁₂/(2π)` glues to a closed Euler form whose wedge square is the first Pontryagin form of the same connection.
 - The normalized difference entry `(A₁ − A₀)₁₂/(2π)` glues to a primitive of the Euler form difference for connections preserving the same metric. The Euler form and its de Rham class commute with pullback of the metric, connection, and oriented orthonormal frames.
 - Reversing both ordered frame indices in each chart gives the negative Euler form.
-- The Cartesian angular form on each punctured rank-two bundle chart has derivative `−π* e(F)`. Its two expressions on an actual frame overlap agree by covariance of the corrected numerator. A global form on a smooth total-space atlas, the fiber period, and a cutoff relative Thom form remain open.
+- For a nowhere-zero smooth section, the fiber coordinates in the oriented orthonormal frames give a global one-form with exterior derivative `−e(F)`. On the punctured smooth total space, the tautological section of the pullback bundle sends `(x, v)` to `v`. Its angular form has exterior derivative `−p*e(F)`, where `p` is the bundle projection. The fiber period still requires relating positive circle integration to the Gaussian normalization of `π`. The cutoff relative Thom form remains open.
 - Identifying the curvature class with the real image of the topological Euler class still requires a comparison with the Thom-class definition. Integral Pontryagin comparison, complex normalization, and general invariant polynomials remain open.
 
 ## Dependencies
