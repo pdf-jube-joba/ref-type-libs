@@ -1,0 +1,77 @@
+\import Tests.TestOperations[] \as InputTests;
+\import Tests.JetBounds[] \as InputJets;
+\import N.Induction[] \as NatInduction;
+\use Logic.either;
+\import Real.Distance[] \as Distance;
+\import \parent.Spatial[] \as Spatial;
+\definition coefficient[A: Tests.Nonnegative]: N.Nat^ -> Tests.Nonnegative :=
+  \induction (q: N.Nat^) \return Tests.Nonnegative \with {
+    | zero: A
+    | succ: \fun (q: N.Nat^)(c: Tests.Nonnegative) => Nonnegative.sum c c
+  };
+\definition coefficientStep[A: Tests.Nonnegative][q: N.Nat^]:
+  R.Le (coefficient A q) (coefficient A (N.Nat^::succ q)) :=
+  Distance.leAddOfNonnegative _ _ (Exponents.baseNonnegative (coefficient A q));
+\definition coefficientMonotone[A: Tests.Nonnegative]:
+  \forall (q, k: N.Nat^) -> Nat.Le k q -> R.Le (coefficient A k) (coefficient A q) :=
+  \induction (q: N.Nat^) \return \forall (k: N.Nat^) -> Nat.Le k q -> R.Le (coefficient A k) (coefficient A q) \with {
+    | zero: \fun (k: N.Nat^)(size: _) =>
+      R.leReplaceLeft _ _ _ (congr!{N.Nat^ Real.Real} (coefficient A) _ _ (sym!{N.Nat^} _ _ (Nat.leZeroEq k size))) (R.leRefl (coefficient A N.Nat^::zero))
+    | succ: \fun (q: N.Nat^)(earlier: _)(k: N.Nat^)(size: _) =>
+      either!{{(NatInduction.leCases k (N.Nat^::succ q) size)} {R.Le (coefficient A k) (coefficient A (N.Nat^::succ q))}
+        {\fun (less: _) => R.leTrans _ _ _ (earlier k (NatInduction.belowSuccessor k q less)) (coefficientStep A q)}
+        {\fun (equal: _) => R.leReplaceLeft _ _ _ (congr!{N.Nat^ Real.Real} (coefficient A) _ _ (sym!{N.Nat^} _ _ equal))
+          (R.leRefl (coefficient A (N.Nat^::succ q)))}}
+  };
+\definition weakenInput[u: Tests.Test][q: N.Nat^][b: Tests.Nonnegative]:
+  Tests.JetBound u (N.Nat^::succ q) b -> Tests.JetBound u q b :=
+  \fun (given: _)(d: Tests.Directions)(size: _) => given d (Nat.leStep q (Tests.order d) size);
+\definition stepBound[u: Tests.Test][q: N.Nat^][b: Tests.Nonnegative][given: Tests.JetBound u (N.Nat^::succ q) b]:
+  \forall (i: Indices.Index) -> Tests.JetBound (\parent.TestMultiplier[u := u].step i) q b :=
+  \induction (i: Indices.Index) \return Tests.JetBound (\parent.TestMultiplier[u := u].step i) q b \with {
+    | inl: \fun (j: Coordinate)(d: Tests.Directions)(size: _)(x: Point) =>
+      R.leReplaceLeft _ _ _
+        (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+          (congr!{Tests.Test Real.Real} (\fun (v: Tests.Test) => Product.abs (v x)) _ _ (InputTests.jetZero d))
+          (Distance.distanceSelf Real.zero)))
+        (Exponents.baseNonnegative b)
+    | inr: \fun (j: Coordinate)(d: Tests.Directions)(size: _)(x: Point) =>
+      R.leReplaceLeft _ _ _
+        (congr!{Tests.Test Real.Real} (\fun (v: Tests.Test) => Product.abs (v x)) _ _ (InputJets.jetPartialCommute d u j))
+        (given (Tests.Directions::cons j d) (Nat.leSuccSucc _ _ size) x)
+  };
+\definition derivedBound[u: Tests.Test][i: JointCoordinate][q: N.Nat^][b: Tests.Nonnegative]:
+  Tests.JetBound u (N.Nat^::succ q) b -> Tests.JetBound (\parent.TestMultiplier[u := u].derived i) q b :=
+  \fun (given: _) => stepBound u q b given (Indices.split i);
+\definition Estimate[d: JointTests.Directions]: \Prop :=
+  \forall (u: Tests.Test)(f: Family)(A, b: Tests.Nonnegative) ->
+    Bound f (JointTests.order d) A -> Tests.JetBound u (JointTests.order d) b ->
+    \forall (xi: Point)(z: JointPoint) ->
+      R.Le (Product.abs (TestOps.jet d (\parent.TestMultiplier[u := u].weighted f xi) z))
+        (Real.mul (Real.mul (coefficient A (JointTests.order d)) b) (growth xi));
+\module Zero(u: Tests.Test, f: Family, A, b: Tests.Nonnegative,
+  bounded: Bound f N.Nat^::zero A, input: Tests.JetBound u N.Nat^::zero b, xi: Point, z: JointPoint);
+\module Next(i: JointCoordinate, d: JointTests.Directions, previous: Estimate d, u: Tests.Test, f: Family, A, b: Tests.Nonnegative,
+  bounded: Bound f (N.Nat^::succ (JointTests.order d)) A, input: Tests.JetBound u (N.Nat^::succ (JointTests.order d)) b, xi: Point, z: JointPoint);
+\definition estimate: \forall (d: JointTests.Directions) -> Estimate d :=
+  \induction (d: JointTests.Directions) \return Estimate d \with {
+    | nil: \fun (u: Tests.Test)(f: Family)(A, b: Tests.Nonnegative)(bounded: Bound f N.Nat^::zero A)(input: Tests.JetBound u N.Nat^::zero b)(xi: Point)(z: JointPoint) =>
+      Zero[u := u, f := f, A := A, b := b, bounded := bounded, input := input, xi := xi, z := z].bound
+    | cons: \fun (i: JointCoordinate)(d: JointTests.Directions)(previous: Estimate d)
+      (u: Tests.Test)(f: Family)(A, b: Tests.Nonnegative)(bounded: Bound f (N.Nat^::succ (JointTests.order d)) A)(input: Tests.JetBound u (N.Nat^::succ (JointTests.order d)) b)
+      (xi: Point)(z: JointPoint) =>
+      Next[i := i, d := d, previous := previous, u := u, f := f, A := A, b := b, bounded := bounded, input := input, xi := xi, z := z].bound
+  };
+\definition multiplyRight[b: Tests.Nonnegative][A, B: Real.Real]: R.Le A B -> R.Le (Real.mul A b) (Real.mul B b) :=
+  \fun (below: _) => R.leReplace _ _ _ _ (Laws.fieldMulComm b A) (Laws.fieldMulComm b B)
+    (Estimates.mulMonotone b _ _ (Exponents.baseNonnegative b) below);
+\definition enlarge[f: Family][q: N.Nat^][A, B: Tests.Nonnegative]:
+  R.Le A B -> Bound f q A -> Bound f q B :=
+  \fun (below: _)(given: _)(xi: Point)(d: JointTests.Directions)(size: _)(z: JointPoint) =>
+    R.leTrans _ _ _ (given xi d size z) (multiplyRight (growth xi) A B below);
+\definition weighted[u: Tests.Test][f: Family][xi: Point]: JointTests.Test :=
+  \parent.TestMultiplier[u := u].weighted f xi;
+\module Stage(u: Tests.Test, f: Family, q: N.Nat^, A, b: Tests.Nonnegative, given: Bound f q A, input: Tests.JetBound u q b);
+\definition bounded[u: Tests.Test][f: Family][q: N.Nat^][A, b: Tests.Nonnegative]:
+  Bound f q A -> Tests.JetBound u q b -> Bound (weighted u f) q (Nonnegative.product (coefficient A q) b) :=
+  \fun (given: Bound f q A)(input: Tests.JetBound u q b) => Stage[u := u, f := f, q := q, A := A, b := b, given := given, input := input].bound;
