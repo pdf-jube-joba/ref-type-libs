@@ -611,9 +611,8 @@ padding.
 
 An orthogonal path induces a jointly continuous action on the finite
 unoriented Thom target. On disk representatives it sends a projector
-and vector to ((Q P Q^{-1},Qv)). Continuity of the inverse uses
-((Q^{-1}v)_i=langle Qe_i,v
-angle). The action preserves the disk
+and vector to $(QPQ^{-1}, Qv)$. Continuity of the inverse uses
+$(Q^{-1}v)_i = \langle Qe_i, v \rangle$. The action preserves the disk
 norm and sends the sphere boundary and the adjoined point to the
 basepoint. Combining it with the inverse action on the source sphere
 gives a based homotopy between simultaneous transports.
