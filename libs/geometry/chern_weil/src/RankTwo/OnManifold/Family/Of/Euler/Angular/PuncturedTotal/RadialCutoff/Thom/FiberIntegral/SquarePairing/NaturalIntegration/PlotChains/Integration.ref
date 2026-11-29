@@ -1,0 +1,67 @@
+\import euclidean_forms.Euclidean[n := dimension].On[U := V] \as ChartForms;
+\import ChartForms.DegreeZero[] \as Scalars;
+\definition realRing: std.Alg[].Ring[].CommutativeRing[R.Real] :=
+  std.Alg[].Field[].fieldAsCommutativeRing R.Real R.Algebra[].field;
+\import module_theory.Module[].Over[R := R.Real, ring := std.Alg[].Ring[].commutativeRingAsRing R.Real realRing] \as RealModules;
+\definition reals: RealModules.Bundle := RealModules.Bundle { Carrier := R.Real, space := RealModules.scalarModule };
+\import resolutions.HomComplex[].Over[R := R.Real, ring := realRing].Abelian[N := reals] \as Coefficients;
+\definition values: Modules.Space R.Real := Coefficients.coefficients.space;
+\definition onVertex[f: ChartForms.Form zero][v: Vertex]: R.Real := Scalars.function f v;
+\definition onEdge[eta: ChartForms.Form one][e: EdgePlot]: R.Real :=
+  Interval.Simplex[m := dimension, V := V, sigma := e].cochain eta;
+\definition onSquare[omega: ChartForms.Form two][s: SquarePlot]: R.Real :=
+  bulkIntegral (euclidean_forms.Euclidean[n := two].Pullback[m := dimension, U := Plane.whole, V := V, f := s].apply two omega);
+\module Cochain(k: N.Nat^) {
+  \import Modules.Free[Generators := Cell k].To[W := R.Real, target := values] \as Free;
+  \import Modules.Hom[V := Carrier k, W := R.Real, source := space k, target := values] \as Hom;
+  \definition extend: (Cell k -> R.Real) -> Hom.Map := Free.extension;
+  \definition onCell[f: Cell k -> R.Real][s: Cell k]: (extend f).apply (generator k s) = f s := Free.onGenerator f s;
+  \definition difference[f: Hom.Map][a, b: Carrier k]:
+      f.apply (\parent.\parent.Signs[k := k].difference a b) = R.sub (f.apply a) (f.apply b) :=
+    Hom.differencePreserved f a b;
+}
+\definition cellVertex[f: ChartForms.Form zero][s: Cell zero]: R.Real := onVertex f (s.apply point);
+\definition cellEdge[eta: ChartForms.Form one][s: Cell one]: R.Real := onEdge eta s;
+\definition cellSquare[omega: ChartForms.Form two][s: Cell two]: R.Real := onSquare omega s;
+\definition atVertex[f: ChartForms.Form zero]: _ := Cochain[k := zero].extend (cellVertex f);
+\definition atEdge[eta: ChartForms.Form one]: _ := Cochain[k := one].extend (cellEdge eta);
+\definition atSquare[omega: ChartForms.Form two]: _ := Cochain[k := two].extend (cellSquare omega);
+\module Stokes(k: N.Nat^) {
+  \import \parent.\parent.Boundary[k := k] \as Boundary;
+  \import \parent.Cochain[k := N.Nat^::succ k] \as Upper;
+  \import Modules.Hom[V := Carrier k, W := R.Real, source := space k, target := values] \as LowerHom;
+  \import Modules.Hom[V := Carrier (N.Nat^::succ k), W := R.Real, source := space (N.Nat^::succ k), target := values] \as UpperHom;
+  \import LowerHom.Composition[U := Carrier (N.Nat^::succ k), domain := space (N.Nat^::succ k)] \as Compose;
+  \import Modules.Free[Generators := Cell (N.Nat^::succ k)].To[W := R.Real, target := values] \as Free;
+  \definition extend[f: Cell (N.Nat^::succ k) -> R.Real][g: LowerHom.Map]
+      [law: \forall (s: Cell (N.Nat^::succ k)) -> f s = g.apply (boundaryCell k s)]
+      [c: Carrier (N.Nat^::succ k)]:
+      (Upper.extend f).apply c = g.apply (Boundary.map.apply c) :=
+    congr!{UpperHom.Map R.Real} (\fun (h: UpperHom.Map) => h.apply c) _ _
+      (Free.ext (Upper.extend f) (Compose.compose g Boundary.map)
+        (\fun (s: Cell (N.Nat^::succ k)) => eq_reason_in!{R.Real _
+          "=" {f s} "by" { Upper.onCell f s }
+          "=" {g.apply (boundaryCell k s)} "by" { law s }
+          "=" _ "by" { congr!{{Carrier k} R.Real} g.apply _ _ (sym!{{Carrier k}} _ _ (Boundary.onCell s)) }
+        }));
+}
+\import ChartForms.ExteriorDerivative[k := zero] \as D0;
+\import ChartForms.ExteriorDerivative[k := one] \as D1;
+\definition vertexDifference[f: ChartForms.Form zero][e: EdgePlot]:
+    (atVertex f).apply (edgeBoundary e) = R.sub (onVertex f (finish e)) (onVertex f (start e)) :=
+  trans!{R.Real} _ _ _
+    (Cochain[k := zero].difference (atVertex f) (vertexGenerator (finish e)) (vertexGenerator (start e)))
+    (congr!{R.Real R.Real R.Real} R.sub _ _ _ _
+      (Cochain[k := zero].onCell (cellVertex f) (vertexCell (finish e))) (Cochain[k := zero].onCell (cellVertex f) (vertexCell (start e))));
+\definition edgeStokes[f: ChartForms.Form zero][c: Carrier one]:
+    (atEdge (D0.apply f)).apply c = (atVertex f).apply (\parent.Boundary[k := zero].map.apply c) :=
+  Stokes[k := zero].extend (cellEdge (D0.apply f)) (atVertex f)
+    (\fun (e: Cell one) => trans!{R.Real} _ _ _
+      (Interval.Simplex[m := dimension, V := V, sigma := e].stokes f)
+      (sym!{R.Real} _ _ (vertexDifference f e))) c;
+\module SquareStokes(eta: ChartForms.Form one, s: SquarePlot);
+\definition squareStokes[eta: ChartForms.Form one][c: Carrier two]:
+    (atSquare (D1.apply eta)).apply c = (atEdge eta).apply (\parent.Boundary[k := one].map.apply c) :=
+  Stokes[k := one].extend (cellSquare (D1.apply eta)) (atEdge eta)
+    (\fun (s: Cell two) => SquareStokes[eta := eta, s := s].law) c;
+\module EdgeDifference(eta, zeta: ChartForms.Form one);
