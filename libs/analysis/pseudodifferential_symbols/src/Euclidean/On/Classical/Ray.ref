@@ -1,0 +1,105 @@
+\import smooth_partitions.Exponential[].Global[] \as Exp;
+\import lp_spaces.Powers[] \as Exponents;
+\import Real.Distance[] \as Distance;
+\import Real.Inverse[] \as Inverse;
+\import \parent.\parent.Smoothing[].Separated[].Bounds[] \as ComplexBounds;
+\definition positiveProduct[a,b: Log.Positive]: Log.Positive :=
+  \into[Real.Real](Real.mul a b, Log.Positive) \by { Product.mulPositive a b (Log.positive a) (Log.positive b) };
+\definition powerProduct[a,b: Log.Positive][p: Real.Real]:
+  Powers.power (positiveProduct a b) p = Real.mul (Powers.power a p) (Powers.power b p) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (l: Real.Real) => Exp.value (Real.mul p l)) _ _ (Log.logarithmAdd a b) }
+    "=" _ "by" { congr!{Real.Real Real.Real} Exp.value _ _ (Laws.fieldMulAdd p (Log.logarithm a) (Log.logarithm b)) }
+    "=" _ "by" { Exp.addition _ _ }
+  };
+\definition powerOne[t: Log.Positive]: Powers.power t Real.one = t :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} Exp.value _ _ (Laws.fieldMulOneLeft (Log.logarithm t)))
+    (Log.exponentialLogarithm t);
+\definition powerBaseMonotone[a,b: Log.Positive][p: Real.Real]: R.Le Real.zero p -> R.Le a b ->
+  R.Le (Powers.power a p) (Powers.power b p) :=
+  \fun (nonnegative: _)(order: _) => Log.monotone _ _
+    (Estimates.mulMonotone p _ _ nonnegative (Log.logarithmMonotone a b order));
+\definition negatedProduct[p,v: Real.Real]: Real.neg (Real.mul (Real.neg p) v) = Real.mul p v :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulNegLeft p v))
+    (Laws.negInvolutive (Real.mul p v));
+\definition powerBaseAntitone[a,b: Log.Positive][p: Real.Real]: R.Le p Real.zero -> R.Le a b ->
+  R.Le (Powers.power b p) (Powers.power a p) :=
+  \fun (nonpositive: _)(order: _) => Log.monotone _ _
+    (R.leReplace _ _ _ _ (negatedProduct p (Log.logarithm b)) (negatedProduct p (Log.logarithm a))
+      (Laws.negAntitone _ _
+        (Estimates.mulMonotone (Real.neg p) _ _
+          (R.leReplaceLeft _ _ _ Laws.negZero (Laws.negAntitone _ _ nonpositive))
+          (Log.logarithmMonotone a b order))));
+\definition powerInterval[a,l,h: Log.Positive][p: Real.Real]: R.Le l a -> R.Le a h ->
+  R.Le (Powers.power a p) (Distance.max (Powers.power l p) (Powers.power h p)) :=
+  \fun (below: _)(above: _) => Logic.orElim _ _ _ (Order.leTotal Real.zero p)
+    (\fun (nonnegative: _) => R.leTrans _ _ _ (powerBaseMonotone a h p nonnegative above)
+      (Distance.maxRight (Powers.power l p) (Powers.power h p)))
+    (\fun (nonpositive: _) => R.leTrans _ _ _ (powerBaseAntitone l a p nonpositive below)
+      (Distance.maxLeft (Powers.power l p) (Powers.power h p)));
+\definition powerSquareScale[t,a: Log.Positive][s: Real.Real]:
+  Powers.power (positiveProduct (positiveProduct t t) a) (Real.mul Real.half s) =
+    Real.mul (Powers.power t s) (Powers.power a (Real.mul Real.half s)) := \block {
+    \let p: Real.Real := Real.mul Real.half s \then
+    \let square: Powers.power (positiveProduct t t) p = Powers.power t s := eq_reason_in!{Real.Real _
+      "=" _ "by" { powerProduct t t p }
+      "=" _ "by" { sym!{Real.Real} _ _ (Powers.addition t p p) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Powers.power t) _ _ (Estimates.halfTwice s) }
+    } \then
+    \return trans!{Real.Real} _ _ _ (powerProduct (positiveProduct t t) a p)
+      (congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.mul r (Powers.power a p)) _ _ square)
+  };
+\definition radius[xi: PuncturedFrequency]: Log.Positive :=
+  \into[Real.Real](Fourier.radiusSquared xi, Log.Positive) \by { positiveRadius xi };
+\definition doubleRadius[xi: PuncturedFrequency]: Log.Positive :=
+  \into[Real.Real](Real.add (radius xi) (radius xi), Log.Positive) \by {
+    R.ltLeTrans _ _ _ (positiveRadius xi) (Algebra.leAddRight (radius xi) (radius xi) (Fourier.radiusNonnegative xi))
+  };
+\definition majorant[xi: PuncturedFrequency][s: Real.Real]: Real.Real :=
+  Distance.max (Powers.power (radius xi) (Real.mul Real.half s))
+    (Powers.power (doubleRadius xi) (Real.mul Real.half s));
+\module Exterior(xi: PuncturedFrequency, t: Log.Positive);
+\definition weightBound[xi: PuncturedFrequency][t: Log.Positive][s: Real.Real]:
+  exterior (dilate t xi) ->
+  R.Le (weight s (dilate t xi)) (Real.mul (Powers.power t s) (majorant xi s)) :=
+  Exterior[xi := xi, t := t].bound s;
+\definition powerStep[t: Log.Positive][m: Real.Real]:
+  Powers.power t m = Real.mul t (Powers.power t (Real.sub m Real.one)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (Powers.power t) _ _ (sym!{Real.Real} _ _ (Estimates.addSubCancel m Real.one)) }
+    "=" _ "by" { Powers.addition t Real.one (Real.sub m Real.one) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.mul r (Powers.power t (Real.sub m Real.one))) _ _ (powerOne t) }
+  };
+\definition cancelPositive[t,a,b: Real.Real]: R.Lt Real.zero t -> R.Le (Real.mul t a) (Real.mul t b) -> R.Le a b :=
+  \fun (positive: _)(order: _) => Order.leOfNotLtReverse a b
+    (\fun (greater: _) => R.ltNotLeReverse (Real.mul t b) (Real.mul t a) (Product.mulStrict t b a positive greater) order);
+\module Large(xi: PuncturedFrequency, h,B: Real.Real, positive: R.Lt Real.zero h);
+\definition vanishes[m: Real.Real][xi: PuncturedFrequency][z: Complex.Complex][B: Tests.Nonnegative]:
+  (\forall (t: Log.Positive) -> R.Le Real.one t -> exterior (dilate t xi) ->
+    R.Le (Absolute.abs (C.scale (Powers.power t m) z)) (Real.mul B (weight (Real.sub m Real.one) (dilate t xi)))) ->
+  z = C.zero :=
+  \fun (bounded: _) => Order.byContradiction (z = C.zero) (\fun (different: _) => \block {
+    \let s: Real.Real := Real.sub m Real.one \then
+    \let h: Real.Real := Absolute.abs z \then
+    \let A: Real.Real := Real.mul B (majorant xi s) \then
+    \takefrom t: \Cast[Log.Positive] ({ t: Log.Positive \where
+      Logic.And[R.Le Real.one t, Logic.And[exterior (dilate t xi), R.Lt A (Real.mul t h)]] })
+      \by Large[xi := xi, h := h, B := A, positive := Absolute.positive z different].exists \then
+    \let good: Logic.And[R.Le Real.one t, Logic.And[exterior (dilate t xi), R.Lt A (Real.mul t h)]] :=
+      \bysub(Log.Positive, { u: Log.Positive \where
+        Logic.And[R.Le Real.one u, Logic.And[exterior (dilate u xi), R.Lt A (Real.mul u h)]] }, t) \then
+    \let p: Real.Real := Powers.power t s \then
+    \let left: Absolute.abs (C.scale (Powers.power t m) z) = Real.mul p (Real.mul t h) := eq_reason_in!{Real.Real _
+      "=" _ "by" { ComplexBounds.absoluteScale (Powers.power t m) z }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v h) _ _
+        (Product.absOfNonnegative (Powers.power t m) (Order.leOfLt _ _ (Powers.positive t m))) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v h) _ _ (powerStep t m) }
+      "=" _ "by" { Laws.fieldMulAssoc t p h }
+      "=" _ "by" { Algebra.mulSwap t p h }
+    } \then
+    \let right: Real.mul B (Real.mul p (majorant xi s)) = Real.mul p A := Algebra.mulSwap B p (majorant xi s) \then
+    \return R.ltNotLeReverse A (Real.mul t h) good.right.right
+      (cancelPositive p (Real.mul t h) A (Powers.positive t s)
+        (R.leReplace _ _ _ _ left right (R.leTrans _ _ _ (bounded t good.left good.right.left)
+          (Estimates.mulMonotone B _ _ (Exponents.baseNonnegative B) (weightBound xi t s good.right.left)))))
+  });

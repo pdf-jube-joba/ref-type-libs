@@ -1,0 +1,90 @@
+\import Complex.Prop[] \as ComplexLaws;
+\import \parent.\parent.Operations[].EntrywiseProduct[] \as Products;
+\import lp_spaces.Powers[] \as Exponents;
+\import Exponents.Algebra[] \as Nonnegative;
+\import \parent.Ray[] \as Rays;
+\definition one: N.Nat^ := N.Nat^::succ N.Nat^::zero;
+\definition lower[m: Real.Real]: Real.Real := Real.sub m Real.one;
+\definition at[a: Amplitude][x: Position][xi: PuncturedFrequency][r: Row][c: Column]: Complex.Complex :=
+  value domain a (ProductDomain.joinPoint x (Puncture.input xi)) r c;
+\definition homogeneousAt[a: HomogeneousAmplitude][x: Position][xi: PuncturedFrequency][r: Row][c: Column]: Complex.Complex :=
+  value Cone.domain a (Cone.joinPoint x xi) r c;
+\definition DifferenceBound[m: Real.Real][a,b: Amplitude][K: \Pow Point][r: Row][c: Column][B: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: PuncturedFrequency) -> exterior xi ->
+    R.Le (Absolute.abs (C.sub (at a x xi r c) (at b x xi r c))) (Real.mul B (weight (lower m) xi));
+\definition DifferenceOrder[m: Real.Real][a,b: Amplitude]: \Prop :=
+  \forall (K: \Pow Point) -> CompactIn K -> \forall (r: Row)(c: Column) ->
+    \exists (B: Tests.Nonnegative \where DifferenceBound m a b K r c B);
+\definition subtract[a,b: Amplitude]: Amplitude :=
+  \fun (r: Row)(c: Column) => Entry[domain] {
+    realPart := Products.difference (a r c).realPart (b r c).realPart,
+    imaginaryPart := Products.difference (a r c).imaginaryPart (b r c).imaginaryPart,
+  };
+\definition subtractValue[a,b: Amplitude][x: Position][xi: PuncturedFrequency][r: Row][c: Column]:
+  at (subtract a b) x xi r c = C.sub (at a x xi r c) (at b x xi r c) :=
+  ComplexLaws.ext (at (subtract a b) x xi r c) (C.sub (at a x xi r c) (at b x xi r c))
+    (Products.differenceValue (a r c).realPart (b r c).realPart (ProductDomain.joinPoint x (Puncture.input xi)))
+    (Products.differenceValue (a r c).imaginaryPart (b r c).imaginaryPart (ProductDomain.joinPoint x (Puncture.input xi)));
+\definition lowerOrderDifference[m: Real.Real][a,b: Amplitude]:
+  HasOrder (lower m) (subtract a b) -> DifferenceOrder m a b :=
+  \fun (order: _)(K: \Pow Point)(compact: CompactIn K)(r: Row)(c: Column) => \block {
+    \let f: Amplitude := subtract a b \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where JetEstimate (lower m) f K Directions::nil Directions::nil r c B })
+      \by order K compact Directions::nil Directions::nil r c \then
+    \let bounded: JetEstimate (lower m) f K Directions::nil Directions::nil r c B :=
+      \bysub(Tests.Nonnegative, { D: Tests.Nonnegative \where JetEstimate (lower m) f K Directions::nil Directions::nil r c D }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { D: Tests.Nonnegative \where DifferenceBound m a b K r c D }] B
+      (\fun (x: Position)(inK: _)(xi: PuncturedFrequency)(out: _) => R.leReplace _ _ _ _
+        (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (subtractValue a b x xi r c))
+        (congr!{Real.Real Real.Real} (\fun (m1: Real.Real) => Real.mul B (weight m1 xi)) _ _ (decreaseZero (lower m)))
+        (bounded x inK (Puncture.input xi)))
+  };
+\definition LeadingBound[m: Real.Real][a: Amplitude][h: HomogeneousAmplitude][K: \Pow Point][r: Row][c: Column][B: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: PuncturedFrequency) -> exterior xi ->
+    R.Le (Absolute.abs (C.sub (at a x xi r c) (homogeneousAt h x xi r c))) (Real.mul B (weight (lower m) xi));
+\definition leadingBound[m: Real.Real][a: Symbol m][expansion: Expansion[m, a]][K: \Pow Point][compact: CompactIn K][r: Row][c: Column]:
+  \exists (B: Tests.Nonnegative \where LeadingBound m a (leadingTerm m a expansion) K r c B) := \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ D: Tests.Nonnegative \where
+      RemainderEstimate m a expansion.terms one K Directions::nil Directions::nil r c D })
+      \by expansion.remainder one K compact Directions::nil Directions::nil r c \then
+    \let tail: RemainderEstimate m a expansion.terms one K Directions::nil Directions::nil r c B :=
+      \bysub(Tests.Nonnegative, { D: Tests.Nonnegative \where
+        RemainderEstimate m a expansion.terms one K Directions::nil Directions::nil r c D }, B) \then
+    \let exponent: decrease (Real.sub m (Natural.natural one)) Directions::nil = lower m :=
+      trans!{Real.Real} _ _ _ (decreaseZero (Real.sub m (Natural.natural one)))
+        (congr!{Real.Real Real.Real} (Real.sub m) _ _ (Laws.addZeroLeft Real.one)) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { D: Tests.Nonnegative \where LeadingBound m a (leadingTerm m a expansion) K r c D }] B
+      (\fun (x: Position)(inK: _)(xi: PuncturedFrequency)(out: _) => R.leReplace _ _ _ _
+        (congr!{Complex.Complex Real.Real} (\fun (z: Complex.Complex) => Absolute.abs (C.sub (at a x xi r c) z)) _ _
+          (ComplexLaws.addZeroLeft (homogeneousAt (leadingTerm m a expansion) x xi r c)))
+        (congr!{Real.Real Real.Real} (\fun (m1: Real.Real) => Real.mul B (weight m1 xi)) _ _ exponent)
+        (tail x inK xi out))
+  };
+\module Difference;
+\module Comparison(m: Real.Real, a,b: Symbol m, p: Expansion[m, a], q: Expansion[m, b],
+  small: DifferenceOrder m a b, x: Position, xi: PuncturedFrequency, r: Row, c: Column);
+\definition moduloLowerOrder[m: Real.Real][a,b: Symbol m][p: Expansion[m, a]][q: Expansion[m, b]]:
+  HasOrder (lower m) (subtract a b) -> \forall (x: Position)(xi: PuncturedFrequency)(r: Row)(c: Column) ->
+    homogeneousAt (leadingTerm m a p) x xi r c = homogeneousAt (leadingTerm m b q) x xi r c :=
+  \fun (order: _)(x: Position)(xi: PuncturedFrequency)(r: Row)(c: Column) =>
+    Comparison[m := m, a := a, b := b, p := p, q := q, small := lowerOrderDifference m a b order, x := x, xi := xi, r := r, c := c].equal;
+\definition equalDifference[m: Real.Real][a,b: Amplitude]:
+  (\forall (x: Position)(xi: PuncturedFrequency)(r: Row)(c: Column) -> at a x xi r c = at b x xi r c) ->
+  DifferenceOrder m a b :=
+  \fun (same: _)(K: \Pow Point)(compact: CompactIn K)(r: Row)(c: Column) =>
+    Logic.existsIntro[Tests.Nonnegative, { D: Tests.Nonnegative \where DifferenceBound m a b K r c D }]
+      (\into[Real.Real](Real.zero, Tests.Nonnegative) \by { R.leRefl Real.zero })
+      (\fun (x: Position)(member: _)(xi: PuncturedFrequency)(out: _) => R.leReplace _ _ _ _
+        (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+          (congr!{Complex.Complex Real.Real} Absolute.abs _ _
+            (trans!{Complex.Complex} _ _ _
+              (congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.sub z (at b x xi r c)) _ _ (same x xi r c))
+              (ComplexLaws.subSelf (at b x xi r c))))
+          \parent.\parent.Examples[].absZero))
+        (sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (weight (lower m) xi)))
+        (R.leRefl Real.zero));
+\definition selfDifference[m: Real.Real][a: Amplitude]: DifferenceOrder m a a :=
+  equalDifference m a a (\fun (x: Position)(xi: PuncturedFrequency)(r: Row)(c: Column) => \refl(at a x xi r c));
+\definition sameSymbol[m: Real.Real][a: Symbol m][p,q: Expansion[m, a]][x: Position][xi: PuncturedFrequency][r: Row][c: Column]:
+  homogeneousAt (leadingTerm m a p) x xi r c = homogeneousAt (leadingTerm m a q) x xi r c :=
+  Comparison[m := m, a := a, b := a, p := p, q := q, small := selfDifference m a, x := x, xi := xi, r := r, c := c].equal;
