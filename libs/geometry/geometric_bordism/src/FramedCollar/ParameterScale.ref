@@ -1,0 +1,100 @@
+\import boundary_manifolds.Dimension[n := One.dimension] \as TimeModels;
+\import boundary_manifolds.Model[n := One.dimension] \as TimeModel;
+\import calculus.Real[].Multivariable[n := One.dimension].Open[] \as AxisOpen;
+\import calculus.Maps[n := One.dimension, m := One.dimension] \as AxisMaps;
+\import topological_algebra.Euclidean[].Dimension[n := One.dimension].Topology[] \as Axis;
+\import metric_spaces.RealLine[].Rays[] \as Rays;
+\import S.Estimates[].Product[] \as Proof;
+\import S.Algebra[] \as Algebra;
+\import R.Order[] \as Order;
+\definition cutoff: \Pow Line.Vector := { u: Line.Vector \where R.Lt (u One.index) a };
+\definition timeDomain: AxisOpen.OpenSet := AxisOpen.Topology[].ofOpen cutoff
+  (Axis.coordinateContinuous One.index (Rays.Below a) (Rays.belowOpen a));
+\definition points: \Pow Time.Point := { t: Time.Point \where R.Lt (Time.value t) a };
+\import topology.Topology[Carrier := Time.Point] \as TimeSpace;
+\definition open: TimeSpace.IsOpenIn Time.manifold.space points :=
+  TimeModel.Topology[C := Time.constraints, U := Time.domain].ambient cutoff (AxisOpen.Topology[].open timeDomain);
+\import manifold_gluing.OpenManifold[n := One.dimension].On[M := Time.manifold].Within[U := points, open := open] \as Small;
+\definition small: TimeModels.Manifold := Small.manifold;
+\import TimeModels.Chart[M := Time.Point, space := Time.manifold.space] \as TimeCharts;
+\import TimeModels.Chart[M := small.Point, space := small.space] \as SmallCharts;
+\definition old: Small.OldChart := \into[TimeCharts.Chart](Time.chart, Time.manifold.atlas.charts) \by { Time.chartMember };
+\definition representative: Small.In[c := old].Representative := Small.In[c := old].Representative {
+  domain := timeDomain,
+  included := \fun (u: Line.Vector)(member: \In[Line.Vector] timeDomain.points u) => R.ltLeTrans (u One.index) a S.one member bounded,
+  within := \fun (u: TimeModel.Carrier Time.constraints timeDomain) => \bysub(Line.Vector, timeDomain.points, u),
+  captures := \fun (p: Time.Point)(member: TimeSpace.Member points p) => member,
+};
+\definition patch: Small.Patch := Small.Patch { source := old, representative := representative };
+\definition chart: SmallCharts.Chart := Small.chart patch;
+\definition member: \In[SmallCharts.Chart] small.atlas.charts chart :=
+  Logic.existsIntro[Small.Patch, { p: Small.Patch \where chart = Small.chart p }] patch (\refl(chart));
+\definition covers[t: small.Point]: SmallCharts.Contains chart t := \refl(t \of Time.Point);
+\import manifold_gluing.ChartModel[n := One.dimension].On[M := small].At[c := chart, member := member, covers := covers] \as Adapted;
+\import TimeModels.Quadrant[C := Time.constraints, U := timeDomain] \as Interval;
+\definition inverseScale: S.Real := RealLaws.fieldInv a;
+\definition inversePositive: R.Lt S.zero inverseScale := Proof.invPositive a positive;
+\definition mulLtRight[x, y, r: S.Real][near: R.Lt x y][factor: R.Lt S.zero r]: R.Lt (S.mul x r) (S.mul y r) :=
+  R.ltReplaceRight (S.mul x r) (S.mul r y) (S.mul y r) (RealLaws.fieldMulComm r y)
+    (R.ltReplaceLeft (S.mul r x) (S.mul x r) (S.mul r y) (RealLaws.fieldMulComm r x) (Proof.mulStrict r x y factor near));
+\definition scaledLt[t: S.Real][near: R.Lt t S.one]: R.Lt (S.mul t a) a :=
+  R.ltReplaceRight (S.mul t a) (S.mul S.one a) a (RealLaws.fieldMulOneLeft a) (mulLtRight t S.one a near positive);
+\definition inverseLt[t: S.Real][near: R.Lt t a]: R.Lt (S.mul t inverseScale) S.one :=
+  R.ltReplaceRight (S.mul t inverseScale) (S.mul a inverseScale) S.one
+    (trans!{{S.Real}} _ _ _ (RealLaws.fieldMulComm a inverseScale) (RealLaws.fieldInverseNonzero a (S.Inverse[].positiveNonzero a positive)))
+    (mulLtRight t a inverseScale near inversePositive);
+\module LinearScale(U, V: AxisOpen.OpenSet, r: S.Real,
+  maps: \forall (u: AxisOpen.Carrier U) -> \In[Line.Vector] V.points (\fun (i: One.Index) => S.mul (u i) r),
+  nonnegative: R.Le S.zero r) {
+  \import AxisOpen.Smooth[].Operations[] \as Smooth;
+  \definition raw: AxisMaps.Map U V := AxisMaps.Map[U, V] {
+    apply := \fun (u: AxisOpen.Carrier U) => \into[Line.Vector]((\fun (i: One.Index) => S.mul (u i) r), V.points) \by { maps u },
+    smooth := \fun (i: One.Index) => Smooth.mulSmooth U (\fun (u: AxisOpen.Carrier U) => u i)
+      (\fun (u: AxisOpen.Carrier U) => r) (AxisOpen.Examples[].projectionSmooth U i) (Smooth.constantSmooth U r),
+  };
+  \definition preserves[u: TimeModel.Carrier Time.constraints U]:
+    TimeModel.Nonnegative Time.constraints (AxisMaps.apply U V raw u) :=
+    TimeModel.halfSpaceNonnegative One.index (AxisMaps.apply U V raw u)
+      (RealLaws.fieldMulNonnegative (u One.index) r
+        ((\bysub(AxisOpen.Carrier U, TimeModel.region Time.constraints U, u)) One.index (\refl(One.index))) nonnegative);
+  \import boundary_manifolds.QuadrantMap[n := One.dimension, m := One.dimension].Of[
+    C := Time.constraints, D := Time.constraints, U := U, V := V, f := raw, preserves := preserves] \as Build;
+  \import TimeModels.Quadrant[C := Time.constraints, U := U] \as Input;
+  \import TimeModels.Quadrant[C := Time.constraints, U := V] \as Output;
+  \import boundary_manifolds.SmoothMap[n := One.dimension, m := One.dimension].Between[M := Input.manifold, N := Output.manifold] \as Maps;
+  \definition map: Maps.Map := Build.map;
+}
+\import LinearScale[U := Time.domain, V := timeDomain, r := a,
+  maps := \fun (u: AxisOpen.Carrier Time.domain) => scaledLt (u One.index) (\bysub(Line.Vector, Time.domain.points, u)),
+  nonnegative := Order.leOfLt S.zero a positive] \as Forward;
+\import LinearScale[U := timeDomain, V := Time.domain, r := inverseScale,
+  maps := \fun (u: AxisOpen.Carrier timeDomain) => inverseLt (u One.index) (\bysub(Line.Vector, timeDomain.points, u)),
+  nonnegative := Order.leOfLt S.zero inverseScale inversePositive] \as Backward;
+\import boundary_manifolds.MapComposition[n := One.dimension, m := One.dimension, l := One.dimension].Between[
+  M := Time.manifold, N := Interval.manifold, P := small].Of[f := Forward.map, g := Adapted.backwardMap] \as ForwardMap;
+\import boundary_manifolds.MapComposition[n := One.dimension, m := One.dimension, l := One.dimension].Between[
+  M := small, N := Interval.manifold, P := Time.manifold].Of[f := Adapted.forwardMap, g := Backward.map] \as BackwardMap;
+\import manifold_gluing.Diffeomorphism[n := One.dimension, m := One.dimension].Between[M := Time.manifold, N := small] \as Diffeos;
+\definition forward[t: Time.Point]: Time.value (ForwardMap.map.apply t) = S.mul (Time.value t) a := \refl(S.mul (Time.value t) a);
+\definition backward[t: small.Point]: Time.value (BackwardMap.map.apply t) = S.mul (Time.value t) inverseScale := \refl(S.mul (Time.value t) inverseScale);
+\definition cancelLeft[t: S.Real]: S.mul (S.mul t a) inverseScale = t :=
+  trans!{{S.Real}} _ _ _ (RealLaws.fieldMulAssoc t a inverseScale)
+    (trans!{{S.Real}} _ _ _
+      (congr!{{S.Real} {S.Real}} (S.mul t) _ _ (trans!{{S.Real}} _ _ _ (RealLaws.fieldMulComm a inverseScale) (RealLaws.fieldInverseNonzero a (S.Inverse[].positiveNonzero a positive))))
+      (Algebra.mulOneRight t));
+\definition cancelRight[t: S.Real]: S.mul (S.mul t inverseScale) a = t :=
+  trans!{{S.Real}} _ _ _ (RealLaws.fieldMulAssoc t inverseScale a)
+    (trans!{{S.Real}} _ _ _
+      (congr!{{S.Real} {S.Real}} (S.mul t) _ _
+        (RealLaws.fieldInverseNonzero a (S.Inverse[].positiveNonzero a positive)))
+      (Algebra.mulOneRight t));
+\definition data: Diffeos.Data := Diffeos.Data { forward := ForwardMap.map, backward := BackwardMap.map };
+\definition diffeomorphism: Diffeos.Diffeomorphism := \into[Diffeos.Data](data, Diffeos.Diffeomorphism) \by {
+  Diffeos.Laws[data] {
+    leftInverse := \fun (t: Time.Point) => manifold_gluing.ParameterLaws[].equality _ _ (cancelLeft (Time.value t)),
+    rightInverse := \fun (t: small.Point) => boundary_manifolds.Refinement[A := Time.Point].equality points (ForwardMap.map.apply (BackwardMap.map.apply t)) t
+      (manifold_gluing.ParameterLaws[].equality _ _ (cancelRight (Time.value t))),
+  }
+};
+
+\module Product(B: BoundaryModels.Manifold);
