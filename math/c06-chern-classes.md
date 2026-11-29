@@ -132,12 +132,28 @@ The constant coefficient has degree four and the linear coefficient has
 degree two. Applying uniqueness of the integral projective-bundle
 coefficients gives `c₁ = a + b` and `c₂ = a ∪ b` in their native grades.
 
+## A common finite CW splitting base
+
+For two positive-rank complex projector families over a native finite CW
+complex, take a finite CW model of the first full flag space. Pull the
+second family to that model and take a finite CW model of its full flag
+space. The composite pullback is injective in every integral cohomology
+degree by composition and the two checked injectivity theorems. The
+ordered line classifiers of the first splitting pull back along the
+second model map, and the second splitting is defined on the final
+model. Their certificates give actual bundle isomorphisms for both
+pulled families. The Chern classes of both families on the common model
+are pullbacks of their original classes.
+
 ## Remaining work
 
 Identify the coefficients of the split product in the ordinary
-projective-bundle basis in every rank. Then use flag injectivity to
-descend the Whitney sum formula for arbitrary sums. The subsequent
-splitting formulas and projective-space computations remain open.
+projective-bundle basis in every rank. Over the common splitting base,
+compare the direct sum projector with the concatenated ordered line
+splitting and identify the Euler classes of the embedded lines.
+Then use naturality and injectivity to descend the Whitney sum formula.
+The subsequent splitting formulas and projective-space computations
+remain open.
 
 
 ## Dependencies
