@@ -1,0 +1,63 @@
+\import Source.At[x := x] \as Domain;
+\import Time.At[x := t] \as TimeFiber;
+\import Original.At[x := slice x] \as ProductFiber;
+\import Target.At[x := slice x] \as CylinderFiber;
+\import TimeDifferential.At[f := timeMap, x := x] \as TimeD;
+\import SourceMaps.At[f := Identity.map, x := x] \as IdentityD;
+\import SliceDifferential.At[f := sliceMap, x := x] \as SliceD;
+\import ProductDifferential.At[f := Slice.map, x := x] \as ProductD;
+\import NormalizationInverse.At[x := slice x] \as Inverse;
+\import ProductOrientation.At[x := slice x] \as ProductVolume;
+\import MarkingDifferential.At[f := FaceMap.boundaryMap, x := x] \as MarkingD;
+\import boundary_manifolds.Differential[n := n, m := Nat.add One.dimension n].Between[M := Boundary.manifold, N := Normalized.manifold].At[
+  f := Boundary.map, x := FaceMap.boundaryValue x] \as InclusionD;
+\import Equality.Transport[A := Base.manifold.Point] \as BaseTransport;
+\definition identity[v: Domain.Vector]: IdentityD.value.apply v = v :=
+  trans!{{Domain.Vector}} _ _ _ (sym!{{Domain.Vector}} _ _ (BaseTransport.castRefl Source.Vector x (IdentityD.value.apply v)))
+    (IdentityDerivative.At[x := x].law v);
+\module In(c: Domain.Chart, d: TimeFiber.Chart);
+\definition constant[v: Domain.Vector]: TimeD.value.apply v = TimeFiber.space.zero := \block {
+  \takefrom c: Domain.Chart \by Domain.chartExists \then
+  \takefrom d: TimeFiber.Chart \by TimeFiber.chartExists \then
+  \return In[c := c, d := d].law v
+};
+\import manifold_gluing.ProductDifferential[n := n, m := One.dimension].Of[M := Base.manifold, N := Interval.manifold].At[x := slice x] \as Product;
+\definition pair[v: Domain.Vector]: ProductD.value.apply v = Product.pair v TimeFiber.space.zero :=
+  trans!{{ProductFiber.Vector}} _ _ _ (PairDerivative.At[x := x].law v)
+    (congr!{{Domain.Vector} {TimeFiber.Vector} {ProductFiber.Vector}} Product.pair _ _ _ _ (identity v) (constant v));
+\import SliceDifferential.At[f := BoundaryChain.map, x := x] \as CompositeD;
+\definition atSlice[f: AmbientMaps.Map][same: AmbientMaps.apply f x = slice x][v: Domain.Vector]: CylinderFiber.Vector :=
+  AmbientTransport.cast Target.Vector (AmbientMaps.apply f x) (slice x) same (SliceDifferential.At[f := f, x := x].value.apply v);
+\definition marked[v: Domain.Vector]: InclusionD.value.apply (MarkingD.value.apply v) = SliceD.value.apply v :=
+  eq_reason_in!{{CylinderFiber.Vector} { InclusionD.value.apply (MarkingD.value.apply v) }
+    "=" { CompositeD.value.apply v } "by" { sym!{{CylinderFiber.Vector}} _ _ (BoundaryChain.At[x := x].pointwise v) }
+    "=" { atSlice BoundaryChain.map (\refl(slice x)) v } "by" {
+      sym!{{CylinderFiber.Vector}} _ _ (AmbientTransport.castRefl Target.Vector (slice x) (CompositeD.value.apply v)) }
+    "=" { SliceD.value.apply v } "by" {
+      (\idelim sliceMap = BoundaryChain.map \with f: AmbientMaps.Map =>
+        \forall (same: AmbientMaps.apply f x = slice x) -> atSlice f same v = SliceD.value.apply v \by {
+          base: \fun (same: AmbientMaps.apply sliceMap x = slice x) => AmbientTransport.castRefl Target.Vector (slice x) (SliceD.value.apply v),
+          equality: sym!{{AmbientMaps.Map}} _ _ boundarySlice
+        }) (\refl(slice x)) }
+  };
+\definition backward[v: Domain.Vector]: ProductVolume.toProduct.apply (SliceD.value.apply v) = Product.pair v TimeFiber.space.zero :=
+  eq_reason_in!{{ProductFiber.Vector} _
+    "=" _ "by" { congr!{{CylinderFiber.Vector} {ProductFiber.Vector}} ProductVolume.toProduct.apply _ _ (SliceChain.At[x := x].pointwise v) }
+    "=" _ "by" { sym!{{ProductFiber.Vector}} _ _ (AmbientTransport.castRefl Original.Vector (slice x)
+      (ProductVolume.toProduct.apply (ProductVolume.toNormalized.apply (ProductD.value.apply v)))) }
+    "=" _ "by" { Inverse.leftInverse (ProductD.value.apply v) }
+    "=" _ "by" { pair v }
+  };
+
+\definition markedBackward[v: Domain.Vector]: ProductVolume.toProduct.apply (InclusionD.value.apply (MarkingD.value.apply v)) =
+  Product.pair v TimeFiber.space.zero :=
+  trans!{{ProductFiber.Vector}} _ _ _
+    (congr!{{CylinderFiber.Vector} {ProductFiber.Vector}} ProductVolume.toProduct.apply _ _ (marked v))
+    (backward v);
+\definition base[v: Domain.Vector]: ProductVolume.baseMap.apply (InclusionD.value.apply (MarkingD.value.apply v)) =
+  BaseComparison.At[x := x].map.apply v :=
+  ProductVolume.baseOnPair (InclusionD.value.apply (MarkingD.value.apply v)) v TimeFiber.space.zero (markedBackward v);
+\definition time[v: Domain.Vector]: ProductVolume.time (InclusionD.value.apply (MarkingD.value.apply v)) = R.zero :=
+  ProductVolume.timeOnHorizontal (InclusionD.value.apply (MarkingD.value.apply v)) v (markedBackward v);
+
+\module Contraction;

@@ -27,10 +27,13 @@
 | Oriented.Fixed, Oriented.On.Rays, Oriented.Between.Along.Rays | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Positive pointwise rescaling defines its orientation class. Form reversal and smooth diffeomorphism pullback descend to these classes. |
 | OrientedBoundary.On.With, OrientedBoundary.On.Rays.Boundary | Outward-first contraction induces a continuous field of boundary orientation rays. The construction is independent of the inward normal used to compute it, descends under positive rescaling of the ambient form, and reverses every boundary ray when the ambient volume is reversed. |
 | OrientedBoundary.On.With.Between.Compact, OrientedBoundary.CylinderProduct | A compact marked cobordism with an ambient orientation class has a canonical induced boundary orientation. The model product form `dt ∧ ω` contracts to `−ω` at the incoming end and to `ω` at the outgoing end. |
+| AmbientTangent | The tangent space of an adapted region is linearly isomorphic to the ordinary tangent space of its ambient manifold. The adapted chart derivative is independent of the selected patch. |
+| Cylinder.Over.Oriented, Cylinder.Over.Ends.AtEnd.Smooth.MarkingDerivative | The normalized cylinder carries a nowhere-zero pointwise product top-form field. Pullback through the actual smooth end markings gives the negative incoming and positive outgoing orientation rays. The field and end rays respect positive rescaling of the base form. |
+| Oriented.Fixed.Relation | The direct relation uses a compact Euclidean marked cobordism with signed endpoint orientation laws. Reversing the ambient orientation and swapping the markings proves symmetry. Positive rescaling at either endpoint preserves the relation. |
 | Framed.Fixed | A closed Euclidean representative carries a smooth frame-bundle section of the tangent bundle plus a trivial summand. |
 
 The closed representative type stores an ambient dimension, a subset, a maximal atlas on its subtype, and compactness. Cobordism models carry an atlas with boundary and a cover by half-space charts at boundary points. Each marked cobordism model admits a neat presentation.
 
-The oriented cylinder still needs the global product orientation and transport of the model signs through its two smooth end identifications. The direct oriented relation, its gluing and quotient, and the stable tangent and normal comparison for framed boundaries remain open.
+The cylinder field still needs continuity in the normalized charts and orientation transport to a compact Euclidean presentation to give reflexivity of the direct oriented relation. Oriented gluing and the quotient, and stable tangent and normal comparison for framed boundaries remain open.
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [T01 plan](../../../math/t01-geometric-bordism.md)
