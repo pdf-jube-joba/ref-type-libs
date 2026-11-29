@@ -1,0 +1,62 @@
+\import Lists.Membership[A := JetLabel] \as Jets;
+\import Lists.Membership[A := Directions] \as Words;
+\import Words.Append[] \as WordAppend;
+\module Flat(A, B: \Set);
+\import Flat[A := Coordinate, B := Directions] \as Prepend;
+\import Flat[A := Directions, B := JetLabel] \as Derivatives;
+\import Flat[A := Row, B := JetLabel] \as Rows;
+\import Flat[A := Column, B := JetLabel] \as Columns;
+\definition prepend[i: Coordinate][ds: Lists.List[Directions]]: Lists.List[Directions] :=
+  Lists.map Directions Directions (Directions::cons i) ds;
+\definition extend[ds: Lists.List[Directions]]: Lists.List[Directions] :=
+  Lists.append Directions ds (Prepend.flatten (\fun (i: Coordinate) => prepend i ds) (Fin.elements n));
+\definition directions: N.Nat^ -> Lists.List[Directions] :=
+  \induction (j: N.Nat^) \return Lists.List[Directions] \with {
+    | zero: Lists.List[Directions]::cons Directions::nil Lists.List[Directions]::nil
+    | succ: \fun (j: N.Nat^)(prior: Lists.List[Directions]) => extend prior
+  };
+\definition exact: \forall (d: Directions) -> Words.Occurs d (directions (Tests.order d)) :=
+  \induction (d: Directions) \return Words.Occurs d (directions (Tests.order d)) \with {
+    | nil: Logic.Or[_, _]::left (\refl(Directions::nil))
+    | cons: \fun (i: Coordinate)(d: Directions)(prior: _) => \block {
+        \let ds: Lists.List[Directions] := directions (Tests.order d) \then
+        \return WordAppend.right ds _ (Directions::cons i d)
+          (Prepend.member (\fun (j: Coordinate) => prepend j ds) (Fin.elements n) i (Directions::cons i d) (Fin.exhaustive n i)
+            (Flat[A := Directions, B := Directions].mapped (Directions::cons i) ds d prior))
+      }
+  };
+\definition extends[i: N.Nat^][d: Directions]: \forall (h: N.Nat^) -> Words.Occurs d (directions i) -> Words.Occurs d (directions (Nat.add i h)) :=
+  \induction (h: N.Nat^) \return Words.Occurs d (directions i) -> Words.Occurs d (directions (Nat.add i h)) \with {
+    | zero: \fun (bound: _) => bound
+    | succ: \fun (h: N.Nat^)(prior: _)(member: _) => WordAppend.left (directions (Nat.add i h)) _ d (prior member)
+  };
+\definition covers[j: N.Nat^][d: Directions]: NatLe.Le (Tests.order d) j -> Words.Occurs d (directions j) :=
+  \fun (le: _) => \idelim Nat.add (Tests.order d) (Nat.sub j (Tests.order d)) = j \with l: N.Nat^ =>
+    Words.Occurs d (directions l) \by {
+      base: extends (Tests.order d) d (Nat.sub j (Tests.order d)) (exact d),
+      equality: NatLe.addSubOfLe (Tests.order d) j le
+    };
+\definition label[dx,dxi: Directions][r: Row][c: Column]: JetLabel :=
+  JetLabel { spatial := dx, frequency := dxi, row := r, column := c };
+\definition entries[j: N.Nat^][dx,dxi: Directions][r: Row]: Lists.List[JetLabel] :=
+  Lists.map Column JetLabel (label dx dxi r) (Fin.elements columns);
+\definition matrixLabels[j: N.Nat^][dx,dxi: Directions]: Lists.List[JetLabel] :=
+  Rows.flatten (entries j dx dxi) (Fin.elements rows);
+\definition frequencyLabels[j: N.Nat^][dx: Directions]: Lists.List[JetLabel] :=
+  Derivatives.flatten (matrixLabels j dx) (directions j);
+\definition labels[j: N.Nat^]: Lists.List[JetLabel] :=
+  Derivatives.flatten (frequencyLabels j) (directions j);
+\definition labelCoverage[j: N.Nat^][dx,dxi: Directions][r: Row][c: Column]:
+  NatLe.Le (Tests.order dx) j -> NatLe.Le (Tests.order dxi) j -> Jets.Occurs (label dx dxi r c) (labels j) :=
+  \fun (xShort: _)(xiShort: _) => Derivatives.member (frequencyLabels j) (directions j) dx (label dx dxi r c) (covers j dx xShort)
+    (Derivatives.member (matrixLabels j dx) (directions j) dxi (label dx dxi r c) (covers j dxi xiShort)
+      (Rows.member (entries j dx dxi) (Fin.elements rows) r (label dx dxi r c) (Fin.exhaustive rows r)
+        (Columns.mapped (label dx dxi r) (Fin.elements columns) c (Fin.exhaustive columns c))));
+\definition eta: \forall (d: JetLabel) -> label d.spatial d.frequency d.row d.column = d :=
+  \induction (d: JetLabel) \return label d.spatial d.frequency d.row d.column = d \with {
+    | # : \fun (dx,dxi: Directions)(r: Row)(c: Column) => \refl(label dx dxi r c)
+  };
+\definition coversLabel[j: N.Nat^][d: JetLabel]: NatLe.Le (Tests.order d.spatial) j -> NatLe.Le (Tests.order d.frequency) j ->
+  Jets.Occurs d (labels j) :=
+  \fun (xShort: _)(xiShort: _) => \idelim label d.spatial d.frequency d.row d.column = d \with e: JetLabel =>
+    Jets.Occurs e (labels j) \by { base: labelCoverage j d.spatial d.frequency d.row d.column xShort xiShort, equality: eta d };
