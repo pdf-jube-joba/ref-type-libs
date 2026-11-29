@@ -94,6 +94,19 @@ of classes vanishing on two opens vanishes on their union. Iteration in
 `CupSupport.Finite` gives zero for the ordinary cup product of a nonempty
 finite list of classes when the corresponding opens cover the space.
 
+## Local comparison of complex lines
+
+`LineOverlap` treats two complex lines with Hermitian projectors `T` and
+`Q` in the same finite ambient space. The scalar `tr(TQT)` measures the
+compression of `Q` to the first line. It is nonzero exactly where `Q`
+acts nontrivially on that line. For continuous classifier families this
+scalar is continuous, so its nonzero locus is open.
+
+On that open, projection by `Q` and projection by `T` scaled by the
+reciprocal of `tr(TQT)` are continuous linear bundle maps and inverse to
+each other. C05 compares the pulled-back universal Euler powers for the
+two classifiers using this isomorphism.
+
 ## Remaining work
 
 On the projectivization of a split sum of lines, use the opens where
