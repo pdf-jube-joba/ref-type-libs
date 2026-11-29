@@ -1,0 +1,91 @@
+\definition ordinaryTime: Source.RightChart := \into[LineCharts.Chart](SignedLine.chart, Signed.manifold.atlas.charts) \by { \refl(SignedLine.chart) };
+\definition halfTime: Half.RightChart := \into[SmallCharts.Chart](SmallTime.chart patch, SmallTime.manifold.atlas.charts) \by { member };
+\import Source.In[c := c, d := ordinaryTime] \as SignedPatch;
+\import Half.In[c := c, d := halfTime] \as HalfPatch;
+\import Cobordisms.Chart[M := Half.Point, space := Half.topology] \as HalfCharts;
+\import std.Data[].Pair[] \as Pairs;
+\definition chart: Forms.MemberChart := \into[SourceCharts.Chart](SignedPatch.chart, Source.manifold.atlas.charts) \by {
+  Logic.existsIntro[Source.Index, { i: Source.Index \where SignedPatch.chart = Source.chart i }]
+    (Pairs.pair Source.LeftChart Source.RightChart c ordinaryTime) (\refl(SignedPatch.chart))
+};
+\definition target: HalfForms.MemberChart := \into[HalfCharts.Chart](HalfPatch.chart, manifold.atlas.charts) \by {
+  Logic.existsIntro[Half.Index, { i: Half.Index \where HalfPatch.chart = Half.chart i }]
+    (Pairs.pair Half.LeftChart Half.RightChart c halfTime) (\refl(HalfPatch.chart))
+};
+\import Forms.InChart[c := chart] \as Domain;
+\import HalfForms.InChart[c := target] \as Target;
+\definition LocalPoint: \Set := SourceCharts.LocalPoint chart;
+\definition LocalTopology: topology.Topology[Carrier := LocalPoint].Topology := SourceCharts.domainTopology chart.domain;
+\import topology.Topology[Carrier := LocalPoint] \as LocalSpace;
+\import topology.Continuity[A := LocalPoint, B := Source.Point] \as FromLocal;
+\definition include: FromLocal.Continuous LocalTopology Source.topology (\fun (p: LocalPoint) => p) :=
+  topology.Continuity[A := LocalPoint, B := Source.Point].Corestriction[S := chart.domain].inclusionContinuous Source.topology;
+\definition First: \Pow LocalPoint := FromLocal.Preimage (\fun (p: LocalPoint) => p) Positive;
+\definition Second: \Pow LocalPoint := FromLocal.Preimage (\fun (p: LocalPoint) => p) Negative;
+\import topological_constructions.Gluing[A := LocalPoint, B := S.Real].BinaryClosed[F := First, G := Second] \as Pasting;
+\import topology.Continuity[A := LocalPoint, B := Half.Point].Corestriction[S := target.domain] \as IntoTarget;
+\module At(p: LocalPoint, t: SmallTime.Point);
+\definition positivePoint[p: LocalPoint]: HalfCharts.LocalPoint target := At[p := p, t := Frames.positiveTime p].local;
+\definition negativePoint[p: LocalPoint]: HalfCharts.LocalPoint target := At[p := p, t := Frames.negativeTime p].local;
+\definition positiveContinuous:
+  topology.Continuity[A := LocalPoint, B := HalfCharts.LocalPoint target].Continuous
+    LocalTopology (HalfCharts.domainTopology target.domain) positivePoint :=
+  IntoTarget.corestrictContinuous LocalTopology Half.topology positivePoint
+    (topology.Composition[A := LocalPoint, B := Source.Point, C := Half.Point].composeContinuous
+      LocalTopology Source.topology Half.topology (\fun (p: LocalPoint) => p) Frames.positiveAt include Frames.positiveContinuous);
+\definition negativeContinuous:
+  topology.Continuity[A := LocalPoint, B := HalfCharts.LocalPoint target].Continuous
+    LocalTopology (HalfCharts.domainTopology target.domain) negativePoint :=
+  IntoTarget.corestrictContinuous LocalTopology Half.topology negativePoint
+    (topology.Composition[A := LocalPoint, B := Source.Point, C := Half.Point].composeContinuous
+      LocalTopology Source.topology Half.topology (\fun (p: LocalPoint) => p) Frames.negativeAt include Frames.negativeContinuous);
+\definition leftCoefficient[p: LocalPoint]: S.Real := Target.coefficient left (positivePoint p);
+\definition rightCoefficient[p: LocalPoint]: S.Real := Target.coefficient right (negativePoint p);
+\import metric_spaces.RealFunctions[A := LocalPoint] \as Functions;
+\import metric_spaces.RealLine[] \as RealLine;
+\definition leftContinuous: Functions.Continuous LocalTopology leftCoefficient :=
+  topology.Composition[A := LocalPoint, B := HalfCharts.LocalPoint target, C := S.Real].composeContinuous
+    LocalTopology (HalfCharts.domainTopology target.domain) RealLine.topology positivePoint (Target.coefficient left)
+    positiveContinuous ((HalfForms.volumeLaws left).continuous target);
+\definition rightContinuous: Functions.Continuous LocalTopology rightCoefficient :=
+  topology.Composition[A := LocalPoint, B := HalfCharts.LocalPoint target, C := S.Real].composeContinuous
+    LocalTopology (HalfCharts.domainTopology target.domain) RealLine.topology negativePoint (Target.coefficient right)
+    negativeContinuous ((HalfForms.volumeLaws right).continuous target);
+\definition leftLaw[p: LocalPoint][inside: LocalSpace.Member First p]: Domain.coefficient field p = leftCoefficient p :=
+  trans!{{S.Real}} _ _ _
+    (congr!{{Forms.Form p} {S.Real}} At[p := p, t := Frames.positiveTime p].evaluate _ _ (onPositive p inside))
+    (At[p := p, t := Frames.positiveTime p].law left);
+\definition rightLaw[p: LocalPoint][inside: LocalSpace.Member Second p]: Domain.coefficient field p = rightCoefficient p :=
+  trans!{{S.Real}} _ _ _
+    (congr!{{Forms.Form p} {S.Real}} At[p := p, t := Frames.negativeTime p].evaluate _ _ (onNegative p inside))
+    (At[p := p, t := Frames.negativeTime p].law right);
+\import manifold_gluing.Reflection[n := n] \as Reflection;
+\definition reflectedLaw[p: LocalPoint][inside: LocalSpace.Member Second p]:
+  Domain.coefficient field p =
+    Target.At[p := negativePoint p].form normalizedRight (\fun (i: Fin.Fin Orientations.degree) => Reflection.flip (Orientations.normalFrame.standard i)) :=
+  trans!{{S.Real}} _ _ _
+    (congr!{{Forms.Form p} {S.Real}} At[p := p, t := Frames.negativeTime p].evaluate _ _ (onNegative p inside))
+    At[p := p, t := Frames.negativeTime p].reflected;
+\definition continuous: Domain.Continuous field :=
+  Pasting.continuous LocalTopology RealLine.topology (Domain.coefficient field)
+    (FromLocal.closedPreimage LocalTopology Source.topology (\fun (p: LocalPoint) => p) include Positive SeamTopology.positiveClosed)
+    (FromLocal.closedPreimage LocalTopology Source.topology (\fun (p: LocalPoint) => p) include Negative SeamTopology.negativeClosed)
+    (\fun (p: LocalPoint) => covered p)
+    (\idelim (\fun (p: \Cast[LocalPoint] First) => leftCoefficient p) = (\fun (p: \Cast[LocalPoint] First) => Domain.coefficient field p)
+      \with f: (\Cast[LocalPoint] First -> S.Real) =>
+        topology.Continuity[A := \Cast[LocalPoint] First, B := S.Real].Continuous (LocalSpace.Subspace[S := First].topology LocalTopology) RealLine.topology f \by {
+          base: topology.Continuity[A := LocalPoint, B := S.Real].Restriction[S := First].restrictContinuous
+            LocalTopology RealLine.topology leftCoefficient leftContinuous,
+          equality: \axiom:funext((\fun (p: \Cast[LocalPoint] First) => leftCoefficient p),
+            (\fun (p: \Cast[LocalPoint] First) => Domain.coefficient field p), \fun (p: \Cast[LocalPoint] First) =>
+              sym!{{S.Real}} _ _ (leftLaw p (\bysub(LocalPoint, First, p))))
+        })
+    (\idelim (\fun (p: \Cast[LocalPoint] Second) => rightCoefficient p) = (\fun (p: \Cast[LocalPoint] Second) => Domain.coefficient field p)
+      \with f: (\Cast[LocalPoint] Second -> S.Real) =>
+        topology.Continuity[A := \Cast[LocalPoint] Second, B := S.Real].Continuous (LocalSpace.Subspace[S := Second].topology LocalTopology) RealLine.topology f \by {
+          base: topology.Continuity[A := LocalPoint, B := S.Real].Restriction[S := Second].restrictContinuous
+            LocalTopology RealLine.topology rightCoefficient rightContinuous,
+          equality: \axiom:funext((\fun (p: \Cast[LocalPoint] Second) => rightCoefficient p),
+            (\fun (p: \Cast[LocalPoint] Second) => Domain.coefficient field p), \fun (p: \Cast[LocalPoint] Second) =>
+              sym!{{S.Real}} _ _ (rightLaw p (\bysub(LocalPoint, Second, p))))
+        });

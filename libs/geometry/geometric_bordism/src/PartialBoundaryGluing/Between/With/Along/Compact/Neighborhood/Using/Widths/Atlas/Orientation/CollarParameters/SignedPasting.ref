@@ -1,0 +1,89 @@
+\import \parent.SignedFrames[] \as Frames;
+\import Orientations.On[W := Source.manifold] \as Forms;
+\definition right: HalfForms.Volume := Reversal.volume normalizedRight;
+\definition positiveForm[p: Source.Point]: Forms.Form p := Frames.At[p := p, t := Frames.positiveTime p].form left;
+\definition negativeForm[p: Source.Point]: Forms.Form p := Frames.At[p := p, t := Frames.negativeTime p].form right;
+\import boundary_manifolds.Tangent[n := Orientations.dimension].On[M := Source.manifold] \as Tangent;
+\import Linear.Coordinates[I := Fin.Fin Orientations.dimension] \as Vectors;
+\definition atCenter[p: Source.Point][eta: HalfForms.Form (center (Source.first p))]: Forms.Form p :=
+  Frames.At[p := p, t := zero].precompose eta;
+\definition same[p: Source.Point][positive: SourceSpace.Member Positive p][negative: SourceSpace.Member Negative p]:
+  positiveForm p = negativeForm p :=
+  eq_reason_in!{{Forms.Form p} _
+    "=" _ "by" { congr!{{SmallTime.Point} {Forms.Form p}}
+      (\fun (t: SmallTime.Point) => Frames.At[p := p, t := t].form left) _ _ (Frames.positiveZero p negative) }
+    "=" _ "by" { congr!{{HalfForms.Form (center (Source.first p))} {Forms.Form p}}
+      (\fun (theta: HalfForms.Form (center (Source.first p))) => atCenter p theta) _ _
+      (sym!{{HalfForms.Form (center (Source.first p))}} _ _ (matching (Source.first p))) }
+    "=" _ "by" { congr!{{SmallTime.Point} {Forms.Form p}}
+      (\fun (t: SmallTime.Point) => Frames.At[p := p, t := t].form right) _ _ (sym!{{SmallTime.Point}} _ _ (Frames.negativeZero p positive)) }
+  };
+\structure Selection[p: Source.Point, h: Forms.Form p]: \Prop := {
+  left: SourceSpace.Member Positive p -> h = positiveForm p,
+  right: SourceSpace.Member Negative p -> h = negativeForm p,
+};
+\definition Choices[p: Source.Point]: \Pow (Forms.Form p) := { h: Forms.Form p \where Selection[p, h] };
+\definition choices[p: Source.Point]: \exists (\Cast[Forms.Form p] (Choices p)) :=
+  Logic.orElim (SourceSpace.Member Positive p) (SourceSpace.Member Negative p) (\exists (\Cast[Forms.Form p] (Choices p))) (covered p)
+    (\fun (inside: SourceSpace.Member Positive p) => \exact(\into[Forms.Form p](positiveForm p, Choices p) \by {
+      Selection[p, positiveForm p] {
+        left := \fun (member: _) => \refl(positiveForm p),
+        right := \fun (member: SourceSpace.Member Negative p) => same p inside member,
+      }
+    }, \Cast[Forms.Form p] (Choices p)))
+    (\fun (inside: SourceSpace.Member Negative p) => \exact(\into[Forms.Form p](negativeForm p, Choices p) \by {
+      Selection[p, negativeForm p] {
+        left := \fun (member: SourceSpace.Member Positive p) => sym!{{Forms.Form p}} _ _ (same p member inside),
+        right := \fun (member: _) => \refl(negativeForm p),
+      }
+    }, \Cast[Forms.Form p] (Choices p)));
+\definition laws[p: Source.Point][h: \Cast[Forms.Form p] (Choices p)]: Selection[p, h] := \bysub(Forms.Form p, Choices p, h);
+\definition determined[p: Source.Point][u, v: \Cast[Forms.Form p] (Choices p)]: u = v :=
+  boundary_manifolds.Refinement[A := Forms.Form p].equality (Choices p) u v
+    (Logic.orElim (SourceSpace.Member Positive p) (SourceSpace.Member Negative p) ((u \of Forms.Form p) = v) (covered p)
+      (\fun (inside: _) => trans!{{Forms.Form p}} _ _ _ ((laws p u).left inside) (sym!{{Forms.Form p}} _ _ ((laws p v).left inside)))
+      (\fun (inside: _) => trans!{{Forms.Form p}} _ _ _ ((laws p u).right inside) (sym!{{Forms.Form p}} _ _ ((laws p v).right inside))));
+\definition chosen[p: Source.Point]: \Cast[Forms.Form p] (Choices p) := \choice (\Cast[Forms.Form p] (Choices p)) \by {
+  existence: choices p,
+  uniqueness: \fun (u, v: \Cast[Forms.Form p] (Choices p)) => determined p u v
+};
+\definition field[p: Source.Point]: Forms.Form p := chosen p;
+\definition onPositive[p: Source.Point][inside: SourceSpace.Member Positive p]: field p = positiveForm p := (laws p (chosen p)).left inside;
+\definition onNegative[p: Source.Point][inside: SourceSpace.Member Negative p]: field p = negativeForm p := (laws p (chosen p)).right inside;
+\definition nonzero[p: Source.Point]: Forms.Nonzero p (field p) :=
+  Logic.orElim (SourceSpace.Member Positive p) (SourceSpace.Member Negative p) (Forms.Nonzero p (field p)) (covered p)
+    (\fun (inside: _) => \idelim positiveForm p = field p \with theta: Forms.Form p => Forms.Nonzero p theta \by {
+      base: Frames.At[p := p, t := Frames.positiveTime p].nonzero left, equality: sym!{{Forms.Form p}} _ _ (onPositive p inside) })
+    (\fun (inside: _) => \idelim negativeForm p = field p \with theta: Forms.Form p => Forms.Nonzero p theta \by {
+      base: Frames.At[p := p, t := Frames.negativeTime p].nonzero right, equality: sym!{{Forms.Form p}} _ _ (onNegative p inside) });
+\module In(c: Source.LeftChart);
+\import std.Data[].Pair[] \as Pairs;
+\import Pairs.Prop[A := Source.LeftChart, B := Source.RightChart] \as Indices;
+\definition continuous[c: Forms.MemberChart]: Forms.InChart[c := c].Continuous field := \block {
+  \takefrom i: \Cast[Source.Index] ({ i: Source.Index \where (c \of SourceCharts.Chart) = Source.chart i })
+    \by \bysub(SourceCharts.Chart, Source.manifold.atlas.charts, c) \then
+  \let base: Source.LeftChart := Pairs.first Source.LeftChart Source.RightChart i \then
+  \let d: Source.RightChart := Pairs.second Source.LeftChart Source.RightChart i \then
+  \let time: Source.RightChart := In[c := base].ordinaryTime \then
+  \let sameTime: d = time := boundary_manifolds.Refinement[A := LineCharts.Chart].equality Signed.manifold.atlas.charts
+    d time (\bysub(LineCharts.Chart, Signed.manifold.atlas.charts, d)) \then
+  \let j: Source.Index := Pairs.pair Source.LeftChart Source.RightChart base time \then
+  \let sameIndex: (i \of Source.Index) = j := Indices.ext i j (\refl(base)) sameTime \then
+  \let same: c = In[c := base].chart := boundary_manifolds.Refinement[A := SourceCharts.Chart].equality Source.manifold.atlas.charts
+    c In[c := base].chart (trans!{{SourceCharts.Chart}} c (Source.chart i) (Source.chart j)
+      (\bysub(Source.Index, { k: Source.Index \where (c \of SourceCharts.Chart) = Source.chart k }, i))
+      (congr!{{Source.Index} {SourceCharts.Chart}} Source.chart _ _ sameIndex)) \then
+  \return \idelim In[c := base].chart = c \with d: Forms.MemberChart => Forms.InChart[c := d].Continuous field \by {
+    base: In[c := base].continuous, equality: sym!{{Forms.MemberChart}} _ _ same
+  }
+};
+\definition volume: Forms.Volume := \into[Forms.VolumeField](field, Forms.Volumes) \by {
+  Forms.VolumeLaws[field] { nonzero := nonzero, continuous := continuous }
+};
+\import \root.OpenAtlas[n := n].Between[M := Source.manifold, N := gluedManifold].Into[
+  U := SeamImage.points, open := SeamImage.open, h := SeamImage.homeomorphism].With[member := seamMember] \as ActualSeam;
+\import manifold_gluing.OpenManifold[n := Orientations.dimension].On[M := gluedManifold].Within[
+  U := SeamImage.points, open := SeamImage.open] \as Seam;
+\import Orientations.On[W := Seam.manifold] \as SeamForms;
+\import Orientations.Pullback[W := Seam.manifold, Z := Source.manifold].Via[d := ActualSeam.diffeomorphism] \as Transferred;
+\definition neighborhoodVolume: SeamForms.Volume := Transferred.continuousVolume volume;
