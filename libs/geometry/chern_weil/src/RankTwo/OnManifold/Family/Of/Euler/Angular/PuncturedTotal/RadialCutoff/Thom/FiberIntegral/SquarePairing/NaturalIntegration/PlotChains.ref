@@ -1,0 +1,87 @@
+\import std.Arithmetic[].Int[] \as Integers;
+\import std.Arithmetic[].IntAlgebra[].Ring[] \as IntegerRing;
+\import module_theory.Module[].Over[R := Integers.Int^, ring := IntegerRing.ring] \as Modules;
+\import double_complexes.NonnegativeChain[].Over[R := Integers.Int^, ring := IntegerRing.ring] \as Chains;
+\import \parent.\parent.Triangulation[] \as Triangulation;
+\import Triangulation.Faces[] \as Faces;
+\import calculus.Maps[n := one, m := dimension] \as EdgeMaps;
+\definition Vertex: \Set := OpenTotal.Carrier V;
+\definition EdgePlot: \Set := EdgeMaps.Map Line.whole V;
+\definition SquarePlot: \Set := CoordinateMaps.Map Plane.whole V;
+\import N.Basic[].Prop[] \as Naturals;
+\import std.Data[].Bool[].Prop[] \as Boolean;
+\import calculus.Real[].Multivariable[n := zero].Open[] \as PointDomain;
+\import PointDomain.Smooth[].Algebra[U := PointDomain.whole] \as Constant;
+\import calculus.Maps[n := zero, m := dimension] \as PointMaps;
+\definition RawCell[k: N.Nat^]: \Set :=
+  calculus.Maps[n := k, m := dimension].Map calculus.Real[].Multivariable[n := k].Open[].whole V;
+\definition Cell[k: N.Nat^]: \Set := \Cast[RawCell k] ({ f: RawCell k \where Naturals.Le k two });
+\definition smallCell[k: N.Nat^][f: RawCell k][bound: Naturals.Le k two]: Cell k :=
+  \into[RawCell k](f, Cell k) \by { bound };
+\definition point: PointDomain.Carrier PointDomain.whole :=
+  \into[Fin.Fin zero -> R.Real](Fin.Empty[A := R.Real].function, PointDomain.whole.points) \by { \refl(Fin.Empty[A := R.Real].function) };
+\definition pointPlot[v: Vertex]: RawCell zero :=
+  \block {
+    \let data: PointMaps.Data[PointDomain.whole, V] := PointMaps.Data[PointDomain.whole, V] {
+      apply := \fun (x: PointDomain.Carrier PointDomain.whole) => v,
+    } \then
+    \return \into[PointMaps.Data[PointDomain.whole, V]](data, PointMaps.Map PointDomain.whole V) \by {
+      PointMaps.Laws[PointDomain.whole, V, data] {
+        smooth := \fun (j: Fin.Fin dimension) =>
+          \bysub(PointDomain.ScalarFunction PointDomain.whole, Constant.Predicate, Constant.constant (v j)),
+      }
+    }
+  };
+\definition vertexCell[v: Vertex]: Cell zero := smallCell zero (pointPlot v) (Naturals.zeroLe two);
+\definition edgeCell[e: EdgePlot]: Cell one := smallCell one e (Naturals.leSelfSucc one);
+\definition squareCell[s: SquarePlot]: Cell two := smallCell two s (Naturals.leRefl two);
+\definition bound[k: N.Nat^][s: Cell k]: Naturals.Le k two :=
+  \bysub(RawCell k, { f: RawCell k \where Naturals.Le k two }, s);
+\definition above[k: N.Nat^][s: Cell (N.Nat^::succ (N.Nat^::succ (N.Nat^::succ k)))]: Logic.False :=
+  Boolean.falseNeTrue (bound (N.Nat^::succ (N.Nat^::succ (N.Nat^::succ k))) s);
+\module At(k: N.Nat^) {
+  \import Modules.Free[Generators := Cell k] \as Free;
+  \definition Carrier: \Set := Free.Carrier;
+  \definition space: Modules.Space Carrier := Free.space;
+  \definition generator: Cell k -> Carrier := Free.generator;
+}
+\definition Carrier[k: N.Nat^]: \Set := At[k := k].Carrier;
+\definition space[k: N.Nat^]: Modules.Space (Carrier k) := At[k := k].space;
+\definition generator[k: N.Nat^]: Cell k -> Carrier k := At[k := k].generator;
+\definition vertexGenerator[v: Vertex]: Carrier zero := generator zero (vertexCell v);
+\definition edgeGenerator[e: EdgePlot]: Carrier one := generator one (edgeCell e);
+\definition face[s: SquarePlot][e: calculus.Maps[n := one, m := two].Map Line.whole Plane.whole]: EdgePlot :=
+  calculus.Maps[n := one, m := two].Composition[U := Line.whole, V := Plane.whole, f := e]
+    .After[l := dimension, W := V, g := s].compose;
+\definition start[e: EdgePlot]: Vertex := e.apply Interval.left;
+\definition finish[e: EdgePlot]: Vertex := e.apply Interval.right;
+\definition right[s: SquarePlot]: EdgePlot := face s Faces.right;
+\definition left[s: SquarePlot]: EdgePlot := face s Faces.left;
+\definition top[s: SquarePlot]: EdgePlot := face s Faces.top;
+\definition bottom[s: SquarePlot]: EdgePlot := face s Faces.bottom;
+\module Signs(k: N.Nat^) {
+  \import Modules.Laws[V := Carrier k, space := space k] \as Laws;
+  \import algebra.Group[].Of[Carrier := Carrier k, group := Laws.additive] \as Group;
+  \definition difference[x, y: Carrier k]: Carrier k := Group.difference x y;
+  \definition differenceSelf[x: Carrier k]: difference x x = (space k).zero := Group.inverseRight x;
+}
+\definition edgeBoundary[e: EdgePlot]: Carrier zero := Signs[k := zero].difference (vertexGenerator (finish e)) (vertexGenerator (start e));
+\definition squareBoundary[s: SquarePlot]: Carrier one :=
+  Signs[k := one].difference
+    (Signs[k := one].difference (edgeGenerator (right s)) (edgeGenerator (left s)))
+    (Signs[k := one].difference (edgeGenerator (top s)) (edgeGenerator (bottom s)));
+\definition boundaryCell: \forall (k: N.Nat^) -> Cell (N.Nat^::succ k) -> Carrier k :=
+  \induction (k: N.Nat^) \return Cell (N.Nat^::succ k) -> Carrier k \with {
+    | zero: \fun (s: Cell one) => edgeBoundary s
+    | succ: \fun (k: N.Nat^)(previous: _) => (\induction (j: N.Nat^) \return Cell (N.Nat^::succ (N.Nat^::succ j)) -> Carrier (N.Nat^::succ j) \with {
+      | zero: \fun (s: Cell two) => squareBoundary s
+      | succ: \fun (j: N.Nat^)(previous: _) => \fun (s: Cell (N.Nat^::succ (N.Nat^::succ (N.Nat^::succ j)))) => (space (N.Nat^::succ (N.Nat^::succ j))).zero
+    }) k
+  };
+\module Boundary(k: N.Nat^) {
+  \import Modules.Free[Generators := Cell (N.Nat^::succ k)].To[W := Carrier k, target := space k] \as Extend;
+  \definition map: _ := Extend.extension (boundaryCell k);
+  \definition onCell[s: Cell (N.Nat^::succ k)]: map.apply (generator (N.Nat^::succ k) s) = boundaryCell k s :=
+    Extend.onGenerator (boundaryCell k) s;
+}
+\module Differential;
