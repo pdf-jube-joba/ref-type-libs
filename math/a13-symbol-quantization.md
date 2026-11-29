@@ -78,4 +78,8 @@ The two-point regular output is smooth. At each frequency, integration by parts 
 
 For each output jet order \(q\), a single input jet bound of order \(q+2s\) controls all output jets through order \(q\). Here \(s\) is the number of input Laplacian steps used to obtain an integrable frequency envelope. The product-rule, diagonal differentiation, and integral estimates give an output bound proportional to the input bound, with a constant independent of the test input and its support.
 
-The continuous test transpose and distribution action for two-point amplitudes remain open, as do amplitudes without a common compact spatial support, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series.
+The test transpose uses the reversed amplitude \(a(x,y,-\xi)\) in the variables \((y,x,\xi)\). Spatial block exchange permutes the derivative lists without changing their lengths, and frequency reflection preserves the order weight. The reversed profiles are supported in the exchanged compact set. The transpose and all its jets are supported in the original second projection and satisfy the same finite-order type of A08 seminorm estimate.
+
+The tensor pairing identity follows from product measure symmetry at each frequency and invariance of the outer integral under frequency reflection. It identifies the transpose pairing with the original joint oscillatory pairing. The componentwise transpose is linear and continuous in the A08 test topology. Precomposition with this test map defines the distribution action, whose evaluation on regular test-function inputs agrees with the regular output proved above.
+
+Amplitudes without a common compact spatial support, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
