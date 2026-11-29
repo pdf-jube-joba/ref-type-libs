@@ -36,9 +36,13 @@ pullback.
 
 The indexed rank-one projector families give line bundles over the flag
 space. Their ranges are pairwise orthogonal, and their projectors sum to
-the pulled-back projector. Each projective step gives an isomorphism
-with the sum of its tautological line and its complement. An explicit
-bundle isomorphism with the iterated external direct sum remains open.
+the pulled-back projector. In the order of the flag, the external sum
+starts with the zero bundle at the empty tail and adds each line by the
+ordinary binary direct sum. The orthogonal complement at each step has
+the remaining projector decomposition. Composing the binary bundle
+isomorphisms and the pullback comparisons gives continuous inverse
+bundle maps between the pulled-back bundle and the full external sum.
+This construction applies to both real and complex flags.
 
 ## Dependencies
 
