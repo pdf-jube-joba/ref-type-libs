@@ -1,0 +1,58 @@
+\import N.Basic[].Def[] \as Nat;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.congr;
+\use Eq.trans;
+\use Eq.sym;
+\import \root.RankStage[] \as Model;
+\definition zero: N.Nat^ := N.Nat^::zero;
+\import \parent.At[dimension := dimension] \as Full;
+\import stable_thom_spaces.Stable[].Spectrum[T := Space, spaces := pointed, structureMap := step]
+  .At[startStage := zero, startDimension := dimension] \as FullSpectrum;
+\import \root.FiniteTail[Stage := FullSpectrum.classes, step := FullSpectrum.step, offset := offset] \as Tail;
+\definition baseAmbient: N.Nat^ := Sizes.raise d (FullSpectrum.level offset);
+\definition baseRank: N.Nat^ := Sizes.raise k (FullSpectrum.level offset);
+\definition baseDimension: N.Nat^ := Nat.add dimension offset;
+\import \root.RankTower[d := baseAmbient, k := baseRank] \as Normalized;
+\import Normalized.At[dimension := baseDimension] \as Local;
+\import stable_thom_spaces.Stable[].Spectrum[T := Normalized.Space, spaces := Normalized.pointed, structureMap := Normalized.step]
+  .At[startStage := zero, startDimension := baseDimension] \as LocalSpectrum;
+\definition before[j: N.Nat^]: Model.Index :=
+  Model.index (FullSpectrum.dimension (Tail.level j)) (Sizes.raise d (FullSpectrum.level (Tail.level j))) (Sizes.raise k (FullSpectrum.level (Tail.level j)));
+\definition after[j: N.Nat^]: Model.Index :=
+  Model.index (LocalSpectrum.dimension j) (Sizes.raise baseAmbient (LocalSpectrum.level j)) (Sizes.raise baseRank (LocalSpectrum.level j));
+\definition same: \forall (j: N.Nat^) -> before j = after j :=
+  \induction (j: N.Nat^) \return before j = after j \with {
+    | zero: \refl(before zero)
+    | succ: \fun (j: N.Nat^)(previous: before j = after j) =>
+      congr!{Model.Index Model.Index} Model.next _ _ previous
+  };
+\definition onMap[j: N.Nat^][f: Full.maps (Tail.level j)]: Local.maps j := Model.mapCast (before j) (after j) (same j) f;
+\definition onClass[j: N.Nat^][c: Tail.stageAt j]: LocalSpectrum.classes j := Model.classCast (before j) (after j) (same j) c;
+\definition natural[j: N.Nat^][f: Full.maps (Tail.level j)]:
+  onMap (N.Nat^::succ j) (Full.stepMap (Tail.level j) f) = Local.stepMap j (onMap j f) :=
+  Model.mapNext (before j) (after j) (same j) f;
+\definition classNatural[j: N.Nat^][c: Tail.stageAt j]:
+  onClass (N.Nat^::succ j) (Tail.stepAt j c) = LocalSpectrum.step j (onClass j c) :=
+  Model.classNext (before j) (after j) (same j) c;
+\import stable_thom_spaces.Stable[].Sequential[Stage := LocalSpectrum.classes, step := LocalSpectrum.step] \as LocalLimit;
+\definition stageImage[j: N.Nat^][c: Tail.stageAt j]: Local.Carrier := LocalSpectrum.ofStage j (onClass j c);
+\definition adjacent[j: N.Nat^][c: Tail.stageAt j]: stageImage j c = stageImage (N.Nat^::succ j) (Tail.stepAt j c) :=
+  trans!{Local.Carrier} _ _ _ (LocalLimit.next j (onClass j c))
+    (congr!{{LocalSpectrum.classes (N.Nat^::succ j)} Local.Carrier} (LocalSpectrum.ofStage (N.Nat^::succ j)) _ _
+      (sym!{{LocalSpectrum.classes (N.Nat^::succ j)}} _ _ (classNatural j c)));
+\import Tail.Descend[Target := Local.Carrier, stageMap := stageImage, agreesNext := adjacent] \as Compare;
+\definition tailStable: Tail.Carrier -> Local.Carrier := Compare.map;
+\definition stable[c: Full.Carrier]: Local.Carrier := tailStable (Tail.restrict c);
+\definition onTailMap[j: N.Nat^][f: Full.maps (Tail.level j)]:
+  tailStable (Tail.ofStage j (FullSpectrum.class (Tail.level j) f)) = Local.ofMap j (onMap j f) :=
+  trans!{Local.Carrier} _ _ _ (Compare.onStage j (FullSpectrum.class (Tail.level j) f))
+    (congr!{{LocalSpectrum.classes j} Local.Carrier} (LocalSpectrum.ofStage j) _ _
+      (Model.castOnMap (before j) (after j) (same j) f));
+\definition onStableMap[j: N.Nat^][f: Full.maps (Tail.level j)]:
+  stable (Full.ofMap (Tail.level j) f) = Local.ofMap j (onMap j f) :=
+  trans!{Local.Carrier} _ _ _
+    (congr!{Tail.Carrier Local.Carrier} tailStable _ _ (Tail.restrictOnTail j (FullSpectrum.class (Tail.level j) f)))
+    (onTailMap j f);
+\definition onBottom[f: Full.maps offset]: stable (Full.ofMap offset f) = Local.ofMap zero f :=
+  trans!{Local.Carrier} _ _ _ (onStableMap zero f)
+    (congr!{{Local.maps zero} Local.Carrier} (Local.ofMap zero) _ _ (Model.mapIdentity (before zero) f));
