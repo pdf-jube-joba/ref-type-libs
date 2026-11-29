@@ -1,0 +1,74 @@
+\import Level.Normal[u := u] \as RawNormal;
+\import Level.Collar[u := u] \as Stationary;
+\import \parent.\parent.\parent.InChart[c := c].Normals[] \as Spatial;
+\import \parent.\parent.\parent.NormalAt[t := Track.time p, x := Track.point p].Reindexed[] \as CommonNormal;
+\definition stopped: Level.velocity u = Raw.space.zero :=
+  Logic.orElim (Order.Le (Track.time p) R.zero) (Order.Le R.one (Track.time p)) (Level.velocity u = Raw.space.zero) closed
+    (\fun (before: _) => Stationary.before (\idelim Track.time p = Patch.time u \with t: R.Real => Order.Le t R.zero \by {
+      base: before, equality: sym!{R.Real} _ _ (Coordinates.timeLaw p)
+    }))
+    (\fun (after: _) => Stationary.after (\idelim Track.time p = Patch.time u \with t: R.Real => Order.Le R.one t \by {
+      base: after, equality: sym!{R.Real} _ _ (Coordinates.timeLaw p)
+    }));
+\definition IsNormal[z: Total.Vector]: \Prop := \forall (v: Tangent.Vector) -> Total.dot z (decoded v) = R.zero;
+\definition pairing[z: RawGraph.Vector][v: Tangent.Vector]: Total.dot (transport.apply z) (decoded v) =
+  RawGraph.dot z (RawDerivative.value.apply (Encode.decode v)) :=
+  trans!{R.Real} _ _ _ (congr!{Total.Vector R.Real} (Total.dot (transport.apply z)) _ _ (law v))
+    (transportDot z (RawDerivative.value.apply (Encode.decode v)));
+\definition chartNormal[z: RawGraph.Vector][h: IsNormal (transport.apply z)]: RawNormal.graphNormal z :=
+  \fun (v: Input.Vector) => eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{Input.Vector R.Real} (\fun (w: Input.Vector) => RawGraph.dot z (RawDerivative.value.apply w)) _ _
+      (sym!{Input.Vector} _ _ (Encode.decodeEncode v)) }
+    "=" _ "by" { sym!{R.Real} _ _ (pairing z (Encode.encode v)) }
+    "=" _ "by" { h (Encode.encode v) }
+  };
+\definition intrinsicNormal[z: RawGraph.Vector][h: RawNormal.graphNormal z]: IsNormal (transport.apply z) :=
+  \fun (v: Tangent.Vector) => trans!{R.Real} _ _ _ (pairing z v) (h (Encode.decode v));
+\definition spatialLaw[w: Raw.Vector]: Logic.PropEquiv[Spatial.spatialNormal u w,
+  \parent.\parent.\parent.NormalAt[t := Track.time p, x := Track.point p].normal w] := \block {
+  \let times: Patch.time u = Track.time p := Coordinates.timeLaw p \then
+  \let points: Patch.base u = Track.point p := Coordinates.pointLaw p \then
+  \let onChart: Logic.PropEquiv[Spatial.spatialNormal u w, Spatial.spatialNormal u w] :=
+    Logic.PropEquiv[_, _] { ltr := \fun (h: _) => h, rtl := \fun (h: _) => h } \then
+  \return \idelim Patch.base u = Track.point p \with x: M.Point =>
+    Logic.PropEquiv[Spatial.spatialNormal u w, \parent.\parent.\parent.NormalAt[t := Track.time p, x := x].normal w] \by {
+      base: \idelim Patch.time u = Track.time p \with t: R.Real =>
+        Logic.PropEquiv[Spatial.spatialNormal u w, \parent.\parent.\parent.NormalAt[t := t, x := Patch.base u].normal w] \by {
+          base: onChart, equality: times
+        },
+      equality: points
+    }
+};
+\definition onRaw[z: Total.Vector][h: IsNormal z]: RawNormal.graphNormal (untransport z) :=
+  chartNormal (untransport z)
+    (\idelim z = transport.apply (untransport z) \with w: Total.Vector => IsNormal w \by {
+      base: h, equality: sym!{Total.Vector} _ _ (remaps z)
+    });
+\definition flattened[z: Total.Vector][h: IsNormal z]: CommonNormal.IsNormal (Split.tail z) :=
+  (CommonNormal.normalLaw (Split.tail z)).rtl ((spatialLaw (CommonNormal.preimage (Split.tail z))).ltr
+    (\idelim RawSplit.tail (untransport z) = CommonNormal.preimage (Split.tail z) \with w: Raw.Vector => Spatial.spatialNormal u w \by {
+      base: RawNormal.spatialLaw (untransport z) (onRaw z h), equality: untransportTail z
+    }));
+\definition timeZero[z: Total.Vector][h: IsNormal z]: Split.head z = R.zero :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (untransportTime z) }
+    "=" _ "by" { congr!{RawGraph.Vector R.Real} RawSplit.head _ _
+      (sym!{RawGraph.Vector} _ _ (RawNormal.recovers (untransport z) (onRaw z h))) }
+    "=" _ "by" { congr!{RawGraph.Vector R.Real} RawSplit.head _ _ (RawNormal.collar (RawSplit.tail (untransport z)) stopped) }
+    "=" _ "by" { RawSplit.joinHead R.zero (RawSplit.tail (untransport z)) }
+  };
+\definition lifted[w: E.Vector][h: CommonNormal.IsNormal w]: IsNormal (Split.embedding.apply w) := \block {
+  \let raw: Raw.Vector := CommonNormal.preimage w \then
+  \let normal: Spatial.spatialNormal u raw := (spatialLaw raw).rtl ((CommonNormal.normalLaw w).ltr h) \then
+  \let same: transport.apply (RawNormal.unflatten raw) = Split.embedding.apply w := eq_reason_in!{Total.Vector _
+    "=" _ "by" { congr!{RawGraph.Vector Total.Vector} transport.apply _ _ (RawNormal.collar raw stopped) }
+    "=" _ "by" { congr!{R.Real E.Vector Total.Vector} Split.join _ _ _ _
+      (RawSplit.joinHead R.zero raw)
+      (trans!{E.Vector} _ _ _
+        (congr!{Raw.Vector E.Vector} Reindex.isomorphism.forward.apply _ _ (RawSplit.joinTail R.zero raw))
+        (reindexLaws.rightInverse w)) }
+  } \then
+  \return \idelim transport.apply (RawNormal.unflatten raw) = Split.embedding.apply w \with z: Total.Vector => IsNormal z \by {
+    base: intrinsicNormal (RawNormal.unflatten raw) (RawNormal.graphOfSpatial raw normal), equality: same
+  }
+};

@@ -1,0 +1,70 @@
+\import \root.Euclidean[n := n, k := rank].On[M := M].Of[e := slice t] \as Slice;
+\import Slice.Classifier[] \as SpatialClassifier;
+\import \root.Euclidean[n := sourceDimension, k := rank].On[M := source].Of[e := Embedded.embedding] \as Graph;
+\import Graph.Classifier[] \as GraphClassifier;
+\import hermitian_frames.Hermitian[] \as H;
+\import H.Real[] \as Scalars;
+\import H.Over[K := R.Real, field := R.Algebra[].field, scalar := Scalars.scalar, topological := Scalars.topological]
+  .At[n := targetDimension] \as Target;
+\import grassmannian_cells.ProjectionUniqueness[K := R.Real, field := R.Algebra[].field, scalar := Scalars.scalar,
+  topological := Scalars.topological, n := targetDimension] \as Unique;
+\import grassmannians.Real[n := Common.ambientDimension, k := rank].Model[] \as SpatialBase;
+\import grassmannians.Real[n := targetDimension, k := rank].Model[] \as GraphBase;
+\import Spaces.Linear[V := E.Vector, W := E.Vector, source := E.space, target := E.space]
+  .Composition[U := Total.Vector, domain := Total.space] \as Restrict;
+\import Spaces.Linear[V := E.Vector, W := Total.Vector, source := E.space, target := Total.space]
+  .Composition[U := Total.Vector, domain := Total.space] \as Extend;
+\import Order.Arithmetic[].Prop[] \as Field;
+\definition map[x: M.Point]: Target.Map :=
+  Extend.compose Split.embedding (Restrict.compose (SpatialClassifier.classify x).map Split.tailMap);
+\definition liftedDot[v: E.Vector][w: Total.Vector]: Total.dot (Split.embedding.apply v) w = E.dot v (Split.tail w) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { Split.dotSplit (Split.embedding.apply v) w }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _
+        (congr!{R.Real R.Real} (\fun (r: R.Real) => R.mul r (Split.head w)) _ _ (Split.joinHead R.zero v))
+        (Field.fieldMulZeroLeft (Split.head w)))
+      (congr!{E.Vector R.Real} (\fun (u: E.Vector) => E.dot u (Split.tail w)) _ _ (liftedTail v)) }
+    "=" _ "by" { Field.addZeroLeft (E.dot v (Split.tail w)) }
+  };
+\definition selfAdjoint[x: M.Point][v,w: Total.Vector]: Total.dot ((map x).apply v) w = Total.dot v ((map x).apply w) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { liftedDot ((SpatialClassifier.classify x).map.apply (Split.tail v)) w }
+    "=" _ "by" { (SpatialBase.laws (SpatialClassifier.classify x)).selfAdjoint (Split.tail v) (Split.tail w) }
+    "=" _ "by" { E.symmetric (Split.tail v) ((SpatialClassifier.classify x).map.apply (Split.tail w)) }
+    "=" _ "by" { sym!{R.Real} _ _ (liftedDot ((SpatialClassifier.classify x).map.apply (Split.tail w)) v) }
+    "=" _ "by" { Total.symmetric ((map x).apply w) v }
+  };
+\definition idempotent[x: M.Point][v: Total.Vector]: (map x).apply ((map x).apply v) = (map x).apply v :=
+  congr!{E.Vector Total.Vector} Split.embedding.apply _ _
+    (trans!{E.Vector} _ _ _
+      (congr!{E.Vector E.Vector} (SpatialClassifier.classify x).map.apply _ _
+        (liftedTail ((SpatialClassifier.classify x).map.apply (Split.tail v))))
+      ((SpatialBase.laws (SpatialClassifier.classify x)).idempotent (Split.tail v)));
+\definition projection[x: M.Point]: Target.Projection := Target.Projection {
+  map := map x, selfAdjoint := selfAdjoint x, idempotent := idempotent x,
+};
+\definition fixed[x: M.Point][z: Total.Vector]: Logic.PropEquiv[(map x).apply z = z, GraphNormal (level x) z] :=
+  Logic.PropEquiv[(map x).apply z = z, GraphNormal (level x) z] {
+    ltr := \fun (h: (map x).apply z = z) =>
+      \idelim (map x).apply z = z \with w: Total.Vector => GraphNormal (level x) w \by {
+        base: (laws x).lift ((SpatialClassifier.classify x).map.apply (Split.tail z))
+          ((SpatialClassifier.fixed x ((SpatialClassifier.classify x).map.apply (Split.tail z))).ltr
+            ((SpatialBase.laws (SpatialClassifier.classify x)).idempotent (Split.tail z))),
+        equality: h
+      },
+    rtl := \fun (h: GraphNormal (level x) z) =>
+      trans!{Total.Vector} _ _ _
+        (congr!{E.Vector Total.Vector} Split.embedding.apply _ _
+          ((SpatialClassifier.fixed x (Split.tail z)).rtl ((laws x).flatten z h)))
+        (liftTail x z h),
+  };
+\definition projector[x: M.Point]: (GraphClassifier.classify (level x)).map = map x :=
+  Unique.unique (GraphBase.projection (GraphClassifier.classify (level x))) (projection x)
+    (\fun (w: Total.Vector) => Logic.PropEquiv[(GraphClassifier.classify (level x)).map.apply w = w, (map x).apply w = w] {
+      ltr := \fun (h: (GraphClassifier.classify (level x)).map.apply w = w) => (fixed x w).rtl ((GraphClassifier.fixed (level x) w).ltr h),
+      rtl := \fun (h: (map x).apply w = w) => (GraphClassifier.fixed (level x) w).rtl ((fixed x w).ltr h),
+    });
+\definition apply[x: M.Point][z: Total.Vector]: (GraphClassifier.classify (level x)).map.apply z =
+  Split.embedding.apply ((SpatialClassifier.classify x).map.apply (Split.tail z)) :=
+  congr!{Target.Map Total.Vector} (\fun (f: Target.Map) => f.apply z) _ _ (projector x);
