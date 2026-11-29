@@ -240,6 +240,42 @@ proves that the scaled disk is homeomorphic to its closed image and
 retains the time coordinate of the zero section.
 [Along](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/GraphTube/On/Of/Along.ref)
 
+## Global collared collapse
+
+[TrackAtlas](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/TrackAtlas.ref)
+builds the ordinary smooth product atlas on `ℝ × M`. Its local
+coordinates are the time coordinate and a chart of `M`. The changes
+of chart keep time fixed and use the spatial change of chart. The
+level-preserving graph map is assembled from the product-chart plots.
+Its inverse on the image uses the inverse of the compact interpolation
+graph at the reparametrized time and retains the original time.
+[Embedding](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/Embedding.ref)
+
+[TangentAt](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/TangentAt.ref)
+identifies the intrinsic graph differential in the product and standard
+ambient charts with the checked local graph derivative under the
+orthogonal ambient reindexing. This gives the unit time tangent
+everywhere and the pure time tangent on both closed exterior collars.
+[CylinderTube](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube.ref)
+applies G06 to the compact subset `[0,1] × M) and obtains one
+positive time-preserving tube radius over that whole cylinder.
+
+[Collapse](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/Collapse.ref)
+uses the relative tube inverse and rescales its normal vector.
+The inverse preserves time on the closed strip. Its unit disk
+preimage is exactly the closed placement of the restricted disk.
+The collapse sends a placed disk point to its Thom class and sends
+the sphere and the exterior to the basepoint.
+[Based](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/Collapse/Based.ref)
+encloses the whole support in one round spatial disk and descends
+the disk family to a based homotopy between its time-zero and
+time-one sphere maps into the graph-normal Thom space.
+[Universal](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/Collapse/Universal.ref)
+includes the restricted disk into the full graph normal disk and
+postcomposes with the existing T02 universal Thom map. The projected
+family and its two endpoints are based in the finite graph ambient
+stage. Both the tube and enclosure are obtained by existence proofs.
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -249,13 +285,12 @@ retains the time coordinate of the zero section.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Assemble the collared graph as an ordinary smooth embedding on an
-  open time domain, and identify its intrinsic differential and normal
-  bundle with the checked chart models under the ambient reindexing.
-  Apply the relative radius theorem to the compact time strip. Identify
-  its rescaled restricted disks with the spatial classifier disks and
-  prove the shell, outside, and basepoint laws for the moving collapse
-  in one round enclosure. Identify the two endpoint Thom maps.
+- Identify the graph-normal disk and sphere with the spatial classifier
+  disk and sphere along the cylinder. The spatial projection is
+  generally non-isometric, so the normalized disk comparison must
+  preserve the sphere and restrict to the zero-time inclusion on the
+  two collars. Compare the resulting based endpoint maps with the
+  original collapse maps after stabilization.
 - Relate the two block inclusions to iterated one-coordinate
   stabilization. Check the coordinate permutations on both the source
   sphere and the target rank step, including their effect on orientation.
