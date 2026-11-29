@@ -780,14 +780,59 @@ enclosure choices used by the theorem.
 [Stable tower equivalence](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/Equivalence.ref)
 [Stabilized embedding comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedIndependence.ref)
 
+## Coherence of ordered rank promotion
+
+The sphere and Thom coordinates of the degree-$n$ T02 tower start
+at $(n,n,0)$. Its tail at rank $k$ reindexes to the tower starting
+at $(k+n,k+n,k)$. The inverse tail comparison gives a single
+stable presentation for these degree-$n$ towers. Reindexing acts on
+the actual pointed maps and commutes with the rank-step transition.
+
+Shifting first by $a$ and then by $b$ agrees with shifting by
+$a+b$. At each grade, the two maps are casts of the same pointed
+map along equal source dimension, target dimension, and rank
+indices. The cast comparison descends using representatives in
+the common cofinal tail. Thus actual rank promotion agrees with
+the comparison through the single degree tower, whose identity and
+composition laws hold on all stable classes.
+[Composed rank shifts](../libs/topology/pontryagin_thom_collapse/src/RankTower/Shift/Then.ref)
+[Degree tower comparison](../libs/topology/pontryagin_thom_collapse/src/DiagonalTower/At/Promote.ref)
+
+For the three ambient dimensions $d_i=k_i+n$, promoting the
+$01$, $12$, and $02$ receivers by $d_2$, $d_0$, and $d_1$ rank
+lines gives one rank and the ambient dimension $d_0+d_1+d_2$.
+The ordered maps from either side of each pair commute with
+successive rank steps after promotion. Within each pair, the
+promoted maps preserve the comparison of arbitrary stable classes
+and the equality of the chosen collapse classes. In Euclidean
+coordinates, appending two zero blocks successively agrees with
+appending their ordered sum. This also holds for the checked
+iterated embedding formula.
+[Triple receiver](../libs/topology/pontryagin_thom_collapse/src/DiagonalTower/Triple.ref)
+[Promotion of pair maps](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/RankPromotion.ref)
+[Iterated embedding padding](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Formula/Further.ref)
+
+For actual collapse classes, the comparison of an embedding with
+itself fixes its class. The composite through a middle embedding
+and the direct comparison send the left class to the same right
+class for every chosen straight tube and enclosure. Transporting
+that right class into the triple receiver gives one value on both
+routes.
+[Identity and composition on collapses](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedIndependence/WithThird/For.ref)
+
 ## Remaining proofs
 
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Prove coherence of the pairwise stable tower comparisons for three
-  placements and identify them with a single chosen stable target
-  presentation.
+- Compare the two promoted actions on the shared embedding at
+  the same grade of the triple receiver. Appending the omitted
+  block to the $12$ and $02$ orders gives $120$ and $021$,
+  respectively. The comparison still needs the permutations into
+  order $012$, with compatible actions on the suspended source
+  spheres and Thom targets. This would identify the geometric
+  pairwise maps on arbitrary stable classes and compare collapse
+  images without routing through a chosen reference endpoint.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
