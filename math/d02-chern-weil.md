@@ -10,8 +10,9 @@
 ## Progress
 
 - The global primitives for the differences of `tr(F)` and `tr(F) ∧ tr(F)` give connection independence of their de Rham classes and commute with smooth pullback.
-- The endpoint curvature comparison and cubic correction give a global three-form transgressing `tr(F ∧ F)`. Its exactness proves connection independence of the degree-four de Rham class. Pullback of this primitive remains open.
-- General invariant polynomials, characteristic-class normalizations, and direct-sum and product formulas remain open.
+- The explicit global primitive for differences of `tr(F ∧ F)` commutes with smooth pullback, and its differential proves connection independence of the degree-four class.
+- The unnormalized second Chern polynomial `e₂(F)` is closed. Its form, transgression, and de Rham class commute with pullback, and its class is connection independent. The Whitney formula holds for block-diagonal connections on a common coordinate domain.
+- Global direct-sum gluing, the complex normalization, other invariant polynomials, and characteristic-class product formulas remain open.
 
 ## Dependencies
 
