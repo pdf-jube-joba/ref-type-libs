@@ -13,7 +13,8 @@
 - The explicit global primitive for differences of `tr(F ∧ F)` commutes with smooth pullback, and its differential proves connection independence of the degree-four class.
 - The unnormalized second Chern polynomial `e₂(F)` is closed. Its form, transgression, and de Rham class commute with pullback, and its class is connection independent.
 - The block-diagonal connection glues across the paired bundles’ common chart cover. Its curvature splits into blocks, both curvature traces are additive, and the degree-four Whitney formula descends to de Rham classes for arbitrary connections on the sum.
-- Comparing independently presented atlas covers, complex normalization, general invariant polynomials, and other product formulas remain open.
+- Intersection refinement handles independently indexed bundle atlases. The induced connections preserve the original trace and second Chern forms and classes, so the global Whitney formula applies to the original presentations.
+- Complex normalization, general invariant polynomials, and other product formulas remain open.
 
 ## Dependencies
 
