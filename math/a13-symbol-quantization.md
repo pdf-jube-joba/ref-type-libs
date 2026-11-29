@@ -98,4 +98,6 @@ For a classical expansion, the first exterior remainder is of order one below th
 
 The ordinary Euclidean left quantizer on Schwartz inputs determines every symbol entry. For a fixed output point and input column, a modulated compact frequency window gives a family of Schwartz inputs via inverse Fourier transform. The output values in any selected row form the inverse transform of the windowed symbol entry. Fourier inversion recovers that entry at each frequency where the window equals one. For classical expansions of the same real order, equality of the ordinary left quantizers on Schwartz inputs therefore gives equality of the leading homogeneous terms.
 
-Amplitudes with unrestricted spatial support, principal-symbol recovery from the localized A08 test action, and realization of asymptotic series remain open.
+For finite polynomial frequency symbols, a displacement cutoff equal to one on a ball about zero gives exactly the ordinary differential output on real A08 test inputs. At each output point, the cutoff-modified input agrees with the original test on a neighborhood. Locality of every finite polynomial differential expression then gives equality in each matrix channel. The regular distribution of each real or imaginary differential output component agrees with the corresponding localized A08 distribution action on the original regular input.
+
+Amplitudes with unrestricted spatial support, principal-symbol recovery from the localized A08 action for general classical symbols, and realization of asymptotic series remain open.
