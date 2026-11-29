@@ -693,12 +693,36 @@ classes have equal images in the enlarged common tower.
 [Stable Thom isometry square](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/Iteration/Enlarge/At.ref)
 [Enlarged ordered comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/Enlarge.ref)
 
+## Compatible ambient classifying realizations
+
+Fix a G06 tubular collapse and its enclosing sphere. A finite
+realization consists of a continuous rank-$k$ projector over the
+manifold and linear maps from the original normal fibers into the
+chosen Euclidean target. On the disk bundle the vector maps are
+continuous, land in the projector images, and preserve the squared
+norm. The resulting disk map sends the unit sphere bundle to the
+boundary and descends to the finite universal Thom space. The
+canonical realization recovers the original collapse.
+
+Two such realizations can use different finite ambient dimensions.
+Pad each by zero coordinates and transport it by an orthogonal
+isomorphism into the same Euclidean target. Suppose there is a
+continuous orthogonal path starting at the identity whose final
+isometry intertwines the two padded projectors and takes the first
+padded normal vector to the second at every point of the G06 disk
+bundle. The projector and vector identities give equality on disk
+representatives, including the boundary descent. The based Thom
+homotopy then acts on the targets while the original sphere and normal
+collapse stay fixed. In the common rank tower it identifies the
+images of the two original stable classes under their actual ambient
+and orthogonal transports.
+[Compatible realizations](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/CompareRealizations/Compatible.ref)
+
 ## Remaining proofs
 
-- For alternate normal classifying data that change the ambient fiber
-  embedding, construct the finite-stage homotopy after a common ambient
-  enlargement and verify that the pullback disk and sphere identifications
-  restrict to the two chosen identifications.
+- For arbitrary normal classifying realizations, construct a common
+  norm-preserving fiber homotopy with continuous projectors and verify
+  its disk and sphere endpoint identifications.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
