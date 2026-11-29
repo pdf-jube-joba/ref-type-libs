@@ -1,0 +1,62 @@
+\import Local.Using[e := e] \as AtCenter;
+\import Calculus.Preimage[U := e.neighborhood, W := Open.whole, V := target.neighborhood, f := e.map] \as Preimage;
+\import inverse_implicit.Euclidean[n := dimension].Jacobian[U := e.neighborhood, f := e.map] \as Jacobian;
+\import calculus.MatrixFamily[d := dimension, p := dimension, q := dimension] \as Square;
+\import calculus.Vector[n := dimension, m := dimension] \as Ambient;
+\import SmoothAmbient.Derivative[] \as Partials;
+\import SmoothAmbient.Operations[] \as Operations;
+\import Calculus.Composition[U := Preimage.domain, V := target.neighborhood, f := Preimage.map] \as Compose;
+\definition jac[x: Open.Carrier Preimage.domain]: Ambient.LinearMap := Jacobian.differential (Preimage.input x);
+\definition jacRegular: Square.Regular Preimage.domain jac :=
+  Square.restrict Preimage.domain e.neighborhood Preimage.included Jacobian.differential Jacobian.matrixRegular;
+\import Spaces.Eigen[V := Vectors.Vector, space := Vectors.space] \as VectorIdentity;
+\definition coordinateIdentity: CoordinateIso.Isomorphism := CoordinateIso.Isomorphism {
+  forward := VectorIdentity.identity, backward := VectorIdentity.identity,
+  leftInverse := \fun (v: Vectors.Vector) => \refl(v), rightInverse := \fun (v: Vectors.Vector) => \refl(v),
+};
+\import Stable.Of[V := Vectors.Vector, W := Trivial.Vector, firstSpace := Vectors.space, secondSpace := Trivial.space,
+  first := coordinateIdentity, second := identity] \as Standard;
+\import \root.FramedCollar[n := n, k := k].StabilizedLinear[A := Vectors.Vector, B := Vectors.Vector, source := Vectors.space, target := Vectors.space] \as Lift;
+\import Spaces.DirectSum[V := Vectors.Vector, W := Trivial.Vector, left := Vectors.space, right := Trivial.space] \as Pairing;
+\import Spaces.Linear[V := Pairing.Carrier, W := CoordinateFrame.Vector, source := Pairing.space, target := CoordinateFrame.space] \as StandardMaps;
+\definition stableJac[x: Open.Carrier Preimage.domain]: FrameMaps.Map :=
+  StandardMaps.Composition[U := CoordinateFrame.Vector, domain := CoordinateFrame.space].compose
+    (StandardMaps.Composition[U := Pairing.Carrier, domain := Pairing.space].compose Standard.forward (Lift.map (jac x))) Standard.backward;
+\definition stableRegular: AmbientRegularity.Regular Preimage.domain stableJac :=
+  \fun (i,j: Fin.Fin rank) => \root.FramedCollar[n := n, k := k].SmoothJoin[l := dimension, m := k].With[
+    U := Preimage.domain, a := \fun (x: Open.Carrier Preimage.domain) => (jac x).apply (Stable.left (CoordinateFrame.basis j)),
+    b := \fun (x: Open.Carrier Preimage.domain) => Stable.right (CoordinateFrame.basis j),
+    left := Square.evaluate Preimage.domain jac jacRegular (Stable.left (CoordinateFrame.basis j)),
+    right := \fun (q: Fin.Fin k) => Operations.constantSmooth Preimage.domain (Stable.right (CoordinateFrame.basis j) q)].smooth i;
+\definition targetMap[x: Open.Carrier Preimage.domain]: FrameMaps.Map := target.map (Preimage.output x);
+\definition targetRegular: AmbientRegularity.Regular Preimage.domain targetMap :=
+  \fun (i,j: Fin.Fin rank) => Compose.smooth (\into[Open.ScalarFunction target.neighborhood](
+    \fun (x: Open.Carrier target.neighborhood) => (target.map x).apply (CoordinateFrame.basis j) i,
+    Partials.Function target.neighborhood) \by { target.regular i j });
+\definition matrix[x: Open.Carrier Preimage.domain]: FrameMaps.Map :=
+  FrameMaps.Composition[U := CoordinateFrame.Vector, domain := CoordinateFrame.space].compose (targetMap x) (stableJac x);
+\definition matrixRegular: AmbientRegularity.Regular Preimage.domain matrix :=
+  \fun (i,j: Fin.Fin rank) => AmbientRegularity.action Preimage.domain targetMap targetRegular
+    (\fun (x: Open.Carrier Preimage.domain) => (stableJac x).apply (CoordinateFrame.basis j))
+    (\fun (q: Fin.Fin rank) => stableRegular q j) i;
+\module At(q: Domain.Point, inside: \In[Vectors.Vector] Preimage.domain.points (Domain.coordinate q));
+\definition forward: Domain.ForwardExtension[field s] := Domain.ForwardExtension[field s] {
+  neighborhood := Preimage.domain, map := matrix, regular := matrixRegular,
+  agrees := \fun (q: Domain.Point)(inside: _) => At[q := q, inside := inside].agrees,
+};
+\import Domain.Complete[s := field s, e := forward] \as Completed;
+\definition containsAt[at: TargetCharts.Contains h (image p)]
+  [inside: \In[Vectors.Vector] target.neighborhood.points (Range.coordinate (\into[Z.Point](image p, h.domain) \by { at }))]:
+  \In[Vectors.Vector] Preimage.domain.points (Domain.coordinate p) :=
+  Preimage.intro AtCenter.center
+    (\idelim (Range.coordinate (\into[Z.Point](image p, h.domain) \by { at }) \of Vectors.Vector) =
+      (Calculus.apply e.neighborhood Open.whole e.map AtCenter.center \of Vectors.Vector)
+      \with v: Vectors.Vector => \In[Vectors.Vector] target.neighborhood.points v \by {
+        base: inside, equality: sym!{{Vectors.Vector}} _ _ AtCenter.centerValue
+      });
+\definition extensionAt[at: TargetCharts.Contains h (image p)]
+  [inside: \In[Vectors.Vector] target.neighborhood.points (Range.coordinate (\into[Z.Point](image p, h.domain) \by { at }))]:
+  \exists (g: Domain.Extension[field s] \where \In[Vectors.Vector] g.neighborhood.points (Domain.coordinate p)) :=
+  Logic.existsIntro[Domain.Extension[field s], { g: Domain.Extension[field s] \where
+    \In[Vectors.Vector] g.neighborhood.points (Domain.coordinate p) }]
+    Completed.extension (Completed.At[x := p, inside := containsAt at inside].regularPoint);

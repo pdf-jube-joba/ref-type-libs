@@ -1,0 +1,73 @@
+\import metric_spaces.RealLine[] \as RealLine;
+\definition times: \Pow Time.Point := { t: Time.Point \where R.Lt (Time.value t) radius };
+\definition timesOpen: Times.IsOpenIn Time.manifold.space times :=
+  Displacement.Continuity[].timeValueContinuous (RealLine.Rays[].Below radius) (RealLine.Rays[].belowOpen radius);
+\import Times.Subspace[S := times] \as SmallTime;
+\definition TimePoint: \Set := SmallTime.CarrierSet;
+\definition timeSpace: topology.Structures[].Topology[TimePoint] := SmallTime.topology Time.manifold.space;
+\definition zero: TimePoint := \into[Time.Point](Time.zero, times) \by { positiveWidth };
+\import topological_constructions.Product[A := TimePoint, B := Base.manifold.Point] \as TimeFirst;
+\definition domain: topology.Structures[].Topology[TimeFirst.CarrierSet] := TimeFirst.topology timeSpace Base.manifold.space;
+\definition time[q: TimeFirst.CarrierSet]: TimePoint := Pair.first TimePoint Base.manifold.Point q;
+\definition base[q: TimeFirst.CarrierSet]: Base.manifold.Point := Pair.second TimePoint Base.manifold.Point q;
+\definition swapped[q: TimeFirst.CarrierSet]: Product.Point :=
+  Pair.pair Base.manifold.Point Time.Point (base q) (time q);
+\definition pack[q: TimeFirst.CarrierSet]: source.Point :=
+  \into[Product.Point](swapped q, Window.narrow) \by { \bysub(Time.Point, times, time q) };
+\import topological_constructions.Product[A := Base.manifold.Point, B := Time.Point] \as BaseFirst;
+\definition timeContinuous: topology.Continuity[A := TimeFirst.CarrierSet, B := Time.Point].Continuous domain Time.manifold.space
+  (\fun (q: TimeFirst.CarrierSet) => time q) :=
+  topology.Composition[A := TimeFirst.CarrierSet, B := TimePoint, C := Time.Point].composeContinuous domain timeSpace Time.manifold.space time
+    (\fun (t: TimePoint) => t) (TimeFirst.Maps[].firstContinuous timeSpace Base.manifold.space)
+    (topology.Continuity[A := TimePoint, B := Time.Point].Corestriction[S := times].inclusionContinuous Time.manifold.space);
+\definition packContinuous: topology.Continuity[A := TimeFirst.CarrierSet, B := source.Point].Continuous domain source.space pack :=
+  topology.Continuity[A := TimeFirst.CarrierSet, B := Product.Point].Corestriction[S := Window.narrow].corestrictContinuous
+    domain Product.topology pack (BaseFirst.Universal[X := TimeFirst.CarrierSet].pairContinuous domain
+      Base.manifold.space Time.manifold.space base (\fun (q: TimeFirst.CarrierSet) => time q)
+      (TimeFirst.Maps[].secondContinuous timeSpace Base.manifold.space) timeContinuous);
+\definition packInjective[x, y: TimeFirst.CarrierSet][same: pack x = pack y]: x = y :=
+  Pair.Prop[A := TimePoint, B := Base.manifold.Point].ext x y
+    (boundary_manifolds.Refinement[A := Time.Point].equality times (time x) (time y)
+      (congr!{{source.Point} {Time.Point}} (\fun (q: source.Point) => Product.second q) _ _ same))
+    (congr!{{source.Point} {Base.manifold.Point}} (\fun (q: source.Point) => Product.first q) _ _ same);
+\definition value[q: TimeFirst.CarrierSet]: Product.Point := map.apply (pack q);
+\definition continuous: topology.Continuity[A := TimeFirst.CarrierSet, B := Product.Point].Continuous domain Product.topology value :=
+  topology.Composition[A := TimeFirst.CarrierSet, B := source.Point, C := Product.Point].composeContinuous domain source.space Product.topology
+    pack map.apply packContinuous map.continuous;
+\import manifold_gluing.CompactStrip[T := TimePoint, B := Base.manifold.Point, X := Product.Point].On[
+  parameterSpace := timeSpace, baseSpace := Base.manifold.space, targetSpace := Product.topology, zero := zero, f := value] \as Compact;
+\definition atZero[b: Base.manifold.Point]: value (Pair.pair TimePoint Base.manifold.Point zero b) = Displacement.center b := fixed b;
+\definition initial: Compact.InitialInjective :=
+  \fun (b, c: Base.manifold.Point)(same: _) =>
+    congr!{{Product.Point} {Base.manifold.Point}} Product.first _ _
+      (trans!{{Product.Point}} _ _ _ (sym!{{Product.Point}} _ _ (atZero b)) (trans!{{Product.Point}} _ _ _ same (atZero c)));
+\import topology.Topology[Carrier := source.Point] \as SourceSpace;
+\definition InverseNeighborhood: \Set := Smooth.InverseNeighborhood;
+\definition Local: \Prop := \forall (b: Base.manifold.Point) -> \exists (p: InverseNeighborhood \where SourceSpace.Member p.region (center b));
+\import topology.Continuity[A := TimeFirst.CarrierSet, B := source.Point] \as PackTopology;
+\definition patch[p: InverseNeighborhood]: Compact.Patch := Compact.Patch {
+  domain := PackTopology.Preimage pack p.region,
+  open := packContinuous p.region p.open,
+  injective := \fun (x, y: TimeFirst.CarrierSet)(left: _)(right: _)(same: _) =>
+    packInjective x y (p.injective (pack x) (pack y) left right same),
+};
+\definition atBoundary[local: Local]: Compact.Local := \block {
+  \fun (b: Base.manifold.Point) \then
+  \takefrom p: \Cast[InverseNeighborhood] ({ p: InverseNeighborhood \where SourceSpace.Member p.region (center b) }) \by local b \then
+  \return Logic.existsIntro[Compact.Patch, { x: Compact.Patch \where \In[TimeFirst.CarrierSet] x.domain (Pair.pair TimePoint Base.manifold.Point zero b) }]
+    (patch p) (\bysub(InverseNeighborhood, { p: InverseNeighborhood \where SourceSpace.Member p.region (center b) }, p))
+};
+\definition WidthData: \Set := Compact.Uniform;
+\definition existsUniform[compact: BaseSpace.IsCompact B.space][local: Local]: \exists WidthData :=
+  Compact.existsUniform continuous Product.manifold.hausdorff (cornerCompact compact) initial (atBoundary local);
+\module With(u: WidthData);
+
+\definition local: Local := \fun (b: Base.manifold.Point) => Smooth.InverseAt[b := b].exists;
+\structure Result: \Set := { uniform: WidthData, width: With[u := uniform].Width };
+\definition exists[compact: BaseSpace.IsCompact B.space]: \exists Result := \block {
+  \takefrom u: WidthData \by existsUniform compact local \then
+  \takefrom width: With[u := u].Width \by With[u := u].exists \then
+  \return \exact(Result { uniform := u, width := width }, Result)
+};
+
+\module Regular;

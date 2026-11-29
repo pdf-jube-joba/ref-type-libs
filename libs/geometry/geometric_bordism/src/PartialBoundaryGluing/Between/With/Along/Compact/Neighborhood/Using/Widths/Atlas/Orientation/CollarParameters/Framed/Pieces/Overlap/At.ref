@@ -1,0 +1,96 @@
+\definition y: Point := SeamRoute.map.apply q;
+\import DomainTangent.At[x := q] \as Domain;
+\import SourceTangent.At[x := q] \as SourceFiber;
+\import SideTangent.At[x := collar.apply q] \as SideFiber;
+\import GlobalTangent.At[x := y] \as Image;
+\import IncludeD.At[f := include, x := q] \as Initial;
+\import CollarD.At[f := collar, x := q] \as Collar;
+\import Linear.DirectSum[V := SourceFiber.Vector, W := Trivial.Vector, left := SourceFiber.space, right := Trivial.space] \as SourcePair;
+\import Linear.DirectSum[V := SideFiber.Vector, W := Trivial.Vector, left := SideFiber.space, right := Trivial.space] \as SidePair;
+\import Linear.DirectSum[V := Image.Vector, W := Trivial.Vector, left := Image.space, right := Trivial.space] \as ImagePair;
+\definition sideValue[s: SideFrames.Field][u: Domain.Vector][z: Trivial.Vector]: Coordinates.Vector :=
+  (s (collar.apply q)).forward.apply (SidePair.make (Collar.value.apply u) z);
+\definition input[u: Domain.Vector][z: Trivial.Vector]: SignedFrames.Fiber q := SourcePair.make (Initial.value.apply u) z;
+\definition seamValue[t: SignedFrames.Field][u: Domain.Vector][z: Trivial.Vector]: Coordinates.Vector :=
+  (t q).forward.apply (SourcePair.make (Initial.value.apply u) z);
+\import SideMove.At[y := sidePoint q, x := collar.apply q, value := pointsAgree q] \as AcrossSide;
+\import SeamMove.At[y := seamPoint q, x := q, value := \refl(y)] \as AcrossSeam;
+\import boundary_manifolds.SmoothMap[n := Orientations.dimension, m := Orientations.dimension].Between[M := strict, N := gluedManifold] \as Maps;
+\import boundary_manifolds.Differential[n := Orientations.dimension, m := Orientations.dimension].Between[M := strict, N := gluedManifold] \as D;
+\import std.Logic[].Equality[].Transport[A := Point] \as TransportBase;
+\definition atImage[f: Maps.Map][same: Maps.apply f q = y][u: Domain.Vector]: Image.Vector :=
+  TransportBase.cast GlobalTangent.Vector (Maps.apply f q) y same (D.At[f := f, x := q].value.apply u);
+\definition sameMapDerivative[u: Domain.Vector]: atImage SideRoute.map (pointsAgree q) u = D.At[f := SeamRoute.map, x := q].value.apply u :=
+  (\idelim SeamRoute.map = SideRoute.map \with f: Maps.Map => \forall (same: Maps.apply f q = y) ->
+    atImage f same u = D.At[f := SeamRoute.map, x := q].value.apply u \by {
+      base: \fun (same: y = y) => TransportBase.castRefl GlobalTangent.Vector y (D.At[f := SeamRoute.map, x := q].value.apply u),
+      equality: sym!{{Maps.Map}} _ _ mapsAgree
+  }) (pointsAgree q);
+\definition sideRaw[u: Domain.Vector]:
+  D.At[f := SideRoute.map, x := q].value.apply u = AcrossSide.raw.apply (Collar.value.apply u) :=
+  SideRoute.At[x := q].pointwise u;
+\definition sideChain[u: Domain.Vector]:
+  AcrossSide.differential.apply (Collar.value.apply u) = atImage SideRoute.map (pointsAgree q) u :=
+  trans!{{Image.Vector}} _ _ _
+    (AcrossSide.movedApply (Collar.value.apply u))
+    (congr!{{GlobalTangent.Vector (Maps.apply SideRoute.map q)} {Image.Vector}} AcrossSide.move _ _
+      (sym!{{GlobalTangent.Vector (Maps.apply SideRoute.map q)}} _ _ (sideRaw u)));
+\definition seamRaw[u: Domain.Vector]:
+  D.At[f := SeamRoute.map, x := q].value.apply u = AcrossSeam.raw.apply (Initial.value.apply u) :=
+  SeamRoute.At[x := q].pointwise u;
+\definition seamChain[u: Domain.Vector]:
+  AcrossSeam.differential.apply (Initial.value.apply u) = D.At[f := SeamRoute.map, x := q].value.apply u :=
+  trans!{{Image.Vector}} _ _ _
+    (AcrossSeam.movedApply (Initial.value.apply u))
+    (trans!{{Image.Vector}} _ _ _
+      (TransportBase.castRefl GlobalTangent.Vector y (AcrossSeam.raw.apply (Initial.value.apply u)))
+      (sym!{{Image.Vector}} _ _ (seamRaw u)));
+\definition sameTangent[u: Domain.Vector]:
+  AcrossSide.differential.apply (Collar.value.apply u) = AcrossSeam.differential.apply (Initial.value.apply u) :=
+  trans!{{Image.Vector}} _ _ _ (sideChain u)
+    (trans!{{Image.Vector}} _ _ _ (sameMapDerivative u) (sym!{{Image.Vector}} _ _ (seamChain u)));
+\definition pointwise[s: SideFrames.Field][t: SignedFrames.Field]
+  [trace: \forall (u: Domain.Vector)(z: Trivial.Vector) -> sideValue s u z = seamValue t u z]
+  [u: Domain.Vector][z: Trivial.Vector]:
+  (SideMove.patch s (sidePoint q)).forward.apply (AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z)) =
+    (SeamMove.patch t (seamPoint q)).forward.apply (AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z)) :=
+  eq_reason_in!{{Coordinates.Vector} _
+    "=" { (AcrossSide.frame s).forward.apply (AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z)) } "by" {
+      congr!{{GlobalFrames.Frame y} {Coordinates.Vector}}
+        (\fun (f: GlobalFrames.Frame y) => f.forward.apply (AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z))) _ _
+        (SideMove.patchAt s (sidePoint q) (collar.apply q) (pointsAgree q)) }
+    "=" { (AcrossSide.frame s).forward.apply (AcrossSide.lift.forward.apply (SidePair.make (Collar.value.apply u) z)) } "by" {
+      congr!{{Image.Vector} {Coordinates.Vector}}
+        (\fun (w: Image.Vector) => (AcrossSide.frame s).forward.apply (ImagePair.make w z)) _ _
+        (sym!{{Image.Vector}} _ _ (sameTangent u)) }
+    "=" _ "by" { AcrossSide.evaluates s (SidePair.make (Collar.value.apply u) z) }
+    "=" _ "by" { trace u z }
+    "=" { (AcrossSeam.frame t).forward.apply (AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z)) } "by" {
+      sym!{{Coordinates.Vector}} _ _ (AcrossSeam.evaluates t (SourcePair.make (Initial.value.apply u) z)) }
+    "=" _ "by" {
+      congr!{{GlobalFrames.Frame y} {Coordinates.Vector}}
+        (\fun (f: GlobalFrames.Frame y) => f.forward.apply (AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z))) _ _
+        (sym!{{GlobalFrames.Frame y}} _ _ (SeamMove.patchAt t (seamPoint q) q (\refl(y)))) }
+  };
+\import Orientations.On[W := Source.manifold].Restriction[U := points, open := open].At[x := q] \as InclusionIso;
+\import Pair.Prop[A := SourceFiber.Vector, B := Trivial.Vector] \as SourcePairs;
+\definition allInputs[s: SideFrames.Field][t: SignedFrames.Field]
+  [trace: \forall (u: Domain.Vector)(z: Trivial.Vector) -> sideValue s u z = seamValue t u z]
+  [w: GlobalFrames.Fiber y]:
+  (SideMove.patch s (sidePoint q)).forward.apply w = (SeamMove.patch t (seamPoint q)).forward.apply w := \block {
+  \let v: SignedFrames.Fiber q := AcrossSeam.lift.backward.apply w \then
+  \let u: Domain.Vector := InclusionIso.inverse.backward.apply (SourcePair.first v) \then
+  \let z: Trivial.Vector := SourcePair.second v \then
+  \let pair: SourcePair.make (Initial.value.apply u) z = v :=
+    SourcePairs.ext (SourcePair.make (Initial.value.apply u) z) v (InclusionIso.inverse.rightInverse (SourcePair.first v)) (\refl(z)) \then
+  \let liftLaw: AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z) = w :=
+    trans!{{GlobalFrames.Fiber y}} _ _ _
+      (congr!{{SignedFrames.Fiber q} {GlobalFrames.Fiber y}} AcrossSeam.lift.forward.apply _ _ pair) (AcrossSeam.lift.rightInverse w) \then
+  \return \idelim AcrossSeam.lift.forward.apply (SourcePair.make (Initial.value.apply u) z) = w
+    \with a: GlobalFrames.Fiber y => (SideMove.patch s (sidePoint q)).forward.apply a = (SeamMove.patch t (seamPoint q)).forward.apply a \by {
+      base: pointwise s t trace u z, equality: liftLaw
+  }
+};
+\definition agrees[s: SideFrames.Field][t: SignedFrames.Field][trace: \forall (u: Domain.Vector)(z: Trivial.Vector) -> sideValue s u z = seamValue t u z]:
+  SideMove.patch s (sidePoint q) = SeamMove.patch t (seamPoint q) :=
+  GlobalFrames.At[x := y].ext (SideMove.patch s (sidePoint q)) (SeamMove.patch t (seamPoint q)) (allInputs s t trace);

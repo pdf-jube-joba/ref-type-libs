@@ -1,0 +1,78 @@
+\definition contain: SourceCharts.Contains c q := \bysub(W.Point, c.domain, q);
+\import Maps.At[function := Maps.apply d.forward, left := c, right := h, x := q, contains := contain] \as Recenter;
+\definition input: Open.Carrier Preimage.domain := \into[Vectors.Vector](Domain.coordinate q, Preimage.domain.points) \by { inside };
+\definition recentered: Recenter.Extension := Recenter.Extension {
+  neighborhood := e.neighborhood,
+  included := e.included,
+  contains := Preimage.included (SourceCharts.coordinate c q) inside,
+  map := e.map,
+  inside := e.inside,
+  agrees := e.agrees,
+};
+\import Recenter.Using[e := recentered] \as Recentered;
+\definition targetContains: TargetCharts.Contains h (image q) := Recentered.targetContains;
+\definition targetPoint: TargetCharts.LocalPoint h := \into[Z.Point](image q, h.domain) \by { targetContains };
+\definition targetValue: (Preimage.output input \of Vectors.Vector) = (TargetCharts.coordinate h targetPoint \of Vectors.Vector) :=
+  Recentered.centerValue;
+\definition targetInside: \In[Vectors.Vector] target.neighborhood.points (TargetCharts.coordinate h targetPoint) :=
+  \idelim (Preimage.output input \of Vectors.Vector) = (TargetCharts.coordinate h targetPoint \of Vectors.Vector)
+    \with v: Vectors.Vector => \In[Vectors.Vector] target.neighborhood.points v \by {
+      base: \bysub(Vectors.Vector, target.neighborhood.points, Preimage.output input),
+      equality: targetValue
+    };
+\import SourceTangent.At[x := q] \as A;
+\import TargetTangent.At[x := image q] \as B;
+\import Differential.At[f := d.forward, x := q] \as D;
+\definition sourceChart: A.Chart := Domain.At[x := q].chart;
+\definition targetChart: B.Chart := Range.At[x := targetPoint].chart;
+\import Maps.At[function := Maps.apply d.forward, left := sourceChart, right := targetChart, x := q, contains := A.contains sourceChart] \as DChart;
+\definition forDerivative: DChart.Extension := DChart.Extension {
+  neighborhood := e.neighborhood, included := e.included, contains := Preimage.included (SourceCharts.coordinate c q) inside,
+  map := e.map, inside := e.inside, agrees := e.agrees,
+};
+\import A.Coordinate[chart := sourceChart] \as ACoords;
+\import B.Coordinate[chart := targetChart] \as BCoords;
+\definition derivative: D.InCharts[left := sourceChart, right := targetChart].jacobian = jac input :=
+  DChart.ofExtension D.InCharts[left := sourceChart, right := targetChart].smooth forDerivative;
+\definition encodes[v: Vectors.Vector]: D.value.apply (ACoords.encode v) = BCoords.encode ((jac input).apply v) :=
+  BCoords.injective _ _ (eq_reason_in!{{Vectors.Vector} _
+    "=" _ "by" { D.coordinates sourceChart targetChart (ACoords.encode v) }
+    "=" _ "by" { congr!{{Vectors.Vector} {Vectors.Vector}} (\fun (w: Vectors.Vector) => D.InCharts[left := sourceChart, right := targetChart].jacobian.apply w) _ _ (ACoords.decodeEncode v) }
+    "=" _ "by" { congr!{{Ambient.LinearMap} {Vectors.Vector}} (\fun (L: Ambient.LinearMap) => L.apply v) _ _ derivative }
+    "=" _ "by" { sym!{{Vectors.Vector}} _ _ (BCoords.decodeEncode ((jac input).apply v)) }
+  });
+\import Domain.At[x := q] \as SourcePoint;
+\import Range.At[x := targetPoint] \as TargetPoint;
+\import \root.FramedCollar[n := n, k := k].Pullback[W := W, Z := Z, d := d].At[x := q] \as Pull;
+\definition targetInput: Open.Carrier target.neighborhood :=
+  \into[Vectors.Vector](Range.coordinate targetPoint, target.neighborhood.points) \by { targetInside };
+\definition along[v: Vectors.Vector][z: Trivial.Vector]:
+  Pull.lift.forward.apply (SourcePoint.encode (Stable.join v z)) =
+    TargetPoint.encode (Stable.join ((jac input).apply v) z) :=
+  eq_reason_in!{{Target.Fiber (image q)} _
+    "=" { Pull.lift.forward.apply (SourcePoint.stabilize (ACoords.encode v) z) } "by" {
+      congr!{{Source.Fiber q} {Target.Fiber (image q)}} Pull.lift.forward.apply _ _ (SourcePoint.encodeJoin v z) }
+    "=" { TargetPoint.stabilize (BCoords.encode ((jac input).apply v)) z } "by" {
+      congr!{{B.Vector} {Target.Fiber (image q)}} (\fun (a: B.Vector) => TargetPoint.stabilize a z) _ _ (encodes v) }
+    "=" _ "by" { sym!{{Target.Fiber (image q)}} _ _ (TargetPoint.encodeJoin ((jac input).apply v) z) }
+  };
+\definition lifted[v: CoordinateFrame.Vector]:
+  Pull.lift.forward.apply (SourcePoint.encode v) = TargetPoint.encode ((stableJac input).apply v) :=
+  trans!{{Target.Fiber (image q)}} _ _ _
+    (congr!{{CoordinateFrame.Vector} {Target.Fiber (image q)}}
+      (\fun (a: CoordinateFrame.Vector) => Pull.lift.forward.apply (SourcePoint.encode a)) _ _
+      (sym!{{CoordinateFrame.Vector}} _ _ (Stable.recover v)))
+    (along (Stable.left v) (Stable.right v));
+\definition agrees[v: CoordinateFrame.Vector]:
+  SourcePoint.forward (field s) v = (matrix input).apply v :=
+  eq_reason_in!{{CoordinateFrame.Vector} _
+    "=" { TargetPoint.forward s ((stableJac input).apply v) } "by" {
+      congr!{{Target.Fiber (image q)} {CoordinateFrame.Vector}} (s (image q)).forward.apply _ _ (lifted v) }
+    "=" { (target.map targetInput).apply ((stableJac input).apply v) } "by" {
+      target.agrees targetPoint targetInside ((stableJac input).apply v) }
+    "=" _ "by" {
+      congr!{{Open.Carrier target.neighborhood} {CoordinateFrame.Vector}}
+        (\fun (x: Open.Carrier target.neighborhood) => (target.map x).apply ((stableJac input).apply v)) _ _
+        (boundary_manifolds.Refinement[A := Vectors.Vector].equality target.neighborhood.points targetInput
+          (Preimage.output input) (sym!{{Vectors.Vector}} _ _ targetValue)) }
+  };

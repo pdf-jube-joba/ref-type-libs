@@ -1,0 +1,105 @@
+\import Models.Chart[M := Domain.Point, space := Domain.topology] \as SourceCharts;
+\import boundary_manifolds.Tangent[n := dimension].On[M := Domain.manifold].At[x := source] \as SourceTangent;
+\import Tangent.At[x := Maps.apply map source] \as ImageTangent;
+\definition left: SourceTangent.Chart := \into[SourceCharts.Chart](Domain.chart, SourceTangent.Chart) \by {
+  SourceTangent.ChartLaws[Domain.chart] { member := \refl(Domain.chart), contains := \refl(source) }
+};
+\definition right: ImageTangent.Chart := \into[Charts.Chart](c, ImageTangent.Chart) \by {
+  ImageTangent.ChartLaws[c] { member := Atlas.member c, contains := inChart source }
+};
+\import Maps.At[function := Maps.apply map, left := left, right := right, x := source, contains := SourceTangent.contains left] \as LocalMap;
+\import Calculus.Restriction[U := shape.domain, V := e.neighborhood, W := Open.whole] \as Restrict;
+\definition extension: LocalMap.Extension := LocalMap.Extension {
+  neighborhood := shape.domain,
+  included := \fun (x: Vectors.Vector)(inDomain: _) => inDomain,
+  contains := shape.contains,
+  map := Restrict.input shape.included Construction.map,
+  inside := \fun (u: Domain.Point) => inChart u,
+  agrees := \fun (u: Domain.Point) => sym!{{Vectors.Vector}} _ _ (coordinate u),
+};
+\import boundary_manifolds.Differential[n := dimension, m := dimension].Between[M := Domain.manifold, N := W].At[f := map, x := source] \as Actual;
+\import Actual.InCharts[left := left, right := right] \as ActualChart;
+\definition jacobian: ActualChart.jacobian = D.value :=
+  trans!{{calculus.Vector[n := dimension, m := dimension].LinearMap}} _ _ _
+    (LocalMap.ofExtension ActualChart.smooth extension) (Restrict.differential shape.included Construction.map source);
+\import SourceTangent.Coordinate[chart := left] \as SourceCoordinates;
+\import ImageTangent.Coordinate[chart := right] \as ImageCoordinates;
+\import Tangent.Transport[x := Maps.apply map source, y := Boundary.apply b, same := initial] \as Transport;
+\definition sameChart: Transport.chart right = Coordinates.chart :=
+  boundary_manifolds.Refinement[A := Charts.Chart].equality ({ c: Charts.Chart \where FiberAt.ChartLaws[c] })
+    (Transport.chart right) Coordinates.chart (Transport.underlying right);
+\import FiberAt.Coordinate[chart := Coordinates.chart] \as TargetCoordinates;
+\definition derivative[v: Vectors.Vector]: FiberAt.Vector :=
+  Transport.vector (Actual.value.apply (SourceCoordinates.encode v));
+\definition coordinatesOf[v: Vectors.Vector]: TargetCoordinates.decode (derivative v) = D.value.apply v :=
+  eq_reason_in!{{Vectors.Vector} _
+    "=" _ "by" { congr!{{FiberAt.Chart} {Vectors.Vector}}
+      (\fun (c: FiberAt.Chart) => FiberAt.Coordinate[chart := c].decode (derivative v)) _ _
+      (sym!{{FiberAt.Chart}} _ _ sameChart) }
+    "=" _ "by" { Transport.coordinates right (Actual.value.apply (SourceCoordinates.encode v)) }
+    "=" _ "by" { Actual.coordinates left right (SourceCoordinates.encode v) }
+    "=" _ "by" { congr!{{Vectors.Vector} {Vectors.Vector}} ActualChart.jacobian.apply _ _ (SourceCoordinates.decodeEncode v) }
+    "=" _ "by" { congr!{{calculus.Vector[n := dimension, m := dimension].LinearMap} {Vectors.Vector}}
+      (\fun (d: calculus.Vector[n := dimension, m := dimension].LinearMap) => d.apply v) _ _ jacobian }
+  };
+\definition normal: derivative Construction.vertical = Recovered.value (Boundary.apply b) :=
+  TargetCoordinates.injective _ _ (trans!{{Vectors.Vector}} _ _ _ (coordinatesOf Construction.vertical) modelVelocity);
+\definition tangent[h: BaseVectors.Vector]:
+  derivative (ProductLinear.horizontal.apply h) = TargetCoordinates.encode (ProductLinear.horizontal.apply h) :=
+  TargetCoordinates.injective _ _
+    (eq_reason_in!{{Vectors.Vector} _
+      "=" _ "by" { coordinatesOf (ProductLinear.horizontal.apply h) }
+      "=" _ "by" { LocalJet.tangent h }
+      "=" _ "by" { sym!{{Vectors.Vector}} _ _ (TargetCoordinates.decodeEncode (ProductLinear.horizontal.apply h)) }
+    });
+\import FiberAt.CoordinateOperations[chart := Coordinates.chart] \as Operations;
+\import Spaces.Linear[V := Vectors.Vector, W := Vectors.Vector, source := Vectors.space, target := Vectors.space].Operations[] \as Linear;
+\definition outwardInput[t: S.Real][h: BaseVectors.Vector]: Vectors.Vector :=
+  Vectors.space.add (Vectors.space.smul t (Vectors.space.neg Construction.vertical)) (ProductLinear.horizontal.apply h);
+\definition outward[t: S.Real][h: BaseVectors.Vector]:
+  derivative (outwardInput t h) =
+    FiberAt.space.add (FiberAt.space.smul t (FiberAt.space.neg (Recovered.value (Boundary.apply b))))
+      (TargetCoordinates.encode (ProductLinear.horizontal.apply h)) :=
+  TargetCoordinates.injective _ _
+    (eq_reason_in!{{Vectors.Vector} _
+      "=" _ "by" { coordinatesOf (outwardInput t h) }
+      "=" _ "by" { D.value.preservesAdd (Vectors.space.smul t (Vectors.space.neg Construction.vertical)) (ProductLinear.horizontal.apply h) }
+      "=" _ "by" {
+        congr!{{Vectors.Vector} {Vectors.Vector} {Vectors.Vector}} Vectors.space.add _ _ _ _
+          (D.value.preservesScale t (Vectors.space.neg Construction.vertical)) (LocalJet.tangent h) }
+      "=" _ "by" {
+        congr!{{Vectors.Vector} {Vectors.Vector}}
+          (\fun (v: Vectors.Vector) => Vectors.space.add (Vectors.space.smul t v) (ProductLinear.horizontal.apply h)) _ _
+          (trans!{{Vectors.Vector}} _ _ _ (Linear.preservesNeg D.value Construction.vertical)
+            (trans!{{Vectors.Vector}} _ _ _
+              (congr!{{Vectors.Vector} {Vectors.Vector}} Vectors.space.neg _ _ modelVelocity)
+              (sym!{{Vectors.Vector}} _ _ (Operations.negative (Recovered.value (Boundary.apply b)))))) }
+      "=" _ "by" {
+        congr!{{Vectors.Vector} {Vectors.Vector} {Vectors.Vector}} Vectors.space.add _ _ _ _
+          (sym!{{Vectors.Vector}} _ _ (Operations.scalar t (FiberAt.space.neg (Recovered.value (Boundary.apply b)))))
+          (sym!{{Vectors.Vector}} _ _ (TargetCoordinates.decodeEncode (ProductLinear.horizontal.apply h))) }
+      "=" _ "by" {
+        sym!{{Vectors.Vector}} _ _ (Operations.addition (FiberAt.space.smul t (FiberAt.space.neg (Recovered.value (Boundary.apply b))))
+          (TargetCoordinates.encode (ProductLinear.horizontal.apply h))) }
+    });
+
+\import BoundaryTangent.At[x := b] \as FaceTangent;
+\import manifold_gluing.BoundaryDifferential[n := n].On[M := W].With[cover := cover].At[x := b] \as InclusionDerivative;
+\import InclusionDerivative.In[c := c, contains := contains] \as InclusionChart;
+\import FaceTangent.Coordinate[chart := InclusionChart.sourceChart] \as FaceCoordinates;
+\definition tangentAgreement[v: FaceTangent.Vector]:
+  TargetCoordinates.encode (ProductLinear.horizontal.apply (FaceCoordinates.decode v)) = InclusionDerivative.apply v :=
+  TargetCoordinates.injective _ _ (trans!{{Vectors.Vector}} _ _ _
+    (TargetCoordinates.decodeEncode (ProductLinear.horizontal.apply (FaceCoordinates.decode v)))
+    (sym!{{Vectors.Vector}} _ _ (InclusionChart.coordinates v)));
+\import Spaces.DirectSum[V := FiberAt.Vector, W := Trivial.Vector, left := FiberAt.space, right := Trivial.space] \as StablePair;
+\definition lift[t: S.Real][v: FaceTangent.Vector][z: Trivial.Vector]: Fiber (Boundary.apply b) :=
+  StablePair.make (derivative (outwardInput t (FaceCoordinates.decode v))) z;
+\definition stableLift[t: S.Real][v: FaceTangent.Vector][z: Trivial.Vector]:
+  lift t v z =
+    StablePair.make (FiberAt.space.add (FiberAt.space.smul t (FiberAt.space.neg (Recovered.value (Boundary.apply b))))
+      (InclusionDerivative.apply v)) z :=
+  congr!{{FiberAt.Vector} {Fiber (Boundary.apply b)}} (\fun (u: FiberAt.Vector) => StablePair.make u z) _ _
+    (trans!{{FiberAt.Vector}} _ _ _ (outward t (FaceCoordinates.decode v))
+      (congr!{{FiberAt.Vector} {FiberAt.Vector}} (FiberAt.space.add (FiberAt.space.smul t (FiberAt.space.neg (Recovered.value (Boundary.apply b))))) _ _
+        (tangentAgreement v)));
