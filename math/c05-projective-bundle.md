@@ -24,8 +24,13 @@ The finite CW construction trivializes the projected bundle over each
 characteristic disk and lifts the fiber cells as products. It keeps the
 actual attachment sequence for the next stage of a flag tower. The real
 and complex projective and flag bundles over finite CW complexes therefore
-have finite CW type. The full flag-bundle splitting and the flag-bundle
-pullback injection remain to be proved.
+have finite CW type.
+
+The flag projections induce injections on integral complex and mod-two
+real cohomology over compact bases. Each stage uses the exponent-zero
+retraction of the comparison over a finite subcover, and the tower uses
+functoriality of pullback. The full iterated bundle isomorphism with the
+direct sum of line bundles remains to be proved.
 
 ## Dependencies
 

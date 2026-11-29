@@ -18,6 +18,7 @@ defines its orthogonal complement in the pulled-back bundle.
 | `CellSequence.Native` and `CellSequence.fullType` | Convert a native finite CW complex to an attachment sequence and obtain finite CW type from such a sequence |
 | `Complex.Over.FiniteCW` and `Real.Over.FiniteCW` | Finite CW type of projectivizations and the attachment sequences on their total spaces |
 | `Complex.Flags.FiniteCW` and `Real.Flags.FiniteCW` | Finite CW type of flag towers by lifting the attachment sequence at every projectivization |
+| `Complex.Flags.Cohomology` and `Real.Flags.Cohomology` | Injectivity of pullback along the flag projection over compact bases |
 | `Complex.Over.Classes.Projective` | Integral complex projective bundle comparison, pullback retraction, and relation |
 | `Real.Over.Classes.Projective` | Mod-two real projective bundle comparison, pullback retraction, and relation |
 | `Complex.Over.Classes.Naturality` and `Real.Over.Classes.Naturality` | Pullback of the tautological Euler powers |
@@ -32,6 +33,11 @@ comparison expresses the \(r\)-th power in the same basis.
 
 For a real bundle of rank \(r>0\) over a finite CW complex, the same
 construction uses mod-two coefficients and the Euler class has degree one.
+
+The exponent-zero retraction also applies over compact bases. A finite
+subcover of the bundle charts makes the comparison available at every
+projective stage, and cohomological functoriality gives injectivity along
+the whole flag projection.
 
 Run the package checker from the repository root.
 
