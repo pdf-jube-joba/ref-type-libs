@@ -1,0 +1,42 @@
+\import \parent.Local[patch := patch] \as Frame;
+\definition Point: \Set := Frame.Point;
+\definition formula[x: Point][v: E.Vector]:
+  (classify x).map.apply v = (patch.decode x).apply ((Decoder.transpose (patch.decode x)).apply v) :=
+  congr!{Base.Carrier {E.Vector}} (\fun (p: Base.Carrier) => p.map.apply v) _ _ (onLocal patch x);
+\import calculus.MatrixFamily[d := n, p := k, q := Tubular.d] \as Decode;
+\import calculus.SmoothCoordinates[d := n, q := Tubular.d].On[U := patch.chart.image] \as CoordinateSmooth;
+\import Open.Smooth[].Properties[] \as Smooth;
+\import Open.Topology[].Of[U := patch.chart.image].Continuity[] \as CoordinateContinuity;
+\definition decodeAt[u: Open.Carrier patch.chart.image]: Decoders.Map := patch.decode (Charts.point patch.chart u);
+\definition transposed[v: E.Vector][u: Open.Carrier patch.chart.image]: Fiber.Vector := (Decoder.transpose (decodeAt u)).apply v;
+\definition transposeSmooth[v: E.Vector][i: Fin.Fin k]: Open.Smooth[].SmoothOn patch.chart.image
+  (\fun (u: Open.Carrier patch.chart.image) => transposed v u i) :=
+  CoordinateSmooth.dot (\fun (u: Open.Carrier patch.chart.image) => (decodeAt u).apply (Fiber.basis i))
+    (\fun (u: Open.Carrier patch.chart.image) => v)
+    (Decode.evaluate patch.chart.image decodeAt patch.decodeSmooth (Fiber.basis i))
+    (CoordinateSmooth.constant v);
+\definition chartEntry[i, j: Fin.Fin Tubular.d][u: Open.Carrier patch.chart.image]: R.Real :=
+  (decodeAt u).apply (transposed (Vectors.basis j) u) i;
+\definition chartEntryContinuous[i, j: Fin.Fin Tubular.d]: metric_spaces.RealFunctions[A := Open.Carrier patch.chart.image].Continuous
+  (Charts.imageTopology patch.chart.image) (chartEntry i j) :=
+  CoordinateContinuity.topological (chartEntry i j)
+    (Smooth.continuous patch.chart.image (chartEntry i j)
+      (Decode.action patch.chart.image decodeAt patch.decodeSmooth (transposed (Vectors.basis j)) (transposeSmooth (Vectors.basis j)) i));
+\definition entryFormula[i, j: Fin.Fin Tubular.d][x: Point]: chartEntry i j (Charts.coordinate patch.chart x) = Base.entries (classify x) i j :=
+  trans!{R.Real} (chartEntry i j (Charts.coordinate patch.chart x))
+    ((patch.decode x).apply ((Decoder.transpose (patch.decode x)).apply (Vectors.basis j)) i) (Base.entries (classify x) i j)
+    (congr!{Point R.Real} (\fun (y: Point) =>
+      (patch.decode y).apply ((Decoder.transpose (patch.decode y)).apply (Vectors.basis j)) i) _ _ (Charts.Of[chart := patch.chart].pointCoordinate x))
+    (congr!{{E.Vector} R.Real} (\fun (v: E.Vector) => v i) _ _ (sym!{{E.Vector}} _ _ (formula x (Vectors.basis j))));
+\definition entryContinuous[i, j: Fin.Fin Tubular.d]: metric_spaces.RealFunctions[A := Point].Continuous
+  (Charts.domainTopology patch.chart.domain) (\fun (x: Point) => Base.entries (classify x) i j) :=
+  \idelim (\fun (x: Point) => chartEntry i j (Charts.coordinate patch.chart x)) =
+    (\fun (x: Point) => Base.entries (classify x) i j)
+    \with f: (Point -> R.Real) => metric_spaces.RealFunctions[A := Point].Continuous (Charts.domainTopology patch.chart.domain) f \by {
+      base: topology.Composition[A := Point, B := Open.Carrier patch.chart.image, C := R.Real].composeContinuous
+        _ _ Line.topology (Charts.coordinate patch.chart) (chartEntry i j)
+        (topology.Homeomorphism[A := Point, B := Open.Carrier patch.chart.image].laws _ _ patch.chart.coordinates).forwardContinuous
+        (chartEntryContinuous i j),
+      equality: \axiom:funext((\fun (x: Point) => chartEntry i j (Charts.coordinate patch.chart x)),
+        (\fun (x: Point) => Base.entries (classify x) i j), entryFormula i j)
+    };
