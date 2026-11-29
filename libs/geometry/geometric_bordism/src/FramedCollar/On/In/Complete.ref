@@ -1,0 +1,65 @@
+\import matrix_invariants.Ring[K := S.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing S.Real S.Algebra[].field].At[n := rank] \as Matrix;
+\import Matrix.Representation[] \as Representation;
+\import Matrix.Operations[] \as Operations;
+\import matrix_invariants.Field[K := S.Real, field := S.Algebra[].field].At[n := rank] \as Inversion;
+\import matrix_invariants.Topological[K := S.Real, ring := topological_algebra.Real[].topologicalRing].At[n := rank].Families[
+  X := Open.Carrier e.neighborhood] \as Families;
+\import matrix_invariants.Real[].At[n := rank].Smooth[d := dimension] \as SmoothMatrices;
+\import Open.Topology[].Of[U := e.neighborhood] \as Coordinates;
+\definition entries[x: Open.Carrier e.neighborhood]: Matrix.Matrix := Representation.entries (e.map x);
+\import Coordinates.Continuity[] \as Continuous;
+\import Open.Smooth[] \as Differentiable;
+\import Differentiable.Properties[] \as SmoothProperties;
+\definition regular: Families.Regular Coordinates.topology entries :=
+  \fun (i, j: Fin.Fin rank) => Continuous.topological _ (SmoothProperties.continuous e.neighborhood _
+    (\idelim (\fun (u: Open.Carrier e.neighborhood) => (e.map u).apply (CoordinateFrame.basis j) i) =
+        (\fun (u: Open.Carrier e.neighborhood) => entries u i j)
+      \with f: (Open.Carrier e.neighborhood -> S.Real) => Differentiable.SmoothOn e.neighborhood f \by {
+        base: e.regular i j,
+        equality: \axiom:funext((\fun (u: Open.Carrier e.neighborhood) => (e.map u).apply (CoordinateFrame.basis j) i),
+          (\fun (u: Open.Carrier e.neighborhood) => entries u i j),
+          \fun (u: Open.Carrier e.neighborhood) => congr!{{CoordinateFrame.Vector} {S.Real}} (\fun (v: CoordinateFrame.Vector) => (e.map u).apply v i)
+            _ _ (SmoothMatrices.basisComparison j))
+      }));
+\definition determinant: Families.Continuous Coordinates.topology (\fun (x: Open.Carrier e.neighborhood) => Matrix.determinant (entries x)) :=
+  Families.determinantContinuous Coordinates.topology entries regular;
+\import topology.Topology[Carrier := Vectors.Vector].Subspace[S := e.neighborhood.points].Open[] \as Subspace;
+\import topology.Topology[Carrier := Open.Carrier e.neighborhood] \as Local;
+\import topology.Topology[Carrier := S.Real] \as Scalars;
+\definition nonsingular: \Pow (Open.Carrier e.neighborhood) :=
+  { x: Open.Carrier e.neighborhood \where Inversion.Nonzero (entries x) };
+\definition openNonsingular: Local.IsOpenIn Coordinates.topology nonsingular := determinant
+  (Scalars.Complement (Scalars.Singleton S.zero))
+  (metric_spaces.MetricSpace[Carrier := S.Real].Topology[].singletonClosed metric_spaces.RealMetric[].metric S.zero);
+\definition domain: Open.OpenSet := Open.Topology[].ofOpen (Subspace.image nonsingular)
+  (Subspace.imageOpen topological_algebra.Euclidean[].Dimension[n := dimension].Topology[].topology
+    (Open.Topology[].open e.neighborhood) nonsingular openNonsingular);
+\definition included: Open.Included domain e.neighborhood := Subspace.imageIncluded nonsingular;
+\definition point[x: Open.Carrier domain]: Open.Carrier e.neighborhood := Open.inclusion domain e.neighborhood included x;
+\definition nonzero[x: Open.Carrier domain]: Inversion.Nonzero (entries (point x)) :=
+  Subspace.imageElim nonsingular x (Inversion.Nonzero (entries (point x)))
+    (\fun (u: Open.Carrier e.neighborhood)(inside: Inversion.Nonzero (entries u))(same: u = x) =>
+      \idelim u = point x \with y: Open.Carrier e.neighborhood => Inversion.Nonzero (entries y) \by { base: inside, equality: same })
+    (\bysub(Vectors.Vector, domain.points, x));
+\definition matrix[x: Open.Carrier domain]: Inversion.Nonsingular :=
+  \into[Matrix.Matrix](entries (point x), Inversion.Nonsingular) \by { nonzero x };
+\definition modelForward[x: Open.Carrier domain]: FrameMaps.Map := e.map (point x);
+\import inverse_implicit.Euclidean[n := rank] \as LinearAlgebra;
+\definition modelBackward[x: Open.Carrier domain]: FrameMaps.Map :=
+  LinearAlgebra.LinearInverse[d := modelForward x].inverse (Inversion.inverse (matrix x));
+\definition left[x: Open.Carrier domain][v: CoordinateFrame.Vector]: (modelBackward x).apply ((modelForward x).apply v) = v :=
+  LinearAlgebra.LinearInverse[d := modelForward x].left (Inversion.inverse (matrix x)) v;
+\definition right[x: Open.Carrier domain][v: CoordinateFrame.Vector]: (modelForward x).apply ((modelBackward x).apply v) = v :=
+  LinearAlgebra.LinearInverse[d := modelForward x].right (Inversion.inverse (matrix x)) v;
+\definition forwardSmooth: AmbientRegularity.Regular domain modelForward :=
+  AmbientRegularity.restrict domain e.neighborhood included e.map e.regular;
+\definition backwardSmooth: AmbientRegularity.Regular domain modelBackward :=
+  calculus.InverseFamily[d := dimension, r := rank].regular domain modelForward modelBackward left right forwardSmooth;
+\module At(x: Point, inside: \In[Vectors.Vector] e.neighborhood.points (coordinate x));
+\module Law(x: Point, inside: \In[Vectors.Vector] domain.points (coordinate x));
+\definition extension: Extension[s] := Extension[s] {
+  neighborhood := domain, forward := modelForward, backward := modelBackward,
+  regularForward := forwardSmooth, regularBackward := backwardSmooth,
+  forwardLaw := \fun (x: Point)(inside: _) => Law[x := x, inside := inside].agreesForward,
+  backwardLaw := \fun (x: Point)(inside: _) => Law[x := x, inside := inside].agreesBackward,
+};
