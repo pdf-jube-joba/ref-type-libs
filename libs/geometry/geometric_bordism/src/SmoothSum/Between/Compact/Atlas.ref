@@ -1,0 +1,87 @@
+\module FromLeft(x: M.Point) {
+  \definition cover: \exists (i: Index \where Charts.Contains (chart i) (Sum.inl x)) := \block {
+    \takefrom c: \Cast[LeftCharts.OldChart] ({ c: LeftCharts.OldChart \where Charts.Contains LeftCharts.In[c := c].chart (Sum.inl x) })
+      \by LeftCharts.covers (IntoLeft.forward x) \then
+    \return Logic.existsIntro[Index, { i: Index \where Charts.Contains (chart i) (Sum.inl x) }] (Indices.inl c)
+      (\bysub(LeftCharts.OldChart, { c: LeftCharts.OldChart \where Charts.Contains LeftCharts.In[c := c].chart (Sum.inl x) }, c))
+  };
+}
+\module FromRight(x: N.Point) {
+  \definition cover: \exists (i: Index \where Charts.Contains (chart i) (Sum.inr x)) := \block {
+    \takefrom c: \Cast[RightCharts.OldChart] ({ c: RightCharts.OldChart \where Charts.Contains RightCharts.In[c := c].chart (Sum.inr x) })
+      \by RightCharts.covers (IntoRight.forward x) \then
+    \return Logic.existsIntro[Index, { i: Index \where Charts.Contains (chart i) (Sum.inr x) }] (Indices.inr c)
+      (\bysub(RightCharts.OldChart, { c: RightCharts.OldChart \where Charts.Contains RightCharts.In[c := c].chart (Sum.inr x) }, c))
+  };
+}
+\definition covers: \forall (y: Sum.Carrier) -> \exists (i: Index \where Charts.Contains (chart i) y) :=
+  \induction (y: Sum.Carrier) \return \exists (i: Index \where Charts.Contains (chart i) y) \with {
+    | inl: \fun (x: M.Point) => FromLeft[x := x].cover
+    | inr: \fun (x: N.Point) => FromRight[x := x].cover
+  };
+
+\module Disjoint(c: LeftCharts.OldChart, d: RightCharts.OldChart, y: Sum.Carrier,
+  l: Charts.Contains LeftCharts.In[c := c].chart y, r: Charts.Contains RightCharts.In[c := d].chart y) {
+  \import LeftCharts.In[c := c] \as A;
+  \import RightCharts.In[c := d] \as B;
+  \definition impossible: Logic.False :=
+    OpenSides.disjoint y
+      (\bysub(Sum.Carrier, IntoLeft.image, A.range (\into[Sum.Carrier](y, A.domain) \by { l })))
+      (\bysub(Sum.Carrier, IntoRight.image, B.range (\into[Sum.Carrier](y, B.domain) \by { r })));
+}
+
+\definition Compatibility[i, j: Index]: \Prop := \forall (y: Sum.Carrier)(l: Charts.Contains (chart i) y)(r: Charts.Contains (chart j) y) ->
+  \exists Charts.At[x := y, left := chart i, right := chart j, inLeft := l].Extension;
+
+\definition inLeft[c: LeftCharts.OldChart][y: Sum.Carrier]: \Prop := Charts.Contains LeftCharts.In[c := c].chart y;
+\definition inRight[c: RightCharts.OldChart][y: Sum.Carrier]: \Prop := Charts.Contains RightCharts.In[c := c].chart y;
+
+\definition compatible: \forall (i, j: Index) -> Compatibility i j :=
+  \induction (i: Index) \return \forall (j: Index) -> Compatibility i j \with {
+    | inl: \fun (c: LeftCharts.OldChart) =>
+      \induction (j: Index) \return Compatibility (Indices.inl c) j \with {
+        | inl: \fun (d: LeftCharts.OldChart)(y: Sum.Carrier)(l: inLeft c y)(r: inLeft d y) =>
+          LeftCharts.Pair[c := c, d := d, x := y, contains := l, otherContains := r].exists
+        | inr: \fun (d: RightCharts.OldChart)(y: Sum.Carrier)(l: inLeft c y)(r: inRight d y) =>
+          Logic.falseElim (\exists Charts.At[x := y, left := LeftCharts.In[c := c].chart, right := RightCharts.In[c := d].chart, inLeft := l].Extension)
+            Disjoint[c := c, d := d, y := y, l := l, r := r].impossible
+      }
+    | inr: \fun (c: RightCharts.OldChart) =>
+      \induction (j: Index) \return Compatibility (Indices.inr c) j \with {
+        | inl: \fun (d: LeftCharts.OldChart)(y: Sum.Carrier)(l: inRight c y)(r: inLeft d y) =>
+          Logic.falseElim (\exists Charts.At[x := y, left := RightCharts.In[c := c].chart, right := LeftCharts.In[c := d].chart, inLeft := l].Extension)
+            Disjoint[c := d, d := c, y := y, l := r, r := l].impossible
+        | inr: \fun (d: RightCharts.OldChart)(y: Sum.Carrier)(l: inRight c y)(r: inRight d y) =>
+          RightCharts.Pair[c := c, d := d, x := y, contains := l, otherContains := r].exists
+      }
+  };
+
+\import Models.Family[A := Sum.Carrier, space := Shape.space, I := Index, chart := chart].Using[
+  cover := covers, compatible := compatible] \as Family;
+\import manifold_gluing.CoproductCountability[A := M.Point, B := N.Point].Of[
+  left := M.space, right := N.space] \as Countable;
+
+\definition manifold: Models.Manifold := Models.Manifold {
+  Point := Sum.Carrier, space := Shape.space, atlas := Family.atlas, hausdorff := hausdorff,
+  secondCountable := Countable.secondCountable M.secondCountable N.secondCountable,
+};
+
+\definition leftMember[c: LeftCharts.OldChart]: \In[Charts.Chart] manifold.atlas.charts LeftCharts.In[c := c].chart :=
+  Logic.existsIntro[Index, { i: Index \where LeftCharts.In[c := c].chart = chart i }] (Indices.inl c) (\refl(LeftCharts.In[c := c].chart));
+\definition rightMember[c: RightCharts.OldChart]: \In[Charts.Chart] manifold.atlas.charts RightCharts.In[c := c].chart :=
+  Logic.existsIntro[Index, { i: Index \where RightCharts.In[c := c].chart = chart i }] (Indices.inr c) (\refl(RightCharts.In[c := c].chart));
+
+
+\import \root.OpenChartDiffeomorphism[n := n].Between[M := M, N := manifold].Into[
+  U := IntoLeft.image, open := OpenSides.leftOpen, h := IntoLeft.homeomorphism].With[member := leftMember] \as First;
+\import \root.OpenChartDiffeomorphism[n := n].Between[M := N, N := manifold].Into[
+  U := IntoRight.image, open := OpenSides.rightOpen, h := IntoRight.homeomorphism].With[member := rightMember] \as Second;
+\definition leftMap: boundary_manifolds.SmoothMap[n := n, m := n].Between[M := M, N := manifold].Map := First.ambientMap;
+\definition rightMap: boundary_manifolds.SmoothMap[n := n, m := n].Between[M := N, N := manifold].Map := Second.ambientMap;
+
+\module To(T: Models.Manifold);
+\module OpenPatches(T: Models.Manifold,
+  first: \root.OpenPatch[n := n].Between[M := M, N := T].Patch,
+  second: \root.OpenPatch[n := n].Between[M := N, N := T].Patch,
+  disjoint: topology.Topology[Carrier := T.Point].Disjoint first.region.points second.region.points);
+

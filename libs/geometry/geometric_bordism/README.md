@@ -15,12 +15,14 @@
 | CobordismModels.From, Unoriented.Transport | The G05 neat embedding yields a Euclidean cobordism model and a diffeomorphism. The induced boundary diffeomorphism transports the two marked faces. |
 | Unoriented.Relation, Unoriented.Relation.Quotient | The direct relation is reflexive by the cylinder, symmetric by reversal, and transitive by smooth partial gluing. The quotient identifies two representatives exactly when they are bordant. Diffeomorphic representatives determine the same class. |
 | ClosedSum.Between.Compact.Atlas | Transporting charts to the two open summands gives a closed smooth manifold on the compact topological coproduct. G05 presents it in Euclidean space. |
+| BordismSum.Between.With, Unoriented.Relation.Sum | The disjoint union of two compact marked cobordisms carries the sum atlas and the paired incoming and outgoing markings. It gives a direct bordism between Euclidean presentations of the two boundary sums. |
+| Unoriented.Relation.Quotient.Addition | Disjoint union induces a binary operation in each degree. Its value on classes is the class of any Euclidean presentation of the smooth sum. |
 | ClosedProduct.Between | The product of closed compact manifolds is closed and has a Euclidean presentation in the sum degree. |
 | Oriented.Fixed, Oriented.Between.Along | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Pullback along a diffeomorphism preserves nonvanishing and commutes with orientation reversal. |
 | Framed.Fixed | A closed Euclidean representative carries a smooth frame-bundle section of the tangent bundle plus a trivial summand. |
 
 The closed representative type stores an ambient dimension, a subset, a maximal atlas on its subtype, and compactness. Cobordism models carry an atlas with boundary and a cover by half-space charts at boundary points. Each marked cobordism model admits a neat presentation.
 
-Descent of disjoint sums and products to the unoriented quotient remains open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
+The addition laws and descent of products to the unoriented quotient remain open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [T01 plan](../../../math/t01-geometric-bordism.md)
