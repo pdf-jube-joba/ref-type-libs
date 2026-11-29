@@ -143,6 +143,17 @@ times the corresponding cup powers of (u). Its sign is
 ((-1)^{r-i}) at exponent (i), and the relation convention moves
 the nonleading terms to the opposite side.
 
+## Chern coefficients of a split bundle in every rank
+
+Pullback preserves the graded cup product and the elementary coefficient
+family. On the projectivization, the polynomial powers agree with the
+canonical cup powers. Matching the ordered factors to the supported cup
+product gives the vanishing of the full signed evaluation. Its leading
+term is the canonical power in degree (2r). Moving the lower terms to
+the opposite side yields the Chern relation in the projective-bundle
+basis. Coefficient uniqueness identifies each Chern class with the
+corresponding elementary symmetric class in its own grade.
+
 ## A common finite CW splitting base
 
 For two positive-rank complex projector families over a native finite CW
@@ -158,8 +169,7 @@ are pullbacks of their original classes.
 
 ## Remaining work
 
-Transport the finite expansion to the actual split projectivization
-and apply projective-bundle coefficient uniqueness in every rank. Over the common splitting base,
+Over the common splitting base,
 compare the direct sum projector with the concatenated ordered line
 splitting and identify the Euler classes of the embedded lines.
 Then use naturality and injectivity to descend the Whitney sum formula.
