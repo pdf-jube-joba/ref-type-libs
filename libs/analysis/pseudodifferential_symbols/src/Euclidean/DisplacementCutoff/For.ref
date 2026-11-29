@@ -1,0 +1,78 @@
+\definition localized[x, y: Point][r: Row][c: Column]: Complex.Complex :=
+  C.scale (b (Coordinates.subPoint x y)) (Inverse.kernel a (Whole.point x) y r c);
+\definition component[r: Row][c: Column][part: Spatial.Component][p: JointPoint]: Real.Real :=
+  Spatial.project part (localized (Blocks.left p) (Blocks.right p) r c);
+\definition vanishes[r: Row][c: Column][part: Spatial.Component][p: JointPoint]:
+  Logic.Not (JointSets.Member strip p) -> component r c part p = Real.zero :=
+  \fun (outside: _) => (\induction (k: Spatial.Component) \return component r c k p = Real.zero \with {
+    | real: trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (Complex.re (Inverse.kernel a (Whole.point (Blocks.left p)) (Blocks.right p) r c)))
+        _ _ (Support.zeroOutsideSupport Ambient.topology b (difference p) outside))
+      (Laws.fieldMulZeroLeft _)
+    | imaginary: trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (Complex.im (Inverse.kernel a (Whole.point (Blocks.left p)) (Blocks.right p) r c)))
+        _ _ (Support.zeroOutsideSupport Ambient.topology b (difference p) outside))
+      (Laws.fieldMulZeroLeft _)
+  }) part;
+\definition supported[r: Row][c: Column][part: Spatial.Component]:
+  JointSets.Subset (JointBumps.support (component r c part)) strip :=
+  JointSupport.supportWithinClosed JointAmbient.topology (component r c part) strip stripClosed (vanishes r c part);
+\definition outputProper[r: Row][c: Column][part: Spatial.Component][F: \Pow Point]:
+  Sets.IsCompactIn Ambient.topology F ->
+  JointSets.IsCompactIn JointAmbient.topology (First.restriction (JointBumps.support (component r c part)) F) :=
+  First.proper (JointBumps.support (component r c part)) F
+    (JointSupport.supportClosed JointAmbient.topology (component r c part)) (supported r c part);
+\definition inputProper[r: Row][c: Column][part: Spatial.Component][F: \Pow Point]:
+  Sets.IsCompactIn Ambient.topology F ->
+  JointSets.IsCompactIn JointAmbient.topology (Second.restriction (JointBumps.support (component r c part)) F) :=
+  Second.proper (JointBumps.support (component r c part)) F
+    (JointSupport.supportClosed JointAmbient.topology (component r c part)) (supported r c part);
+\import Fourier.Transform[] \as Transform;
+\import Transform.Preservation[] \as Preservation;
+\import Fourier.Inversion[] \as Inversion;
+\import WholeDomain.Smoothing[].Separated[] \as Separated;
+\import JointOpen.Smooth[] \as JointSmooth;
+\import JointOpen.Restriction[] \as JointRestriction;
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import JointOpen.Smooth[].Algebra[U := WholeDomain.domain] \as Functions;
+\import Open.Smooth[] \as OpenSmooth;
+\import Tests.On[U := Open.whole] \as LocalTests;
+\import Blocks.On[U := Open.whole, V := Open.whole] \as GlobalProduct;
+\import Tests.Convolution[] \as TestConvolution;
+\import Quantization.Left[] \as LeftQuantization;
+
+\definition localCutoff: LocalTests.Test :=
+  \into[Tests.Test](b, LocalTests.Test) \by { \fun (x: Point)(supported: _) => \refl(x) };
+\module Fiber(x: Point, r: Row, c: Column);
+\definition fiber[x: Point][r: Row][c: Column]: Schwartz.Function := Fiber[x := x, r := r, c := c].value;
+\definition fiberValue[x, z: Point][r: Row][c: Column]:
+  Schwartz.value (fiber x r c) z = C.scale (b z) (Schwartz.value (Inverse.displacement a (Whole.point x) r c) z) :=
+  Fiber[x := x, r := r, c := c].agrees z;
+\definition frequency[r: Row][c: Column][q: JointOpen.Carrier WholeDomain.domain]: Complex.Complex :=
+  Transform.function (fiber (Blocks.left q) r c) (Blocks.right q);
+\definition scalar[r: Row][c: Column][part: Spatial.Component][q: JointOpen.Carrier WholeDomain.domain]: Real.Real :=
+  Spatial.project part (frequency r c q);
+\module Window(V: Open.OpenSet, chi: Tests.Test, oneOn: \forall (x: Open.Carrier V) -> chi x = Real.one);
+\module Choose(K: \Pow Point);
+
+\module Component(r: Row, c: Column, part: Spatial.Component);
+\definition amplitude: WholeDomain.Amplitude :=
+  \fun (r: Row)(c: Column) => Entry[WholeDomain.domain] {
+    realPart := Component[r := r, c := c, part := Spatial.Component::real].function,
+    imaginaryPart := Component[r := r, c := c, part := Spatial.Component::imaginary].function,
+  };
+\definition amplitudeValue[r: Row][c: Column][q: JointOpen.Carrier WholeDomain.domain]:
+  value WholeDomain.domain amplitude q r c = frequency r c q :=
+  ComplexLaws.ext (value WholeDomain.domain amplitude q r c) (frequency r c q)
+    (\refl(Complex.re (frequency r c q))) (\refl(Complex.im (frequency r c q)));
+\module Coefficient(K: \Pow Point, V: Open.OpenSet, chi: Tests.Test,
+  oneOn: \forall (x: Open.Carrier V) -> chi x = Real.one,
+  contains: \forall (x: Point) -> Sets.Member K x -> Sets.Member V.points x);
+\module OnCompact(K: \Pow Point, compact: WholeDomain.CompactIn K);
+\definition estimate[m: Real.Real]: WholeDomain.HasOrder m amplitude :=
+  \fun (K: \Pow Point)(compact: WholeDomain.CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) =>
+    OnCompact[K := K, compact := compact].estimate m dx dxi r c;
+\definition symbol: Smoothing.SmoothingSymbol := \into[WholeDomain.Amplitude](amplitude, Smoothing.SmoothingSymbol) \by { estimate };
+\module Recover(x: Point, r: Row, c: Column);
+\module Apply(u: Column -> Inputs.ComplexTest, x: Point);
+\module SmoothKernel;

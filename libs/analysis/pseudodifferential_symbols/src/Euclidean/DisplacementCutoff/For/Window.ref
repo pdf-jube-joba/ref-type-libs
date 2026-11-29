@@ -1,0 +1,91 @@
+\import \parent.\parent.\parent.DifferenceKernel[a := chi, b := b] \as Crop;
+\import Localized.Symbol[a := a, cutoff := Crop.kernel] \as Reference;
+\import Blocks.On[U := V, V := Open.whole] \as PatchProduct;
+\import Blocks.On[U := Open.whole, V := Open.whole] \as KernelProduct;
+\definition region: JointOpen.OpenSet := PatchProduct.domain;
+\definition included: JointOpen.Included region WholeDomain.domain :=
+  \fun (p: JointPoint)(member: _) => Logic.And[_, _]::# (\refl(Blocks.left p)) (\refl(Blocks.right p));
+\definition reference: Smoothing.SmoothingSymbol := Reference.symbol;
+\definition join[x: Open.Carrier V][xi: WholeDomain.FrequencyPoint]: JointOpen.Carrier region := PatchProduct.joinPoint x xi;
+\definition global[q: JointOpen.Carrier region]: JointOpen.Carrier WholeDomain.domain :=
+  JointOpen.inclusion region WholeDomain.domain included q;
+\definition joined[x, y: Point]: JointOpen.Carrier Kernels.productDomain :=
+  KernelProduct.joinPoint (Whole.point x) (Whole.point y);
+\definition inverseValue[s: Smoothing.SmoothingSymbol][x, y, u, v: Point][sameX: x = u][sameY: y = v][r: Row][c: Column]:
+  Inverse.kernel s (Whole.point x) y r c = Inverse.kernel s (Whole.point u) v r c :=
+  congr!{Point Point Complex.Complex} (\fun (xx, yy: Point) => Inverse.kernel s (Whole.point xx) yy r c)
+    x u y v sameX sameY;
+\definition atPair[x: Open.Carrier V][y: Point][r: Row][c: Column]:
+  Inverse.kernel Reference.symbol (Whole.point x) y r c = localized x y r c := \block {
+  \let q: JointOpen.Carrier Kernels.productDomain := joined x y \then
+  \let left: Blocks.left q = x := Blocks.leftJoin x y \then
+  \let right: Blocks.right q = y := Blocks.rightJoin x y \then
+  \return eq_reason_in!{Complex.Complex _
+    "=" _ "by" { inverseValue Reference.symbol x y (Blocks.left q) (Blocks.right q)
+      (sym!{Point} _ _ left) (sym!{Point} _ _ right) r c }
+    "=" _ "by" { Reference.localizedKernel q r c }
+    "=" { C.scale (Real.mul (chi x) (b (Coordinates.subPoint x y))) (Inverse.kernel a (Whole.point x) y r c) } "by" {
+      congr!{Real.Real Complex.Complex Complex.Complex} C.scale _ _ _ _
+        (Crop.separated x y) (inverseValue a (Blocks.left q) (Blocks.right q) x y left right r c)
+    }
+    "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (s: Real.Real) => C.scale s (Inverse.kernel a (Whole.point x) y r c)) _ _
+      (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (b (Coordinates.subPoint x y))) _ _ (oneOn x))
+        (Laws.fieldMulOneLeft (b (Coordinates.subPoint x y)))) }
+  }
+};
+\definition twice[x, z: Point]: Coordinates.subPoint x (Coordinates.subPoint x z) = z :=
+  TestConvolution.Translate[rho := b, a := x].involution z;
+\definition fiberAgreement[x: Open.Carrier V][r: Row][c: Column][z: Point]:
+  Schwartz.value (Reference.fiber (Whole.point x) r c) z = Schwartz.value (fiber x r c) z := \block {
+  \let y: Point := Coordinates.subPoint x z \then
+  \return eq_reason_in!{Complex.Complex _
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Reference.Recover[x := Whole.point x, r := r, c := c].inverseValue z) }
+    "=" { Inverse.kernel Reference.symbol (Whole.point x) y r c } "by" {
+      congr!{Point Complex.Complex} (Schwartz.value (Inverse.displacement Reference.symbol (Whole.point x) r c)) _ _
+        (sym!{Point} _ _ (twice x z))
+    }
+    "=" _ "by" { atPair x y r c }
+    "=" { C.scale (b z) (Schwartz.value (Inverse.displacement a (Whole.point x) r c) z) } "by" {
+      congr!{Point Complex.Complex}
+        (\fun (w: Point) => C.scale (b w) (Schwartz.value (Inverse.displacement a (Whole.point x) r c) w)) _ _ (twice x z)
+    }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (fiberValue x z r c) }
+  }
+};
+\definition entryAgreement[r: Row][c: Column][q: JointOpen.Carrier region]:
+  value WholeDomain.domain Reference.symbol (global q) r c = frequency r c (global q) := \block {
+  \let x: Open.Carrier V := PatchProduct.leftPoint q \then
+  \let xi: Point := Blocks.right q \then
+  \let reordered: JointOpen.Carrier WholeDomain.domain := GlobalProduct.joinPoint (Whole.point x) (Whole.point xi) \then
+  \let same: global q = reordered := sym!{JointPoint} _ _ (Blocks.recover q) \then
+  \return eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{{JointOpen.Carrier WholeDomain.domain} Complex.Complex}
+      (\fun (p: JointOpen.Carrier WholeDomain.domain) => value WholeDomain.domain Reference.symbol p r c) (global q) reordered same }
+    "=" _ "by" { Reference.frequencyValue (Whole.point x) (Whole.point xi) r c }
+    "=" _ "by" { Transform.Identities[].pointwise (Reference.fiber (Whole.point x) r c) (fiber x r c) (fiberAgreement x r c) xi }
+  }
+};
+
+\definition smoothComponent[r: Row][c: Column][part: Spatial.Component]: Derivative.Function WholeDomain.domain :=
+  (\induction (k: Spatial.Component) \return Derivative.Function WholeDomain.domain \with {
+    | real: (Reference.symbol r c).realPart
+    | imaginary: (Reference.symbol r c).imaginaryPart
+  }) part;
+\definition componentAgreement[r: Row][c: Column][part: Spatial.Component][q: JointOpen.Carrier region]:
+  smoothComponent r c part (global q) = scalar r c part (global q) :=
+  (\induction (k: Spatial.Component) \return smoothComponent r c k (global q) = scalar r c k (global q) \with {
+    | real: congr!{Complex.Complex Real.Real} Complex.re _ _ (entryAgreement r c q)
+    | imaginary: congr!{Complex.Complex Real.Real} Complex.im _ _ (entryAgreement r c q)
+  }) part;
+\definition localSmooth[r: Row][c: Column][part: Spatial.Component]:
+  JointSmooth.SmoothOn region (JointOpen.restrict region WholeDomain.domain included (scalar r c part)) :=
+  JointBumps.smoothCongruent region
+    (JointOpen.restrict region WholeDomain.domain included (smoothComponent r c part))
+    (JointOpen.restrict region WholeDomain.domain included (scalar r c part))
+    (componentAgreement r c part)
+    (JointRestriction.localSmooth region WholeDomain.domain included (smoothComponent r c part)
+      (\bysub(JointOpen.ScalarFunction WholeDomain.domain,
+        { f: JointOpen.ScalarFunction WholeDomain.domain \where JointSmooth.SmoothOn WholeDomain.domain f },
+        smoothComponent r c part)));
+\module Jets;
