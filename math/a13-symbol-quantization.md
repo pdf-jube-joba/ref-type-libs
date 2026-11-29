@@ -22,4 +22,8 @@ A06 frequency polynomials multiply Schwartz functions into Schwartz functions, w
 
 For all symbols, finite spatial Leibniz expansions have compact-local integrable envelopes. Local mean-value estimates dominate the difference quotients, and the parameter-integral theorem gives smooth left quantization with the differentiated-integral formula at every order. A spatial derivative either differentiates the symbol or inserts \(i\xi_j\) in the Fourier integrand.
 
-Symbol-order construction for general polynomial representations, general oscillatory amplitudes, proper support, distributional action, the smoothing operator theorem, principal-symbol uniqueness, and realization of asymptotic series remain open.
+A smooth real kernel with compact support in \(U\times U\) acts linearly on A08 test functions by integration against the input variable. Each spatial derivative integrates the corresponding kernel derivative. The output is a test function on \(U\) supported in the first projection of the kernel support. Both projections of the kernel support have compact inverse images of compact sets.
+
+The same compact kernel acts on an A08 distribution on \(U\) by evaluating it on each input section of the kernel. Every section is supported in the same compact second projection. Mixed kernel derivatives control their finite-order seminorms and the difference-quotient error, yielding a smooth output with support in the first projection. For distributions induced by input test functions this action agrees with the integral operator.
+
+Symbol-order construction for general polynomial representations, general oscillatory amplitudes, proper support and distributional action for general symbol quantization, the identification of smoothing symbols with smoothing operators, principal-symbol uniqueness, and realization of asymptotic series remain open.

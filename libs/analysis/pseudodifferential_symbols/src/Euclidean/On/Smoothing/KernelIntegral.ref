@@ -1,0 +1,83 @@
+\import distributions.Euclidean[n := Blocks.dimension] \as JointTests;
+\import JointTests.TestOperations[] \as JointOperations;
+\import lp_spaces.Powers[] \as Exponents;
+\import lp_spaces.Euclidean[n := n] \as L;
+\import lp_spaces.Euclidean[n := Blocks.dimension] \as JointL;
+\import L.Compact[p := Exponents.one] \as Compact;
+\import JointL.Compact[p := Exponents.one] \as JointCompact;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import lp_spaces.On[A := Point, mu := Lebesgue.measure] \as Lp;
+\import Lp.One[] \as One;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+\import functional_analysis.Support[A := Point] \as Support;
+\import Open.Whole[] \as Whole;
+\import JointOpen.Whole[] \as JointWhole;
+\import JointOpen.Restriction[] \as JointRestriction;
+\import JointOpen.Smooth[].Derivative[] \as JointPartials;
+\import Open.Smooth[] \as SmoothOn;
+\import SmoothOn.Operations[] \as SmoothOperations;
+\import Open.Restriction[] \as Restriction;
+\import Open.Analysis[] \as Analysis;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+\import calculus.Maps[n := n, m := Blocks.dimension] \as Maps;
+\definition smoothKernel[k: JointTests.Test]: JointPartials.Function JointOpen.whole :=
+  \into[JointOpen.ScalarFunction JointOpen.whole](JointRestriction.function JointOpen.whole k, JointPartials.Function JointOpen.whole)
+    \by { (JointL.smoothCompactLaws k).smooth };
+\definition integrand[k: JointTests.Test][f: Tests.Test][x, y: Point]: Real.Real :=
+  Real.mul (f y) (k (Blocks.join x y));
+\module Slice(k: JointTests.Test, f: Tests.Test, x: Point);
+\definition sectionTest[k: JointTests.Test][f: Tests.Test][x: Point]: Tests.Test :=
+  Slice[k := k, f := f, x := x].test;
+\definition input[f: Tests.Test]: I.Representatives := One.toIntegral (Compact.smoothRepresentative f);
+\definition section[k: JointTests.Test][f: Tests.Test][x: Point]: I.Representatives := input (sectionTest k f x);
+\definition value[k: JointTests.Test][f: Tests.Test][x: Point]: Real.Real := I.integral (section k f x);
+\definition KernelBound[k: JointTests.Test][c: Tests.Nonnegative]: \Prop :=
+  \forall (z: JointPoint) -> R.Le (Product.abs (k z)) c;
+\definition kernelBound[k: JointTests.Test]: \exists ( c: Tests.Nonnegative \where KernelBound k c ) :=
+  JointCompact.absoluteBound k (JointCompact.smoothContinuous k (JointL.smoothCompactLaws k).smooth)
+    (JointL.smoothCompactLaws k).compact;
+\definition envelope[f: Tests.Test][c: Tests.Nonnegative]: I.Representatives :=
+  I.Scaling[].scalarRepresentative c (I.Absolute[].representative (input f));
+\definition productBound[a, b: Real.Real][c: Tests.Nonnegative]: R.Le (Product.abs b) c ->
+  R.Le (Product.abs (Real.mul a b)) (Real.mul c (Product.abs a)) :=
+  \fun (bound: _) => R.leReplace _ _ _ _
+    (sym!{Real.Real} _ _ (Product.absProduct a b)) (Laws.fieldMulComm (Product.abs a) c)
+    (Estimates.mulMonotone (Product.abs a) _ _ (Product.absNonnegative a) bound);
+\module Continuity(k: JointTests.Test, f: Tests.Test, x: Point, c: Tests.Nonnegative, bounded: KernelBound k c);
+\module Differentiation(k: JointTests.Test, f: Tests.Test, x: Point, i: Coordinate, c: Tests.Nonnegative,
+  bounded: KernelBound (JointOperations.partial k (Indices.left i)) c);
+\definition continuous[k: JointTests.Test][f: Tests.Test]: Analysis.ContinuousOn Open.whole (Restriction.function Open.whole (value k f)) :=
+  \fun (x: Open.Carrier Open.whole) => \block {
+    \takefrom c: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where KernelBound k b }) \by kernelBound k \then
+    \return Continuity[k := k, f := f, x := x, c := c,
+      bounded := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where KernelBound k b }, c)].continuous
+  };
+\definition partial[k: JointTests.Test][f: Tests.Test][i: Coordinate]:
+  Analysis.HasPartialDerivative Open.whole (Restriction.function Open.whole (value k f)) i
+    (Restriction.function Open.whole (value (JointOperations.partial k (Indices.left i)) f)) :=
+  \fun (x: Open.Carrier Open.whole) => \block {
+    \let derivative: JointTests.Test := JointOperations.partial k (Indices.left i) \then
+    \takefrom c: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where KernelBound derivative b }) \by kernelBound derivative \then
+    \return Differentiation[k := k, f := f, x := x, i := i, c := c,
+      bounded := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where KernelBound derivative b }, c)].partial
+  };
+\definition spatialJet[k: JointTests.Test]: Directions -> JointTests.Test :=
+  \induction (d: Directions) \return JointTests.Test \with {
+    | nil: k
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: JointTests.Test) => JointOperations.partial previous (Indices.left i)
+  };
+\definition family[k: JointTests.Test][f: Tests.Test][d: Directions]: Open.ScalarFunction Open.whole :=
+  Restriction.function Open.whole (value (spatialJet k d) f);
+\definition smooth[k: JointTests.Test][f: Tests.Test]: Bumps.IsSmooth (value k f) :=
+  \fun (m: N.Nat^) => Logic.existsIntro[SmoothOn.PartialFamily Open.whole,
+    { jets: SmoothOn.PartialFamily Open.whole \where SmoothOn.ContDiffLaws[Open.whole, family k f Directions::nil, m, jets] }] (family k f)
+    (SmoothOn.ContDiffLaws[Open.whole, family k f Directions::nil, m, family k f] {
+      partials := SmoothOn.PartialFamilyLaws[Open.whole, family k f Directions::nil, m, family k f] {
+        function := \refl(family k f Directions::nil),
+        derivative := \fun (d: Directions)(bound: _)(i: Coordinate) => partial (spatialJet k d) f i,
+      },
+      continuous := \fun (d: Directions)(bound: _) => continuous (spatialJet k d) f,
+    });
+\module Linearity;
