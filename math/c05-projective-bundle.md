@@ -44,6 +44,22 @@ isomorphisms and the pullback comparisons gives continuous inverse
 bundle maps between the pulled-back bundle and the full external sum.
 This construction applies to both real and complex flags.
 
+A continuous base change induces a map of flag towers by applying the
+projective base-change map to each complement stage. The map commutes
+with flag projection and preserves the classifier in each ordered
+position. The base point and these classifiers determine the flag, so
+the maps compose.
+
+The ordered line bundles carry isomorphisms from their pullbacks along
+this flag map to the line bundles of the changed flag. These use the
+comparison between nested and composite pullbacks of the universal line.
+The analogous comparison of the pulled-back projected bundles fixes the
+ambient vector. The comparison of ordered sums commutes with the
+splitting as a square of bundle morphisms. Each standard summand
+inclusion intertwines the comparison on its ordered line with the
+comparison on the sum. The maps on the total spaces
+of the lines, projected bundles, and sums compose along the flag maps.
+
 ## Dependencies
 
 - [C04 Cohomology of projective spaces and canonical line bundles](c04-projective-cohomology.md)
