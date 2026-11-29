@@ -426,6 +426,38 @@ representative in the transported leading-line frame gives the
 previously computed factor \((-1)^k\).
 [Oriented rank-line exchange](../libs/topology/pontryagin_thom_collapse/src/RankLineExchange/Oriented.ref)
 
+## Stable comparison of the collar endpoints
+
+The iterated endpoint source spheres use the explicit inverse of the
+right coordinate identification. The map from the left source sphere
+to the right is the left identification followed by that inverse.
+Pulling back both checked collar maps along these identifications
+gives a pointed homotopy on the left source sphere. In the graph
+target, the inverse of the leading-line permutation puts the zero
+time coordinate last. The repeated T02 target comparison carries the
+homotopy classes to this ordered tower. Reindexing ambient dimension and
+rank then gives equal stable classes represented in a tower starting at
+ambient dimension \(1+d_{\mathrm{left}}\) and normal rank \(k_0+d_1\),
+where \(d_{\mathrm{left}}\) is the ambient dimension of the left
+iterated embedding.
+[Source comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds/Iteration.ref)
+[Stable rank reindexing](../libs/topology/pontryagin_thom_collapse/src/RankCoordinates/Stabilized.ref)
+[Transported collar equality](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable.ref)
+
+The physical stabilization ladder uses the trailing-line source
+alignment and the T02 rank map with the actual ambient and rank
+reindexings at each step. The one-coordinate collapse theorem and
+choice independence give the same class in its sequential quotient for
+any finite iteration and every choice of tube and enclosing ball.
+
+A sign-positive common placement can be built by appending \(d_0\)
+lines to the left embedding. Its ambient dimension is \(2d_0\), so the
+right source sign, the normal block sign, and their product are all
+\(+1\). This extra stabilization preserves the chosen collapse class in
+the physical ladder.
+[Physical collapse ladder](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Collapse.ref)
+[Even block placement](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/EvenBlock.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -435,13 +467,12 @@ previously computed factor \((-1)^k\).
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Compare the collapse maps of the identified common-slice embeddings
-  with the original chosen collapses after iterated one-coordinate
-  stabilization. The block exchange acts on the source spheres and
-  finite target stages. Combine the stable target comparisons with
-  the source-sphere exchange, the rank-index reindexings, and the
-  common collar collapse comparison to identify the stable classes
-  of the original collapse maps.
+- Identify the transported collar maps with the stabilized chosen
+  collapse maps. This requires equivariance of the normal classifier,
+  tube, and enclosure under the actual ambient coordinate changes, and
+  a comparison between the physical source alignments and the canonical
+  sphere steps in the stable target tower. Relate the determinant
+  calculation to the resulting source action on collapse classes.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
