@@ -94,4 +94,6 @@ The transpose sends tests supported in a compact output window into the input pr
 
 A finite polynomial representation defines a symbol directly. Smooth spatial matrix coefficients lift to order zero, with compact-local bounds for every spatial derivative and vanishing frequency derivatives. Entrywise products add orders by the Leibniz rule. The resulting polynomial order bound uses zero for constants, a maximum for sums, the same bound under scalar multiplication, and an increment of one for each coordinate multiplication. The finite sum with spatial coefficients gives a certified symbol whose quantization on complex A08 tests agrees with the existing differential output.
 
-Amplitudes with unrestricted spatial support, principal-symbol uniqueness, and realization of asymptotic series remain open.
+For a classical expansion, the first exterior remainder is of order one below the symbol order. Along each nonzero frequency ray, the weight of real order is bounded by the corresponding power of the ray parameter times a fixed constant. Comparing two expansions of the same order whose symbols differ by one lower order forces their leading homogeneous terms to agree at every nonzero frequency. Taking the same symbol in both expansions gives independence of the expansion.
+
+Amplitudes with unrestricted spatial support, uniqueness results for principal symbols of quantized operators, and realization of asymptotic series remain open.
