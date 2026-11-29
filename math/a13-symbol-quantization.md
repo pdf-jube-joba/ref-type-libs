@@ -114,4 +114,6 @@ For any real order \(m\), the dyadic probes with \(t_k=2^k\) recover the leading
 
 Equality of regular A08 distributions implies pointwise equality of their smooth test representatives. The existing separation theorem gives almost-everywhere equality, and a nonempty open difference set contains a box with positive Lebesgue measure. Applying this to the two channels of the localized actions on each real probe and then taking the normalized limits gives principal-symbol equality from equality of localized distribution actions. This holds for any common real order and a displacement cutoff equal to one near zero.
 
-Amplitudes with unrestricted spatial support and realization of asymptotic series remain open.
+For an infinite family of symbols of orders \(m-j\) that vanishes on growing inner frequency balls and has term-uniform compact-local jet constants, the locally finite sum is a symbol of order \(m\). On each open frequency window it agrees with a finite prefix, so every mixed jet is the corresponding finite sum there. The order gap bounds the jets of each tail by a geometric budget and gives an actual remainder symbol of order \(m-k\) after subtraction of the first \(k\) terms. The construction works on any open spatial set.
+
+Realization from arbitrary decreasing-order terms still needs a construction of exterior cutoffs with quantitative derivative control. Amplitude operators with unrestricted spatial support remain open.
