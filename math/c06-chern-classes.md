@@ -47,11 +47,26 @@ the rank, is the unit at order zero, and vanishes above the rank.
 order for a rank-zero projector family. The pullback laws hold in every
 order for both constructions.
 
+## Projector representation independence
+
+An isomorphism between two projected complex bundles over the same base
+induces a continuous map of their projectivizations over the identity.
+In `projective_bundle_cohomology.Complex.Over.Representation`, this map
+sends a line to the orthogonal projector onto its image. The ambient
+dimensions may differ. The image construction gives an actual line
+isomorphism over the source projectivization. Interpolating the two line
+classifiers in a common ambient space and applying the C04 comparison for
+isometric inclusions identifies the pulled-back Euler class and its powers.
+
+In `Complex.Over.Representation`, pulling back the target relation gives
+the source relation with the target's signed coefficients. Uniqueness of
+the coefficients gives equality in every positive order through the rank.
+The unit and vanishing formulas extend this equality to every order.
+
 ## Remaining work
 
-Prove independence of the projector representation and the Whitney sum
-formula. The splitting formulas and projective-space computations remain
-open in this package.
+Prove the Whitney sum formula. The splitting formulas and projective-space
+computations remain open in this package.
 
 
 ## Dependencies
