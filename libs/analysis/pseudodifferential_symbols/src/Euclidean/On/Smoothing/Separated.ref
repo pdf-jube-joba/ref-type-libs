@@ -1,0 +1,130 @@
+\import Fourier.Complex[] \as Schwartz;
+\import \parent.\parent.FourierInput[] \as Inputs;
+\import JointOpen.Smooth[].Algebra[U := domain] \as JointFunctions;
+\import Derivative.Linear[U := domain] \as Differential;
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import Open.Whole[] \as Whole;
+\import Open.Analysis[] \as Analysis;
+\import Open.Smooth[].Derivative[] \as FrequencyDerivative;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as JointCoordinates;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+\import calculus.Real[].Multivariable[n := n].Space[].Prop[] \as Space;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Space[].Prop[] \as JointSpace;
+\import calculus.Maps[n := Blocks.dimension, m := n] \as Maps;
+\import calculus.Real[].Derivative[].Def[] \as ScalarDerivative;
+\import Real.Distance[] \as Distance;
+\import std.Logic[].Classical[] \as Classical;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\import Complex.Prop[] \as ComplexLaws;
+\import Tests.TestOperations[] \as TestOperations;
+\import lp_spaces.Powers[] \as Exponents;
+
+\definition pointEqual[a, b: Point]: (\forall (i: Coordinate) -> a i = b i) -> a = b :=
+  \fun (same: _) => Geometry.distanceSeparated a b
+    (R.leAntisym _ _ (Geometry.finiteUpper n (Coordinates.subPoint a b) Real.zero (R.leRefl Real.zero)
+      (\fun (i: Coordinate) => R.leReplaceLeft Real.zero (Real.distance (Real.sub (a i) (b i)) Real.zero) Real.zero
+        (sym!{Real.Real} _ _ (eq_reason_in!{Real.Real _
+          "=" _ "by" { congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.distance s Real.zero) _ _
+            (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.sub (a i)) _ _ (sym!{Real.Real} _ _ (same i))) (Laws.subSelf (a i))) }
+          "=" _ "by" { Distance.distanceSelf Real.zero }
+        })) (R.leRefl Real.zero))) (Geometry.metric.nonnegative a b));
+\module Lift(pick: Coordinate -> JointCoordinate, injective: \forall (i, j: Coordinate) -> pick i = pick j -> i = j);
+\import Lift[pick := Indices.left, injective := Indices.leftInjective] \as Left;
+\import Lift[pick := Indices.right, injective := Indices.rightInjective] \as Right;
+\definition leftDifferent[i: Coordinate][j: Coordinate]: Logic.Not (Indices.left i = Indices.right j) := Indices.different i j;
+\definition rightDifferent[i: Coordinate][j: Coordinate]: Logic.Not (Indices.right i = Indices.left j) :=
+  \fun (equal: _) => Indices.different j i (sym!{JointCoordinate} _ _ equal);
+\definition scalar[f, g: Fourier.Function]: JointFunctions.Function :=
+  JointFunctions.product (Left.function f) (Right.function g);
+\definition scalarSpatial[f, g: Fourier.Function][i: Coordinate]:
+  Differential.apply (Indices.left i) (scalar f g) = scalar (FrequencyDerivative.derivative Open.whole f i) g :=
+  eq_reason_in!{JointFunctions.Function _
+    "=" _ "by" { Differential.product (Indices.left i) (Left.function f) (Right.function g) }
+    "=" _ "by" { congr!{JointFunctions.Function JointFunctions.Function JointFunctions.Function} JointFunctions.plus
+      _ _ _ _
+      (congr!{JointFunctions.Function JointFunctions.Function} (\fun (h: JointFunctions.Function) => JointFunctions.product h (Right.function g))
+        _ _ (Left.own f i))
+      (congr!{JointFunctions.Function JointFunctions.Function} (JointFunctions.product (Left.function f))
+        _ _ (Right.other g (Indices.left i) (leftDifferent i))) }
+    "=" _ "by" { JointFunctions.ext _ _ (\fun (p: JointOpen.Carrier domain) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.add (scalar (FrequencyDerivative.derivative Open.whole f i) g p)) _ _
+        (Laws.fieldMulZeroRight (Left.function f p)))
+      (Laws.addZeroRight (scalar (FrequencyDerivative.derivative Open.whole f i) g p))) }
+  };
+\definition scalarFrequency[f, g: Fourier.Function][i: Coordinate]:
+  Differential.apply (Indices.right i) (scalar f g) = scalar f (FrequencyDerivative.derivative Open.whole g i) :=
+  eq_reason_in!{JointFunctions.Function _
+    "=" _ "by" { Differential.product (Indices.right i) (Left.function f) (Right.function g) }
+    "=" _ "by" { congr!{JointFunctions.Function JointFunctions.Function JointFunctions.Function} JointFunctions.plus
+      _ _ _ _
+      (congr!{JointFunctions.Function JointFunctions.Function} (\fun (h: JointFunctions.Function) => JointFunctions.product h (Right.function g))
+        _ _ (Left.other f (Indices.right i) (rightDifferent i)))
+      (congr!{JointFunctions.Function JointFunctions.Function} (JointFunctions.product (Left.function f))
+        _ _ (Right.own g i)) }
+    "=" _ "by" { JointFunctions.ext _ _ (\fun (p: JointOpen.Carrier domain) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.add a (scalar f (FrequencyDerivative.derivative Open.whole g i) p)) _ _
+        (Laws.fieldMulZeroLeft (Right.function g p)))
+      (Laws.addZeroLeft (scalar f (FrequencyDerivative.derivative Open.whole g i) p))) }
+  };
+\definition components[f, g, h: Fourier.Function]: Amplitude :=
+  \fun (r: Row)(c: Column) => Entry[domain] { realPart := scalar f g, imaginaryPart := scalar f h };
+\definition amplitude[f: Fourier.Function][g: Schwartz.Function]: Amplitude := components f g.real g.imaginary;
+\definition amplitudeSpatial[f, g, h: Fourier.Function][i: Coordinate]:
+  spatial domain (components f g h) i = components (FrequencyDerivative.derivative Open.whole f i) g h :=
+  ext domain (spatial domain (components f g h) i) (components (FrequencyDerivative.derivative Open.whole f i) g h)
+    (\fun (r: Row)(c: Column) =>
+      congr!{{Derivative.Function domain} {Derivative.Function domain} {Entry[domain]}} (Entry[domain]::#)
+        (Differential.apply (Indices.left i) (scalar f g)) (scalar (FrequencyDerivative.derivative Open.whole f i) g)
+        (Differential.apply (Indices.left i) (scalar f h)) (scalar (FrequencyDerivative.derivative Open.whole f i) h)
+        (scalarSpatial f g i) (scalarSpatial f h i));
+\definition amplitudeFrequency[f, g, h: Fourier.Function][i: Coordinate]:
+  frequency domain (components f g h) i = components f (FrequencyDerivative.derivative Open.whole g i) (FrequencyDerivative.derivative Open.whole h i) :=
+  ext domain (frequency domain (components f g h) i)
+    (components f (FrequencyDerivative.derivative Open.whole g i) (FrequencyDerivative.derivative Open.whole h i))
+    (\fun (r: Row)(c: Column) =>
+      congr!{{Derivative.Function domain} {Derivative.Function domain} {Entry[domain]}} (Entry[domain]::#)
+        (Differential.apply (Indices.right i) (scalar f g)) (scalar f (FrequencyDerivative.derivative Open.whole g i))
+        (Differential.apply (Indices.right i) (scalar f h)) (scalar f (FrequencyDerivative.derivative Open.whole h i))
+        (scalarFrequency f g i) (scalarFrequency f h i));
+\definition spatialJets[f, g, h: Fourier.Function]: \forall (d: Directions) ->
+  iterate domain Indices.left (components f g h) d = components (Fourier.jet f d) g h :=
+  \induction (d: Directions) \return iterate domain Indices.left (components f g h) d = components (Fourier.jet f d) g h \with {
+    | nil: \refl(components f g h)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => trans!{Amplitude} _ _ _
+      (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => spatial domain a i) _ _ previous)
+      (amplitudeSpatial (Fourier.jet f tail) g h i)
+  };
+\definition frequencyJets[f, g, h: Fourier.Function]: \forall (d: Directions) ->
+  iterate domain Indices.right (components f g h) d = components f (Fourier.jet g d) (Fourier.jet h d) :=
+  \induction (d: Directions) \return iterate domain Indices.right (components f g h) d = components f (Fourier.jet g d) (Fourier.jet h d) \with {
+    | nil: \refl(components f g h)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => trans!{Amplitude} _ _ _
+      (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => frequency domain a i) _ _ previous)
+      (amplitudeFrequency f (Fourier.jet g tail) (Fourier.jet h tail) i)
+  };
+\definition componentsValue[f, g, h: Fourier.Function][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (components f g h) (ProductDomain.joinPoint x xi) r c =
+    C.scale (Fourier.value f x) (Complex.make (Fourier.value g xi) (Fourier.value h xi)) :=
+  ComplexLaws.ext _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+      (congr!{Point Real.Real} (Fourier.value f) _ _ (Blocks.leftJoin x xi))
+      (congr!{Point Real.Real} (Fourier.value g) _ _ (Blocks.rightJoin x xi)))
+    (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+      (congr!{Point Real.Real} (Fourier.value f) _ _ (Blocks.leftJoin x xi))
+      (congr!{Point Real.Real} (Fourier.value h) _ _ (Blocks.rightJoin x xi)));
+\definition jetValue[f: Fourier.Function][g: Schwartz.Function][dx, dxi: Directions][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (jet domain (amplitude f g) dx dxi) (ProductDomain.joinPoint x xi) r c =
+    C.scale (Fourier.value (Fourier.jet f dx) x) (Schwartz.jet g dxi xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Amplitude Complex.Complex} (\fun (a: Amplitude) => value domain (iterate domain Indices.left a dx)
+      (ProductDomain.joinPoint x xi) r c) _ _ (frequencyJets f g.real g.imaginary dxi) }
+    "=" _ "by" { congr!{Amplitude Complex.Complex} (\fun (a: Amplitude) => value domain a (ProductDomain.joinPoint x xi) r c)
+      _ _ (spatialJets f (Fourier.jet g.real dxi) (Fourier.jet g.imaginary dxi) dx) }
+    "=" _ "by" { componentsValue (Fourier.jet f dx) (Fourier.jet g.real dxi) (Fourier.jet g.imaginary dxi) x xi r c }
+  };
+\module Bounds;
+\definition smoothing[f: Fourier.Schwartz][g: Schwartz.Function]: SmoothingSymbol :=
+  \into[Amplitude](amplitude f g, SmoothingSymbol) \by {
+    \fun (m: Real.Real)(K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) => Bounds[].estimate f g m K dx dxi r c
+  };
