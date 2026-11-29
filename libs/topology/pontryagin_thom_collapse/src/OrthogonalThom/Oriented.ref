@@ -1,0 +1,123 @@
+\import grassmannian_cells.OrientedReal[n := a, k := k] \as SourceOrientation;
+\import grassmannian_cells.OrientedReal[n := b, k := k] \as TargetOrientation;
+\import grassmannian_cells.Signs[] \as Signs;
+\import Spaces.Linear[V := K.Vector, W := K.Vector, source := K.space, target := K.space] \as RankMaps;
+\import Spaces.FiniteCoordinates[n := k].Top[] \as Top;
+\module Frame(p: Source.Carrier, f: SourceOrientation.Frame p) {
+  \import New.OnProjection[P := Target.projection (plane p)].Rank[k := k] \as Result;
+  \definition basis: Result.Basis := Result.Basis {
+    value := PushBasis.compose change.linear.forward f.basis.value,
+    coordinate := PullBasis.compose f.basis.coordinate change.linear.backward,
+    leftInverse := \fun (v: K.Vector) => trans!{K.Vector} _ _ _
+      (congr!{A.Vector K.Vector} f.basis.coordinate.apply _ _ (left (f.basis.value.apply v)))
+      (f.basis.leftInverse v),
+    reconstruction := \fun (w: B.Vector) => congr!{A.Vector B.Vector} move _ _ (f.basis.reconstruction (restore w)),
+  };
+  \definition frame: TargetOrientation.Frame (plane p) := Result.Frame {
+    basis := basis,
+    isometry := \fun (v,w: K.Vector) => trans!{R.Real} _ _ _
+      (change.isometry (f.basis.value.apply v) (f.basis.value.apply w)) (f.isometry v w),
+    adjoint := \fun (v: K.Vector)(w: B.Vector) => trans!{R.Real} _ _ _
+      (adjoint (f.basis.value.apply v) w) (f.adjoint v (restore w)),
+  };
+}
+\definition pushed[p: Source.Carrier][f: SourceOrientation.Frame p]: TargetOrientation.Frame (plane p) := Frame[p := p, f := f].frame;
+\module Transition(p: Source.Carrier, f,g: SourceOrientation.Frame p) {
+  \import SourceOrientation.Change[p := p, f := f, g := g] \as Before;
+  \import TargetOrientation.Change[p := plane p, f := pushed p f, g := pushed p g] \as After;
+  \definition sign: TargetOrientation.transition (plane p) (pushed p f) (pushed p g) = SourceOrientation.transition p f g :=
+    congr!{RankMaps.Map R.Real} Top.determinant _ _
+      (RankMaps.ext After.map Before.map (\axiom:funext(After.map.apply, Before.map.apply,
+        \fun (v: K.Vector) => congr!{A.Vector K.Vector} f.basis.coordinate.apply _ _ (left (g.basis.value.apply v)))));
+}
+\definition inFrame[p: SourceOrientation.Carrier][f: SourceOrientation.Frame p.base]: TargetOrientation.Orientation (plane p.base) :=
+  TargetOrientation.fromFrame (plane p.base) (pushed p.base f) (p.orientation.value f);
+\definition independent[p: SourceOrientation.Carrier][f,g: SourceOrientation.Frame p.base]: inFrame p f = inFrame p g := \block {
+  \let first: TargetOrientation.Frame (plane p.base) := pushed p.base f \then
+  \let second: TargetOrientation.Frame (plane p.base) := pushed p.base g \then
+  \let agrees: (inFrame p f).value second = p.orientation.value g :=
+    eq_reason_in!{R.Real _
+      "=" _ "by" { TargetOrientation.orientationLaws (plane p.base) (inFrame p f) first second }
+      "=" _ "by" { congr!{R.Real R.Real R.Real} R.mul _ _ _ _
+        (TargetOrientation.fromFrameAt (plane p.base) first (p.orientation.value f))
+        (Transition[p := p.base, f := f, g := g].sign) }
+      "=" _ "by" { sym!{R.Real} _ _ (SourceOrientation.orientationLaws p.base p.orientation f g) }
+    } \then
+  \return TargetOrientation.orientationExt (plane p.base) (inFrame p f) (inFrame p g) second
+    (trans!{R.Real} _ _ _ agrees (sym!{R.Real} _ _
+      (TargetOrientation.fromFrameAt (plane p.base) second (p.orientation.value g))))
+};
+\definition Orientation[p: SourceOrientation.Carrier]: \Set :=
+  \Cast[TargetOrientation.Orientation (plane p.base)] ({ o: TargetOrientation.Orientation (plane p.base) \where
+    \forall (f: SourceOrientation.Frame p.base) -> inFrame p f = o });
+\definition existence: \forall (p: SourceOrientation.Carrier) -> \exists Orientation p := \block {
+  \fun (p: SourceOrientation.Carrier) \then
+  \takefrom f: SourceOrientation.Frame p.base \by SourceOrientation.frameExists p.base \then
+  \return Logic.existsIntro[TargetOrientation.Orientation (plane p.base), { o: TargetOrientation.Orientation (plane p.base) \where
+    \forall (g: SourceOrientation.Frame p.base) -> inFrame p g = o }] (inFrame p f)
+    (\fun (g: SourceOrientation.Frame p.base) => independent p g f)
+};
+\definition uniqueness: \forall (p: SourceOrientation.Carrier)(o,q: Orientation p) -> o = q := \block {
+  \fun (p: SourceOrientation.Carrier)(o,q: Orientation p) \then
+  \takefrom f: SourceOrientation.Frame p.base \by SourceOrientation.frameExists p.base \then
+  \return trans!{{TargetOrientation.Orientation (plane p.base)}} _ _ _
+    (sym!{{TargetOrientation.Orientation (plane p.base)}} _ _
+      ((\bysub(TargetOrientation.Orientation (plane p.base), Orientation p, o)) f))
+    ((\bysub(TargetOrientation.Orientation (plane p.base), Orientation p, q)) f)
+};
+\definition orientation[p: SourceOrientation.Carrier]: Orientation p :=
+  \choice Orientation p \by { existence: existence p, uniqueness: uniqueness p };
+\definition apply[p: SourceOrientation.Carrier]: TargetOrientation.Carrier :=
+  TargetOrientation.Carrier { base := plane p.base, orientation := orientation p };
+\definition valueAt[p: SourceOrientation.Carrier][f: SourceOrientation.Frame p.base]:
+  (apply p).orientation.value (pushed p.base f) = p.orientation.value f :=
+  trans!{R.Real} _ _ _
+    (congr!{{TargetOrientation.Orientation (plane p.base)} R.Real}
+      (\fun (o: TargetOrientation.Orientation (plane p.base)) => o.value (pushed p.base f)) _ _
+      (sym!{{TargetOrientation.Orientation (plane p.base)}} _ _
+        ((\bysub(TargetOrientation.Orientation (plane p.base), Orientation p, orientation p)) f)))
+    (TargetOrientation.fromFrameAt (plane p.base) (pushed p.base f) (p.orientation.value f));
+\definition onFrame[p: SourceOrientation.Carrier][f: SourceOrientation.Frame p.base]:
+  apply p = TargetOrientation.include (plane p.base) (pushed p.base f) (p.orientation.value f) :=
+  congr!{{TargetOrientation.Orientation (plane p.base)} TargetOrientation.Carrier} (TargetOrientation.Carrier::# (plane p.base)) _ _
+    (sym!{{TargetOrientation.Orientation (plane p.base)}} _ _
+      ((\bysub(TargetOrientation.Orientation (plane p.base), Orientation p, orientation p)) f));
+\module SameDecoder(p: Target.Carrier, f,g: TargetOrientation.Frame p) {
+  \import TargetOrientation.Change[p := p, f := f, g := g] \as Transition;
+  \import Spaces.FiniteCoordinates[n := k] \as Standard;
+  \definition positive[same: \forall (v: K.Vector) -> f.basis.value.apply v = g.basis.value.apply v]:
+    TargetOrientation.transition p f g = Signs.positive :=
+    trans!{R.Real} _ _ _
+      (congr!{RankMaps.Map R.Real} Top.determinant _ _
+        (RankMaps.ext Transition.map Standard.identity (\axiom:funext(Transition.map.apply, Standard.identity.apply,
+          \fun (v: K.Vector) => trans!{K.Vector} _ _ _
+            (congr!{B.Vector K.Vector} f.basis.coordinate.apply _ _ (sym!{B.Vector} _ _ (same v))) (f.basis.leftInverse v)))))
+      Top.atIdentity;
+}
+\definition orientedEqual[p,q: TargetOrientation.Carrier]
+  [f: TargetOrientation.Frame p.base][g: TargetOrientation.Frame q.base]
+  [bases: p.base = q.base]
+  [decoders: \forall (v: K.Vector) -> f.basis.value.apply v = g.basis.value.apply v]
+  [values: (p.orientation.value f \of R.Real) = q.orientation.value g]: p = q :=
+  trans!{TargetOrientation.Carrier} _ _ _
+    ((\idelim p.base = q.base \with b: Target.Carrier =>
+      \forall (o: TargetOrientation.Orientation b)(h: TargetOrientation.Frame b) ->
+        (\forall (v: K.Vector) -> f.basis.value.apply v = h.basis.value.apply v) ->
+        (p.orientation.value f \of R.Real) = o.value h -> p = TargetOrientation.Carrier::# b o \by {
+          base: \fun (o: TargetOrientation.Orientation p.base)(h: TargetOrientation.Frame p.base)(agree: _)(sign: _) =>
+            trans!{TargetOrientation.Carrier} _ _ _
+              (sym!{TargetOrientation.Carrier} _ _ (TargetOrientation.eta p))
+              (congr!{{TargetOrientation.Orientation p.base} TargetOrientation.Carrier}
+                (TargetOrientation.Carrier::# p.base) _ _
+                (TargetOrientation.orientationExt p.base p.orientation o f
+                  (eq_reason_in!{R.Real _
+                    "=" _ "by" { sign }
+                    "=" _ "by" { TargetOrientation.orientationLaws p.base o f h }
+                    "=" _ "by" { congr!{R.Real R.Real} (R.mul (o.value f)) _ _ (SameDecoder[p := p.base, f := f, g := h].positive agree) }
+                    "=" _ "by" { Signs.oneRight (o.value f) }
+                  }))),
+          equality: bases
+        }) q.orientation g decoders values)
+    (TargetOrientation.eta q);
+\module Continuity;
+\module Quotient;

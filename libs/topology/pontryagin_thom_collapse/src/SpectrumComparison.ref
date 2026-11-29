@@ -1,0 +1,116 @@
+\import std.Data[].Nat[] \as N;
+\import N.Basic[].Def[] \as Nat;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\use Eq.eq_reason_in;
+\import algebraic_topology.Interval[] \as I;
+\module Grade(j: N.Nat^) {
+  \import puppe_sequences.Puppe[].Suspension[A := X j, source := source j] \as Before;
+  \import stable_thom_spaces.Stable[].Suspension[A := X j, B := Y j, source := source j, target := target j] \as Change;
+  \definition Condition: \Prop := \forall (z: Before.Carrier) ->
+    vertical (N.Nat^::succ j) (leftStep j z) = rightStep j (Change.map (vertical j) z);
+}
+\module Verified(square: \forall (j: N.Nat^) -> \parent.Grade[j := j].Condition) {
+  \module From(startStage, startDimension: N.Nat^) {
+    \import stable_thom_spaces.Stable[].Spectrum[T := X, spaces := source, structureMap := leftStep]
+      .At[startStage := startStage, startDimension := startDimension] \as Left;
+    \import stable_thom_spaces.Stable[].Spectrum[T := Y, spaces := target, structureMap := rightStep]
+      .At[startStage := startStage, startDimension := startDimension] \as Right;
+    \module At(j: N.Nat^) {
+      \definition level: N.Nat^ := Left.level j;
+      \definition dimension: N.Nat^ := Left.dimension j;
+      \import stable_thom_spaces.Stable[].Sphere[].Disk[n := dimension] \as Sphere;
+      \import stable_thom_spaces.Stable[].Sphere[].Disk[n := N.Nat^::succ dimension] \as Higher;
+      \import Sphere.Successor[] \as Enclose;
+      \import puppe_sequences.Puppe[].Maps[A := Sphere.Carrier, B := X level, source := Sphere.pointed, target := source level]
+        .Postcompose[C := Y level, range := target level, f := vertical level] \as Post;
+      \definition post[f: Left.maps j]: Right.maps j := Post.map f;
+      \definition postClass[c: Left.classes j]: Right.classes j := Post.apply c;
+      \definition onClass[f: Left.maps j]: postClass (Left.class j f) = Right.class j (post f) := Post.onClass f;
+      \import puppe_sequences.Puppe[].Maps[A := Higher.Carrier, B := X (N.Nat^::succ level), source := Higher.pointed, target := source (N.Nat^::succ level)]
+        .Postcompose[C := Y (N.Nat^::succ level), range := target (N.Nat^::succ level), f := vertical (N.Nat^::succ level)] \as NextPost;
+      \import puppe_sequences.Puppe[].Maps[A := Higher.Carrier, B := Y (N.Nat^::succ level),
+        source := Higher.pointed, target := target (N.Nat^::succ level)] \as NextMaps;
+      \import stable_thom_spaces.Stable[].Suspension[A := Sphere.Carrier, B := X level, source := Sphere.pointed, target := source level] \as SuspendLeft;
+      \import stable_thom_spaces.Stable[].Suspension[A := Sphere.Carrier, B := Y level, source := Sphere.pointed, target := target level] \as SuspendRight;
+      \import stable_thom_spaces.Stable[].Suspension[A := X level, B := Y level, source := source level, target := target level] \as SuspendChange;
+      \import puppe_sequences.Puppe[].Suspension[A := Sphere.Carrier, source := Sphere.pointed] \as Domain;
+      \import puppe_sequences.Puppe[].Suspension[A := X level, source := source level] \as Middle;
+      \import puppe_sequences.Puppe[].Suspension[A := Y level, source := target level] \as Range;
+      \import algebraic_topology.Cylinder[A := Sphere.Carrier] \as Cyl;
+      \import algebraic_topology.Suspension[A := Sphere.Carrier].Reduced[basepoint := Sphere.pointed.basepoint] \as Reduced;
+      \import algebraic_topology.Collapse[A := Cyl.Carrier, subset := Reduced.Collapsed] \as Quotient;
+      \definition suspended[f: Left.maps j]: \forall (z: Domain.Carrier) ->
+        SuspendChange.map (vertical level) (SuspendLeft.map f z) = SuspendRight.map (post f) z :=
+        Quotient.induction (\fun (z: Domain.Carrier) =>
+          SuspendChange.map (vertical level) (SuspendLeft.map f z) = SuspendRight.map (post f) z)
+          (\induction (p: Cyl.Carrier) \return
+            SuspendChange.map (vertical level) (SuspendLeft.map f (Domain.class p)) = SuspendRight.map (post f) (Domain.class p) \with {
+              | pair: \fun (t: I.Carrier)(x: Sphere.Carrier) => eq_reason_in!{Range.Carrier _
+                "=" _ "by" { congr!{Middle.Carrier Range.Carrier} (SuspendChange.map (vertical level)) _ _ (SuspendLeft.onPoint f t x) }
+                "=" _ "by" { SuspendChange.onPoint (vertical level) t (f x) }
+                "=" _ "by" { sym!{Range.Carrier} _ _ (SuspendRight.onPoint (post f) t x) }
+              }
+            });
+      \definition leftComposite[f: Left.maps j]: NextMaps.Map := NextPost.map (Left.stepMap j f);
+      \definition rightComposite[f: Left.maps j]: NextMaps.Map := Right.stepMap j (post f);
+      \definition comparisonAt[f: Left.maps j][z: Domain.Carrier]: Y (N.Nat^::succ level) :=
+        rightStep level (SuspendChange.map (vertical level) (SuspendLeft.map f z));
+      \definition pointwise[f: Left.maps j][x: Higher.Carrier]: leftComposite f x = rightComposite f x :=
+        trans!{{Y (N.Nat^::succ level)}} (leftComposite f x) (comparisonAt f (Enclose.forward x)) (rightComposite f x)
+          (square level (SuspendLeft.map f (Enclose.forward x)))
+          (congr!{Range.Carrier {Y (N.Nat^::succ level)}} (\fun (z: Range.Carrier) => rightStep level z)
+            (SuspendChange.map (vertical level) (SuspendLeft.map f (Enclose.forward x)))
+            (SuspendRight.map (post f) (Enclose.forward x))
+            (suspended f (Enclose.forward x)));
+      \definition mapNatural[f: Left.maps j]: NextPost.map (Left.stepMap j f) = Right.stepMap j (post f) :=
+        NextMaps.ext (leftComposite f) (rightComposite f) (\fun (x: Higher.Carrier) => pointwise f x);
+      \definition classOnMap[f: Left.maps j]:
+        NextPost.apply (Left.step j (Left.class j f)) = Right.step j (postClass (Left.class j f)) :=
+        eq_reason_in!{{Right.classes (N.Nat^::succ j)} _
+          "=" _ "by" { congr!{{Left.classes (N.Nat^::succ j)} {Right.classes (N.Nat^::succ j)}} NextPost.apply _ _
+            (sym!{{Left.classes (N.Nat^::succ j)}} _ _ (Left.naturalStep j f)) }
+          "=" _ "by" { NextPost.onClass (Left.stepMap j f) }
+          "=" _ "by" { congr!{{Right.maps (N.Nat^::succ j)} {Right.classes (N.Nat^::succ j)}} (Right.class (N.Nat^::succ j)) _ _ (mapNatural f) }
+          "=" _ "by" { Right.naturalStep j (post f) }
+          "=" _ "by" { congr!{{Right.classes j} {Right.classes (N.Nat^::succ j)}} (Right.step j) _ _
+            (sym!{{Right.classes j}} _ _ (onClass f)) }
+        };
+      \definition classNatural: \forall (c: Left.classes j) -> NextPost.apply (Left.step j c) = Right.step j (postClass c) :=
+        Left.Stage[n := j].induction (\fun (c: Left.classes j) => NextPost.apply (Left.step j c) = Right.step j (postClass c)) classOnMap;
+    }
+    \definition onMap[j: N.Nat^][f: Left.maps j]: Right.maps j := At[j := j].post f;
+    \definition onClass[j: N.Nat^][c: Left.classes j]: Right.classes j := At[j := j].postClass c;
+    \definition natural[j: N.Nat^][f: Left.maps j]:
+      onMap (N.Nat^::succ j) (Left.stepMap j f) = Right.stepMap j (onMap j f) := At[j := j].mapNatural f;
+    \definition naturalClass[j: N.Nat^][c: Left.classes j]:
+      onClass (N.Nat^::succ j) (Left.step j c) = Right.step j (onClass j c) := At[j := j].classNatural c;
+    \import stable_thom_spaces.Stable[].Sequential[Stage := Left.maps, step := Left.stepMap] \as LeftMaps;
+    \import stable_thom_spaces.Stable[].Sequential[Stage := Right.maps, step := Right.stepMap] \as RightMaps;
+    \import LeftMaps.Natural[Other := Right.maps, otherStep := Right.stepMap, transform := onMap, naturalStep := natural] \as Iterate;
+    \definition repeated[i, d: N.Nat^][f: Left.maps i]:
+      onMap (Nat.add i d) (LeftMaps.walk i d f) = RightMaps.walk i d (onMap i f) := Iterate.onWalk i d f;
+    \definition toStable[j: N.Nat^][c: Left.classes j]: Right.Carrier := Right.ofStage j (onClass j c);
+    \definition adjacentOnMap[j: N.Nat^][f: Left.maps j]:
+      toStable j (Left.class j f) = toStable (N.Nat^::succ j) (Left.step j (Left.class j f)) :=
+      eq_reason_in!{Right.Carrier _
+        "=" _ "by" { congr!{{Right.classes j} Right.Carrier} (Right.ofStage j) _ _ (At[j := j].onClass f) }
+        "=" _ "by" { Right.next j (onMap j f) }
+        "=" _ "by" { congr!{{Right.maps (N.Nat^::succ j)} Right.Carrier} (Right.ofMap (N.Nat^::succ j)) _ _
+          (sym!{{Right.maps (N.Nat^::succ j)}} _ _ (natural j f)) }
+        "=" _ "by" { congr!{{Right.classes (N.Nat^::succ j)} Right.Carrier} (Right.ofStage (N.Nat^::succ j)) _ _
+          (sym!{{Right.classes (N.Nat^::succ j)}} _ _ (At[j := N.Nat^::succ j].onClass (Left.stepMap j f))) }
+        "=" _ "by" { congr!{{Left.classes (N.Nat^::succ j)} Right.Carrier} (toStable (N.Nat^::succ j)) _ _ (Left.naturalStep j f) }
+      };
+    \definition adjacent[j: N.Nat^]: \forall (c: Left.classes j) ->
+      toStable j c = toStable (N.Nat^::succ j) (Left.step j c) :=
+      Left.Stage[n := j].induction (\fun (c: Left.classes j) => toStable j c = toStable (N.Nat^::succ j) (Left.step j c)) (adjacentOnMap j);
+    \import Left.Descend[Target := Right.Carrier, stageMap := toStable, agreesNext := adjacent] \as Stable;
+    \definition stable: Left.Carrier -> Right.Carrier := Stable.map;
+    \definition onStableMap[j: N.Nat^][f: Left.maps j]: stable (Left.ofMap j f) = Right.ofMap j (onMap j f) :=
+      trans!{Right.Carrier} _ _ _ (Stable.onStage j (Left.class j f))
+        (congr!{{Right.classes j} Right.Carrier} (Right.ofStage j) _ _ (At[j := j].onClass f));
+  }
+}

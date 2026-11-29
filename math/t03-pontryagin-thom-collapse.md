@@ -398,6 +398,34 @@ parameters, with the same oriented bases as the frame recursion.
 [RankLineExchange.Orientation](../libs/topology/pontryagin_thom_collapse/src/RankLineExchange/Orientation.ref)
 [RankOrientationIteration](../libs/topology/pontryagin_thom_collapse/src/RankOrientationIteration.ref)
 
+## Repeated rank steps on pointed maps
+
+An orthogonal change of ambient coordinates extends across a trailing
+line by the identity on that line. The finite unoriented and oriented
+Thom maps commute with the actual T02 rank step after suspending the
+original change. On disk representatives the two paths have the same
+normal projector and vector. In the oriented case the two extended
+decoders also give the same orientation coefficient. Thom and
+suspension quotient induction gives equality of the pointed maps,
+including the collapsed basepoint.
+[Unoriented square](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/RankStep/Square.ref)
+[Oriented square](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/RankStep/Oriented/Square.ref)
+
+Postcomposition by the extended coordinate changes commutes with any
+finite number of actual T02 sphere rank steps. The sphere comparison
+uses the checked successor homeomorphism at every stage. The resulting
+maps on pointed homotopy classes descend through the sequential stable
+quotient and compute on the original sphere-map representatives.
+[Iteration](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/Iteration.ref)
+[Oriented iteration](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/Iteration/Oriented.ref)
+[Stable comparison](../libs/topology/pontryagin_thom_collapse/src/SpectrumComparison.ref)
+
+For the oriented one-line exchange the pointed map is the T02 oriented
+rank step followed by this Thom coordinate change. Reading its disk
+representative in the transported leading-line frame gives the
+previously computed factor \((-1)^k\).
+[Oriented rank-line exchange](../libs/topology/pontryagin_thom_collapse/src/RankLineExchange/Oriented.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -410,9 +438,10 @@ parameters, with the same oriented bases as the frame recursion.
 - Compare the collapse maps of the identified common-slice embeddings
   with the original chosen collapses after iterated one-coordinate
   stabilization. The block exchange acts on the source spheres and
-  finite target stages. Prove compatibility of the full pointed
-  comparisons with repeated rank steps, and identify the action of the
-  source-sphere exchange and the target permutation on stable classes.
+  finite target stages. Combine the stable target comparisons with
+  the source-sphere exchange, the rank-index reindexings, and the
+  common collar collapse comparison to identify the stable classes
+  of the original collapse maps.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
