@@ -14,7 +14,6 @@ defines its orthogonal complement in the pulled-back bundle.
 | `Complex.Over.Complement` and `Real.Over.Complement` | Classifying map of the rank-reduced complement |
 | `Complex.Flags` and `Real.Flags` | Iterated projectivizations with an ordered list of tautological lines |
 | `Complex.Flags.Splitting` and `Real.Flags.Splitting` | Indexed line bundles and the orthogonal decomposition of the pulled-back projector |
-| `Complex.Flags.Splitting.For.External` and `Real.Flags.Splitting.For.External` | Bundle isomorphism to the iterated external direct sum of the indexed line bundles |
 | `Incidence.BaseChange` | Maps under continuous base change, with the composition law |
 | `ProductStep` and `BoxAttachment` | Lift a base cell against a fiber cell when a trivialization over the characteristic disk is supplied |
 | `CellSequence.Native` and `CellSequence.fullType` | Convert a native finite CW complex to an attachment sequence and obtain finite CW type from such a sequence |
@@ -43,10 +42,8 @@ the whole flag projection.
 
 Over the flag space, the continuous rank-one projectors give the line
 bundles and sum to the pulled-back projector with pairwise orthogonal
-ranges. `External.directSum` is the right-associated sum of those line
-bundles in flag order, ending in the zero bundle. `External.isomorphism`
-gives the linear bundle maps and both inverse laws, and
-`External.homeomorphism` gives the resulting maps of total spaces.
+ranges. The explicit isomorphism with the iterated external direct sum
+remains open.
 
 Run the package checker from the repository root.
 
