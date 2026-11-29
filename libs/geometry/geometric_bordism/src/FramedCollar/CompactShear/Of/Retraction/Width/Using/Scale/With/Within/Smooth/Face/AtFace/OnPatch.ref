@@ -1,0 +1,82 @@
+\import \parent.\parent.Atlas[] \as Geometry;
+\import Models.Chart[M := Product.Point, space := Product.topology] \as ProductCharts;
+\import Product.In[c := Motion.baseChart, d := Motion.timeChart] \as ProductChart;
+\import boundary_manifolds.Dimension[n := n].Chart[M := Base.manifold.Point, space := Base.manifold.space] \as BaseCharts;
+\definition included: Open.Included patch.domain Geometry.chart.image :=
+  \fun (u: Vectors.Vector)(member: _) => Geometry.inputIncluded u (patch.included u member);
+\import manifold_gluing.ChartRestriction[n := dimension].On[M := Product.manifold].Of[c := Geometry.chart].Within[
+  U := patch.domain, included := included] \as InputChart;
+\definition region: \Pow window.Point := { q: window.Point \where \In[Product.Point] InputChart.domain q };
+\definition open: WindowSpace.IsOpenIn window.space region :=
+  ProductSpace.Subspace[S := narrow].traceOpen Product.topology InputChart.domain InputChart.domainOpen;
+\definition localPoint[q: window.Point][inside: WindowSpace.Member region q]: InputChart.Point :=
+  \into[Product.Point](q, InputChart.domain) \by { inside };
+\definition coordinate[q: window.Point][inside: WindowSpace.Member region q]: Model.Carrier Geometry.chart.constraints domain :=
+  \into[Open.Carrier domain](Open.inclusion patch.domain domain patch.included (InputChart.coordinate (localPoint q inside)),
+    Model.region Geometry.chart.constraints domain) \by {
+      \bysub(Open.Carrier patch.domain, Model.region Geometry.chart.constraints patch.domain, InputChart.coordinate (localPoint q inside))
+  };
+\definition atPoint[q: window.Point][inside: WindowSpace.Member region q]:
+  Geometry.point (coordinate q inside) = (q \of Product.Point) :=
+  trans!{{Product.Point}} _ _ _
+    (congr!{{Model.Carrier Geometry.chart.constraints Geometry.chart.image} {Product.Point}}
+      (\fun (u: Model.Carrier Geometry.chart.constraints Geometry.chart.image) => ProductCharts.point Geometry.chart u) _ _
+      (Model.equality Geometry.chart.constraints Geometry.chart.image (Geometry.onAtlas (coordinate q inside))
+        (ProductCharts.coordinate Geometry.chart (InputChart.old (localPoint q inside))) (\refl(coordinate q inside \of Vectors.Vector))))
+    (ProductCharts.pointCoordinate Geometry.chart (InputChart.old (localPoint q inside)));
+\definition time[q: window.Point][inside: WindowSpace.Member region q]: (coordinate q inside) Jets.normal = Time.value (Product.second q) :=
+  congr!{{Product.Point} {S.Real}} (\fun (p: Product.Point) => Time.value (Product.second p)) _ _ (atPoint q inside);
+\definition narrowEnough[q: window.Point][inside: WindowSpace.Member region q]: R.Lt ((coordinate q inside) Jets.normal) width.radius :=
+  R.ltReplaceLeft (Time.value (Product.second q)) ((coordinate q inside) Jets.normal) width.radius (sym!{{S.Real}} _ _ (time q inside)) (\bysub(Product.Point, narrow, q));
+\definition sameInput[q: window.Point][inside: WindowSpace.Member region q]:
+  Geometry.sample (coordinate q inside) (narrowEnough q inside) = q :=
+  boundary_manifolds.Refinement[A := Product.Point].equality narrow (Geometry.sample (coordinate q inside) (narrowEnough q inside)) q (atPoint q inside);
+\definition forwardValue[q: window.Point][inside: WindowSpace.Member region q]: ProductCharts.LocalPoint Geometry.chart :=
+  Geometry.target (coordinate q inside) (narrowEnough q inside);
+\definition applied[q: window.Point][inside: WindowSpace.Member region q]:
+  (forwardValue q inside \of Product.Point) = smoothMap.apply q :=
+  congr!{{window.Point} {Product.Point}} smoothMap.apply _ _ (sameInput q inside);
+\definition rawImage[q: window.Point][inside: WindowSpace.Member region q]:
+  (Calculus.apply patch.domain patch.target patch.change.forward (InputChart.coordinate (localPoint q inside)) \of Vectors.Vector) =
+  (ProductCharts.coordinate Geometry.chart (forwardValue q inside) \of Vectors.Vector) :=
+  trans!{{Vectors.Vector}} _ _ _ (patch.forward (InputChart.coordinate (localPoint q inside)))
+    (sym!{{Vectors.Vector}} _ _ (Geometry.coordinate (coordinate q inside) (narrowEnough q inside)));
+\definition injective[q, r: window.Point][left: WindowSpace.Member region q][right: WindowSpace.Member region r]
+  [same: smoothMap.apply q = smoothMap.apply r]: q = r := \block {
+  \let one: Open.Carrier patch.domain := InputChart.coordinate (localPoint q left) \then
+  \let two: Open.Carrier patch.domain := InputChart.coordinate (localPoint r right) \then
+  \let coordinateEqual: Calculus.apply patch.domain patch.target patch.change.forward one =
+      Calculus.apply patch.domain patch.target patch.change.forward two :=
+    boundary_manifolds.Refinement[A := Vectors.Vector].equality patch.target.points (Calculus.apply patch.domain patch.target patch.change.forward one) (Calculus.apply patch.domain patch.target patch.change.forward two)
+      (trans!{{Vectors.Vector}} _ _ _ (rawImage q left)
+        (trans!{{Vectors.Vector}} _ _ _
+          (congr!{{ProductCharts.LocalPoint Geometry.chart} {Vectors.Vector}}
+            (\fun (x: ProductCharts.LocalPoint Geometry.chart) => ProductCharts.coordinate Geometry.chart x) _ _
+            (boundary_manifolds.Refinement[A := Product.Point].equality Geometry.chart.domain (forwardValue q left) (forwardValue r right)
+              (trans!{{Product.Point}} _ _ _ (applied q left)
+                (trans!{{Product.Point}} _ _ _ same (sym!{{Product.Point}} _ _ (applied r right))))))
+          (sym!{{Vectors.Vector}} _ _ (rawImage r right)))) \then
+  \let sourceEqual: one = two := trans!{{Open.Carrier patch.domain}} _ _ _ (sym!{{Open.Carrier patch.domain}} _ _ (patch.change.leftInverse one))
+    (trans!{{Open.Carrier patch.domain}} _ _ _
+      (congr!{{Open.Carrier patch.target} {Open.Carrier patch.domain}}
+        (Calculus.apply patch.target patch.domain patch.change.backward) _ _ coordinateEqual) (patch.change.leftInverse two)) \then
+  \return boundary_manifolds.Refinement[A := Product.Point].equality narrow q r
+    (trans!{{Product.Point}} _ _ _ (sym!{{Product.Point}} _ _ (atPoint q left))
+      (trans!{{Product.Point}} _ _ _
+        (congr!{{Model.Carrier Geometry.chart.constraints domain} {Product.Point}} Geometry.point _ _
+          (Model.equality Geometry.chart.constraints domain (coordinate q left) (coordinate r right) sourceEqual))
+        (atPoint r right)))
+};
+\definition neighborhood: InverseNeighborhood := InverseNeighborhood { region := region, open := open, injective := injective };
+\definition face: Base.manifold.Point := Base.forward (OrdinaryBase.point c x);
+\definition original: ProductCharts.LocalPoint Geometry.chart := \into[Product.Point](Displacement.center face, Geometry.chart.domain) \by {
+  Logic.And[_, _]::# (\bysub(B.Point, c.domain, OrdinaryBase.point c x)) (\refl(Time.zero))
+};
+\definition originalCoordinate: (ProductCharts.coordinate Geometry.chart original \of Vectors.Vector) = (center \of Vectors.Vector) :=
+  congr!{{BaseVectors.Vector} {Vectors.Vector}}
+    (\fun (v: BaseVectors.Vector) => Blocks.join v Time.zero) _ _ (OrdinaryBase.Of[chart := c].coordinatePoint x);
+\definition contains: WindowSpace.Member region (zero face) :=
+  InputChart.containsFrom original (\idelim (center \of Vectors.Vector) = (ProductCharts.coordinate Geometry.chart original \of Vectors.Vector)
+    \with z: Vectors.Vector => \In[Vectors.Vector] patch.domain.points z \by {
+      base: patch.contains, equality: sym!{{Vectors.Vector}} _ _ originalCoordinate
+    });
