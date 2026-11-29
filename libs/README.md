@@ -151,6 +151,7 @@ Use `real.Analysis` for shared numerical lemmas, `Def` / `Prop` to separate oper
 | [topology/singular/low_degree](topology/singular/low_degree/README.md) | `singular_low_degree` | Path-choice chain normalization and first cohomology of products |
 | [topology/spheres](topology/spheres/README.md) | `sphere_maps` | Sphere orientations, reflection and circle integer-power degrees |
 | [topology/examples/cohomology](topology/examples/cohomology/README.md) | `cohomology_models` | Empty/contractible/sphere computations and relative-theory examples |
+| [topology/projective_bundle_cohomology](topology/projective_bundle_cohomology/README.md) | `projective_bundle_cohomology` | Projectivizations of real and complex projector families, local charts, and cohomology comparisons |
 | [topology/examples/finite_models](topology/examples/finite_models/README.md) | `cohomology_examples` | Finite graphs, torus, real projective plane: groups/products/induced maps |
 | [topology/examples/cap](topology/examples/cap/README.md) | `cap_models` | Point, relative cross-product and connecting-map examples |
 | [topology/examples/cells](topology/examples/cells/README.md) | `cell_spaces` | Group completion, homotopy, quotient/cell, matrix, finite-space and simplex examples |

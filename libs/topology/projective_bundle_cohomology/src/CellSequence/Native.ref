@@ -1,0 +1,66 @@
+\import std.Data[].List[] \as Lists;
+\import std.Logic[].Classical[] \as Classical;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.congr;
+\use Eq.trans;
+\use Logic.either;
+\import N.Basic[].Prop[] \as Order;
+\import algebraic_topology.CW[A := X] \as Cells;
+\import singular_cellular.On[A := X, source := space, complex := complex].Filtration[] \as Filtration;
+\definition Included[cells: Cells.Cells]: \Prop := \forall (c: Cells.CellData) -> Cells.CellMember cells c -> Cells.CellMember complex.cells c;
+\structure Witness[k: N.Nat^, family: Cells.Cells, x: X]: \Set := {
+  cell: Cells.CellData, member: Cells.CellMember family cell,
+  dimension: cell.dimension = k, contains: \In[X] (Cells.InteriorImage cell) x
+};
+\definition Stage[k: N.Nat^][family: Cells.Cells]: \Pow X := { x: X \where Logic.Or[\In[X] (Filtration.subset k) x, \exists Witness[k, family, x]] };
+\module Extend(k: N.Nat^, cell: Cells.CellData, rest: Cells.Cells, included: Included (Lists.List[Cells.CellData]::cons cell rest));
+\definition empty: Cells.Cells := Lists.List[Cells.CellData]::nil;
+\definition emptyEqual[k: N.Nat^]: Stage k empty = Filtration.subset k :=
+  \axiom:setext(Stage k empty, Filtration.subset k,
+    (\fun (x: X)(h: \In[X] (Stage k empty) x) => either!{h {\In[X] (Filtration.subset k) x}
+      {\fun (low: \In[X] (Filtration.subset k) x) => low}
+      {\fun (w: \exists Witness[k, empty, x]) => \block {
+        \takefrom other: Witness[k, empty, x] \by w \then
+        \return Logic.falseElim (\In[X] (Filtration.subset k) x) other.member
+      }}
+    }), (\fun (x: X)(h: \In[X] (Filtration.subset k) x) => Logic.Or[_, _]::left h));
+\definition Property[k: N.Nat^][family: Cells.Cells]: \Prop :=
+  Included family -> \exists Sequence[Filtration.subset k] (Stage k family);
+\definition layer[k: N.Nat^]: \forall (family: Cells.Cells) -> Property k family :=
+  \induction (family: Cells.Cells) \return Property k family \with {
+    | nil: \fun (inclusion: Included empty) =>
+      \idelim Filtration.subset k = Stage k empty \with S: \Pow X => \exists Sequence[Filtration.subset k] S \by {
+        base: \exact(Sequence[Filtration.subset k]::empty, Sequence[Filtration.subset k] (Filtration.subset k)),
+        equality: sym!{{\Pow X}} _ _ (emptyEqual k)
+      }
+    | cons: \fun (cell: Cells.CellData)(rest: Cells.Cells)(previous: Property k rest)
+      (included: Included (Lists.List[Cells.CellData]::cons cell rest)) => \block {
+        \takefrom sequence: Sequence[Filtration.subset k] (Stage k rest) \by previous (\fun (c: Cells.CellData)(m: Cells.CellMember rest c) =>
+          included c (Logic.Or[_, _]::right m)) \then
+        \return Extend[k := k, cell := cell, rest := rest, included := included].theorem sequence
+      }
+  };
+\module Overall(k: N.Nat^);
+\definition filtration: \forall (k: N.Nat^) -> \exists Sequence[Total.Empty] (Filtration.subset k) :=
+  \induction (k: N.Nat^) \return \exists Sequence[Total.Empty] (Filtration.subset k) \with {
+    | zero: \idelim Total.Empty = Filtration.subset N.Nat^::zero \with S: \Pow X => \exists Sequence[Total.Empty] S \by {
+      base: \exact(Sequence[Total.Empty]::empty, Sequence[Total.Empty] Total.Empty),
+      equality: sym!{{\Pow X}} _ _ Filtration.empty
+    }
+    | succ: \fun (k: N.Nat^)(previous: \exists Sequence[Total.Empty] (Filtration.subset k)) => \block {
+      \takefrom before: Sequence[Total.Empty] (Filtration.subset k) \by previous \then
+      \takefrom next: Sequence[Filtration.subset k] (Stage k complex.cells) \by layer k complex.cells (\fun (c: Cells.CellData)(m: Cells.CellMember complex.cells c) => m) \then
+      \let glued: Sequence[Total.Empty] (Stage k complex.cells) := append Total.Empty (Filtration.subset k) before (Stage k complex.cells) next \then
+      \let result: \exists Sequence[Total.Empty] (Filtration.subset (N.Nat^::succ k)) :=
+        \idelim Stage k complex.cells = Filtration.subset (N.Nat^::succ k) \with S: \Pow X => \exists Sequence[Total.Empty] S \by {
+          base: \exact(glued, Sequence[Total.Empty] (Stage k complex.cells)), equality: Overall[k := k].equal
+        } \then
+      \return result
+    }
+  };
+\definition height: N.Nat^ := Filtration.Exhaustion[].height complex.cells;
+\definition exists: \exists Sequence[Total.Empty] Total.Whole :=
+  \idelim Filtration.subset height = Total.Whole \with S: \Pow X => \exists Sequence[Total.Empty] S \by {
+    base: filtration height, equality: Filtration.Exhaustion[].full
+  };
