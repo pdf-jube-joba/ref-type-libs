@@ -1,0 +1,97 @@
+\import Sections.Operations[] \as Operations;
+\import Fourier.Transform[].Identities[] \as TransformLaws;
+\import Fourier.Kernel[].Differentiation[xi := Coordinates.negPoint xi] \as KernelDiff;
+\import KernelDiff.Line[a := x, i := i] \as KernelLine;
+\import fourier_schwartz.ComplexCalculus[] \as Calculus;
+\import fourier_schwartz.Phase[] \as Rotation;
+\import Complex.Prop[] \as ComplexLaws;
+\import calculus.Real[].Derivative[].Def[] \as Derivative;
+\import calculus.Real[].Derivative[].Operations[] \as DerivativeOps;
+\definition sample: Sections.Profile := profile data.real data.imaginary xi;
+\definition horizontal: Sections.Profile := Sections.spatial sample i;
+\definition vertical: Sections.Profile := Operations.derivative sample i;
+\import Sections.SpatialAt[p := sample, xi := xi] \as FrequencyDerivative;
+\definition point[t: Real.Real]: Point := Coordinates.replace x i t;
+\definition fourier[t: Real.Real]: Complex.Complex := Sections.frequency sample (point t) xi;
+\definition fourierPartial[t: Real.Real]: Complex.Complex := Sections.frequency horizontal (point t) xi;
+\definition verticalValue[t: Real.Real]: Complex.Complex := Sections.frequency vertical (point t) xi;
+\import Analysis.Section[U := Open.whole, f := (\fun (y: Open.Carrier Open.whole) => Complex.re (Sections.frequency sample y xi)), a := Whole.point x, i := i] \as RealSection;
+\import Analysis.Section[U := Open.whole, f := (\fun (y: Open.Carrier Open.whole) => Complex.im (Sections.frequency sample y xi)), a := Whole.point x, i := i] \as ImaginarySection;
+\definition realDerivative[t: Real.Real]: Derivative.HasDerivativeAt (\fun (s: Real.Real) => Complex.re (fourier s)) t (Complex.re (fourierPartial t)) :=
+  DerivativeOps.localDerivative RealSection.value (\fun (s: Real.Real) => Complex.re (fourier s)) t (Complex.re (fourierPartial t))
+    Real.one Product.onePositive (\fun (s: Real.Real)(near: _) => RealSection.agreement s (Whole.point (point s)) (\refl(point s)))
+    (RealSection.derivativeAt t (Whole.point (point t)) (Complex.re (fourierPartial t)) (\refl(point t))
+      (FrequencyDerivative.real i (Whole.point (point t))));
+\definition imaginaryDerivative[t: Real.Real]: Derivative.HasDerivativeAt (\fun (s: Real.Real) => Complex.im (fourier s)) t (Complex.im (fourierPartial t)) :=
+  DerivativeOps.localDerivative ImaginarySection.value (\fun (s: Real.Real) => Complex.im (fourier s)) t (Complex.im (fourierPartial t))
+    Real.one Product.onePositive (\fun (s: Real.Real)(near: _) => ImaginarySection.agreement s (Whole.point (point s)) (\refl(point s)))
+    (ImaginarySection.derivativeAt t (Whole.point (point t)) (Complex.im (fourierPartial t)) (\refl(point t))
+      (FrequencyDerivative.imaginary i (Whole.point (point t))));
+\definition fourierDerivative[t: Real.Real]: Calculus.HasDerivativeAt fourier t (fourierPartial t) :=
+  Calculus.DerivativeLaws[fourier, t, fourierPartial t] { real := realDerivative t, imaginary := imaginaryDerivative t };
+\definition phaseDerivative[t: Real.Real]: Complex.Complex := KernelDiff.coefficient (point t) i;
+\definition verticalTransform[t: Real.Real]:
+  verticalValue t = C.scale (xi i) (Rotation.rotate (fourier t)) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Fourier.Complex[].Function Complex.Complex}
+      (\fun (f: Fourier.Complex[].Function) => Fourier.Transform[].function f xi) _ _
+      (Operations.derivativeFiber sample i (point t)))
+    (TransformLaws.spatialDerivative (Sections.fiber sample (point t)) xi i);
+\definition phaseCoefficient[t: Real.Real]:
+  phaseDerivative t = C.scale (xi i) (Rotation.rotate (KernelLine.function t)) :=
+  congr!{Real.Real Complex.Complex} (\fun (a: Real.Real) => C.scale a (Rotation.rotate (KernelLine.function t))) _ _
+    (Laws.negInvolutive (xi i));
+\definition exchangeRotation[a, b: Complex.Complex]: C.mul a (Rotation.rotate b) = C.mul (Rotation.rotate a) b :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul a) (Rotation.rotate b) (C.mul C.i b) (sym!{Complex.Complex} _ _ (Rotation.rotateAsProduct b)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAssoc a C.i b) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v b) _ _ (ComplexLaws.mulComm a C.i) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v b) _ _ (Rotation.rotateAsProduct a) }
+  };
+\definition phaseTerm[t: Real.Real]: C.mul (fourier t) (phaseDerivative t) = C.mul (verticalValue t) (KernelLine.function t) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (fourier t)) _ _ (phaseCoefficient t) }
+    "=" _ "by" { Scalars.scaleRight (xi i) (fourier t) (Rotation.rotate (KernelLine.function t)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (xi i)) _ _ (exchangeRotation (fourier t) (KernelLine.function t)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.scaleMulLeft (xi i) (Rotation.rotate (fourier t)) (KernelLine.function t)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v (KernelLine.function t)) _ _
+      (sym!{Complex.Complex} _ _ (verticalTransform t)) }
+  };
+\definition coefficient[t: Real.Real]:
+  C.add (C.mul (fourierPartial t) (KernelLine.function t)) (C.mul (fourier t) (phaseDerivative t)) =
+    phased next.real next.imaginary (point t) xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add (C.mul (fourierPartial t) (KernelLine.function t))) _ _ (phaseTerm t) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAddRight (fourierPartial t) (verticalValue t) (KernelLine.function t)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v (KernelLine.function t)) _ _
+      (sym!{Complex.Complex} _ _ (Operations.addTransform horizontal vertical (point t) xi)) }
+  };
+\definition complexDerivative[t: Real.Real]:
+  Calculus.HasDerivativeAt (\fun (s: Real.Real) => phased data.real data.imaginary (point s) xi) t
+    (phased next.real next.imaginary (point t) xi) :=
+  \idelim C.add (C.mul (fourierPartial t) (KernelLine.function t)) (C.mul (fourier t) (phaseDerivative t)) =
+    phased next.real next.imaginary (point t) xi \with w: Complex.Complex =>
+      Calculus.HasDerivativeAt (\fun (s: Real.Real) => phased data.real data.imaginary (point s) xi) t w \by {
+      base: Calculus.product fourier KernelLine.function t (fourierPartial t) (phaseDerivative t)
+        (fourierDerivative t) (KernelLine.derivative t), equality: coefficient t
+    };
+\definition projectDerivative[t: Real.Real]: \forall (p: Frequency.Component) ->
+  Derivative.HasDerivativeAt (\fun (s: Real.Real) => Frequency.project p (phased data.real data.imaginary (point s) xi)) t
+    (Frequency.project p (phased next.real next.imaginary (point t) xi)) :=
+  \induction (p: Frequency.Component) \return
+    Derivative.HasDerivativeAt (\fun (s: Real.Real) => Frequency.project p (phased data.real data.imaginary (point s) xi)) t
+      (Frequency.project p (phased next.real next.imaginary (point t) xi)) \with {
+        | real: (complexDerivative t).real
+        | imaginary: (complexDerivative t).imaginary
+      };
+\definition derivative[p: Frequency.Component][t: Real.Real]:
+  Derivative.HasDerivativeAt (\fun (s: Real.Real) => representative p (point s) xi) t (Target.representative p (point t) xi) :=
+  \idelim Frequency.project p (phased next.real next.imaginary (point t) xi) = Target.representative p (point t) xi
+    \with v: Real.Real => Derivative.HasDerivativeAt (\fun (s: Real.Real) => representative p (point s) xi) t v \by {
+      base: DerivativeOps.localDerivative
+        (\fun (s: Real.Real) => Frequency.project p (phased data.real data.imaginary (point s) xi))
+        (\fun (s: Real.Real) => representative p (point s) xi) t
+        (Frequency.project p (phased next.real next.imaginary (point t) xi)) Real.one Product.onePositive
+        (\fun (s: Real.Real)(near: _) => sym!{Real.Real} _ _ (Evaluate.componentValue p (point s) xi)) (projectDerivative t p),
+      equality: sym!{Real.Real} _ _ (TargetEvaluation.componentValue p (point t) xi)
+    };
