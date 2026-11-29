@@ -1,0 +1,46 @@
+\definition realWave: Fourier.Function := Reconstruction.realKernel (Coordinates.negPoint eta);
+\definition imaginaryWave: Fourier.Function := Reconstruction.imaginaryKernel (Coordinates.negPoint eta);
+\import WholeTests.SmoothRegular[f := realWave, smooth := Reconstruction.smoothLaw realWave] \as RealCrop;
+\import WholeTests.SmoothRegular[f := imaginaryWave, smooth := Reconstruction.smoothLaw imaginaryWave] \as ImaginaryCrop;
+\definition realTest: Tests.Test := RealCrop.function (Reconstruction.wholeTest window);
+\definition imaginaryTest: Tests.Test := ImaginaryCrop.function (Reconstruction.wholeTest window);
+\definition realSupport: Sets.Subset (Bumps.support realTest) (Bumps.support window) :=
+  RealCrop.support (Reconstruction.wholeTest window);
+\definition imaginarySupport: Sets.Subset (Bumps.support imaginaryTest) (Bumps.support window) :=
+  ImaginaryCrop.support (Reconstruction.wholeTest window);
+\definition asRealInput[f: Tests.Test]: Schwartz.Function := Inputs.lift (Inputs.ComplexTest {
+  realPart := Reconstruction.wholeTest f,
+  imaginaryPart := Reconstruction.wholeTest TestOps.zero,
+});
+\definition realInput: Schwartz.Function := asRealInput realTest;
+\definition imaginaryInput: Schwartz.Function := asRealInput imaginaryTest;
+\definition combined: Schwartz.Function := Combine.combine realInput imaginaryInput;
+\definition waveValue[y: Point]: Schwartz.value combined y =
+  C.mul (Schwartz.value base y) (Kernel.value y (Coordinates.negPoint eta)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Combine.valueAt realInput imaginaryInput y }
+    "=" _ "by" { Combine.realParts (realTest y) (imaginaryTest y) }
+    "=" _ "by" { ComplexLaws.ext _ _
+      (trans!{Real.Real} _ _ _ (RealCrop.inside (Reconstruction.wholeTest window) (Whole.point y))
+        (Laws.fieldMulComm (Fourier.value realWave y) (window y)))
+      (trans!{Real.Real} _ _ _ (ImaginaryCrop.inside (Reconstruction.wholeTest window) (Whole.point y))
+        (Laws.fieldMulComm (Fourier.value imaginaryWave y) (window y))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.realProduct (window y) (Kernel.value y (Coordinates.negPoint eta))) }
+  };
+\definition cancelModulation[y, xi: Point]:
+  C.mul (Kernel.value y (Coordinates.negPoint eta)) (Kernel.value y (frequency eta xi)) = Kernel.value y xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _
+      (Kernel.symmetric y (Coordinates.negPoint eta)) (Kernel.symmetric y (frequency eta xi)) }
+    "=" _ "by" { Kernel.translate eta xi y }
+    "=" _ "by" { Kernel.symmetric xi y }
+  };
+\definition transformShift[xi: Point]: Transform.function combined (frequency eta xi) = spectrum xi :=
+  IntegralLaws.integralPointwise
+    (Integral.section (Integrability.complex combined) (frequency eta xi))
+    (Integral.section (Integrability.complex base) xi)
+    (\fun (y: Point) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z (Kernel.value y (frequency eta xi))) _ _ (waveValue y) }
+      "=" _ "by" { ComplexLaws.mulAssoc (Schwartz.value base y) (Kernel.value y (Coordinates.negPoint eta)) (Kernel.value y (frequency eta xi)) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (Schwartz.value base y)) _ _ (cancelModulation y xi) }
+    });
