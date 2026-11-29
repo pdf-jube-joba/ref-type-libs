@@ -1,0 +1,77 @@
+\import \parent.\parent.InChart[c := c] \as Plot;
+\import \parent.Local[c := c] \as Patch;
+\import calculus.Real[].OneDimension[] \as One;
+\import calculus.Blocks[n := One.dimension, m := n] \as Blocks;
+\import calculus.Real[].Multivariable[n := One.dimension] \as Clock;
+\import calculus.Real[].Multivariable[n := n] \as Spatial;
+\import Spatial.Open[] \as ChartOpen;
+\import calculus.Real[].Multivariable[n := Blocks.dimension] \as Joint;
+\import Joint.Open[] \as Domain;
+\definition Point: \Set := Patch.Point;
+\import TrackSpace.Subspace[S := domains c] \as Subspace;
+\definition topology: topology.Topology[Carrier := Point].Topology := Subspace.topology trackTopology;
+\import topology.Continuity[A := Point, B := Track].Corestriction[S := domains c] \as Inclusion;
+\definition pointContinuous: topology.Continuity[A := Point, B := M.Point].Continuous topology M.space
+  (\fun (p: Point) => point p) :=
+  topology.Composition[A := Point, B := Track, C := M.Point].composeContinuous topology trackTopology M.space
+    (\fun (p: Point) => p \of Track) point (Inclusion.inclusionContinuous trackTopology)
+    (Product.Maps[].secondContinuous Line.topology M.space);
+\definition timeContinuous: metric_spaces.RealFunctions[A := Point].Continuous topology (\fun (p: Point) => time p) :=
+  topology.Composition[A := Point, B := Track, C := R.Real].composeContinuous topology trackTopology Line.topology
+    (\fun (p: Point) => p \of Track) time (Inclusion.inclusionContinuous trackTopology)
+    (Product.Maps[].firstContinuous Line.topology M.space);
+\import topology.Continuity[A := Point, B := M.Point].Corestriction[S := c.domain] \as IntoChart;
+\definition rightContinuous: topology.Continuity[A := Point, B := ChartOpen.Carrier c.image].Continuous
+  topology (Charts.imageTopology c.image) (\fun (p: Point) => Charts.coordinate c (Patch.localPoint p)) :=
+  topology.Composition[A := Point, B := Charts.LocalPoint c, C := ChartOpen.Carrier c.image].composeContinuous
+    topology (Charts.domainTopology c.domain) (Charts.imageTopology c.image) Patch.localPoint (Charts.coordinate c)
+    (IntoChart.corestrictContinuous topology M.space Patch.localPoint pointContinuous)
+    (topology.Homeomorphism[A := Charts.LocalPoint c, B := ChartOpen.Carrier c.image].laws _ _ c.coordinates).forwardContinuous;
+\import topological_algebra.Euclidean[].Dimension[n := One.dimension].Topology[] \as TimeTopology;
+\import topological_algebra.Euclidean[].Dimension[n := n].Topology[] \as SpatialTopology;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Topology[] \as JointTopology;
+\import topological_algebra.Coordinates[K := R.Real, I := One.Index].Universal[A := Point] \as TimeComponents;
+\definition leftContinuous: topology.Continuity[A := Point, B := Clock.Point].Continuous
+  topology TimeTopology.topology (\fun (p: Point) => Patch.timeVector p) :=
+  \fun (U: \Pow Clock.Point)(open: _) =>
+    TimeComponents.continuous topology Line.topology (\fun (p: Point) => Patch.timeVector p)
+      (\fun (_: One.Index) => timeContinuous) U (TimeTopology.metricOpen U open);
+\import topological_algebra.Euclidean[].Blocks[n := One.dimension, m := n].Joining[X := Point] \as Join;
+\import topology.Continuity[A := Point, B := Joint.Point].Corestriction[S := Plot.domain.points] \as IntoPlot;
+\definition coordinatesContinuous: topology.Continuity[A := Point, B := Plot.Point].Continuous
+  topology (Domain.Topology[].Of[U := Plot.domain].topology) Patch.coordinates :=
+  IntoPlot.corestrictContinuous topology JointTopology.topology Patch.coordinates
+    (Join.continuous topology (\fun (p: Point) => Patch.timeVector p) (\fun (p: Point) => Charts.coordinate c (Patch.localPoint p))
+      leftContinuous (topology.Composition[A := Point, B := ChartOpen.Carrier c.image, C := Spatial.Point].composeContinuous
+        topology (Charts.imageTopology c.image) SpatialTopology.topology (\fun (p: Point) => Charts.coordinate c (Patch.localPoint p))
+        (\fun (v: ChartOpen.Carrier c.image) => v \of Spatial.Point) rightContinuous
+        (topology.Continuity[A := ChartOpen.Carrier c.image, B := Spatial.Point].Corestriction[
+          S := c.image.points].inclusionContinuous SpatialTopology.topology)));
+
+\import Domain.Topology[].Of[U := Plot.domain].Continuity[] \as CoordinateContinuity;
+\import linear_algebra.Hermitian[].Over[K := R.Real, field := R.Algebra[].field, scalar := Scalar.scalar].Finite[n := dimension] \as Vectors;
+\import calculus.MatrixFamily[d := Blocks.dimension, p := dimension, q := dimension] \as Projectors;
+\definition entry[i,j: Fin.Fin dimension][u: Plot.Point]: R.Real := (F.projection u).map.apply (Vectors.basis j) i;
+\definition entryOnPlot[i,j: Fin.Fin dimension]: metric_spaces.RealFunctions[A := Plot.Point].Continuous
+  (Domain.Topology[].Of[U := Plot.domain].topology) (entry i j) :=
+  CoordinateContinuity.topological (entry i j) (Domain.Smooth[].Properties[].continuous Plot.domain (entry i j) (Projectors.evaluate Plot.domain (\fun (u: Plot.Point) => (F.projection u).map) F.smooth (Vectors.basis j) i));
+\definition matches[p: Point]: (classify p).map = (F.projection (Patch.coordinates p)).map :=
+  Unique.unique (Base.projection (classify p))
+    (Base.asProjection (F.projection (Patch.coordinates p)).map (F.projection (Patch.coordinates p)).symmetric (F.projection (Patch.coordinates p)).idempotent)
+    (\fun (w: Raw.Vector) => Logic.PropEquiv[_, _] {
+      ltr := \fun (h: _) => (Patch.law p F w).rtl ((fixed p (classify p) w).ltr h),
+      rtl := \fun (h: _) => (fixed p (classify p) w).rtl ((Patch.law p F w).ltr h),
+    });
+\definition formula[i,j: Fin.Fin dimension][p: Point]: entry i j (Patch.coordinates p) = Base.entries (classify p) i j :=
+  congr!{Hermitian.Map R.Real} (\fun (map: Hermitian.Map) => map.apply (Vectors.basis j) i) _ _
+    (sym!{Hermitian.Map} _ _ (matches p));
+\definition entryContinuous[i,j: Fin.Fin dimension]:
+  metric_spaces.RealFunctions[A := Point].Continuous topology (\fun (p: Point) => Base.entries (classify p) i j) :=
+  \idelim (\fun (p: Point) => entry i j (Patch.coordinates p)) = (\fun (p: Point) => Base.entries (classify p) i j)
+    \with f: (Point -> R.Real) => metric_spaces.RealFunctions[A := Point].Continuous topology f \by {
+      base: topology.Composition[A := Point, B := Plot.Point, C := R.Real].composeContinuous
+        topology (Domain.Topology[].Of[U := Plot.domain].topology) Line.topology Patch.coordinates (entry i j)
+        coordinatesContinuous (entryOnPlot i j),
+      equality: \axiom:funext((\fun (p: Point) => entry i j (Patch.coordinates p)),
+        (\fun (p: Point) => Base.entries (classify p) i j), formula i j)
+    };
