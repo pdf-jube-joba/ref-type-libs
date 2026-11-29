@@ -1,0 +1,80 @@
+\import \parent.Orientation[] \as Orientation;
+\definition orthogonal: Start.OrthogonalIsomorphism[beforeDimension] := Start.OrthogonalIsomorphism[beforeDimension] {
+  linear := Orientation.orderedIsomorphism, isometry := Orientation.orderedIsometric,
+};
+\import std.Data[].FinSet[] \as Fin;
+\import std.Data[].Sum[] \as Sum;
+\import Fin.Sum[m := a, n := b] \as Input;
+\import Fin.Sum[m := b, n := a] \as Output;
+\definition input: Input.Index -> Output.Index := \induction (i: Input.Index) \return Output.Index \with {
+  | inl: \fun (x: Fin.Fin a) => Sum.Sum[Fin.Fin b, Fin.Fin a]::inr x
+  | inr: \fun (y: Fin.Fin b) => Sum.Sum[Fin.Fin b, Fin.Fin a]::inl y
+};
+\definition output: Output.Index -> Input.Index := \induction (j: Output.Index) \return Input.Index \with {
+  | inl: \fun (y: Fin.Fin b) => Sum.Sum[Fin.Fin a, Fin.Fin b]::inr y
+  | inr: \fun (x: Fin.Fin a) => Sum.Sum[Fin.Fin a, Fin.Fin b]::inl x
+};
+\definition undo: \forall (i: Input.Index) -> output (input i) = i :=
+  \induction (i: Input.Index) \return output (input i) = i \with {
+    | inl: \fun (x: Fin.Fin a) => \refl(Sum.Sum[Fin.Fin a, Fin.Fin b]::inl x)
+    | inr: \fun (x: Fin.Fin b) => \refl(Sum.Sum[Fin.Fin a, Fin.Fin b]::inr x)
+  };
+\definition redo: \forall (j: Output.Index) -> input (output j) = j :=
+  \induction (j: Output.Index) \return input (output j) = j \with {
+    | inl: \fun (x: Fin.Fin b) => \refl(Sum.Sum[Fin.Fin b, Fin.Fin a]::inl x)
+    | inr: \fun (x: Fin.Fin a) => \refl(Sum.Sum[Fin.Fin b, Fin.Fin a]::inr x)
+  };
+\definition toInput[j: Fin.Fin afterDimension]: Fin.Fin beforeDimension := Input.inflate (output (Output.split j));
+\definition toOutput[i: Fin.Fin beforeDimension]: Fin.Fin afterDimension := Output.inflate (input (Input.split i));
+\definition undoIndex[i: Fin.Fin beforeDimension]: toInput (toOutput i) = i :=
+  eq_reason_in!{{Fin.Fin beforeDimension} _
+    "=" _ "by" { congr!{Output.Index {Fin.Fin beforeDimension}} (\fun (k: Output.Index) => Input.inflate (output k)) _ _
+      (Output.splitInflate (input (Input.split i))) }
+    "=" _ "by" { congr!{Input.Index {Fin.Fin beforeDimension}} Input.inflate _ _ (undo (Input.split i)) }
+    "=" _ "by" { Input.inflateSplit i }
+  };
+\definition redoIndex[j: Fin.Fin afterDimension]: toOutput (toInput j) = j :=
+  eq_reason_in!{{Fin.Fin afterDimension} _
+    "=" _ "by" { congr!{Input.Index {Fin.Fin afterDimension}} (\fun (k: Input.Index) => Output.inflate (input k)) _ _
+      (Input.splitInflate (output (Output.split j))) }
+    "=" _ "by" { congr!{Output.Index {Fin.Fin afterDimension}} Output.inflate _ _ (redo (Output.split j)) }
+    "=" _ "by" { Output.inflateSplit j }
+  };
+\import \root.IndexReindex[a := afterDimension, b := beforeDimension, same := Orientation.dimensionEquality] \as Into;
+\import \root.IndexReindex[a := beforeDimension, b := afterDimension, same := sym!{N.Nat^} afterDimension beforeDimension Orientation.dimensionEquality] \as Out;
+\definition undoCast[j: Fin.Fin afterDimension]: Out.castIndex (Into.castIndex j) = j :=
+  Out.indexEquality (Out.castIndex (Into.castIndex j)) j
+    (trans!{N.Nat^} _ _ _ (Out.indexValue (Into.castIndex j)) (Into.indexValue j));
+\definition redoCast[i: Fin.Fin beforeDimension]: Into.castIndex (Out.castIndex i) = i :=
+  Into.indexEquality (Into.castIndex (Out.castIndex i)) i
+    (trans!{N.Nat^} _ _ _ (Into.indexValue (Out.castIndex i)) (Out.indexValue i));
+\import Fin.Permutations[n := beforeDimension] \as Permutation;
+\definition indices: Permutation.Data := Permutation.Data {
+  forward := \fun (i: Fin.Fin beforeDimension) => toInput (Out.castIndex i),
+  backward := \fun (i: Fin.Fin beforeDimension) => Into.castIndex (toOutput i),
+};
+\definition permutation: Permutation.Permutation :=
+  \into[Permutation.Data](indices, Permutation.Permutation) \by { Permutation.Laws[indices] {
+    leftInverse := \fun (i: Fin.Fin beforeDimension) => trans!{{Fin.Fin beforeDimension}} _ _ _
+      (congr!{{Fin.Fin afterDimension} {Fin.Fin beforeDimension}} Into.castIndex _ _ (redoIndex (Out.castIndex i))) (redoCast i),
+    rightInverse := \fun (i: Fin.Fin beforeDimension) => trans!{{Fin.Fin beforeDimension}} _ _ _
+      (congr!{{Fin.Fin afterDimension} {Fin.Fin beforeDimension}} toInput _ _ (undoCast (toOutput i))) (undoIndex i),
+  } };
+\definition raw[v: Start.Vector]: \forall (j: Fin.Fin afterDimension) -> forward v j = v (toInput j) :=
+  \fun (j: Fin.Fin afterDimension) => \block {
+    \let k: Output.Index := Output.split j \then
+    \let onParts: \forall (l: Output.Index) -> forward v (Output.inflate l) = v (Input.inflate (output l)) :=
+      \induction (l: Output.Index) \return forward v (Output.inflate l) = v (Input.inflate (output l)) \with {
+        | inl: \fun (y: Fin.Fin b) => congr!{Right.Vector R.Real} (\fun (w: Right.Vector) => w y) _ _
+          (After.leftJoin (Before.right v) (Before.left v))
+        | inr: \fun (x: Fin.Fin a) => congr!{Left.Vector R.Real} (\fun (w: Left.Vector) => w x) _ _
+          (After.rightJoin (Before.right v) (Before.left v))
+      } \then
+    \return trans!{R.Real} _ _ _
+      (congr!{{Fin.Fin afterDimension} R.Real} (forward v) _ _ (sym!{{Fin.Fin afterDimension}} _ _ (Output.inflateSplit j))) (onParts k)
+  };
+\definition coordinate[v: Start.Vector][i: Fin.Fin beforeDimension]: orthogonal.linear.forward.apply v i = v (permutation.forward i) :=
+  trans!{R.Real} _ _ _ (Into.coordinate (forward v) (Out.castIndex i) i (Out.indexValue i)) (raw v (Out.castIndex i));
+\module Path(reference: Fin.Fin beforeDimension);
+\module Empty(same: beforeDimension = N.Nat^::zero);
+\module SphereFactor;
