@@ -668,6 +668,31 @@ same class, by the checked equality of the ordered collar endpoints.
 [Rank-tower tail](../libs/topology/pontryagin_thom_collapse/src/RankTower/Shift.ref)
 [Ordered stage and class comparisons](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails.ref)
 
+## Compatibility with ambient enlargement
+
+Fix an extra ambient block of dimension $m$ in the finite T02 targets.
+The ambient map adjoins a zero projector and zero vector in that
+block. The normal rank and the source sphere stay fixed. On a disk
+representative, padding after a Thom isometry $Q$ agrees with applying
+$Q\oplus I_m$ after padding. Both routes send $(P,v)$ to
+$((QPQ^{-1})\oplus 0,(Qv,0))$ and preserve the quotient basepoint.
+
+The ambient maps used in the rank towers also reorder the extra block
+past each new rank line. The block exchange commutes with extending
+the isometry by the identities on both blocks. This gives a square
+at every grade and hence a square on stable classes. Ambient padding
+also commutes with the rank and ambient reindexings and with
+precomposition by the same suspended source alignment.
+
+For the ordered comparison, pad each original tail at its chosen
+cutoff and extend the left and right Thom isometries by the identity
+on the extra block. The two resulting maps of original stable
+classes agree with the old maps followed by the same ambient map
+out of the common tower. In particular, the two chosen collapse
+classes have equal images in the enlarged common tower.
+[Stable Thom isometry square](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom/Iteration/Enlarge/At.ref)
+[Enlarged ordered comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/Enlarge.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
