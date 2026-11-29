@@ -132,6 +132,17 @@ The constant coefficient has degree four and the linear coefficient has
 degree two. Applying uniqueness of the integral projective-bundle
 coefficients gives `c₁ = a + b` and `c₂ = a ∪ b` in their native grades.
 
+## Finite product expansion in integral cohomology
+
+For a finite list of degree-two integral cohomology classes, the
+elementary symmetric recurrence computes a monic polynomial with
+homogeneous coefficients. For (r) factors, the coefficient at
+exponent (i) has degree (2(r-i)). The evaluation theorem expands the
+ordered product of (u-a_i) as the finite sum of those coefficients
+times the corresponding cup powers of (u). Its sign is
+((-1)^{r-i}) at exponent (i), and the relation convention moves
+the nonleading terms to the opposite side.
+
 ## A common finite CW splitting base
 
 For two positive-rank complex projector families over a native finite CW
@@ -147,8 +158,8 @@ are pullbacks of their original classes.
 
 ## Remaining work
 
-Identify the coefficients of the split product in the ordinary
-projective-bundle basis in every rank. Over the common splitting base,
+Transport the finite expansion to the actual split projectivization
+and apply projective-bundle coefficient uniqueness in every rank. Over the common splitting base,
 compare the direct sum projector with the concatenated ordered line
 splitting and identify the Euler classes of the embedded lines.
 Then use naturality and injectivity to descend the Whitney sum formula.
