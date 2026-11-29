@@ -545,6 +545,30 @@ the specified reflection.
 [Based action](../libs/topology/pontryagin_thom_collapse/src/BlockExchange/Normalized/Path/At.ref)
 [Right collapse action](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds/Iteration/SourceAction.ref)
 
+## Transport to a common Thom tower
+
+Appending a block of zero coordinates commutes with the T02 rank step
+through the orthogonal map that exchanges the new normal line with
+that block. On disk representatives the two orders give the same
+ambient vector and orthogonal projector after the exchange. The equality
+preserves the boundary and the basepoint, and hence holds for the
+pointed maps out of the suspension cylinder. Iterating these exchanges
+gives a map on stable classes whose initial stage is the T02 ambient map.
+[Adjacent square](../libs/topology/pontryagin_thom_collapse/src/AmbientPadding/RankSquare.ref)
+[Stable ambient padding](../libs/topology/pontryagin_thom_collapse/src/AmbientPadding/Iteration/From.ref)
+
+For each original collapse, the physical-to-canonical comparison
+identifies its class with the chosen stabilized representative in its
+own rank tower. The endpoint target isometry acts by a checked map of
+rank towers. At the right endpoint the source is also pulled back along
+the sphere exchange. Undoing the graph's leading time coordinate puts
+its zero padding in the trailing position, exactly as in the T02
+ambient map. After the final rank and dimension reindexing, the based
+collar homotopy equates the images of the two canonical representatives
+in this common padded tower.
+[Graph padding comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/TargetTransport.ref)
+[Equality of transported representatives](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/LeftCollapse.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -554,11 +578,10 @@ the specified reflection.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Identify the transported target maps with the canonical rank and
-  ambient steps for the two original classes. In particular, relate
-  graph padding and the target action of the exchange to those steps.
-  This is needed to compare the two original collapse classes in a
-  single stable presentation.
+- Compare the original stable classes before graph padding. Construct
+  a spatial moving collapse in the common ambient dimension, or prove
+  that the relevant common stable-class comparison detects equality
+  after the ambient step.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
