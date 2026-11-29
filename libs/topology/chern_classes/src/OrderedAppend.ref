@@ -1,0 +1,51 @@
+\import std.Data[].Nat[] \as N;
+\import N.Basic[].Def[] \as Nat;
+\import std.Data[].FinSet[] \as Fin;
+\import std.Data[].List[] \as Lists;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.congr;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.eq_reason_in;
+\import projective_bundle_cohomology.Enumeration[A := F] \as Enumeration;
+\module At(m, n: N.Nat^) {
+  \import Fin.Sum[m := m, n := n] \as Cut;
+  \definition whole[f: Fin.Fin Cut.total -> F]: Lists.List[F] := Enumeration.values Cut.total f;
+  \definition left[f: Fin.Fin Cut.total -> F][i: Fin.Fin m]: F := f (Cut.left i);
+  \definition right[f: Fin.Fin Cut.total -> F][i: Fin.Fin n]: F := f (Cut.right i);
+  \definition parts[f: Fin.Fin Cut.total -> F]: Lists.List[F] :=
+    Lists.append F (Enumeration.values m (left f)) (Enumeration.values n (right f));
+}
+\module Extend(m, n: N.Nat^) {
+  \definition k: N.Nat^ := Nat.add n m;
+  \import \parent.At[m := m, n := n] \as Previous;
+  \import \parent.At[m := N.Nat^::succ m, n := n] \as Next;
+  \definition tail[f: Fin.Fin (N.Nat^::succ k) -> F][i: Fin.Fin k]: F := f (Fin.succ k i);
+  \definition head[f: Fin.Fin (N.Nat^::succ k) -> F]: F := f (Fin.zero k);
+  \module For(f: Fin.Fin (N.Nat^::succ k) -> F) {
+    \import Enumeration.Step[k := k, f := f, head := head f, tail := tail f] \as Whole;
+    \import Enumeration.Step[k := m, f := Next.left f, head := head f, tail := Previous.left (tail f)] \as Left;
+    \definition law[previous: Previous.whole (tail f) = Previous.parts (tail f)]:
+      Next.whole f = Next.parts f :=
+      eq_reason_in!{{Lists.List[F]} _
+        "=" _ "by" { Whole.law (\refl(head f)) (\fun (i: Fin.Fin k) => \refl(tail f i)) }
+        "=" _ "by" { congr!{{Lists.List[F]} {Lists.List[F]}} (Lists.List[F]::cons (head f)) _ _ previous }
+        "=" _ "by" { sym!{{Lists.List[F]}} _ _
+          (congr!{{Lists.List[F]} {Lists.List[F]}}
+            (\fun (xs: Lists.List[F]) => Lists.append F xs (Enumeration.values n (Next.right f))) _ _
+            (Left.law (\refl(head f)) (\fun (i: Fin.Fin m) => \refl(Previous.left (tail f) i)))) }
+      };
+  }
+}
+\definition split[n: N.Nat^]: \forall (m: N.Nat^)(f: Fin.Fin (Nat.add n m) -> F) ->
+  At[m := m, n := n].whole f = At[m := m, n := n].parts f :=
+  \induction (m: N.Nat^) \return \forall (f: Fin.Fin (Nat.add n m) -> F) ->
+    At[m := m, n := n].whole f = At[m := m, n := n].parts f \with {
+      | zero: \fun (f: Fin.Fin n -> F) => congr!{{Fin.Fin n -> F} {Lists.List[F]}}
+        (Enumeration.values n) f (At[m := N.Nat^::zero, n := n].right f)
+        (\axiom:funext(f, At[m := N.Nat^::zero, n := n].right f, \fun (i: Fin.Fin n) => \refl(f i)))
+      | succ: \fun (m: N.Nat^)(previous: \forall (f: Fin.Fin (Nat.add n m) -> F) ->
+        At[m := m, n := n].whole f = At[m := m, n := n].parts f)(f: Fin.Fin (N.Nat^::succ (Nat.add n m)) -> F) =>
+        Extend[m := m, n := n].For[f := f].law (previous (Extend[m := m, n := n].tail f))
+    };
+\module Values;
