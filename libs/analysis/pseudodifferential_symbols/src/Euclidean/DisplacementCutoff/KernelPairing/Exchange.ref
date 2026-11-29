@@ -1,0 +1,53 @@
+\import calculus.Maps[n := Blocks.dimension, m := Blocks.dimension] \as CalculusMaps;
+\import Indices.Tuples[A := Real.Real] \as Tuples;
+\import JointOpen.Examples[] \as Examples;
+\import JointSmooth.Derivative[] \as JointDerivative;
+\definition swap[p: JointPoint]: JointPoint := Blocks.join (Blocks.right p) (Blocks.left p);
+\definition coordinateSmooth[j: JointCoordinate]:
+  JointSmooth.SmoothOn JointOpen.whole (\fun (p: JointOpen.Carrier JointOpen.whole) => swap p j) :=
+  (\induction (i: Indices.Index) \return JointSmooth.SmoothOn JointOpen.whole
+    (\fun (p: JointOpen.Carrier JointOpen.whole) => Tuples.evaluate (Blocks.right p) (Blocks.left p) i) \with {
+      | inl: \fun (k: Coordinate) => Examples.projectionSmooth JointOpen.whole (Indices.right k)
+      | inr: \fun (k: Coordinate) => Examples.projectionSmooth JointOpen.whole (Indices.left k)
+    }) (Indices.split j);
+\definition map: CalculusMaps.Map JointOpen.whole JointOpen.whole :=
+  \into[CalculusMaps.Data[JointOpen.whole, JointOpen.whole]](
+    CalculusMaps.Data[JointOpen.whole, JointOpen.whole] { apply := \fun (p: JointOpen.Carrier JointOpen.whole) => JointWhole.point (swap p) },
+    CalculusMaps.Map JointOpen.whole JointOpen.whole) \by {
+      CalculusMaps.Laws[JointOpen.whole, JointOpen.whole,
+        CalculusMaps.Data[JointOpen.whole, JointOpen.whole]::# (\fun (p: JointOpen.Carrier JointOpen.whole) => JointWhole.point (swap p))] {
+          smooth := coordinateSmooth
+        }
+    };
+\definition reverseKernel[p: JointPoint]: Real.Real := kernel (swap p);
+\definition smoothReverse: JointBumps.IsSmooth reverseKernel :=
+  CalculusMaps.Composition[U := JointOpen.whole, V := JointOpen.whole, f := map].smooth
+    (\into[JointOpen.ScalarFunction JointOpen.whole](Restrict.function JointOpen.whole kernel, JointDerivative.Function JointOpen.whole) \by { smooth });
+\import \parent.\parent.KernelPairing[f := u, u := f, kernel := reverseKernel, smooth := smoothReverse] \as Reverse;
+\import \parent.Joint[] \as Direct;
+\import Reverse.Joint[] \as Backward;
+\import \parent.\parent.ProjectedIntegral[h := Reverse.test] \as ReverseProjection;
+\import Fubini.Transpose[f := Direct.value] \as Transpose;
+\definition same[x, y: Point]: Reverse.scalar (Blocks.join y x) = scalar (Blocks.join x y) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Reverse.point y x }
+    "=" { Real.mul (Real.mul (u y) (f x)) (kernel (Blocks.join x y)) } "by" {
+      congr!{JointPoint Real.Real} (\fun (p: JointPoint) => Real.mul (Real.mul (u y) (f x)) (kernel p)) _ _
+        (congr!{Point Point JointPoint} Blocks.join _ _ _ _ (Blocks.rightJoin y x) (Blocks.leftJoin y x)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (kernel (Blocks.join x y))) _ _
+      (Laws.fieldMulComm (u y) (f x)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (point x y) }
+  };
+\definition reverseFamily: Fubini.Family[Transpose.value] := Fubini.Family[Transpose.value] {
+  sections := Backward.family.sections,
+  sectionValues := \fun (y, x: Point) => trans!{Complex.Complex} _ _ _ (Backward.family.sectionValues y x)
+    (congr!{Real.Real Complex.Complex} C.ofReal _ _ (same x y)),
+  outer := Backward.family.outer,
+  outerValues := Backward.family.outerValues,
+};
+\definition reversedTest: JointTests.Test := Reverse.test;
+\definition law: I.integral Projection.outer = I.integral ReverseProjection.outer :=
+  congr!{Complex.Complex Real.Real} Complex.re _ _
+    (trans!{Complex.Complex} _ _ _ (sym!{Complex.Complex} _ _ (Fubini.exchange Direct.value Direct.family))
+      (trans!{Complex.Complex} _ _ _ (sym!{Complex.Complex} _ _ Transpose.integral)
+        (Fubini.exchange Transpose.value reverseFamily)));
