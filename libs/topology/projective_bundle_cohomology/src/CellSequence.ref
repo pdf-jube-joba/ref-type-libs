@@ -1,0 +1,53 @@
+\import std.Data[].Nat[] \as N;
+\import std.Logic[].Proposition[] \as Logic;
+\import topology.Topology[Carrier := X] \as Total;
+\import thom_spaces.Thom[].CWType[] \as CW;
+\definition emptySubset: \Pow X := Total.Empty;
+\definition wholeSubset: \Pow X := Total.Whole;
+\definition Carrier[S: \Pow X]: \Set := Total.Subspace[S := S].CarrierSet;
+\definition include[S: \Pow X][x: Carrier S]: X := x;
+\definition topology[S: \Pow X]: _ := Total.Subspace[S := S].topology space;
+\definition Compact[S: \Pow X]: \Prop := topology.Topology[Carrier := Carrier S].IsCompact (topology S);
+\definition Model[S: \Pow X]: \Set(1) := CW.FiniteType[A := Carrier S, source := topology S].Data;
+\definition Cell[U, V: \Pow X][d: N.Nat^]: \Set :=
+  CW.CellPresentation[A := Carrier U, Y := Carrier V, source := topology U, target := topology V, n := d].Data;
+\structure Step[U, V: \Pow X, d: N.Nat^]: \Set := {
+  cell: Cell U V d,
+  includes: \forall (a: Carrier U) -> include V (cell.original a) = include U a,
+};
+\inductive Sequence[initial: \Pow X]: \forall (terminal: \Pow X) -> \Set :=
+  | empty: Sequence initial
+  | attach: \forall (before, after: \Pow X)(d: N.Nat^) -> Sequence before -> Step[before, after, d] -> Sequence after;
+\definition append[initial, middle: \Pow X][left: Sequence[initial] middle]:
+  \forall (end: \Pow X) -> Sequence[middle] end -> Sequence[initial] end :=
+  \induction (end: \Pow X)(right: Sequence[middle] end) \return Sequence[initial] end \with {
+    | empty: left
+    | attach: \fun (before, after: \Pow X)(d: N.Nat^)(prior: Sequence[middle] before)(previous: Sequence[initial] before)(step: Step[before, after, d]) =>
+      Sequence[initial]::attach before after d previous step
+  };
+\definition Type[S: \Pow X]: \Prop := Logic.And[Compact S, \exists Model S];
+\module Single(U, V: \Pow X, d: N.Nat^, step: Step[U, V, d]);
+\definition finite[initial: \Pow X][start: Type initial]: \forall (end: \Pow X) -> Sequence[initial] end -> Type end :=
+  \induction (end: \Pow X)(sequence: Sequence[initial] end) \return Type end \with {
+    | empty: start
+    | attach: \fun (before, after: \Pow X)(d: N.Nat^)(prior: Sequence[initial] before)(previous: Type before)(step: Step[before, after, d]) =>
+      Single[U := before, V := after, d := d, step := step].finite previous
+  };
+\import \root.CellFiltration[X := X, space := space, separated := separated,
+  stages := \fun (i: N.Nat^) => Total.Empty, dimensions := \fun (i: N.Nat^) => N.Nat^::zero] \as EmptyStage;
+\definition empty[x: Carrier Total.Empty]: Logic.False := \bysub(X, Total.Empty, x);
+\definition fromEmpty[end: \Pow X][sequence: Sequence[Total.Empty] end]: Type end :=
+  finite Total.Empty EmptyStage.FromEmpty[empty := empty].start end sequence;
+\definition intoWhole[x: X]: Carrier Total.Whole := \into[X](x, Total.Whole) \by { \refl(x) };
+\definition whole: topology.Homeomorphism[A := X, B := Carrier Total.Whole].Homeomorphism[space, topology Total.Whole] :=
+  topology.Homeomorphism[A := X, B := Carrier Total.Whole].Homeomorphism[space, topology Total.Whole] {
+    forward := intoWhole, backward := \fun (x: Carrier Total.Whole) => x,
+    leftInverse := \fun (x: X) => \refl(x), rightInverse := \fun (x: Carrier Total.Whole) => \refl(x),
+    forwardContinuous := topology.Continuity[A := X, B := X].Corestriction[S := Total.Whole].corestrictContinuous space space intoWhole
+      (topology.Maps[A := X, B := X].Identity[].continuous space),
+    backwardContinuous := topology.Continuity[A := Carrier Total.Whole, B := X].Corestriction[S := Total.Whole].inclusionContinuous space
+  };
+\definition fullType[sequence: Sequence[Total.Empty] Total.Whole]: CW.CompactType[A := X, source := space].Property :=
+  CW.CompactType[A := X, source := space].Homeomorphic[B := Carrier Total.Whole, target := topology Total.Whole, h := whole]
+    .fromTarget (fromEmpty Total.Whole sequence);
+\module Native(complex: algebraic_topology.CW[A := X].FiniteComplex[space]);

@@ -1,0 +1,87 @@
+\import std.Data[].Nat[] \as Nat;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\use Eq.eq_reason_in;
+\import linear_algebra.Hermitian[].Over[K := K, field := field, scalar := scalar].Finite[n := Nat.Nat^::zero] \as Empty;
+\import std.Data[].List[] \as Lists;
+\import std.Logic[].Proposition[] \as Logic;
+\definition sum[lines: Lists.List[F]][v: Ambient.Vector]: Ambient.Vector :=
+  Lists.foldr F Ambient.Vector
+    (\fun (q: F)(rest: Ambient.Vector) => Coordinates.space.add ((Q q).map.apply v) rest)
+    Coordinates.space.zero lines;
+\import Lists.Membership[A := F] \as InList;
+\use Logic.either;
+\definition Orthogonal[q, r: F]: \Prop :=
+  \forall (v, w: Ambient.Vector) -> Ambient.dot ((Q q).map.apply v) ((Q r).map.apply w) = field.zero;
+\definition AllOrthogonal[q: F][lines: Lists.List[F]]: \Prop :=
+  \forall (r: F) -> InList.Occurs r lines -> Orthogonal q r;
+\definition Pairwise: Lists.List[F] -> \Prop := \induction (lines: Lists.List[F]) \return \Prop \with {
+  | nil: Logic.True
+  | cons: \fun (q: F)(remaining: Lists.List[F])(previous: \Prop) => Logic.And[AllOrthogonal q remaining, previous]
+};
+\structure Certificate[P: Ambient.Projection, lines: Lists.List[F]]: \Prop := {
+  sumLaw: \forall (v: Ambient.Vector) -> sum lines v = P.map.apply v,
+  contained: \forall (q: F) -> InList.Occurs q lines -> included P (Q q),
+  pairwise: Pairwise lines,
+};
+\module Zero(P: Ambient.Projection) {
+  \import Ambient.OnProjection[P := P].Rank[k := Nat.Nat^::zero] \as Rank;
+  \definition zero[rank: Rank.HasRank][v: Ambient.Vector]: P.map.apply v = Coordinates.space.zero := \block {
+    \takefrom basis: Rank.Basis \by rank \then
+    \let u: Empty.Vector := basis.coordinate.apply v \then
+    \let empty: u = Empty.space.zero := Fin.Empty[A := K].unique u Empty.space.zero \then
+    \return eq_reason_in!{Ambient.Vector _
+      "=" _ "by" { sym!{Ambient.Vector} _ _ (basis.reconstruction v) }
+      "=" _ "by" { congr!{Empty.Vector Ambient.Vector} basis.value.apply _ _ empty }
+      "=" _ "by" { basis.value.preservesZero }
+    }
+  };
+
+  \definition formula[rank: Rank.HasRank]: Certificate[P, Lists.List[F]::nil] :=
+    Certificate[P, Lists.List[F]::nil] {
+      sumLaw := \fun (v: Ambient.Vector) => sym!{Ambient.Vector} _ _ (zero rank v),
+      contained := \fun (q: F)(present: Logic.False) => Logic.falseElim _ present,
+      pairwise := Logic.True::intro,
+    };
+}
+
+\module Prepend(P: Ambient.Projection, head: F, tail: Lists.List[F], inside: included P (Q head)) {
+  \import \parent.\parent.Complement[P := P, Q := Q head, inside := inside] \as Difference;
+  \module With(known: Certificate[Difference.projection, tail]) {
+    \definition sumLaw[v: Ambient.Vector]: sum (Lists.List[F]::cons head tail) v = P.map.apply v :=
+      eq_reason_in!{Ambient.Vector _
+        "=" { Coordinates.space.add ((Q head).map.apply v) (Difference.projection.map.apply v) } "by" {
+          congr!{Ambient.Vector Ambient.Vector} (Coordinates.space.add ((Q head).map.apply v)) _ _ (known.sumLaw v)
+        }
+        "=" _ "by" { Difference.splitting v }
+      };
+    \definition containedInParent: \forall (q: F) -> InList.Occurs q tail -> included P (Q q) :=
+      \fun (q: F)(present: InList.Occurs q tail)(v: Ambient.Vector) =>
+      eq_reason_in!{Ambient.Vector _
+        "=" { P.map.apply (Difference.projection.map.apply ((Q q).map.apply v)) } "by" {
+          congr!{Ambient.Vector Ambient.Vector} P.map.apply _ _ (sym!{Ambient.Vector} _ _ (known.contained q present v))
+        }
+        "=" _ "by" { Difference.contains ((Q q).map.apply v) }
+        "=" _ "by" { known.contained q present v }
+      };
+    \definition contained[q: F][present: InList.Occurs q (Lists.List[F]::cons head tail)]: included P (Q q) :=
+      either!{present {included P (Q q)}
+        {\fun (same: q = head) => \idelim head = q \with r: F => included P (Q r) \by {
+          base: inside, equality: sym!{F} _ _ same
+        }}
+        {containedInParent q}
+      };
+    \definition cross: AllOrthogonal head tail :=
+      \fun (q: F)(present: InList.Occurs q tail)(v, w: Ambient.Vector) =>
+        trans!{K} _ _ _
+          (congr!{Ambient.Vector K} (Ambient.dot ((Q head).map.apply v)) _ _
+            (sym!{Ambient.Vector} _ _ (known.contained q present w)))
+          (Difference.orthogonal v ((Q q).map.apply w));
+    \definition result: Certificate[P, Lists.List[F]::cons head tail] :=
+      Certificate[P, Lists.List[F]::cons head tail] {
+        sumLaw := sumLaw, contained := contained, pairwise := Logic.And[_, _]::# cross known.pairwise
+      };
+  }
+}

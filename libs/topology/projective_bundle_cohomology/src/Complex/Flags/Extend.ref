@@ -1,0 +1,101 @@
+\import \root.Complex[ambientDimension := ambientDimension, dimension := k]
+  .Over[X := X, base := base, P := P, continuousP := regular (N.Nat^::succ k) X base P] \as Stage;
+\import Stage.Complement[] \as Remaining;
+\definition next: Family k Stage.Space Stage.topology :=
+  \into[(Stage.Space -> Grassmannian k)](Remaining.map, Family k Stage.Space Stage.topology) \by { Remaining.continuous };
+\definition rest: Tower[Stage.Space, Stage.topology, k, next] := previous Stage.Space Stage.topology next;
+\definition data: Details[Stage.Space, rest.Carrier, Stage.topology, k, next] := details Stage.Space Stage.topology k next rest;
+\definition project[y: rest.Carrier]: X := Stage.projection (data.projection y);
+\definition projectContinuous: _ :=
+  topology.Composition[A := rest.Carrier, B := Stage.Space, C := X].composeContinuous
+    data.topology Stage.topology base data.projection Stage.projection data.continuous Stage.continuous;
+\use Eq.sym;
+\definition head[y: rest.Carrier]: LineModel.Carrier := Stage.classifier (data.projection y);
+\definition headContinuous: _ := topology.Composition[A := rest.Carrier, B := Stage.Space, C := LineModel.Carrier].composeContinuous
+  data.topology Stage.topology LineModel.topology data.projection Stage.classifier data.continuous Stage.classifierContinuous;
+\import Fin.Tuples[A := (rest.Carrier -> LineModel.Carrier)] \as Index;
+\definition classifier: Fin.Fin (N.Nat^::succ k) -> rest.Carrier -> LineModel.Carrier := Index.extend k head data.classifier;
+\definition Regular[f: rest.Carrier -> LineModel.Carrier]: \Prop :=
+  topology.Continuity[A := rest.Carrier, B := LineModel.Carrier].Continuous data.topology LineModel.topology f;
+\definition regularLine: \forall (i: Fin.Fin (N.Nat^::succ k)) -> Regular (classifier i) :=
+  Fin.cases k (\fun (i: Fin.Fin (N.Nat^::succ k)) => Regular (classifier i))
+    (\idelim head = classifier (Fin.zero k) \with f: (rest.Carrier -> LineModel.Carrier) => Regular f \by {
+      base: headContinuous, equality: sym!{{rest.Carrier -> LineModel.Carrier}} _ _ (Index.atZero k head data.classifier)
+    })
+    (\fun (i: Fin.Fin k) => \idelim data.classifier i = classifier (Fin.succ k i) \with f: (rest.Carrier -> LineModel.Carrier) => Regular f \by {
+      base: data.regularLine i, equality: sym!{{rest.Carrier -> LineModel.Carrier}} _ _ (Index.atSuccessor k head data.classifier i)
+    });
+\definition lines[y: rest.Carrier]: LineList := Lists.List[LineModel.Carrier]::cons (Stage.classifier (data.projection y)) (data.lines y);
+\definition listed: \forall (i: Fin.Fin (N.Nat^::succ k))(y: rest.Carrier) -> Members.Occurs (classifier i y) (lines y) :=
+  Fin.cases k (\fun (i: Fin.Fin (N.Nat^::succ k)) => \forall (y: rest.Carrier) -> Members.Occurs (classifier i y) (lines y))
+    (\fun (y: rest.Carrier) => Logic.Or[_, _]::left
+      (congr!{{rest.Carrier -> LineModel.Carrier} {LineModel.Carrier}} (\fun (f: rest.Carrier -> LineModel.Carrier) => f y) _ _ (Index.atZero k head data.classifier)))
+    (\fun (i: Fin.Fin k)(y: rest.Carrier) => Logic.Or[_, _]::right
+      (\idelim data.classifier i = classifier (Fin.succ k i) \with f: (rest.Carrier -> LineModel.Carrier) => Members.Occurs (f y) (data.lines y) \by {
+        base: data.listed i y, equality: sym!{{rest.Carrier -> LineModel.Carrier}} _ _ (Index.atSuccessor k head data.classifier i)
+      }));
+\use Logic.either;
+\use Eq.trans;
+\definition Candidates[y: rest.Carrier][q: LineModel.Carrier]: \Pow (Fin.Fin (N.Nat^::succ k)) :=
+  { i: Fin.Fin (N.Nat^::succ k) \where classifier i y = q };
+\definition Indices[y: rest.Carrier][q: LineModel.Carrier]: \Set :=
+  \Cast[Fin.Fin (N.Nat^::succ k)] (Candidates y q);
+\definition coveredLine[y: rest.Carrier][q: LineModel.Carrier][present: Members.Occurs q (lines y)]: \exists Indices y q :=
+  either!{present {\exists Indices y q}
+    {\fun (same: q = head y) => Logic.existsIntro[Fin.Fin (N.Nat^::succ k), Candidates y q] (Fin.zero k)
+      (trans!{LineModel.Carrier} _ _ _
+        (congr!{{rest.Carrier -> LineModel.Carrier} LineModel.Carrier} (\fun (f: rest.Carrier -> LineModel.Carrier) => f y) _ _ (Index.atZero k head data.classifier))
+        (sym!{LineModel.Carrier} _ _ same))}
+    {\fun (tail: Members.Occurs q (data.lines y)) => \block {
+      \takefrom i: \Cast[Fin.Fin k] ({ i: Fin.Fin k \where data.classifier i y = q }) \by data.coveredLine y q tail \then
+      \let same: data.classifier i y = q := \bysub(Fin.Fin k, { i: Fin.Fin k \where data.classifier i y = q }, i) \then
+      \return Logic.existsIntro[Fin.Fin (N.Nat^::succ k), Candidates y q] (Fin.succ k i)
+        (trans!{LineModel.Carrier} _ _ _
+          (congr!{{rest.Carrier -> LineModel.Carrier} LineModel.Carrier}
+            (\fun (f: rest.Carrier -> LineModel.Carrier) => f y) _ _ (Index.atSuccessor k head data.classifier i)) same)
+    }}
+  };
+\module CellLift(separated: topology.Topology[Carrier := X].IsT2 base) {
+  \import Stage.FiniteCW[separated := separated] \as Projective;
+  \definition exists[sequence: Attachments X base separated]:
+    \exists Attachments rest.Carrier data.topology (data.hausdorff (Stage.hausdorff separated)) := \block {
+    \takefrom lift: Projective.Attachments \by Projective.preserve sequence \then
+    \let result: \exists Attachments rest.Carrier data.topology (data.hausdorff (Stage.hausdorff separated)) :=
+      data.attachments (Stage.hausdorff separated) lift \then
+    \return result
+  };
+}
+\module CohomologyLift(compactBase: topology.Topology[Carrier := X].IsCompact base) {
+  \use Eq.sym;
+  \use Eq.eq_reason_in;
+  \import Stage.Classes[].OnCompact[compactBase := compactBase] \as Section;
+  \import \parent.\parent.Pullback[X := X, Y := rest.Carrier, base := base, target := data.topology, f := project, regularF := projectContinuous] \as Whole;
+  \import \parent.\parent.Pullback[X := X, Y := Stage.Space, base := base, target := Stage.topology, f := Stage.projection, regularF := Stage.continuous] \as First;
+  \import \parent.\parent.Pullback[X := Stage.Space, Y := rest.Carrier, base := Stage.topology, target := data.topology,
+    f := data.projection, regularF := data.continuous] \as Last;
+  \import singular_products.Cochains[A := X, source := base, R := I.Int^, ring := Integers.commutativeRing] \as Theory;
+  \import singular_cohomology.Maps[A := rest.Carrier, B := Stage.Space, source := data.topology, target := Stage.topology]
+    .Composition[C := X, final := base].Coefficients[M := Theory.integerCoefficients] \as Compose;
+  \definition law[p: N.Nat^][a: Whole.Domain p]: Whole.map p a = Last.map p (First.map p a) :=
+    Compose.onCohomology data.projection data.continuous Stage.projection Stage.continuous p a;
+  \definition injective: Whole.Injective := \fun (p: N.Nat^)(a, b: Whole.Domain p)(same: Whole.map p a = Whole.map p b) =>
+    Section.At[p := p].injective a b (data.pullbackInjective (Stage.compact compactBase) p (First.map p a) (First.map p b)
+      (eq_reason_in!{{Whole.Codomain p} _
+        "=" _ "by" { sym!{{Whole.Codomain p}} _ _ (law p a) }
+        "=" _ "by" { same }
+        "=" _ "by" { law p b }
+      }));
+}
+\module SplitAt(y: rest.Carrier);
+\definition tower: Tower[X, base, N.Nat^::succ k, P] :=
+  pack X rest.Carrier base (N.Nat^::succ k) P (Details[X, rest.Carrier, base, N.Nat^::succ k, P] {
+    topology := data.topology, projection := project, continuous := projectContinuous,
+    compact := \fun (compact: topology.Topology[Carrier := X].IsCompact base) => data.compact (Stage.compact compact),
+    hausdorff := \fun (hausdorff: topology.Topology[Carrier := X].IsT2 base) => data.hausdorff (Stage.hausdorff hausdorff),
+    attachments := \fun (separated: topology.Topology[Carrier := X].IsT2 base) => CellLift[separated := separated].exists,
+    pullbackInjective := \fun (compact: topology.Topology[Carrier := X].IsCompact base) => CohomologyLift[compactBase := compact].injective,
+    classifier := classifier, regularLine := regularLine,
+    lines := lines, listed := listed, coveredLine := coveredLine,
+    length := \fun (y: rest.Carrier) => congr!{N.Nat^ N.Nat^} N.Nat^::succ _ _ (data.length y),
+    decomposition := \fun (y: rest.Carrier) => SplitAt[y := y].result
+  });
