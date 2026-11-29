@@ -1,0 +1,119 @@
+\import Product.InCharts[c := c, d := timeChart] \as ProductChart;
+\definition sourceChart: SeamTransport.OldChart := \into[SourceCharts.Chart](ProductChart.total, Source.manifold.atlas.charts) \by {
+  SourceFiber.member ProductChart.total
+};
+\import Differential.At[x := source, c := sourceChart, contains := SourceFiber.contains ProductChart.total,
+  member := seamMember sourceChart] \as SeamFrame;
+\import SourceFiber.ChartIsomorphism[chart := SeamFrame.left] \as SourceCoordinates;
+\import TargetFiber.ChartIsomorphism[chart := SeamFrame.right] \as TargetCoordinates;
+\import Linear.Coordinates[I := Fin.Fin Orientations.dimension] \as Coordinates;
+\import Linear.Linear[V := Coordinates.Vector, W := SourceFiber.Vector, source := Coordinates.space, target := SourceFiber.space].Composition[
+  U := TargetFiber.Vector, domain := TargetFiber.space] \as Decode;
+\definition back: Linear.Linear[V := TargetFiber.Vector, W := SourceFiber.Vector, source := TargetFiber.space, target := SourceFiber.space].Map :=
+  Decode.compose SourceCoordinates.backward TargetCoordinates.forward;
+\definition inverse[v: SourceFiber.Vector]: back.apply (D.value.apply v) = v :=
+  trans!{{SourceFiber.Vector}} _ _ _
+    (congr!{{Coordinates.Vector} {SourceFiber.Vector}} SourceCoordinates.backward.apply _ _ (SeamFrame.coordinates v))
+    (SourceFiber.Coordinate[chart := SeamFrame.left].encodeDecode v);
+\import Linear.Multilinear[V := TargetFiber.Vector, space := TargetFiber.space].Alternating[] \as Forms;
+\import Forms.Precomposition[W := SourceFiber.Vector, target := SourceFiber.space] \as Pull;
+\definition volume[omega: MiddleForms.Orientation]: GluedForms.Form point :=
+  Pull.precompose Orientations.degree back (sourceForm omega);
+\import SourceTuples.Mapping[B := TargetFiber.Vector] \as MapTuples;
+\definition evaluates[omega: MiddleForms.Orientation][u: Fin.Fin Orientations.degree -> SourceFiber.Vector]:
+  volume omega (\fun (i: Fin.Fin Orientations.degree) => D.value.apply (u i)) = sourceForm omega u :=
+  congr!{{Fin.Fin Orientations.degree -> SourceFiber.Vector} {S.Real}} (sourceForm omega) _ _
+    (\axiom:funext((\fun (i: Fin.Fin Orientations.degree) => back.apply (D.value.apply (u i))), u,
+      \fun (i: Fin.Fin Orientations.degree) => inverse (u i)));
+\definition inwardPositive[omega: MiddleForms.Orientation][u: Arguments]:
+  volume omega (TargetTuples.extend n positiveNormal (\fun (i: Fin.Fin n) => marked (u i))) = S.neg (reference omega u) :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { congr!{{Fin.Fin Orientations.degree -> TargetFiber.Vector} {S.Real}} (volume omega) _ _
+      (sym!{{Fin.Fin Orientations.degree -> TargetFiber.Vector}} _ _
+        (MapTuples.extendMap n D.value.apply vertical (\fun (i: Fin.Fin n) => horizontal (u i)))) }
+    "=" _ "by" { evaluates omega (SourceTuples.extend n vertical (\fun (i: Fin.Fin n) => horizontal (u i))) }
+    "=" _ "by" { sourceValue omega u }
+  };
+\import manifold_gluing.BoundarySigns[n := n].On[V := TargetFiber.Vector, space := TargetFiber.space] \as Signs;
+\definition outgoingTrace[omega: MiddleForms.Orientation][u: Arguments]: S.Real :=
+  Signs.outward (volume omega) positiveNormal (\fun (i: Fin.Fin n) => marked (u i));
+\definition incomingTrace[omega: MiddleForms.Orientation][u: Arguments]: S.Real :=
+  Signs.outward (volume omega) negativeNormal (\fun (i: Fin.Fin n) => marked (u i));
+\definition outgoingValue[omega: MiddleForms.Orientation][u: Arguments]: outgoingTrace omega u = reference omega u :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { Signs.normalOppositeValue (volume omega) positiveNormal (\fun (i: Fin.Fin n) => marked (u i)) }
+    "=" _ "by" { congr!{{S.Real} {S.Real}} S.neg _ _ (inwardPositive omega u) }
+    "=" _ "by" { Laws.negInvolutive (reference omega u) }
+  };
+\import Linear.Laws[V := TargetFiber.Vector, space := TargetFiber.space] \as TargetLaws;
+\definition negNeg: TargetFiber.space.neg negativeNormal = positiveNormal :=
+  TargetLaws.cancelLeft negativeNormal _ _
+    (trans!{{TargetFiber.Vector}} _ _ _
+      (TargetLaws.comm negativeNormal (TargetFiber.space.neg negativeNormal))
+      (trans!{{TargetFiber.Vector}} _ _ _
+        (TargetLaws.inverseLeft negativeNormal)
+        (sym!{{TargetFiber.Vector}} _ _ (TargetLaws.inverseLeft positiveNormal))));
+\definition incomingValue[omega: MiddleForms.Orientation][u: Arguments]: incomingTrace omega u = S.neg (reference omega u) :=
+  trans!{{S.Real}} _ _ _
+    (congr!{{TargetFiber.Vector} {S.Real}}
+      (\fun (v: TargetFiber.Vector) => volume omega (TargetTuples.extend n v (\fun (i: Fin.Fin n) => marked (u i)))) _ _ negNeg)
+    (inwardPositive omega u);
+\import \root.PositiveRescaling[].On[A := Arguments] \as Scale;
+\import LeftEnd.Point[x := b] \as LeftMark;
+\import RightEnd.Point[x := b] \as RightMark;
+\import Orientations.On[W := W].With[cover := leftCover].At[b := LeftSeam.boundaryValue b] \as LeftInduction;
+\import Orientations.On[W := V].With[cover := rightCover].At[b := RightSeam.boundaryValue b] \as RightInduction;
+\import boundary_manifolds.Tangent[n := Orientations.dimension].On[M := W].At[x := LeftSeam.apply b] \as LeftFiber;
+\import boundary_manifolds.Tangent[n := Orientations.dimension].On[M := V].At[x := RightSeam.apply b] \as RightFiber;
+\import \parent.Curves[] \as CollarPaths;
+\definition outgoingCollarTrace[omega: MiddleForms.Orientation][u: Arguments]: S.Real :=
+  Signs.outward (volume omega) CollarPaths.positiveVelocity (\fun (i: Fin.Fin n) => DSection.value.apply (u i));
+\definition incomingCollarTrace[omega: MiddleForms.Orientation][u: Arguments]: S.Real :=
+  Signs.outward (volume omega) CollarPaths.negativeVelocity (\fun (i: Fin.Fin n) => DSection.value.apply (u i));
+\definition outgoingCollarValue[omega: MiddleForms.Orientation][u: Arguments]: outgoingCollarTrace omega u = reference omega u :=
+  trans!{{S.Real}} _ _ _
+    (congr!{{TargetFiber.Vector} {Fin.Fin n -> TargetFiber.Vector} {S.Real}} (Signs.outward (volume omega)) _ _ _ _
+      CollarPaths.positiveDirection
+      (\axiom:funext((\fun (i: Fin.Fin n) => DSection.value.apply (u i)), (\fun (i: Fin.Fin n) => marked (u i)),
+        \fun (i: Fin.Fin n) => markingDerivative (u i))))
+    (outgoingValue omega u);
+\definition incomingCollarValue[omega: MiddleForms.Orientation][u: Arguments]: incomingCollarTrace omega u = S.neg (reference omega u) :=
+  trans!{{S.Real}} _ _ _
+    (congr!{{TargetFiber.Vector} {Fin.Fin n -> TargetFiber.Vector} {S.Real}} (Signs.outward (volume omega)) _ _ _ _
+      CollarPaths.negativeDirection
+      (\axiom:funext((\fun (i: Fin.Fin n) => DSection.value.apply (u i)), (\fun (i: Fin.Fin n) => marked (u i)),
+        \fun (i: Fin.Fin n) => markingDerivative (u i))))
+    (incomingValue omega u);
+\definition matchesOutgoing[omega: MiddleForms.Orientation][alpha: LeftForms.Volume]
+  [orientation: LeftMark.outgoing omega (LeftRays.ofVolume alpha)][w: LeftFiber.Vector][inward: LeftInduction.Inward w]:
+  Scale.Same (outgoingCollarTrace omega) (LeftMark.evaluation (LeftMark.contraction alpha w inward)) :=
+  \idelim reference omega = outgoingCollarTrace omega \with f: Scale.Evaluation =>
+    Scale.Same f (LeftMark.evaluation (LeftMark.contraction alpha w inward)) \by {
+      base: LeftMark.contractionMatches alpha w inward (reference omega) orientation,
+      equality: \axiom:funext(reference omega, outgoingCollarTrace omega, \fun (u: Arguments) => sym!{{S.Real}} _ _ (outgoingCollarValue omega u))
+    };
+\definition matchesIncoming[omega: MiddleForms.Orientation][beta: RightForms.Volume]
+  [orientation: RightMark.incoming omega (RightRays.ofVolume beta)][w: RightFiber.Vector][inward: RightInduction.Inward w]:
+  Scale.Same (incomingCollarTrace omega) (RightMark.evaluation (RightMark.contraction beta w inward)) :=
+  \idelim Scale.negative (reference omega) = incomingCollarTrace omega \with f: Scale.Evaluation =>
+    Scale.Same f (RightMark.evaluation (RightMark.contraction beta w inward)) \by {
+      base: RightMark.contractionMatches beta w inward (Scale.negative (reference omega)) orientation,
+      equality: \axiom:funext(Scale.negative (reference omega), incomingCollarTrace omega, \fun (u: Arguments) => sym!{{S.Real}} _ _ (incomingCollarValue omega u))
+    };
+\definition nonzero[omega: MiddleForms.Orientation]: GluedForms.Nonzero point (volume omega) := \block {
+  \takefrom u: \Cast[MiddleForms.Arguments b] ({ a: MiddleForms.Arguments b \where Logic.Not (MiddleForms.value omega b a = S.zero) })
+    \by (\bysub(differential_forms.Forms[n := n].On[M := N].Form n, MiddleForms.VolumeForms, omega)) b \then
+  \let nonzero: Logic.Not (MiddleForms.value omega b u = S.zero) :=
+    \bysub(MiddleForms.Arguments b, { a: MiddleForms.Arguments b \where Logic.Not (MiddleForms.value omega b a = S.zero) }, u) \then
+  \let args: Arguments := \fun (i: Fin.Fin n) => TangentComparison.isomorphism.backward.apply (u i) \then
+  \let recovers: reference omega args = MiddleForms.value omega b u :=
+    congr!{{MiddleForms.Arguments b} {S.Real}} (MiddleForms.value omega b) _ _
+      (\axiom:funext((\fun (i: Fin.Fin n) => TangentComparison.map.apply (args i)), u,
+        \fun (i: Fin.Fin n) => TangentComparison.isomorphism.rightInverse (u i))) \then
+  \let full: Fin.Fin Orientations.degree -> TargetFiber.Vector :=
+    TargetTuples.extend n (TargetFiber.space.neg positiveNormal) (\fun (i: Fin.Fin n) => marked (args i)) \then
+  \return Logic.existsIntro[Fin.Fin Orientations.degree -> TargetFiber.Vector,
+    { a: Fin.Fin Orientations.degree -> TargetFiber.Vector \where Logic.Not (volume omega a = S.zero) }] full
+    (\fun (zero: volume omega full = S.zero) => nonzero
+      (trans!{{S.Real}} _ _ _ (sym!{{S.Real}} _ _ (trans!{{S.Real}} _ _ _ (outgoingValue omega args) recovers)) zero))
+};
