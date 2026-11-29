@@ -1,0 +1,153 @@
+\import CylinderTangent.At[x := x] \as Tangent;
+\import OriginalTangent.At[x := x] \as Original;
+\import BaseCorner.At[x := Product.first x] \as Left;
+\import TimeCorner.At[x := Product.second x] \as Right;
+\import BaseOrdinary.At[x := Product.first x] \as ClosedTangent;
+\import TimeOrdinary.At[x := Product.second x] \as LineTangent;
+\import BaseTangent.At[x := Product.first x] \as BaseComparison;
+\import TimeTangent.At[x := Product.second x] \as TimeComparison;
+\import ProductTangent.At[x := x] \as Split;
+\import Backward.At[f := Normal.backward, x := x] \as ToProduct;
+\import Forward.At[f := Normal.forward, x := x] \as ToNormalized;
+\import manifold_gluing.ProductMaps[n := n, m := One.dimension].Of[M := Base.manifold, N := Interval.manifold] \as Projections;
+\import boundary_manifolds.Differential[n := dimension, m := n].Between[M := Product.manifold, N := Base.manifold].At[
+  f := Projections.First[].map, x := x] \as First;
+\import boundary_manifolds.Differential[n := dimension, m := One.dimension].Between[M := Product.manifold, N := Interval.manifold].At[
+  f := Projections.Second[].map, x := x] \as Second;
+\definition standard: LineTangent.Chart := \into[manifolds.Dimension[n := One.dimension].Chart[M := LineDisk.ambient.Point, space := LineDisk.ambient.space].Chart](
+  LineDisk.standard, LineTangent.Chart) \by {
+    LineTangent.ChartLaws[LineDisk.standard] {
+      member := \bysub(manifolds.Dimension[n := One.dimension].Chart[M := LineDisk.ambient.Point, space := LineDisk.ambient.space].Chart,
+        LineDisk.ambient.atlas.charts, LineDisk.standard),
+      contains := \refl(Product.second x),
+    }
+  };
+\import LineTangent.ChartIsomorphism[chart := standard] \as Standard;
+\import Spaces.Linear[V := Original.Vector, W := Left.Vector, source := Original.space, target := Left.space].Composition[
+  U := Tangent.Vector, domain := Tangent.space] \as ToBase;
+\import Spaces.Linear[V := Original.Vector, W := Right.Vector, source := Original.space, target := Right.space].Composition[
+  U := Tangent.Vector, domain := Tangent.space] \as ToTime;
+\import Spaces.Linear[V := Left.Vector, W := ClosedTangent.Vector, source := Left.space, target := ClosedTangent.space].Composition[
+  U := Tangent.Vector, domain := Tangent.space] \as ToOrdinary;
+\import Spaces.Linear[V := Right.Vector, W := LineTangent.Vector, source := Right.space, target := LineTangent.space].Composition[
+  U := Tangent.Vector, domain := Tangent.space] \as ToLine;
+\import Spaces.Linear[V := LineTangent.Vector, W := LineVectors.Vector, source := LineTangent.space, target := LineVectors.space].Composition[
+  U := Tangent.Vector, domain := Tangent.space] \as ToCoordinate;
+\import Spaces.Linear[V := Tangent.Vector, W := ClosedTangent.Vector, source := Tangent.space, target := ClosedTangent.space] \as BaseMaps;
+\import Spaces.Linear[V := Tangent.Vector, W := LineVectors.Vector, source := Tangent.space, target := LineVectors.space] \as TimeMaps;
+\definition baseMap: BaseMaps.Map := ToOrdinary.compose BaseComparison.map (ToBase.compose First.value ToProduct.value);
+\definition timeMap: TimeMaps.Map := ToCoordinate.compose Standard.forward
+  (ToLine.compose TimeComparison.map (ToTime.compose Second.value ToProduct.value));
+\definition toProduct: Spaces.Linear[V := Tangent.Vector, W := Original.Vector, source := Tangent.space, target := Original.space].Map := ToProduct.value;
+\definition toNormalized: Spaces.Linear[V := Original.Vector, W := Tangent.Vector, source := Original.space, target := Tangent.space].Map := ToNormalized.value;
+\definition time[v: Tangent.Vector]: R.Real := timeMap.apply v One.index;
+
+\import Spaces.Multilinear[V := Tangent.Vector, space := Tangent.space].Alternating[] \as Alternating;
+\import Alternating.Precomposition[W := ClosedTangent.Vector, target := ClosedTangent.space] \as Pullback;
+\import BoundaryForms.TimeProduct[V := Tangent.Vector, space := Tangent.space] \as ProductForms;
+\definition lifted[omega: BaseVolume.Orientation]: Alternating.Form n :=
+  Pullback.precompose n baseMap (Values.value omega (Product.first x));
+\definition volume[omega: BaseVolume.Orientation]: CylinderForm x := ProductForms.Of[dt := timeMap, omega := lifted omega].form;
+\import Fin.Tuples[A := Tangent.Vector] \as Tuples;
+\definition evaluates[omega: BaseVolume.Orientation][v: Tangent.Vector][u: Fin.Fin n -> Tangent.Vector]
+  [tangent: \forall (i: Fin.Fin n) -> time (u i) = R.zero]:
+  volume omega (Tuples.extend n v u) = R.mul (time v) (BaseVolume.value omega (Product.first x) (\fun (i: Fin.Fin n) => baseMap.apply (u i))) :=
+  ProductForms.Of[dt := timeMap, omega := lifted omega].evaluates v u tangent;
+
+\definition fromPair[a: ClosedTangent.Vector][t: LineVectors.Vector]: Tangent.Vector :=
+  ToNormalized.value.apply (Split.pair (BaseComparison.isomorphism.backward.apply a)
+    (TimeComparison.isomorphism.backward.apply (Standard.backward.apply t)));
+\import Equality.Transport[A := Product.Point] \as PointTransport;
+\definition pairProduct[a: ClosedTangent.Vector][t: LineVectors.Vector]:
+  ToProduct.value.apply (fromPair a t) = Split.pair (BaseComparison.isomorphism.backward.apply a)
+    (TimeComparison.isomorphism.backward.apply (Standard.backward.apply t)) :=
+  \block {
+    \let v: Original.Vector := Split.pair (BaseComparison.isomorphism.backward.apply a)
+      (TimeComparison.isomorphism.backward.apply (Standard.backward.apply t)) \then
+    \return trans!{{Original.Vector}} _ _ _
+      (sym!{{Original.Vector}} _ _ (PointTransport.castRefl OriginalTangent.Vector x (ToProduct.value.apply (ToNormalized.value.apply v))))
+      (NormalizationInverse.At[x := x].leftInverse v)
+  };
+\definition firstPair[a: ClosedTangent.Vector][t: LineVectors.Vector]: baseMap.apply (fromPair a t) = a :=
+  eq_reason_in!{{ClosedTangent.Vector} _
+    "=" _ "by" { congr!{{Original.Vector} {ClosedTangent.Vector}} (\fun (v: Original.Vector) => BaseComparison.map.apply (Split.first v)) _ _ (pairProduct a t) }
+    "=" _ "by" { congr!{{Left.Vector} {ClosedTangent.Vector}} BaseComparison.map.apply _ _
+      (Split.firstPair (BaseComparison.isomorphism.backward.apply a) (TimeComparison.isomorphism.backward.apply (Standard.backward.apply t))) }
+    "=" _ "by" { (BaseComparison.isomorphism).rightInverse a }
+  };
+\definition secondPair[a: ClosedTangent.Vector][t: LineVectors.Vector]: timeMap.apply (fromPair a t) = t :=
+  eq_reason_in!{{LineVectors.Vector} _
+    "=" _ "by" { congr!{{Original.Vector} {LineVectors.Vector}} (\fun (v: Original.Vector) => Standard.forward.apply (TimeComparison.map.apply (Split.second v))) _ _ (pairProduct a t) }
+    "=" _ "by" { congr!{{Right.Vector} {LineVectors.Vector}} (\fun (v: Right.Vector) => Standard.forward.apply (TimeComparison.map.apply v)) _ _
+      (Split.secondPair (BaseComparison.isomorphism.backward.apply a) (TimeComparison.isomorphism.backward.apply (Standard.backward.apply t))) }
+    "=" _ "by" { congr!{{LineTangent.Vector} {LineVectors.Vector}} Standard.forward.apply _ _
+      ((TimeComparison.isomorphism).rightInverse (Standard.backward.apply t)) }
+    "=" _ "by" { (Standard.isomorphism).rightInverse t }
+  };
+\definition unitTime: LineVectors.Vector := \fun (i: One.Index) => R.one;
+\definition normal: Tangent.Vector := fromPair ClosedTangent.space.zero unitTime;
+\definition normalTime: time normal = R.one :=
+  congr!{{LineVectors.Vector} R.Real} (\fun (a: LineVectors.Vector) => a One.index) _ _
+    (secondPair ClosedTangent.space.zero unitTime);
+\definition horizontal[v: ClosedTangent.Vector]: Tangent.Vector := fromPair v LineVectors.origin;
+\definition horizontalTime[v: ClosedTangent.Vector]: time (horizontal v) = R.zero :=
+  congr!{{LineVectors.Vector} R.Real} (\fun (a: LineVectors.Vector) => a One.index) _ _ (secondPair v LineVectors.origin);
+\definition nonzero[omega: BaseVolume.Orientation]: Nonzero x (volume omega) := \block {
+  \let p: M.Point := Product.first x \then
+  \let nonvanishing: BaseVolume.Nonvanishing omega := \bysub(differential_forms.Forms[n := n].On[M := M].Form n, BaseVolume.VolumeForms, omega) \then
+  \takefrom u: \Cast[BaseVolume.Arguments p] ({ u: BaseVolume.Arguments p \where Logic.Not (BaseVolume.value omega p u = R.zero) }) \by nonvanishing p \then
+  \let good: Logic.Not (BaseVolume.value omega p u = R.zero) :=
+    \bysub(BaseVolume.Arguments p, { u: BaseVolume.Arguments p \where Logic.Not (BaseVolume.value omega p u = R.zero) }, u) \then
+  \let tail: Fin.Fin n -> Tangent.Vector := \fun (i: Fin.Fin n) => horizontal (u i) \then
+  \let args: Fin.Fin BoundaryForms.degree -> Tangent.Vector := Tuples.extend n normal tail \then
+  \let formula: volume omega args = BaseVolume.value omega p u := eq_reason_in!{{R.Real} _
+    "=" _ "by" { evaluates omega normal tail (\fun (i: Fin.Fin n) => horizontalTime (u i)) }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.mul _ _ _ _ normalTime
+      (congr!{{BaseVolume.Arguments p} R.Real} (BaseVolume.value omega p) _ _
+        (\axiom:funext((\fun (i: Fin.Fin n) => baseMap.apply (tail i)), u,
+          \fun (i: Fin.Fin n) => firstPair (u i) LineVectors.origin))) }
+    "=" _ "by" { Laws.fieldMulOneLeft (BaseVolume.value omega p u) }
+  } \then
+  \return Logic.existsIntro[Fin.Fin BoundaryForms.degree -> Tangent.Vector,
+    { args: Fin.Fin BoundaryForms.degree -> Tangent.Vector \where Logic.Not (volume omega args = R.zero) }]
+    args (\fun (zero: _) => good (trans!{{R.Real}} _ _ _ (sym!{{R.Real}} _ _ formula) zero))
+};
+
+\definition baseOnPair[v: Tangent.Vector][a: Left.Vector][b: Right.Vector]
+  [pair: toProduct.apply v = Split.pair a b]: baseMap.apply v = BaseComparison.map.apply a :=
+  congr!{{Left.Vector} {ClosedTangent.Vector}} BaseComparison.map.apply _ _
+    (trans!{{Left.Vector}} _ _ _ (congr!{{Original.Vector} {Left.Vector}} Split.first _ _ pair) (Split.firstPair a b));
+\definition timeOnHorizontal[v: Tangent.Vector][a: Left.Vector]
+  [pair: toProduct.apply v = Split.pair a Right.space.zero]: time v = R.zero :=
+  eq_reason_in!{{R.Real} _
+    "=" _ "by" { congr!{{Right.Vector} R.Real}
+      (\fun (w: Right.Vector) => Standard.forward.apply (TimeComparison.map.apply w) One.index) _ _
+      (trans!{{Right.Vector}} _ _ _ (congr!{{Original.Vector} {Right.Vector}} Split.second _ _ pair) (Split.secondPair a Right.space.zero)) }
+    "=" _ "by" { congr!{{LineTangent.Vector} R.Real}
+      (\fun (w: LineTangent.Vector) => Standard.forward.apply w One.index) _ _ TimeComparison.map.preservesZero }
+    "=" _ "by" { congr!{{LineVectors.Vector} R.Real} (\fun (w: LineVectors.Vector) => w One.index) _ _ Standard.forward.preservesZero }
+  };
+
+\module LineNormal;
+\module BoundaryNormal;
+
+\import \root.PositiveRescaling[].On[A := Fin.Fin n -> ClosedTangent.Vector] \as ClosedScale;
+\import \root.PositiveRescaling[].On[A := Fin.Fin BoundaryForms.degree -> Tangent.Vector] \as CylinderScale;
+\import Alternating.At[k := n] \as LiftedForms;
+\definition respects[omega, eta: BaseVolume.Orientation][same: ClosedScale.Same
+  (BaseVolume.value omega (Product.first x)) (BaseVolume.value eta (Product.first x))]:
+  CylinderScale.Same (volume omega) (volume eta) := \block {
+  \let p: M.Point := Product.first x \then
+  \takefrom a: \Cast[R.Real] ({ r: R.Real \where ClosedScale.LawsFor (BaseVolume.value omega p) (BaseVolume.value eta p) r }) \by same \then
+  \let scaling: ClosedScale.LawsFor (BaseVolume.value omega p) (BaseVolume.value eta p) a :=
+    ClosedScale.decompose (BaseVolume.value omega p) (BaseVolume.value eta p) a \then
+  \let scaled: lifted eta = LiftedForms.scale a (lifted omega) :=
+    LiftedForms.ext (lifted eta) (LiftedForms.scale a (lifted omega))
+      (\fun (u: Fin.Fin n -> Tangent.Vector) => scaling.right (\fun (i: Fin.Fin n) => baseMap.apply (u i))) \then
+  \return CylinderScale.byFactor (volume omega) (volume eta) a scaling.left
+    (\fun (u: Fin.Fin BoundaryForms.degree -> Tangent.Vector) => trans!{{R.Real}} _ _ _
+      (congr!{{Alternating.Form n} R.Real}
+        (\fun (theta: Alternating.Form n) => ProductForms.Of[dt := timeMap, omega := theta].form u) _ _ scaled)
+      (congr!{{CylinderForm x} R.Real} (\fun (theta: CylinderForm x) => theta u) _ _
+        (ProductForms.scalar timeMap (lifted omega) a)))
+};

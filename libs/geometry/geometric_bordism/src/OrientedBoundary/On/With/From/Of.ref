@@ -1,0 +1,96 @@
+\import Faces.Of[face := face] \as Marking;
+\module Point(x: Corners.manifold.Point) {
+  \import Tangent.At[x := x] \as Source;
+  \import Comparison.At[x := x] \as Ordinary;
+  \definition Arguments: \Set := Fin.Fin n -> Source.Vector;
+  \definition image: Inclusion.manifold.Point := Marking.boundaryValue x;
+  \import boundary_manifolds.Differential[n := n, m := n].Between[M := Corners.manifold, N := Inclusion.manifold].At[
+    f := Marking.boundaryMap, x := x] \as Derivative;
+  \import \root.OrientedBoundary[n := n].On[W := W].With[cover := cover].At[b := image] \as Target;
+  \import BoundaryRays.End[b := image] \as End;
+  \import \root.PositiveRescaling[].On[A := Arguments] \as Scale;
+  \definition reference[omega: Closed.Orientation][u: Arguments]: S.Real :=
+    Closed.value omega x (\fun (i: Fin.Fin n) => Ordinary.map.apply (u i));
+  \definition evaluation[beta: Target.Volume][u: Arguments]: S.Real :=
+    beta (\fun (i: Fin.Fin n) => Derivative.value.apply (u i));
+  \definition Matches[expected: Scale.Evaluation][a: AmbientRays.Orientation]: \Prop :=
+    \exists (beta: Target.Volume \where Logic.And[Target.ray beta = End.at a, Scale.Same expected (evaluation beta)]);
+  \definition changesSign[expected: Scale.Evaluation][a: AmbientRays.Orientation]
+    [match: Matches expected a]: Matches (Scale.negative expected) (AmbientRays.reverse a) := \block {
+    \takefrom beta: \Cast[Target.Volume] ({ b: Target.Volume \where Logic.And[Target.ray b = End.at a, Scale.Same expected (evaluation b)] }) \by match \then
+    \let law: Logic.And[Target.ray beta = End.at a, Scale.Same expected (evaluation beta)] :=
+      \bysub(Target.Volume, { b: Target.Volume \where Logic.And[Target.ray b = End.at a, Scale.Same expected (evaluation b)] }, beta) \then
+    \let opposite: Target.Volume := Target.Opposite[].volume beta \then
+    \let ray: Target.ray opposite = End.at (AmbientRays.reverse a) := eq_reason_in!{{Target.Orientation} _
+      "=" _ "by" { sym!{{Target.Orientation}} _ _ (Target.Opposite[].onVolume beta) }
+      "=" _ "by" { congr!{{Target.Orientation} {Target.Orientation}} Target.Opposite[].reverse _ _ law.left }
+      "=" _ "by" { sym!{{Target.Orientation}} _ _ (End.reverses a) }
+    } \then
+    \let equivalent: Scale.Same (Scale.negative expected) (evaluation opposite) :=
+      \idelim Scale.negative (evaluation beta) = evaluation opposite
+        \with actual: Scale.Evaluation => Scale.Same (Scale.negative expected) actual \by {
+          base: Scale.negates expected (evaluation beta) law.right,
+          equality: \axiom:funext(Scale.negative (evaluation beta), evaluation opposite, \fun (u: Arguments) =>
+            sym!{{S.Real}} _ _ (Target.Opposite[].value beta (\fun (i: Fin.Fin n) => Derivative.value.apply (u i))))
+        } \then
+    \return Logic.existsIntro[Target.Volume,
+      { b: Target.Volume \where Logic.And[Target.ray b = End.at (AmbientRays.reverse a),
+        Scale.Same (Scale.negative expected) (evaluation b)] }] opposite (Logic.And[_, _]::# ray equivalent)
+  };
+  \definition incoming[omega: Closed.Orientation][a: AmbientRays.Orientation]: \Prop := Matches (Scale.negative (reference omega)) a;
+  \definition outgoing[omega: Closed.Orientation][a: AmbientRays.Orientation]: \Prop := Matches (reference omega) a;
+  \definition oppositeIncoming[omega: Closed.Orientation][a: AmbientRays.Orientation][witness: incoming omega a]:
+    outgoing omega (AmbientRays.reverse a) :=
+    \idelim Scale.negative (Scale.negative (reference omega)) = reference omega \with expected: Scale.Evaluation =>
+      Matches expected (AmbientRays.reverse a) \by {
+        base: changesSign (Scale.negative (reference omega)) a witness,
+        equality: \axiom:funext(Scale.negative (Scale.negative (reference omega)), reference omega,
+          \fun (u: Arguments) => Laws.negInvolutive (reference omega u))
+      };
+  \definition oppositeOutgoing[omega: Closed.Orientation][a: AmbientRays.Orientation][witness: outgoing omega a]:
+    incoming omega (AmbientRays.reverse a) :=
+    changesSign (reference omega) a witness;
+  \import Closed.Rays[] \as ClosedRays;
+  \import \root.PositiveRescaling[].On[A := Closed.Arguments x] \as OrdinaryScale;
+  \definition referenceRespects[omega, eta: Closed.Orientation][equivalent: ClosedRays.Equivalent omega eta]:
+    Scale.Same (reference omega) (reference eta) := \block {
+    \takefrom a: \Cast[S.Real] ({ r: S.Real \where OrdinaryScale.LawsFor (Closed.value omega x) (Closed.value eta x) r }) \by equivalent x \then
+    \let law: OrdinaryScale.LawsFor (Closed.value omega x) (Closed.value eta x) a :=
+      OrdinaryScale.decompose (Closed.value omega x) (Closed.value eta x) a \then
+    \return Scale.byFactor (reference omega) (reference eta) a law.left (\fun (u: Arguments) => law.right
+      (\fun (i: Fin.Fin n) => Ordinary.map.apply (u i)))
+  };
+  \definition replaceReference[expected, changed: Scale.Evaluation][a: AmbientRays.Orientation]
+    [related: Scale.Same expected changed][witness: Matches expected a]: Matches changed a := \block {
+    \takefrom beta: \Cast[Target.Volume] ({ b: Target.Volume \where Logic.And[Target.ray b = End.at a, Scale.Same expected (evaluation b)] }) \by witness \then
+    \let law: Logic.And[Target.ray beta = End.at a, Scale.Same expected (evaluation beta)] :=
+      \bysub(Target.Volume, { b: Target.Volume \where Logic.And[Target.ray b = End.at a, Scale.Same expected (evaluation b)] }, beta) \then
+    \return Logic.existsIntro[Target.Volume,
+      { b: Target.Volume \where Logic.And[Target.ray b = End.at a, Scale.Same changed (evaluation b)] }]
+      beta (Logic.And[_, _]::# law.left (Scale.transitive changed expected (evaluation beta)
+        (Scale.symmetric expected changed related) law.right))
+  };
+  \definition incomingRespects[omega, eta: Closed.Orientation][a: AmbientRays.Orientation]
+    [equal: ClosedRays.Equivalent omega eta][witness: incoming omega a]: incoming eta a :=
+    replaceReference (Scale.negative (reference omega)) (Scale.negative (reference eta)) a
+      (Scale.negates (reference omega) (reference eta) (referenceRespects omega eta equal)) witness;
+  \definition outgoingRespects[omega, eta: Closed.Orientation][a: AmbientRays.Orientation]
+    [equal: ClosedRays.Equivalent omega eta][witness: outgoing omega a]: outgoing eta a :=
+    replaceReference (reference omega) (reference eta) a (referenceRespects omega eta equal) witness;
+}
+\definition Incoming[omega: Closed.Orientation][a: AmbientRays.Orientation]: \Prop :=
+  \forall (x: Corners.manifold.Point) -> Point[x := x].incoming omega a;
+\definition Outgoing[omega: Closed.Orientation][a: AmbientRays.Orientation]: \Prop :=
+  \forall (x: Corners.manifold.Point) -> Point[x := x].outgoing omega a;
+\definition reverseIncoming[omega: Closed.Orientation][a: AmbientRays.Orientation][witness: Incoming omega a]:
+  Outgoing omega (AmbientRays.reverse a) := \fun (x: Corners.manifold.Point) => Point[x := x].oppositeIncoming omega a (witness x);
+\definition reverseOutgoing[omega: Closed.Orientation][a: AmbientRays.Orientation][witness: Outgoing omega a]:
+  Incoming omega (AmbientRays.reverse a) := \fun (x: Corners.manifold.Point) => Point[x := x].oppositeOutgoing omega a (witness x);
+
+\import Closed.Rays[] \as ClosedRays;
+\definition rescaleIncoming[omega, eta: Closed.Orientation][a: AmbientRays.Orientation]
+  [equal: ClosedRays.Equivalent omega eta][witness: Incoming omega a]: Incoming eta a :=
+  \fun (x: Corners.manifold.Point) => Point[x := x].incomingRespects omega eta a equal (witness x);
+\definition rescaleOutgoing[omega, eta: Closed.Orientation][a: AmbientRays.Orientation]
+  [equal: ClosedRays.Equivalent omega eta][witness: Outgoing omega a]: Outgoing eta a :=
+  \fun (x: Corners.manifold.Point) => Point[x := x].outgoingRespects omega eta a equal (witness x);
