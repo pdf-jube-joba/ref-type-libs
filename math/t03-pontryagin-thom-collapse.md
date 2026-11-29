@@ -569,6 +569,44 @@ in this common padded tower.
 [Graph padding comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/TargetTransport.ref)
 [Equality of transported representatives](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/LeftCollapse.ref)
 
+## Moving collapse in the spatial Thom tower
+
+The spatial normal classifier of the collared family takes values in the
+Grassmannian of the common spatial ambient dimension. The graph tangent
+comparison identifies the spatial tail of every graph normal vector as
+a spatial normal. The time tangent with time component one proves that
+a graph normal with zero spatial tail is zero.
+
+For a unit graph normal disk vector (w), let (v) be its spatial
+tail. The vector
+[
+  rac{v}{1-lVert w
+Vert+lVert v
+Vert}
+]
+is continuous on the closed disk, has length at most one, and has
+length one on the boundary. The denominator can vanish only if
+(lVert w
+Vert=1) and (v=0), which the time tangent rules out.
+On either closed collar the graph vector is vertical and the formula
+returns exactly (v). Thus the graph disk collapse can be followed by
+a pointed quotient map to the finite spatial universal Thom space.
+It gives a based homotopy whose endpoints are the actual spatial
+tubular collapses at the aligned radius.
+[Spatial normal classifier](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/SpatialClassifier.ref)
+[Spatial collapse](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/Collapse/Spatial.ref)
+[Endpoint comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Spatial.ref)
+
+Pull the homotopy back to the left stabilized source sphere. On the
+right this is precomposition with the actual source block exchange
+followed by the right source isometry. Orthogonal tube and classifier
+naturality identifies both endpoints with the stabilized original
+collapse representatives in those coordinates. Their transported classes
+are equal in the fixed rank tower of the common spatial ambient
+dimension. This proof uses no reflection of equality along ambient
+padding.
+[Fixed spatial tower comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -578,10 +616,10 @@ in this common padded tower.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Compare the original stable classes before graph padding. Construct
-  a spatial moving collapse in the common ambient dimension, or prove
-  that the relevant common stable-class comparison detects equality
-  after the ambient step.
+- Identify the explicit source and target coordinate transports in the
+  fixed spatial tower with a canonical comparison of the original rank
+  towers. This includes comparing the right target block exchange
+  together with its source action.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
