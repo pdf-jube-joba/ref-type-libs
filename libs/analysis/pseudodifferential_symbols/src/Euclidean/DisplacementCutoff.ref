@@ -1,0 +1,134 @@
+\import Open.Whole[] \as Whole;
+\import JointOpen.Whole[] \as JointWhole;
+\import \parent.On[U := Open.whole] \as WholeDomain;
+\import WholeDomain.Smoothing[] \as Smoothing;
+\import Smoothing.InverseKernel[] \as Inverse;
+\import Smoothing.Localized[] \as Localized;
+\import Smoothing.CompactKernel[] \as Kernels;
+\import WholeDomain.FourierInput[] \as Inputs;
+\import WholeDomain.Quantization[] \as Quantization;
+\import Quantization.SpatialIntegrand[m := Real.zero] \as Spatial;
+\import Fourier.Complex[] \as Schwartz;
+\import Complex.Prop[] \as ComplexLaws;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as JointCoordinates;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Norm[] \as JointGeometry;
+\import topological_algebra.Euclidean[].Dimension[n := n].Topology[] \as Ambient;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Topology[] \as JointAmbient;
+\import topology.Topology[Carrier := Point] \as Sets;
+\import topology.Topology[Carrier := JointPoint] \as JointSets;
+\import topology.Maps[A := JointPoint, B := Point] \as Maps;
+\import topology.Continuity[A := JointPoint, B := Point] \as Continuous;
+\import metric_spaces.MetricSpace[Carrier := JointPoint].Lipschitz[B := Point].Between[metric := JointGeometry.metric, other := Geometry.metric] \as Lipschitz;
+\import functional_analysis.Support[A := Point] \as Support;
+\import functional_analysis.Support[A := JointPoint] \as JointSupport;
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+\import smooth_partitions.Euclidean[n := Blocks.dimension] \as JointBumps;
+\import lp_spaces.Euclidean[n := n] \as L;
+\import L.CompactBounds[] \as Bounds;
+\import lp_spaces.Euclidean[n := Blocks.dimension].CompactBounds[] \as JointBounds;
+\import euclidean_measure.Euclidean[n := Blocks.dimension] \as JointMeasure;
+\import euclidean_measure.BoxCompact[n := Blocks.dimension] \as JointBoxes;
+\import lp_spaces.Powers[] \as Exponents;
+
+\definition difference[p: JointPoint]: Point := Coordinates.subPoint (Blocks.left p) (Blocks.right p);
+\definition cutoff[p: JointPoint]: Real.Real := b (difference p);
+\definition displacementSupport: \Pow Point := Bumps.support b;
+\definition strip: \Pow JointPoint := Maps.Preimage difference displacementSupport;
+\definition differenceBound[p, q: JointPoint]:
+  R.Le (Geometry.metric.distance (difference p) (difference q))
+    (Real.mul (Real.add Real.one Real.one) (JointGeometry.metric.distance p q)) :=
+  R.leTrans _ _ _ (Geometry.distanceSub (Blocks.left p) (Blocks.right p) (Blocks.left q) (Blocks.right q))
+    (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+      (Algebra.mulAddRight Real.one Real.one (JointGeometry.metric.distance p q))
+      (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (Laws.fieldMulOneLeft (JointGeometry.metric.distance p q)) (Laws.fieldMulOneLeft (JointGeometry.metric.distance p q)))))
+      (Estimates.addLe _ _ _ _ (Blocks.leftDistance p q) (Blocks.rightDistance p q)));
+\definition differenceContinuous: Continuous.Continuous JointAmbient.topology Ambient.topology difference :=
+  Lipschitz.continuous difference (Real.add Real.one Real.one) differenceBound;
+\definition stripClosed: JointSets.IsClosedIn JointAmbient.topology strip :=
+  Continuous.closedPreimage JointAmbient.topology Ambient.topology difference differenceContinuous
+    displacementSupport (Support.supportClosed Ambient.topology b);
+\definition cutoffSupport: JointSets.Subset (JointBumps.support cutoff) strip :=
+  JointSupport.supportWithinClosed JointAmbient.topology cutoff strip stripClosed
+    (\fun (p: JointPoint)(outside: _) => Support.zeroOutsideSupport Ambient.topology b (difference p) outside);
+\definition differenceDistance[p: JointPoint]:
+  Geometry.metric.distance Coordinates.origin (difference p) = Geometry.metric.distance (Blocks.left p) (Blocks.right p) :=
+  trans!{Real.Real} _ _ _ (Geometry.metric.symmetric Coordinates.origin (difference p)) (Geometry.difference (Blocks.left p) (Blocks.right p));
+\definition jointDistance[p: JointPoint]:
+  R.Le (JointGeometry.metric.distance JointCoordinates.origin p)
+    (Real.add (Geometry.metric.distance Coordinates.origin (Blocks.left p)) (Geometry.metric.distance Coordinates.origin (Blocks.right p))) :=
+  R.leReplaceLeft _ _ _
+    (congr!{JointPoint JointPoint Real.Real} JointGeometry.metric.distance _ _ _ _
+      (Blocks.recover JointCoordinates.origin) (Blocks.recover p))
+    (Blocks.joinDistance (Blocks.left JointCoordinates.origin) (Blocks.left p)
+      (Blocks.right JointCoordinates.origin) (Blocks.right p));
+\definition boundFrom[x, y: Point][r, s: Real.Real]:
+  R.Le (Geometry.metric.distance Coordinates.origin x) r -> R.Le (Geometry.metric.distance x y) s ->
+  R.Le (Geometry.metric.distance Coordinates.origin y) (Real.add r s) :=
+  \fun (near: _)(travel: _) => R.leTrans _ _ _ (Geometry.metric.triangle Coordinates.origin x y)
+    (Estimates.addLe _ _ _ _ near travel);
+\definition leftRadius[p: JointPoint][r, s: Tests.Nonnegative]:
+  R.Le (Geometry.metric.distance Coordinates.origin (Blocks.left p)) r ->
+  R.Le (Geometry.metric.distance Coordinates.origin (difference p)) s ->
+  R.Le (JointGeometry.metric.distance JointCoordinates.origin p) (Real.add r (Real.add r s)) :=
+  \fun (anchor: _)(travel: _) => R.leTrans _ _ _ (jointDistance p)
+    (Estimates.addLe _ _ _ _ anchor (boundFrom (Blocks.left p) (Blocks.right p) r s anchor
+      (R.leReplaceLeft _ _ _ (differenceDistance p) travel)));
+\definition rightRadius[p: JointPoint][r, s: Tests.Nonnegative]:
+  R.Le (Geometry.metric.distance Coordinates.origin (Blocks.right p)) r ->
+  R.Le (Geometry.metric.distance Coordinates.origin (difference p)) s ->
+  R.Le (JointGeometry.metric.distance JointCoordinates.origin p) (Real.add r (Real.add r s)) :=
+  \fun (anchor: _)(travel: _) => R.leTrans _ _ _ (jointDistance p)
+    (R.leReplaceLeft _ _ _ (Laws.addComm (Geometry.metric.distance Coordinates.origin (Blocks.right p))
+        (Geometry.metric.distance Coordinates.origin (Blocks.left p)))
+      (Estimates.addLe _ _ _ _ anchor (boundFrom (Blocks.right p) (Blocks.left p) r s anchor
+        (R.leReplaceLeft _ _ _ (trans!{Real.Real} _ _ _ (differenceDistance p)
+          (Geometry.metric.symmetric (Blocks.left p) (Blocks.right p))) travel))));
+\module Projection(project: JointPoint -> Point,
+  distanceBound: \forall (p, q: JointPoint) -> R.Le (Geometry.metric.distance (project p) (project q)) (JointGeometry.metric.distance p q),
+  radiusBound: \forall (p: JointPoint)(r, s: Tests.Nonnegative) ->
+    R.Le (Geometry.metric.distance Coordinates.origin (project p)) r ->
+    R.Le (Geometry.metric.distance Coordinates.origin (difference p)) s ->
+    R.Le (JointGeometry.metric.distance JointCoordinates.origin p) (Real.add r (Real.add r s)));
+\import Projection[project := Blocks.left, distanceBound := Blocks.leftDistance, radiusBound := leftRadius] \as First;
+\import Projection[project := Blocks.right, distanceBound := Blocks.rightDistance, radiusBound := rightRadius] \as Second;
+\module For(a: Smoothing.SmoothingSymbol);
+
+\import \parent.DifferenceKernel[a := b, b := b] \as Difference;
+\import Difference.Composition[] \as DifferenceComposition;
+\import calculus.Maps[n := Blocks.dimension, m := n] \as SmoothMaps;
+\definition cutoffSmooth: JointBumps.IsSmooth cutoff :=
+  SmoothMaps.Composition[U := JointOpen.whole, V := Open.whole, f := DifferenceComposition.differenceMap].smooth (Inputs.smoothTest b);
+\definition cutoffOutputProper[F: \Pow Point]: Sets.IsCompactIn Ambient.topology F ->
+  JointSets.IsCompactIn JointAmbient.topology (First.restriction (JointBumps.support cutoff) F) :=
+  First.proper (JointBumps.support cutoff) F (JointSupport.supportClosed JointAmbient.topology cutoff) cutoffSupport;
+\definition cutoffInputProper[F: \Pow Point]: Sets.IsCompactIn Ambient.topology F ->
+  JointSets.IsCompactIn JointAmbient.topology (Second.restriction (JointBumps.support cutoff) F) :=
+  Second.proper (JointBumps.support cutoff) F (JointSupport.supportClosed JointAmbient.topology cutoff) cutoffSupport;
+\import Smoothing.Separated[] \as Separated;
+\definition diagonal[x: Point]: cutoff (Blocks.join x x) = b Coordinates.origin :=
+  trans!{Real.Real} _ _ _
+    (congr!{Point Real.Real} (\fun (z: Point) => b z) _ _ (Difference.differenceJoin x x))
+    (congr!{Point Real.Real} (\fun (z: Point) => b z) _ _
+      (Separated.pointEqual (Coordinates.subPoint x x) Coordinates.origin (\fun (i: Coordinate) => Laws.subSelf (x i))));
+\definition diagonalSupport[x: Point]: Logic.Not (b Coordinates.origin = Real.zero) ->
+  JointSets.Member (JointBumps.support cutoff) (Blocks.join x x) :=
+  \fun (nonzero: _) => JointSupport.nonzeroInSupport JointAmbient.topology cutoff (Blocks.join x x)
+    (\fun (zero: _) => nonzero (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (diagonal x)) zero));
+\definition outputEverywhere[x: Point]: Logic.Not (b Coordinates.origin = Real.zero) ->
+  Sets.Member (Maps.Image Blocks.left (JointBumps.support cutoff)) x :=
+  \fun (nonzero: _) => \idelim Blocks.left (Blocks.join x x) = x
+    \with y: Point => Sets.Member (Maps.Image Blocks.left (JointBumps.support cutoff)) y \by {
+      base: Maps.imageMember Blocks.left (JointBumps.support cutoff) (Blocks.join x x) (diagonalSupport x nonzero),
+      equality: Blocks.leftJoin x x
+    };
+\definition inputEverywhere[x: Point]: Logic.Not (b Coordinates.origin = Real.zero) ->
+  Sets.Member (Maps.Image Blocks.right (JointBumps.support cutoff)) x :=
+  \fun (nonzero: _) => \idelim Blocks.right (Blocks.join x x) = x
+    \with y: Point => Sets.Member (Maps.Image Blocks.right (JointBumps.support cutoff)) y \by {
+      base: Maps.imageMember Blocks.right (JointBumps.support cutoff) (Blocks.join x x) (diagonalSupport x nonzero),
+      equality: Blocks.rightJoin x x
+    };
+\module Noncompact(i: Coordinate);
