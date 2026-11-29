@@ -78,4 +78,8 @@ The restricted framing and its inverse have smooth local extensions along the bo
 
 The signed seam atlas supports local stabilized frames obtained from a common smooth family of linear isomorphisms on a marked base chart. The family is extended independently of collar time. The right half uses reflection of the normal input, with the tangential and stabilization coordinates preserved. The actual half-collar differentials and the differential into the glued chart identify both half frames and their inverses with one smooth frame on the seam chart.
 
-Stable tangent and normal comparison, extending the seam frames to global framed cobordisms and their retained ends, and the framed relation and quotient remain open.
+A global constructor takes stabilized frame fields on the two open side complements and on the signed collar, with smooth forward and inverse matrix extensions on their atlas charts. It requires agreement of the traces on the two strict collar overlaps. The trace tests use the actual collar maps to the two sides and the open inclusions into the signed collar. The product-chart criterion verifies a trace from the common time-independent frame family by evaluating its matrix on the pulled-back input. The chain rule proves agreement after transport through the glued atlas, where the three frames assemble into one smooth stabilized frame.
+
+At each retained end the old marking factors through the corresponding open side. The differential of its inclusion into the glued manifold takes the old marked tangents to the new marked tangents and preserves strict inward normals. Applying the glued frame to the transported outward-first splitting gives the old frame evaluation with the same stabilization coordinates.
+
+Comparison of stable tangent and normal framings and the framed bordism relation and quotient remain open.

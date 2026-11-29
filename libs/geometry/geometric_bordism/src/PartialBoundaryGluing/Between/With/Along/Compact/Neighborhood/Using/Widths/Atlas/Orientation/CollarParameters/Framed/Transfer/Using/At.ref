@@ -1,0 +1,68 @@
+\import OldTangent.At[x := x] \as Source;
+\import NewTangent.At[x := y] \as Target;
+\definition LinearTo[p: Point]: \Set :=
+  Linear.Linear[V := Source.Vector, W := NewTangent.Vector p, source := Source.space, target := NewTangent.space p].Map;
+\definition imagePoint: Point := Maps.apply map x;
+\definition raw: LinearTo imagePoint := Differentials.At[f := map, x := x].value;
+\import std.Logic[].Equality[].Transport[A := Point] \as BaseTransport;
+\definition differential: LinearTo y := BaseTransport.cast LinearTo imagePoint y value raw;
+\definition move[v: NewTangent.Vector imagePoint]: Target.Vector :=
+  BaseTransport.cast NewTangent.Vector imagePoint y value v;
+\definition movedApply[v: Source.Vector]: differential.apply v = move (raw.apply v) :=
+  (\idelim imagePoint = (y \of Point) \with p: Point => \forall (same: imagePoint = p) ->
+    (BaseTransport.cast LinearTo imagePoint p same raw).apply v =
+      BaseTransport.cast NewTangent.Vector imagePoint p same (raw.apply v) \by {
+      base: \fun (same: imagePoint = imagePoint) => trans!{{NewTangent.Vector imagePoint}} _ _ _
+        (congr!{{LinearTo imagePoint} {NewTangent.Vector imagePoint}} (\fun (g: LinearTo imagePoint) => g.apply v) _ _
+          (BaseTransport.castRefl LinearTo imagePoint raw))
+        (sym!{{NewTangent.Vector imagePoint}} _ _ (BaseTransport.castRefl NewTangent.Vector imagePoint (raw.apply v))),
+      equality: value
+  }) value;
+\definition chosenChart: \Set := \Cast[Chart] ({ c: Chart \where OldCharts.Contains c x });
+\definition charts: \exists chosenChart := \block {
+  \takefrom c: Source.Chart \by Source.chartExists \then
+  \let old: Chart := \into[OldCharts.Chart](c, A.atlas.charts) \by { Source.member c } \then
+  \return Logic.existsIntro[Chart, { d: Chart \where OldCharts.Contains d x }] old (Source.contains c)
+};
+\module In(c: Chart, contains: OldCharts.Contains c x);
+\definition injective[u, v: Source.Vector][same: differential.apply u = differential.apply v]: u = v := \block {
+  \takefrom c: chosenChart \by charts \then
+  \return In[c := c, contains := \bysub(Chart, { d: Chart \where OldCharts.Contains d x }, c)].injective u v same
+};
+\definition onto[w: Target.Vector]: \exists (v: Source.Vector \where differential.apply v = w) := \block {
+  \takefrom c: chosenChart \by charts \then
+  \return In[c := c, contains := \bysub(Chart, { d: Chart \where OldCharts.Contains d x }, c)].onto w
+};
+\import Linear.Isomorphism[V := Source.Vector, W := Target.Vector, source := Source.space, target := Target.space].OfBijective[
+  f := differential] \as TangentIso;
+\import \parent.\parent.\parent.StabilizedMap[A := Source.Vector, B := Target.Vector, source := Source.space, target := Target.space] \as Stabilization;
+\import Linear.Isomorphism[V := Old.Fiber x, W := New.Fiber y, source := Old.space x, target := New.space y] \as Across;
+\definition lift: Across.Isomorphism := Stabilization.isomorphism (TangentIso.isomorphism injective onto);
+\definition frame[s: Old.Field]: New.Frame y :=
+  Linear.Isomorphism[V := Old.Fiber x, W := Coordinates.Vector, source := Old.space x, target := Coordinates.space].Composition[
+    U := New.Fiber y, domain := New.space y].compose (s x) (Across.inverse lift);
+\definition evaluates[s: Old.Field][v: Old.Fiber x]: (frame s).forward.apply (lift.forward.apply v) = (s x).forward.apply v :=
+  congr!{{Old.Fiber x} {Coordinates.Vector}} (s x).forward.apply _ _ (lift.leftInverse v);
+\definition reconstructs[s: Old.Field][v: Coordinates.Vector]: (frame s).backward.apply v = lift.forward.apply ((s x).backward.apply v) :=
+  \refl((frame s).backward.apply v);
+\module ChartLaw(c: Chart, contains: OldCharts.Contains c x);
+\import Source.Cones[] \as OldCones;
+\import Target.Cones[] \as NewCones;
+\definition preservesInward[v: Source.Vector][inward: OldCones.Inward v]: NewCones.Inward (differential.apply v) := \block {
+  \takefrom c: chosenChart \by charts \then
+  \return In[c := c, contains := \bysub(Chart, { d: Chart \where OldCharts.Contains d x }, c)].preserves v inward
+};
+\definition reflectsInward[v: Source.Vector][inward: NewCones.Inward (differential.apply v)]: OldCones.Inward v := \block {
+  \takefrom c: chosenChart \by charts \then
+  \return In[c := c, contains := \bysub(Chart, { d: Chart \where OldCharts.Contains d x }, c)].reflects v inward
+};
+\import Linear.Linear[V := Source.Vector, W := Target.Vector, source := Source.space, target := Target.space].Operations[] \as Linearity;
+\definition negative[v: Source.Vector]: differential.apply (Source.space.neg v) = Target.space.neg (differential.apply v) :=
+  Linearity.preservesNeg differential v;
+\definition strict[v: Source.Vector][inward: OldCones.Inward v][nonTangential: Logic.Not (OldCones.Tangential v)]:
+  Logic.And[NewCones.Inward (differential.apply v), Logic.Not (NewCones.Tangential (differential.apply v))] :=
+  Logic.And[_, _]::# (preservesInward v inward)
+    (\fun (both: NewCones.Tangential (differential.apply v)) => nonTangential
+      (Logic.And[_, _]::# inward (reflectsInward (Source.space.neg v)
+        (\idelim Target.space.neg (differential.apply v) = differential.apply (Source.space.neg v)
+          \with z: Target.Vector => NewCones.Inward z \by { base: both.right, equality: sym!{{Target.Vector}} _ _ (negative v) }))));
