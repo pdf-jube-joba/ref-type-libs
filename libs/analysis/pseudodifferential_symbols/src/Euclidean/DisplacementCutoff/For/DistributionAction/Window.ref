@@ -1,0 +1,50 @@
+\import \parent.\parent.\parent.\parent.DifferenceKernel[a := chi, b := b] \as Cutoff;
+\import Blocks.On[U := Open.whole, V := Open.whole] \as KernelProduct;
+\definition kernel[r: Row][c: Column][part: Spatial.Component]: Kernels.Kernel :=
+  Localized.kernel a Cutoff.kernel r c part;
+\definition joined[x, y: Point]: JointOpen.Carrier Kernels.productDomain :=
+  KernelProduct.joinPoint (Whole.point x) (Whole.point y);
+\definition cutoffValue[x: Open.Carrier V][y: Point]: Cutoff.kernel (Blocks.join x y) = b (Coordinates.subPoint x y) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Cutoff.separated x y }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (b (Coordinates.subPoint x y))) _ _ (oneOn x) }
+    "=" _ "by" { Laws.fieldMulOneLeft (b (Coordinates.subPoint x y)) }
+  };
+\definition originalValue[x, y: Point][r: Row][c: Column][part: Spatial.Component]:
+  Spatial.project part (Inverse.kernel a (KernelProduct.leftPoint (joined x y)) (Blocks.right (joined x y)) r c) =
+    Spatial.project part (Inverse.kernel a (Whole.point x) y r c) :=
+  congr!{Point Point Real.Real}
+    (\fun (v, w: Point) => Spatial.project part (Inverse.kernel a (Whole.point v) w r c)) _ _ _ _
+    (Blocks.leftJoin x y) (Blocks.rightJoin x y);
+\definition scaleValue[x, y: Point][r: Row][c: Column]: \forall (part: Spatial.Component) ->
+  Real.mul (Spatial.project part (Inverse.kernel a (Whole.point x) y r c)) (b (Coordinates.subPoint x y)) =
+    Spatial.project part (localized x y r c) :=
+  \induction (k: Spatial.Component) \return
+    Real.mul (Spatial.project k (Inverse.kernel a (Whole.point x) y r c)) (b (Coordinates.subPoint x y)) =
+      Spatial.project k (localized x y r c) \with {
+      | real: Laws.fieldMulComm (Complex.re (Inverse.kernel a (Whole.point x) y r c)) (b (Coordinates.subPoint x y))
+      | imaginary: Laws.fieldMulComm (Complex.im (Inverse.kernel a (Whole.point x) y r c)) (b (Coordinates.subPoint x y))
+    };
+\definition kernelValue[x: Open.Carrier V][y: Point][r: Row][c: Column][part: Spatial.Component]:
+  kernel r c part (Blocks.join x y) = Spatial.project part (localized x y r c) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Localized.Component[a := a, cutoff := Cutoff.kernel, r := r, c := c, part := part].inside (joined x y) }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ (originalValue x y r c part) (cutoffValue x y) }
+    "=" _ "by" { scaleValue x y r c part }
+  };
+\definition sectionAgreement[x: Open.Carrier V][r: Row][c: Column][part: Spatial.Component]:
+  CompactActions.section (kernel r c part) x = section x r c part :=
+  TestOperations.ext (CompactActions.section (kernel r c part) x) (section x r c part)
+    (\fun (y: Point) => trans!{Real.Real} _ _ _ (kernelValue x y r c part)
+      (sym!{Real.Real} _ _ (sectionValue x y r c part)));
+\definition agreement[T: LocalTests.Distribution][x: Open.Carrier V][r: Row][c: Column][part: Spatial.Component]:
+  CompactActions.value (kernel r c part) T x = evaluate T x r c part :=
+  congr!{LocalTests.Test Real.Real} T.eval _ _ (sectionAgreement x r c part);
+\definition included: Open.Included V Open.whole := \fun (y: Point)(inside: _) => \refl(y);
+\definition smooth[T: LocalTests.Distribution][r: Row][c: Column][part: Spatial.Component]:
+  OpenSmooth.SmoothOn V (Restrict.function V (\fun (x: Point) => evaluate T x r c part)) :=
+  Bumps.smoothCongruent V (Restrict.function V (CompactActions.value (kernel r c part) T))
+    (Restrict.function V (\fun (x: Point) => evaluate T x r c part))
+    (\fun (x: Open.Carrier V) => agreement T x r c part)
+    (Restrict.localSmooth V Open.whole included (Restrict.function Open.whole (CompactActions.value (kernel r c part) T))
+      (CompactActions.smooth (kernel r c part) T));

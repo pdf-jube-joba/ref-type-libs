@@ -1,0 +1,103 @@
+\definition restrictedStrip: \Pow JointPoint := First.restriction strip K;
+\definition restrictedCompact: JointSets.IsCompactIn JointAmbient.topology restrictedStrip :=
+  First.proper strip K stripClosed (\fun (p: JointPoint)(inside: _) => inside) compact;
+\definition points: \Pow Point := Maps.Image Blocks.right restrictedStrip;
+\definition pointsCompact: Sets.IsCompactIn Ambient.topology points :=
+  CompactMaps.continuousImage JointAmbient.topology Ambient.topology Blocks.right Second.continuous restrictedStrip restrictedCompact;
+\definition pointsClosed: Sets.IsClosedIn Ambient.topology points :=
+  Sets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff points pointsCompact;
+\definition liesInStrip[x, y: Point]:
+  Sets.Member displacementSupport (Coordinates.subPoint x y) -> JointSets.Member strip (Blocks.join x y) :=
+  \fun (inside: _) => \idelim Coordinates.subPoint x y = difference (Blocks.join x y)
+    \with z: Point => Sets.Member displacementSupport z \by {
+      base: inside,
+      equality: sym!{Point} _ _ (Difference.differenceJoin x y)
+    };
+\definition inputMember[x, y: Point]:
+  Sets.Member K x -> Sets.Member displacementSupport (Coordinates.subPoint x y) -> Sets.Member points y :=
+  \fun (output: _)(inside: _) => \idelim Blocks.right (Blocks.join x y) = y
+    \with v: Point => Sets.Member points v \by {
+      base: Maps.imageMember Blocks.right restrictedStrip (Blocks.join x y)
+        (Logic.And[_, _]::# (liesInStrip x y inside)
+          (\idelim x = Blocks.left (Blocks.join x y) \with u: Point => Sets.Member K u \by {
+            base: output,
+            equality: sym!{Point} _ _ (Blocks.leftJoin x y)
+          })),
+      equality: Blocks.rightJoin x y
+    };
+\definition outside[x, y: Point][r: Row][c: Column][part: Spatial.Component]:
+  Sets.Member K x -> Logic.Not (Sets.Member points y) -> section x r c part y = Real.zero :=
+  \fun (output: _)(absent: _) => trans!{Real.Real} _ _ _ (sectionValue x y r c part)
+    ((\induction (k: Spatial.Component) \return Spatial.project k (localized x y r c) = Real.zero \with {
+      | real: trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (Complex.re (Inverse.kernel a (Whole.point x) y r c))) _ _
+          (Support.zeroOutsideSupport Ambient.topology b (Coordinates.subPoint x y)
+            (\fun (inside: _) => absent (inputMember x y output inside))))
+        (Laws.fieldMulZeroLeft _)
+      | imaginary: trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (Complex.im (Inverse.kernel a (Whole.point x) y r c))) _ _
+          (Support.zeroOutsideSupport Ambient.topology b (Coordinates.subPoint x y)
+            (\fun (inside: _) => absent (inputMember x y output inside))))
+        (Laws.fieldMulZeroLeft _)
+    }) part);
+\definition supported[x: Point][r: Row][c: Column][part: Spatial.Component]:
+  Sets.Member K x -> Sets.Subset (Bumps.support (section x r c part)) points :=
+  \fun (inside: _) => Support.supportWithinClosed Ambient.topology (section x r c part) points pointsClosed
+    (\fun (y: Point)(absent: _) => outside x y r c part inside absent);
+\definition OneOn[g: Tests.Test]: \Prop :=
+  \forall (y: Point) -> Sets.Member points y -> g y = Real.one;
+\import \parent.\parent.Choose[K := points] \as Bump;
+\definition existsCutoff: \exists (g: Tests.Test \where OneOn g) := \block {
+  \takefrom patch: Bump.Data \by Bump.existsWindow pointsCompact \then
+  \return Logic.existsIntro[Tests.Test, { g: Tests.Test \where OneOn g }] (Bump.test patch)
+    (\fun (y: Point)(inside: _) => Bump.oneOn patch
+      (\into[Point](y, (Bump.window patch).points) \by { Bump.contains patch y inside }))
+};
+\definition restricted[g: Tests.Test][x: Point][r: Row][c: Column][part: Spatial.Component]: LocalTests.Test :=
+  local (TestOperations.product (section x r c part) g);
+\definition independentSection[g: Tests.Test][x: Point][r: Row][c: Column][part: Spatial.Component]:
+  OneOn g -> Sets.Member K x -> restricted g x r c part = section x r c part :=
+  \fun (one: _)(inside: _) => TestOperations.ext (restricted g x r c part) (section x r c part)
+    (\fun (y: Point) => Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member points y))
+      (\fun (present: _) => trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (section x r c part y)) _ _ (one y present))
+        (Algebra.mulOneRight (section x r c part y)))
+      (\fun (absent: _) => eq_reason_in!{Real.Real _
+        "=" { Real.mul Real.zero (g y) } "by" {
+          congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul z (g y)) _ _ (outside x y r c part inside absent)
+        }
+        "=" { Real.zero } "by" { Laws.fieldMulZeroLeft (g y) }
+        "=" _ "by" { sym!{Real.Real} _ _ (outside x y r c part inside absent) }
+      }));
+\definition agrees[T: LocalTests.Distribution][g: Tests.Test][x: Point][r: Row][c: Column][part: Spatial.Component]:
+  OneOn g -> Sets.Member K x -> T.eval (restricted g x r c part) = evaluate T x r c part :=
+  \fun (one: _)(inside: _) => congr!{LocalTests.Test Real.Real} T.eval _ _ (independentSection g x r c part one inside);
+\definition independent[T: LocalTests.Distribution][f, g: Tests.Test][x: Point][r: Row][c: Column][part: Spatial.Component]:
+  OneOn f -> OneOn g -> Sets.Member K x -> T.eval (restricted f x r c part) = T.eval (restricted g x r c part) :=
+  \fun (left: _)(right: _)(inside: _) => trans!{Real.Real} _ _ _
+    (agrees T f x r c part left inside) (sym!{Real.Real} _ _ (agrees T g x r c part right inside));
+
+\definition windowChannel[T: ComplexDistribution][g: Tests.Test][x: Point][r: Row][c: Column]: Complex.Complex :=
+  Complex.make
+    (Real.sub (T.realPart.eval (restricted g x r c Spatial.Component::real)) (T.imaginaryPart.eval (restricted g x r c Spatial.Component::imaginary)))
+    (Real.add (T.realPart.eval (restricted g x r c Spatial.Component::imaginary)) (T.imaginaryPart.eval (restricted g x r c Spatial.Component::real)));
+\definition windowOutput[T: Column -> ComplexDistribution][g: Tests.Test][x: Point][r: Row]: Complex.Complex :=
+  Quantization.complexSum columns (\fun (c: Column) => windowChannel (T c) g x r c);
+\definition channelAgreement[T: ComplexDistribution][g: Tests.Test][x: Point][r: Row][c: Column]:
+  OneOn g -> Sets.Member K x -> windowChannel T g x r c = channel T x r c :=
+  \fun (one: _)(inside: _) => ComplexLaws.ext (windowChannel T g x r c) (channel T x r c)
+    (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (agrees T.realPart g x r c Spatial.Component::real one inside)
+      (agrees T.imaginaryPart g x r c Spatial.Component::imaginary one inside))
+    (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+      (agrees T.realPart g x r c Spatial.Component::imaginary one inside)
+      (agrees T.imaginaryPart g x r c Spatial.Component::real one inside));
+\definition outputAgreement[T: Column -> ComplexDistribution][g: Tests.Test][x: Point][r: Row]:
+  OneOn g -> Sets.Member K x -> windowOutput T g x r = output T x r :=
+  \fun (one: _)(inside: _) => LeftQuantization.sumCongruence columns
+    (\fun (c: Column) => windowChannel (T c) g x r c) (\fun (c: Column) => channel (T c) x r c)
+    (\fun (c: Column) => channelAgreement (T c) g x r c one inside);
+\definition windowIndependent[T: Column -> ComplexDistribution][f, g: Tests.Test][x: Point][r: Row]:
+  OneOn f -> OneOn g -> Sets.Member K x -> windowOutput T f x r = windowOutput T g x r :=
+  \fun (left: _)(right: _)(inside: _) => trans!{Complex.Complex} _ _ _
+    (outputAgreement T f x r left inside) (sym!{Complex.Complex} _ _ (outputAgreement T g x r right inside));

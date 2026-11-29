@@ -1,0 +1,58 @@
+\import OpenSmooth.Operations[] \as Operations;
+\import OpenSmooth.Sums[] \as Sums;
+\import Real.FiniteSums[] \as RealSums;
+\definition real[T: ComplexDistribution][r: Row][c: Column]:
+  Bumps.IsSmooth (\fun (x: Point) => Complex.re (channel T x r c)) :=
+  Operations.subSmooth Open.whole
+    (Restrict.function Open.whole (\fun (x: Point) => evaluate T.realPart x r c Spatial.Component::real))
+    (Restrict.function Open.whole (\fun (x: Point) => evaluate T.imaginaryPart x r c Spatial.Component::imaginary))
+    \parent.Scalar[T := T.realPart, r := r, c := c, part := Spatial.Component::real].smooth
+    \parent.Scalar[T := T.imaginaryPart, r := r, c := c, part := Spatial.Component::imaginary].smooth;
+\definition imaginary[T: ComplexDistribution][r: Row][c: Column]:
+  Bumps.IsSmooth (\fun (x: Point) => Complex.im (channel T x r c)) :=
+  Operations.addSmooth Open.whole
+    (Restrict.function Open.whole (\fun (x: Point) => evaluate T.realPart x r c Spatial.Component::imaginary))
+    (Restrict.function Open.whole (\fun (x: Point) => evaluate T.imaginaryPart x r c Spatial.Component::real))
+    \parent.Scalar[T := T.realPart, r := r, c := c, part := Spatial.Component::imaginary].smooth
+    \parent.Scalar[T := T.imaginaryPart, r := r, c := c, part := Spatial.Component::real].smooth;
+\definition channelSmooth[T: ComplexDistribution][r: Row][c: Column]: \forall (part: Spatial.Component) ->
+  Bumps.IsSmooth (\fun (x: Point) => Spatial.project part (channel T x r c)) :=
+  \induction (part: Spatial.Component) \return Bumps.IsSmooth (\fun (x: Point) => Spatial.project part (channel T x r c)) \with {
+    | real: real T r c
+    | imaginary: imaginary T r c
+  };
+\definition projectsAdd[z, w: Complex.Complex]: \forall (part: Spatial.Component) ->
+  Spatial.project part (C.add z w) = Real.add (Spatial.project part z) (Spatial.project part w) :=
+  \induction (part: Spatial.Component) \return
+    Spatial.project part (C.add z w) = Real.add (Spatial.project part z) (Spatial.project part w) \with {
+    | real: \refl(Real.add (Complex.re z) (Complex.re w))
+    | imaginary: \refl(Real.add (Complex.im z) (Complex.im w))
+  };
+\definition projectsZero: \forall (part: Spatial.Component) -> Spatial.project part C.zero = Real.zero :=
+  \induction (part: Spatial.Component) \return Spatial.project part C.zero = Real.zero \with {
+    | real: \refl(Real.zero)
+    | imaginary: \refl(Real.zero)
+  };
+\definition projectsSum[part: Spatial.Component]: \forall (k: N.Nat^)(f: Fin.Fin k -> Complex.Complex) ->
+  Spatial.project part (Quantization.complexSum k f) = RealSums.sum k (\fun (j: Fin.Fin k) => Spatial.project part (f j)) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Complex.Complex) ->
+    Spatial.project part (Quantization.complexSum k f) = RealSums.sum k (\fun (j: Fin.Fin k) => Spatial.project part (f j)) \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Complex.Complex) => projectsZero part
+    | succ: \fun (k: N.Nat^)
+      (previous: \forall (f: Fin.Fin k -> Complex.Complex) ->
+        Spatial.project part (Quantization.complexSum k f) = RealSums.sum k (\fun (j: Fin.Fin k) => Spatial.project part (f j)))
+      (f: Fin.Fin (N.Nat^::succ k) -> Complex.Complex) =>
+      trans!{Real.Real} _ _ _
+        (projectsAdd (f (Fin.zero k)) (Quantization.complexSum k (\fun (j: Fin.Fin k) => f (Fin.succ k j))) part)
+        (congr!{Real.Real Real.Real} (Real.add (Spatial.project part (f (Fin.zero k)))) _ _
+          (previous (\fun (j: Fin.Fin k) => f (Fin.succ k j))))
+  };
+\definition row[T: Column -> ComplexDistribution][r: Row][part: Spatial.Component]:
+  Bumps.IsSmooth (\fun (x: Point) => Spatial.project part (output T x r)) :=
+  Bumps.smoothCongruent Open.whole
+    (Sums.sum Open.whole columns (\fun (c: Column)(x: Open.Carrier Open.whole) => Spatial.project part (channel (T c) x r c)))
+    (\fun (x: Open.Carrier Open.whole) => Spatial.project part (output T x r))
+    (\fun (x: Open.Carrier Open.whole) => sym!{Real.Real} _ _
+      (projectsSum part columns (\fun (c: Column) => channel (T c) x r c)))
+    (Sums.smooth Open.whole columns (\fun (c: Column)(x: Open.Carrier Open.whole) => Spatial.project part (channel (T c) x r c))
+      (\fun (c: Column) => channelSmooth (T c) r c part));
