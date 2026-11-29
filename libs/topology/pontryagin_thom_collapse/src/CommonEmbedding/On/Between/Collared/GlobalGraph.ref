@@ -1,0 +1,75 @@
+\import \parent.Classifier[] \as Track;
+\import \parent.TrackAtlas[] \as Atlas;
+\import Atlas.Build[] \as SourceAtlas;
+\definition sourceDimension: N.Nat^ := Atlas.trackDimension;
+\definition rawDimension: N.Nat^ := N.Nat^::succ dimension;
+\definition targetDimension: N.Nat^ := N.Nat^::succ Common.ambientDimension;
+\import normal_bundles.Dimension[n := sourceDimension, k := rank] \as Bundle;
+\import manifolds.Dimension[n := targetDimension].Examples[].Euclidean[] \as Euclidean;
+\import manifolds.Dimension[n := sourceDimension].Smooth[] \as SourceModels;
+\definition source: SourceModels.Manifold := SourceAtlas.manifold;
+\import linear_algebra.Euclidean[n := rawDimension] \as RawGraph;
+\import linear_algebra.Euclidean[n := targetDimension] \as Total;
+\import linear_algebra.Euclidean[n := sourceDimension] \as Input;
+\import Raw.Successor[] \as RawSplit;
+\import E.Successor[] \as Split;
+\import linear_algebra.Commutative[K := R.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing R.Real (R.Algebra[].field)] \as Spaces;
+\import Spaces.Linear[V := Raw.Vector, W := E.Vector, source := Raw.space, target := E.space]
+  .Composition[U := RawGraph.Vector, domain := RawGraph.space] \as TailTransport;
+\import Split.Joining[V := RawGraph.Vector, source := RawGraph.space, first := RawSplit.headMap,
+  rest := TailTransport.compose Reindex.isomorphism.forward RawSplit.tailMap] \as CoordinateTransport;
+\definition transport: calculus.Vector[n := rawDimension, m := targetDimension].LinearMap := CoordinateTransport.map;
+\definition transportTime[v: RawGraph.Vector]: Split.head (transport.apply v) = RawSplit.head v := Split.joinHead _ _;
+\definition transportTail[v: RawGraph.Vector]: Split.tail (transport.apply v) = Reindex.isomorphism.forward.apply (RawSplit.tail v) :=
+  Split.joinTail _ _;
+\definition transportInjective[v,w: RawGraph.Vector][same: transport.apply v = transport.apply w]: v = w :=
+  RawSplit.ext v w
+    (eq_reason_in!{R.Real _
+      "=" _ "by" { sym!{R.Real} _ _ (transportTime v) }
+      "=" _ "by" { congr!{Total.Vector R.Real} Split.head _ _ same }
+      "=" _ "by" { transportTime w }
+    })
+    (reindexInjective _ _ (eq_reason_in!{E.Vector _
+      "=" _ "by" { sym!{E.Vector} _ _ (transportTail v) }
+      "=" _ "by" { congr!{Total.Vector E.Vector} Split.tail _ _ same }
+      "=" _ "by" { transportTail w }
+    }));
+\definition transportDot[v,w: RawGraph.Vector]: Total.dot (transport.apply v) (transport.apply w) = RawGraph.dot v w :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { Split.dotSplit (transport.apply v) (transport.apply w) }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (congr!{R.Real R.Real R.Real} R.mul _ _ _ _ (transportTime v) (transportTime w))
+      (trans!{R.Real} _ _ _
+        (congr!{E.Vector E.Vector R.Real} E.dot _ _ _ _ (transportTail v) (transportTail w))
+        (Reindex.isometry (RawSplit.tail v) (RawSplit.tail w))) }
+    "=" _ "by" { sym!{R.Real} _ _ (RawSplit.dotSplit v w) }
+  };
+\definition spatial[p: Track.Track]: E.Vector := Maps.apply (slice (Track.time p)) (Track.point p);
+\definition value[p: Track.Track]: Total.Vector := Split.join (Track.time p) (spatial p);
+\definition first[p: Track.Track]: Split.head (value p) = Track.time p := Split.joinHead _ _;
+\definition last[p: Track.Track]: Split.tail (value p) = spatial p := Split.joinTail _ _;
+\definition onLeft[p: Track.Track][outside: Order.Le (Track.time p) R.zero]: value p =
+  Split.join (Track.time p) (Maps.apply (embedding R.zero) (Track.point p)) :=
+  congr!{E.Vector Total.Vector} (Split.join (Track.time p)) _ _ (before (Track.time p) outside (Track.point p));
+\definition onRight[p: Track.Track][outside: Order.Le R.one (Track.time p)]: value p =
+  Split.join (Track.time p) (Maps.apply (embedding R.one) (Track.point p)) :=
+  congr!{E.Vector Total.Vector} (Split.join (Track.time p)) _ _ (after (Track.time p) outside (Track.point p));
+\import calculus.Real[].Multivariable[n := sourceDimension].Open[] \as Open;
+\import calculus.Real[].Multivariable[n := rawDimension].Open[] \as RawOpen;
+\import calculus.Real[].Multivariable[n := targetDimension].Open[] \as TargetOpen;
+\import calculus.Maps[n := sourceDimension, m := rawDimension] \as RawPlots;
+\import calculus.Maps[n := sourceDimension, m := targetDimension] \as Plots;
+\import manifolds.SmoothMap[n := sourceDimension, m := targetDimension].Between[M := source, N := Bundle.ambient] \as GraphMaps;
+\import manifolds.FromCharts[n := sourceDimension, m := targetDimension].Between[M := source, N := Bundle.ambient].Covered[
+  I := Chart, chart := SourceAtlas.chart, covers := Track.covers] \as Gluing;
+\import manifolds.Dimension[n := targetDimension].Chart[M := Total.Vector, space := Bundle.ambient.space] \as TargetCharts;
+\import manifolds.Dimension[n := targetDimension].Atlas[M := Total.Vector, space := Bundle.ambient.space] \as TargetAtlases;
+\definition standard: \Cast[TargetCharts.Chart] Bundle.ambient.atlas.charts :=
+  \into[TargetCharts.Chart](Euclidean.standard, Bundle.ambient.atlas.charts) \by {
+    TargetAtlases.includedInSaturation Euclidean.atlas Euclidean.standard (\refl(Euclidean.standard)) };
+\module Local(c: Chart);
+\import Gluing.Of[f := value, maps := (\fun (c: Chart) => Local[c := c].map), agrees := (\fun (c: Chart) => Local[c := c].agrees)] \as Smooth;
+\definition map: GraphMaps.Map := GraphMaps.Named[f := Smooth.value, function := value, same := Smooth.apply].map;
+\module TangentAt(c: Chart, p: Track.Local[c := c].Point);
+\module Embedding;
+\module CylinderTube;

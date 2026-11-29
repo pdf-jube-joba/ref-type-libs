@@ -1,0 +1,92 @@
+\import \parent.Local[c := c] \as ChartPlot;
+\import \parent.\parent.InChart[c := c] \as Patch;
+\import Patch.LevelGraph[] \as Level;
+\import Track.Local[c := c] \as Coordinates;
+\import Atlas.ChartAt[c := c] \as ProductChart;
+\import manifolds.Dimension[n := sourceDimension].Chart[M := source.Point, space := source.space] \as SourceCharts;
+\import manifolds.Tangent[n := sourceDimension].On[M := source].At[x := p] \as Tangent;
+\import manifolds.Tangent[n := targetDimension].On[M := Bundle.ambient].At[x := value p] \as TargetTangent;
+\definition sourceChart: Tangent.Chart := \into[SourceCharts.Chart](SourceAtlas.chart c, Tangent.Chart) \by {
+  Tangent.ChartLaws[SourceAtlas.chart c] {
+    member := SourceAtlas.member c,
+    contains := \bysub(Track.Track, Track.domains c, p),
+  }
+};
+\definition targetChart: TargetTangent.Chart := \into[TargetCharts.Chart](standard, TargetTangent.Chart) \by {
+  TargetTangent.ChartLaws[standard] {
+    member := \bysub(TargetCharts.Chart, Bundle.ambient.atlas.charts, standard),
+    contains := \refl(value p),
+  }
+};
+\import manifolds.Differential[n := sourceDimension, m := targetDimension].Between[M := source, N := Bundle.ambient].At[
+  f := map, x := p] \as D;
+\import D.InCharts[left := sourceChart, right := targetChart] \as Formula;
+\import GraphMaps.Coordinates[f := map, left := sourceChart, right := targetChart] \as GraphCoordinates;
+\definition u: Patch.Point := Coordinates.coordinates p;
+\definition included: Open.Included Patch.domain GraphCoordinates.domain :=
+  \fun (v: Input.Vector)(member: _) =>
+    GraphCoordinates.intro (\into[Input.Vector](v, Patch.domain.points) \by { member })
+      (\refl(value (ProductChart.point (\into[Input.Vector](v, Patch.domain.points) \by { member }))));
+\import Plots.Restriction[U := Patch.domain, V := GraphCoordinates.domain, W := TargetOpen.whole] \as Restriction;
+\definition intrinsicPlot: Plots.Map Patch.domain TargetOpen.whole := Restriction.input included Formula.coordinateMap;
+\definition sameMap: ChartPlot.plot = intrinsicPlot :=
+  Plots.ext Patch.domain TargetOpen.whole ChartPlot.plot intrinsicPlot
+    (\axiom:funext(Plots.apply Patch.domain TargetOpen.whole ChartPlot.plot, Plots.apply Patch.domain TargetOpen.whole intrinsicPlot,
+      \fun (v: Patch.Point) => ChartPlot.formula v));
+\definition samePoint: Formula.point = Open.inclusion Patch.domain GraphCoordinates.domain included u := \refl(Formula.point);
+\import calculus.Vector[n := sourceDimension, m := targetDimension] \as Linear;
+\definition coordinateDifferential: Plots.Differential[U := Patch.domain, V := TargetOpen.whole, f := ChartPlot.plot, a := u].value =
+  Formula.jacobian :=
+  eq_reason_in!{Linear.LinearMap _
+    "=" _ "by" { congr!{{Plots.Map Patch.domain TargetOpen.whole} Linear.LinearMap}
+      (\fun (f: Plots.Map Patch.domain TargetOpen.whole) => Plots.Differential[U := Patch.domain, V := TargetOpen.whole, f := f, a := u].value)
+      _ _ sameMap }
+    "=" _ "by" { Restriction.differential included Formula.coordinateMap u }
+    "=" _ "by" { congr!{{Open.Carrier GraphCoordinates.domain} Linear.LinearMap}
+      (\fun (a: Open.Carrier GraphCoordinates.domain) => Formula.jacobianAt a) _ _
+      (sym!{{Open.Carrier GraphCoordinates.domain}} _ _ samePoint) }
+  };
+\import Tangent.Coordinate[chart := sourceChart] \as Encode;
+\import TargetTangent.Coordinate[chart := targetChart] \as Decode;
+\import RawPlots.Differential[U := Patch.domain, V := RawOpen.whole, f := Level.plot, a := u] \as RawDerivative;
+\definition decoded[v: Tangent.Vector]: Total.Vector := Decode.decode (D.value.apply v);
+\definition law[v: Tangent.Vector]: decoded v = transport.apply (RawDerivative.value.apply (Encode.decode v)) :=
+  eq_reason_in!{Total.Vector _
+    "=" _ "by" { D.coordinates sourceChart targetChart v }
+    "=" _ "by" { congr!{Linear.LinearMap Total.Vector} (\fun (A: Linear.LinearMap) => A.apply (Encode.decode v)) _ _
+      (sym!{Linear.LinearMap} _ _ coordinateDifferential) }
+    "=" _ "by" { ChartPlot.At[u := u].derivative (Encode.decode v) }
+  };
+\definition injective[v,w: Tangent.Vector][same: D.value.apply v = D.value.apply w]: v = w :=
+  Encode.injective v w (Level.At[u := u].injective (Encode.decode v) (Encode.decode w)
+    (transportInjective _ _ (eq_reason_in!{Total.Vector _
+      "=" _ "by" { sym!{Total.Vector} _ _ (law v) }
+      "=" _ "by" { congr!{TargetTangent.Vector Total.Vector} Decode.decode _ _ same }
+      "=" _ "by" { law w }
+    })));
+\import linear_algebra.Euclidean[n := n].Successor[] \as TimeInput;
+\definition timeTangent: Tangent.Vector := Encode.encode TimeInput.first;
+\definition timeLaw: decoded timeTangent = transport.apply (RawSplit.join R.one (Level.velocity u)) :=
+  eq_reason_in!{Total.Vector _
+    "=" _ "by" { law timeTangent }
+    "=" _ "by" { congr!{Input.Vector Total.Vector} (\fun (v: Input.Vector) => transport.apply (RawDerivative.value.apply v)) _ _
+      (Encode.decodeEncode TimeInput.first) }
+    "=" _ "by" { congr!{RawGraph.Vector Total.Vector} transport.apply _ _ Level.At[u := u].temporal }
+  };
+\definition unitTime: Split.head (decoded timeTangent) = R.one :=
+  trans!{R.Real} _ _ _
+    (congr!{Total.Vector R.Real} Split.head _ _ timeLaw)
+    (trans!{R.Real} _ _ _ (transportTime (RawSplit.join R.one (Level.velocity u))) (RawSplit.joinHead _ _));
+\definition constantTime[zero: Level.velocity u = Raw.space.zero]: decoded timeTangent = transport.apply RawSplit.first :=
+  trans!{Total.Vector} _ _ _ timeLaw
+    (congr!{Raw.Vector Total.Vector} (\fun (v: Raw.Vector) => transport.apply (RawSplit.join R.one v)) _ _ zero);
+\definition beforeCollar[outside: Order.Le (Track.time p) R.zero]: decoded timeTangent = transport.apply RawSplit.first :=
+  constantTime (Level.Collar[u := u].before
+    (\idelim Track.time p = Patch.time u \with t: R.Real => Order.Le t R.zero \by {
+      base: outside, equality: sym!{R.Real} _ _ (Coordinates.timeLaw p)
+    }));
+\definition afterCollar[outside: Order.Le R.one (Track.time p)]: decoded timeTangent = transport.apply RawSplit.first :=
+  constantTime (Level.Collar[u := u].after
+    (\idelim Track.time p = Patch.time u \with t: R.Real => Order.Le R.one t \by {
+      base: outside, equality: sym!{R.Real} _ _ (Coordinates.timeLaw p)
+    }));
