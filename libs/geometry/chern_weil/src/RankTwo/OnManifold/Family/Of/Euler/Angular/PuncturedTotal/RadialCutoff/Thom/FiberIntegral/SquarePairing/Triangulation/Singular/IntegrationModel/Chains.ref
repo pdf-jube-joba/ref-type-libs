@@ -1,0 +1,116 @@
+\import std.Logic[].Classical[] \as Classical;
+\import chain_complexes.Chain[] \as Degrees;
+\import std.Logic[].Equality[].Transport[A := Degrees.Degree] \as Transport;
+\definition degree: Degrees.Degree := RelativeCycle.degreeTwo;
+\definition integers: IntegerModules.Bundle := IntegerModules.Bundle { Carrier := SignedInteger.Int^, space := IntegerModules.scalarModule };
+\import IntegerChains.Concentrated[M := integers, degree := degree] \as Stalk;
+\definition Carrier[z: Degrees.Degree]: \Set := Stalk.At[z := z].Carrier;
+\definition space[z: Degrees.Degree]: IntegerModules.Space (Carrier z) := Stalk.At[z := z].space;
+\definition modelFamily: IntegerChains.Family := IntegerChains.Family { Carrier := Carrier, space := space };
+\import IntegerChains.ZeroDifferential[family := modelFamily] \as ZeroDifferential;
+\definition complex: IntegerChains.Complex := ZeroDifferential.complex;
+\definition basis: Carrier degree :=
+  \into[SignedInteger.Int^](SignedInteger.One.specification, Stalk.At[z := degree].submodule.carrier) \by {
+    Logic.Or[degree = degree, SignedInteger.One.specification = IntegerRing.ring.zero]::left (\refl(degree))
+  };
+\definition scalarBasis[x: complex.family.Carrier degree]: (complex.family.space degree).smul x basis = x :=
+  IntegerRing.ring.semiring.multiplicative.rightIdentity x;
+\definition zeroDifferential[z: Degrees.Degree][x: complex.family.Carrier z]:
+    complex.differential.apply z x = (complex.family.space (Degrees.previous z)).zero := \refl((complex.family.space (Degrees.previous z)).zero);
+\definition Linear[z: Degrees.Degree]: \Set := IntegerModules.Hom[V := complex.family.Carrier z, W := Pair.Carrier z,
+  source := complex.family.space z, target := Pair.space z].Map;
+\definition zeroMap[z: Degrees.Degree]: Linear z := IntegerModules.Hom[V := complex.family.Carrier z, W := Pair.Carrier z,
+  source := complex.family.space z, target := Pair.space z].zeroMap;
+\import IntegerModules.Laws[V := Pair.Carrier RelativeCycle.degreeOne, space := Pair.space RelativeCycle.degreeOne] \as Lower;
+\import IntegerModules.Hom[V := complex.family.Carrier degree, W := Pair.Carrier degree,
+  source := complex.family.space degree, target := Pair.space degree] \as Central;
+\definition central: Linear degree := Central.Map {
+  apply := \fun (a: complex.family.Carrier degree) => (Pair.space degree).smul a RelativeCycle.relativeChain,
+  addition := \fun (a, b: complex.family.Carrier degree) => (Pair.space degree).scalarAdd a b RelativeCycle.relativeChain,
+  scalar := \fun (a: SignedInteger.Int^)(b: complex.family.Carrier degree) => (Pair.space degree).scalarAssoc a b RelativeCycle.relativeChain,
+};
+\definition centralClosed[a: complex.family.Carrier degree]:
+    Pair.complex.differential.apply degree (central.apply a) = (Pair.space RelativeCycle.degreeOne).zero :=
+  eq_reason_in!{{Pair.Carrier RelativeCycle.degreeOne} _
+    "=" {(Pair.space RelativeCycle.degreeOne).smul a (Pair.complex.differential.apply degree RelativeCycle.relativeChain)} "by" {
+      Pair.complex.laws.scalar degree a RelativeCycle.relativeChain }
+    "=" {(Pair.space RelativeCycle.degreeOne).smul a (Pair.space RelativeCycle.degreeOne).zero} "by" {
+      congr!{{Pair.Carrier RelativeCycle.degreeOne} {Pair.Carrier RelativeCycle.degreeOne}}
+        ((Pair.space RelativeCycle.degreeOne).smul a) _ _ RelativeCycle.relativeClosed }
+    "=" _ "by" { Lower.scaleZero a }
+  };
+\definition transported[z: Degrees.Degree][equal: degree = z]: Linear z :=
+  Transport.cast Linear degree z equal central;
+\definition Specification[z: Degrees.Degree]: \Pow (Linear z) :=
+  { f: Linear z \where Logic.And[
+    \forall (equal: degree = z) -> f = transported z equal,
+    Logic.Not (degree = z) -> f = zeroMap z
+  ] };
+\definition Component[z: Degrees.Degree]: \Set := \Cast[Linear z] (Specification z);
+\definition existence[z: Degrees.Degree]: \exists Component z :=
+  either!{{Classical.excludedMiddle (degree = z)} {\exists Component z}
+    {\fun (equal: degree = z) =>
+      \exact(\into[Linear z](transported z equal, Specification z) \by {
+        Logic.And[_, _]::#
+          (\fun (same: degree = z) => \refl(transported z equal))
+          (\fun (different: Logic.Not (degree = z)) => Logic.falseElim _ (different equal))
+      }, Component z)}
+    {\fun (different: Logic.Not (degree = z)) =>
+      \exact(\into[Linear z](zeroMap z, Specification z) \by {
+        Logic.And[_, _]::#
+          (\fun (equal: degree = z) => Logic.falseElim _ (different equal))
+          (\fun (unused: Logic.Not (degree = z)) => \refl(zeroMap z))
+      }, Component z)}
+  };
+\definition properties[z: Degrees.Degree][f: Component z]: Logic.And[
+    \forall (equal: degree = z) -> f = transported z equal,
+    Logic.Not (degree = z) -> f = zeroMap z
+  ] := \bysub(Linear z, Specification z, f);
+\definition uniqueness[z: Degrees.Degree][f, g: Component z]: f = g :=
+  either!{{Classical.excludedMiddle (degree = z)} {f = g}
+    {\fun (equal: degree = z) => trans!{{Linear z}} _ _ _
+      ((properties z f).left equal) (sym!{{Linear z}} _ _ ((properties z g).left equal))}
+    {\fun (different: Logic.Not (degree = z)) => trans!{{Linear z}} _ _ _
+      ((properties z f).right different) (sym!{{Linear z}} _ _ ((properties z g).right different))}
+  };
+\definition component[z: Degrees.Degree]: Component z :=
+  \choice (Component z) \by { existence: existence z, uniqueness: uniqueness z };
+\definition onDegree: component degree = central :=
+  trans!{{Linear degree}} _ _ _
+    ((properties degree (component degree)).left (\refl(degree)))
+    (Transport.castRefl Linear degree central);
+\definition closed[z: Degrees.Degree][x: complex.family.Carrier z]:
+    Pair.complex.differential.apply z ((component z).apply x) = (Pair.space (Degrees.previous z)).zero :=
+  either!{{Classical.excludedMiddle (degree = z)}
+    {Pair.complex.differential.apply z ((component z).apply x) = (Pair.space (Degrees.previous z)).zero}
+    {\fun (equal: degree = z) =>
+      (\idelim degree = z \with k: Degrees.Degree =>
+        \forall (a: complex.family.Carrier k) ->
+          Pair.complex.differential.apply k ((component k).apply a) = (Pair.space (Degrees.previous k)).zero \by {
+        base: \fun (a: complex.family.Carrier degree) => trans!{{Pair.Carrier RelativeCycle.degreeOne}} _ _ _
+          (congr!{{Linear degree} {Pair.Carrier RelativeCycle.degreeOne}}
+            (\fun (f: Linear degree) => Pair.complex.differential.apply degree (f.apply a)) _ _ onDegree)
+          (centralClosed a),
+        equality: equal
+      }) x}
+    {\fun (different: Logic.Not (degree = z)) => trans!{{Pair.Carrier (Degrees.previous z)}} _ _ _
+      (congr!{{Linear z} {Pair.Carrier (Degrees.previous z)}}
+        (\fun (f: Linear z) => Pair.complex.differential.apply z (f.apply x)) _ _ ((properties z (component z)).right different))
+      (IntegerChains.End[C := Pair.complex].Point[k := z].commutes ((zeroMap z).apply x))}
+  };
+\import IntegerChains.Map[C := complex, D := Pair.complex] \as Maps;
+\definition inclusion: Maps.Map := Maps.Map {
+  apply := \fun (z: Degrees.Degree)(x: complex.family.Carrier z) => (component z).apply x,
+  addition := \fun (z: Degrees.Degree) => (component z).addition,
+  scalar := \fun (z: Degrees.Degree) => (component z).scalar,
+  commutes := \fun (z: Degrees.Degree)(x: complex.family.Carrier z) => trans!{{Pair.Carrier (Degrees.previous z)}} _ _ _
+    (closed z x)
+    (sym!{{Pair.Carrier (Degrees.previous z)}} _ _
+      (IntegerModules.Hom[V := complex.family.Carrier (Degrees.previous z), W := Pair.Carrier (Degrees.previous z),
+        source := complex.family.space (Degrees.previous z), target := Pair.space (Degrees.previous z)].zeroPreserved
+        (component (Degrees.previous z)))),
+};
+\definition onBasis: inclusion.apply degree basis = RelativeCycle.relativeChain :=
+  trans!{{Pair.Carrier degree}} _ _ _
+    (congr!{{Linear degree} {Pair.Carrier degree}} (\fun (f: Linear degree) => f.apply basis) _ _ onDegree)
+    ((Pair.space degree).scalarOne RelativeCycle.relativeChain);
