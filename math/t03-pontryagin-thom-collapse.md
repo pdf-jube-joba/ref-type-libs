@@ -718,11 +718,44 @@ images of the two original stable classes under their actual ambient
 and orthogonal transports.
 [Compatible realizations](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/CompareRealizations/Compatible.ref)
 
+## Common norm-preserving interpolation
+
+The linear fiber map of each realization is continuous on the whole
+normal bundle. To check this from continuity on the unit disk, shrink
+a vector by the reciprocal of one plus its norm and recover its
+image by linearity. This also extends the squared-norm and
+projector-image laws to every fiber vector.
+
+Apply the T02 bundle interpolation to the two continuous linear
+embeddings. It supplies a continuous rank-$k$ projector onto the
+image of the unscaled interpolation over the interval times the
+base manifold. For the collapse map, use the vector
+
+$$
+\frac{((1-t)f_0(v),\,t f_1(v))}
+     {\sqrt{(1-t)^2+t^2}}.
+$$
+
+The denominator is positive, and orthogonality of the two ambient
+blocks makes the squared norm equal to that of $v$. The vector is
+fixed by the interpolated projector, so the family maps the closed
+disk bundle into the universal disk and sends the unit sphere bundle
+to its boundary. It descends to a based homotopy of the fixed normal
+collapse.
+
+At either endpoint, the normalized vector is the original image in
+its designated block. The interpolation projector and the placed
+endpoint projector both have rank $k$. The first image lies in the
+second, and the coordinate maps of their bases have a one-sided
+inverse in dimension $k$. This proves equality of the projectors.
+The resulting homotopy identifies the two stable images in the
+common T02 tower. The left placement pads with zeros and the right
+placement pads and exchanges the blocks.
+[Full fiber extension](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/Realization/Of/WholeFiber.ref)
+[Common interpolation and stable equality](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/BundleModel/Interpolate/Endpoints/Stable.ref)
+
 ## Remaining proofs
 
-- For arbitrary normal classifying realizations, construct a common
-  norm-preserving fiber homotopy with continuous projectors and verify
-  its disk and sphere endpoint identifications.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
