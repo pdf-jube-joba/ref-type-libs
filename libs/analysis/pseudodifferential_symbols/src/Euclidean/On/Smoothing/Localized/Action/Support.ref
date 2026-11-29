@@ -1,0 +1,62 @@
+\import topology.Maps[A := JointPoint, B := Point] \as Projection;
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+
+\definition output: \Pow Point := Kernels.outputSupport cutoff;
+\definition closed: Sets.IsClosedIn Ambient.topology output :=
+  Sets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff output (Kernels.outputCompact cutoff).left;
+\definition InOutput[f: Local.Test]: \Prop := Sets.Subset (Bumps.support f) output;
+\definition Supported[f: Inputs.ComplexTest]: \Prop := Logic.And[InOutput f.realPart, InOutput f.imaginaryPart];
+\definition projection[r: Row][c: Column][part: Spatial.Component]:
+  Sets.Subset (Kernels.outputSupport (kernel a cutoff r c part)) output :=
+  \fun (x: Point)(member: _) => Projection.imageElim Blocks.left (Kernels.support (kernel a cutoff r c part)) x
+    (Sets.Member output x)
+    (\fun (q: JointPoint)(inside: _)(same: _) => \idelim Blocks.left q = x
+      \with y: Point => Sets.Member output y \by {
+        base: Projection.imageMember Blocks.left (Kernels.support cutoff) q (supported a cutoff r c part q inside),
+        equality: same
+      }) member;
+\definition testPart[r: Row][c: Column][part: Spatial.Component][f: Local.Test]:
+  InOutput (Kernels.operator (kernel a cutoff r c part) f) :=
+  \fun (x: Point)(member: _) => projection r c part x (Kernels.operatorSupport (kernel a cutoff r c part) f x member);
+\definition distributionPart[r: Row][c: Column][part: Spatial.Component][T: Local.Distribution]:
+  InOutput (Distributions.operator (kernel a cutoff r c part) T) :=
+  \fun (x: Point)(member: _) => projection r c part x (Distributions.operatorSupport (kernel a cutoff r c part) T x member);
+\definition add[f, g: Local.Test]: InOutput f -> InOutput g -> InOutput (Local.add f g) :=
+  TestOperations.addSupport f g output closed;
+\definition neg[f: Local.Test]: InOutput f -> InOutput (Local.scale (Real.neg Real.one) f) :=
+  \fun (bound: _)(x: Point)(member: _) => bound x (TestOperations.scaleSupport (Real.neg Real.one) f x member);
+\definition combined[rr, ii, ri, ir: Local.Test]:
+  InOutput rr -> InOutput ii -> InOutput ri -> InOutput ir -> Supported (combine rr ii ri ir) :=
+  \fun (left: InOutput rr)(right: InOutput ii)(crossLeft: InOutput ri)(crossRight: InOutput ir) =>
+    Logic.And[InOutput (Local.add rr (Local.scale (Real.neg Real.one) ii)), InOutput (Local.add ri ir)]::#
+      (add rr (Local.scale (Real.neg Real.one) ii) left (neg ii right)) (add ri ir crossLeft crossRight);
+\definition zeroPart: InOutput Local.zero :=
+  \fun (x: Point)(member: _) => Logic.falseElim (Sets.Member output x) (TestOperations.zeroSupport x member);
+\definition sumSupported: \forall (k: N.Nat^)(f: Fin.Fin k -> Inputs.ComplexTest) ->
+  (\forall (j: Fin.Fin k) -> Supported (f j)) -> Supported (sum k f) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Inputs.ComplexTest) ->
+    (\forall (j: Fin.Fin k) -> Supported (f j)) -> Supported (sum k f) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest)(bounded: _) => Logic.And[_, _]::# zeroPart zeroPart
+      | succ: \fun (k: N.Nat^)
+        (previous: \forall (g: Fin.Fin k -> Inputs.ComplexTest) -> (\forall (j: Fin.Fin k) -> Supported (g j)) -> Supported (sum k g))
+        (f: Fin.Fin (N.Nat^::succ k) -> Inputs.ComplexTest)(bounded: \forall (j: Fin.Fin (N.Nat^::succ k)) -> Supported (f j)) => \block {
+        \let head: Inputs.ComplexTest := f (Fin.zero k) \then
+        \let tail: Fin.Fin k -> Inputs.ComplexTest := \fun (j: Fin.Fin k) => f (Fin.succ k j) \then
+        \let rest: Inputs.ComplexTest := sum k tail \then
+        \let h: Supported head := bounded (Fin.zero k) \then
+        \let t: Supported rest := previous tail (\fun (j: Fin.Fin k) => bounded (Fin.succ k j)) \then
+        \return Logic.And[_, _]::# (add head.realPart rest.realPart h.left t.left) (add head.imaginaryPart rest.imaginaryPart h.right t.right)
+      }
+    };
+\definition testChannelSupport[f: Inputs.ComplexTest][r: Row][c: Column]: Supported (testChannel f r c) :=
+  combined _ _ _ _
+    (testPart r c Spatial.Component::real f.realPart) (testPart r c Spatial.Component::imaginary f.imaginaryPart)
+    (testPart r c Spatial.Component::imaginary f.realPart) (testPart r c Spatial.Component::real f.imaginaryPart);
+\definition distributionChannelSupport[T: ComplexDistribution][r: Row][c: Column]: Supported (distributionChannel T r c) :=
+  combined _ _ _ _
+    (distributionPart r c Spatial.Component::real T.realPart) (distributionPart r c Spatial.Component::imaginary T.imaginaryPart)
+    (distributionPart r c Spatial.Component::imaginary T.realPart) (distributionPart r c Spatial.Component::real T.imaginaryPart);
+\definition tests[u: Column -> Inputs.ComplexTest][r: Row]: Supported (onTests u r) :=
+  sumSupported columns (\fun (c: Column) => testChannel (u c) r c) (\fun (c: Column) => testChannelSupport (u c) r c);
+\definition distributions[T: Column -> ComplexDistribution][r: Row]: Supported (onDistributions T r) :=
+  sumSupported columns (\fun (c: Column) => distributionChannel (T c) r c) (\fun (c: Column) => distributionChannelSupport (T c) r c);
