@@ -257,7 +257,7 @@ ambient charts with the checked local graph derivative under the
 orthogonal ambient reindexing. This gives the unit time tangent
 everywhere and the pure time tangent on both closed exterior collars.
 [CylinderTube](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube.ref)
-applies G06 to the compact subset `[0,1] × M) and obtains one
+applies G06 to the compact subset `[0,1] × M` and obtains one
 positive time-preserving tube radius over that whole cylinder.
 
 [Collapse](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/Collapse.ref)
@@ -276,6 +276,39 @@ postcomposes with the existing T02 universal Thom map. The projected
 family and its two endpoints are based in the finite graph ambient
 stage. Both the tube and enclosure are obtained by existence proofs.
 
+## Closed-collar endpoints
+
+The intrinsic differential of the common spatial slice is the raw
+slice differential followed by the orthogonal dimension reindexing.
+At either closed collar, a graph normal has zero time component and
+its tail is normal to the spatial slice. The vertical lift is the
+inverse of the tail map there and preserves the inner product.
+[CylinderTube.Collar](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Collar.ref)
+
+The lift identifies the spatial unit disk with the graph-normal disk
+over the given time by a homeomorphism that preserves the sphere.
+Its placement at the graph width is the straight spatial placement at
+that width, with the time coordinate restored. The moving collapse
+takes a placed spatial disk representative to the lifted Thom class.
+It takes the fiber sphere and the exterior of that spatial disk image
+to the basepoint.
+[AtLevel](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/AtLevel.ref)
+
+One positive width fits the graph tube and both straight slice tubes.
+With that width and the common round enclosure, the based endpoint
+agrees at every class with the straight spatial collapse followed by
+the Thom map induced by the vertical inclusion. This equality also
+holds after composition with the graph's finite universal Thom map.
+[Align](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align.ref)
+[Agrees](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/AtLevel/Agrees/With.ref)
+
+The graph classifier at a collar sends `(a,w)` to
+`(0,P(w))`, where `P` is the actual spatial normal projector. The
+graph-stage universal map sends the lifted representative to the
+class of that graph plane and the same lifted vector.
+[Classifier](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Collar/Classifier.ref)
+[Universal](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/Collapse/Universal.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -285,17 +318,16 @@ stage. Both the tube and enclosure are obtained by existence proofs.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Identify the graph-normal disk and sphere with the spatial classifier
-  disk and sphere along the cylinder. The spatial projection is
-  generally non-isometric, so the normalized disk comparison must
-  preserve the sphere and restrict to the zero-time inclusion on the
-  two collars. Compare the resulting based endpoint maps with the
-  original collapse maps after stabilization.
-- Relate the two block inclusions to iterated one-coordinate
-  stabilization. Check the coordinate permutations on both the source
-  sphere and the target rank step, including their effect on orientation.
-  These identifications and the moving based collapse remain necessary
-  for general embedding independence.
+- Identify the leading zero time coordinate in the collar Thom map
+  with the T02 ambient map, including the change from trailing to
+  leading coordinates on the entire finite universal Thom stage.
+- Compare the actual common spatial endpoints with the original
+  chosen collapses after iterating one-coordinate stabilization.
+  The left slice uses a trailing zero block and the right slice uses
+  a leading zero block. Check the block permutations on the source
+  spheres and target rank steps, including their orientation effect.
+  These comparisons are needed to conclude stable embedding
+  independence.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
