@@ -1,0 +1,52 @@
+\import \root.BlockPadding[a := Block.dimension, b := c] \as Outer;
+\import \root.BlockPadding[a := a, b := Nat.add b c] \as Direct;
+\import Total.Blocks[m := c] \as Larger;
+\import Left.Blocks[m := Nat.add b c] \as Once;
+\import Fin.Sum[m := Block.dimension, n := c] \as SplitOuter;
+\import Fin.Sum[m := a, n := Nat.add b c] \as SplitOnce;
+\import linear_algebra.Euclidean[n := Once.dimension] \as End;
+\definition dimensions: Larger.dimension = Once.dimension :=
+  eq_reason_in!{N.Nat^ _
+    "=" { Nat.add (Nat.add c b) a } "by" { sym!{N.Nat^} _ _ (NL.addAssoc c b a) }
+    "=" _ "by" { congr!{N.Nat^ N.Nat^} (\fun (j: N.Nat^) => Nat.add j a) _ _ (NL.addComm c b) }
+  };
+\import \root.IndexReindex[a := Larger.dimension, b := Once.dimension, same := dimensions] \as Change;
+\definition reversed: Once.dimension = Larger.dimension := sym!{N.Nat^} _ _ dimensions;
+\import \root.IndexReindex[a := Once.dimension, b := Larger.dimension, same := reversed] \as Back;
+\import linear_algebra.Euclidean[n := Larger.dimension].Reindex[m := Once.dimension, same := dimensions] \as Move;
+\definition Result: \Set := End.Vector;
+\definition extend[v: Total.Vector]: Result := Move.isomorphism.forward.apply (Larger.inclusion.apply v);
+\definition padded[v: Left.Vector]: End.Vector := extend (Block.inclusion.apply v);
+\definition prefix[v: Left.Vector][i: Fin.Fin a]: padded v (SplitOnce.left i) = v i :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { Change.coordinate (Larger.inclusion.apply (Block.inclusion.apply v))
+      (SplitOuter.left (Indices.left i)) (SplitOnce.left i) (\refl(Fin.value a i)) }
+    "=" _ "by" { Outer.old (Block.inclusion.apply v) (Indices.left i) }
+    "=" _ "by" { old v i }
+  };
+\definition afterFirst[v: Left.Vector][j: Fin.Fin Larger.dimension][outside: NL.Le a (Fin.value Larger.dimension j)]:
+  Larger.inclusion.apply (Block.inclusion.apply v) j = R.zero :=
+  (\idelim SplitOuter.inflate (SplitOuter.split j) = j \with i: Fin.Fin Larger.dimension =>
+    NL.Le a (Fin.value Larger.dimension i) -> Larger.inclusion.apply (Block.inclusion.apply v) i = R.zero
+    \by {
+      base: (\induction (z: SplitOuter.Index) \return
+        NL.Le a (Fin.value Larger.dimension (SplitOuter.inflate z)) ->
+        Larger.inclusion.apply (Block.inclusion.apply v) (SplitOuter.inflate z) = R.zero \with {
+          | inl: \fun (i: Fin.Fin Block.dimension)(h: NL.Le a (Fin.value Block.dimension i)) =>
+            trans!{R.Real} _ _ _ (Outer.old (Block.inclusion.apply v) i) (zero v i h)
+          | inr: \fun (i: Fin.Fin c)(_: NL.Le a (Fin.value Larger.dimension (SplitOuter.right i))) =>
+            Outer.zero (Block.inclusion.apply v) (SplitOuter.right i) (SplitOuter.rightAbove i)
+        }) (SplitOuter.split j),
+      equality: SplitOuter.inflateSplit j
+    }) outside;
+\definition suffix[v: Left.Vector][i: Fin.Fin Once.dimension][outside: NL.Le a (Fin.value Once.dimension i)]:
+  padded v i = R.zero := \block {
+  \let j: Fin.Fin Larger.dimension := Back.castIndex i \then
+  \let same: Fin.value Larger.dimension j = Fin.value Once.dimension i := Back.indexValue i \then
+  \let h: NL.Le a (Fin.value Larger.dimension j) :=
+    \idelim Fin.value Once.dimension i = Fin.value Larger.dimension j \with x: N.Nat^ => NL.Le a x
+      \by { base: outside, equality: sym!{N.Nat^} _ _ same } \then
+  \return trans!{R.Real} _ _ _ (Change.coordinate (Larger.inclusion.apply (Block.inclusion.apply v)) j i same) (afterFirst v j h)
+};
+\definition agrees[v: Left.Vector]: padded v = Once.inclusion.apply v :=
+  Direct.ext v (padded v) (prefix v) (suffix v);
