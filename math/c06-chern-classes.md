@@ -154,6 +154,17 @@ the opposite side yields the Chern relation in the projective-bundle
 basis. Coefficient uniqueness identifies each Chern class with the
 corresponding elementary symmetric class in its own grade.
 
+## Convolution of elementary symmetric classes
+
+Index the elementary coefficients by cohomological order `j` in
+degree `2j`. The graded cup-product convolution in order `j` sums
+the terms indexed by `0 ≤ i ≤ j`, with factors in orders `i`
+and `j−i`. The coefficients for a concatenation of two lists are the
+convolution of the coefficients for the two lists. Continuous pullback
+commutes with this convolution. The order-indexed coefficients agree
+with the complementary slots of the monic polynomial through its
+degree, and vanish above that degree.
+
 ## A common finite CW splitting base
 
 For two positive-rank complex projector families over a native finite CW
