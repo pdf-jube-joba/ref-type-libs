@@ -1,0 +1,126 @@
+\import \parent.Overlaps[] \as Patches;
+\import GluedForms.Restriction[U := Away.left, open := Away.leftOpen] \as LeftPatch;
+\import GluedForms.Restriction[U := Away.right, open := Away.rightOpen] \as RightPatch;
+\import GluedForms.Restriction[U := SeamImage.points, open := SeamImage.open] \as SeamPatch;
+\definition inLeft[y: Point][inside: Space.Member Away.left y]: \Cast[Point] Away.left := \into[Point](y, Away.left) \by { inside };
+\definition inRight[y: Point][inside: Space.Member Away.right y]: \Cast[Point] Away.right := \into[Point](y, Away.right) \by { inside };
+\definition inSeam[y: Point][inside: Space.Member SeamImage.points y]: \Cast[Point] SeamImage.points := \into[Point](y, SeamImage.points) \by { inside };
+\structure Laws[y: Point, theta: GluedForms.Form y]: \Prop := {
+  left: \forall (inside: Space.Member Away.left y) -> theta = Patches.leftForm (inLeft y inside),
+  right: \forall (inside: Space.Member Away.right y) -> theta = Patches.rightForm (inRight y inside),
+  seam: \forall (inside: Space.Member SeamImage.points y) -> theta = Patches.seamForm (inSeam y inside),
+};
+\definition Forms[y: Point]: \Pow (GluedForms.Form y) := { theta: GluedForms.Form y \where Laws[y, theta] };
+\definition Choice[y: Point]: \Set := \Cast[GluedForms.Form y] (Forms y);
+\definition left[y: Point][inside: Space.Member Away.left y]: Choice y :=
+  \into[GluedForms.Form y](Patches.leftForm (inLeft y inside), Forms y) \by {
+    Laws[y, Patches.leftForm (inLeft y inside)] {
+      left := \fun (other: Space.Member Away.left y) => \refl(Patches.leftForm (inLeft y inside)),
+      right := \fun (other: Space.Member Away.right y) => Logic.falseElim
+        (Patches.leftForm (inLeft y inside) = Patches.rightForm (inRight y other)) (inside (Away.rightImage y other)),
+      seam := \fun (other: Space.Member SeamImage.points y) => Patches.leftAgreement (inSeam y other) inside,
+    }
+  };
+\definition right[y: Point][inside: Space.Member Away.right y]: Choice y :=
+  \into[GluedForms.Form y](Patches.rightForm (inRight y inside), Forms y) \by {
+    Laws[y, Patches.rightForm (inRight y inside)] {
+      left := \fun (other: Space.Member Away.left y) => Logic.falseElim
+        (Patches.rightForm (inRight y inside) = Patches.leftForm (inLeft y other)) (other (Away.rightImage y inside)),
+      right := \fun (other: Space.Member Away.right y) => \refl(Patches.rightForm (inRight y inside)),
+      seam := \fun (other: Space.Member SeamImage.points y) => Patches.rightAgreement (inSeam y other) inside,
+    }
+  };
+\definition seam[y: Point][inside: Space.Member SeamImage.points y]: Choice y :=
+  \into[GluedForms.Form y](Patches.seamForm (inSeam y inside), Forms y) \by {
+    Laws[y, Patches.seamForm (inSeam y inside)] {
+      left := \fun (other: Space.Member Away.left y) => sym!{{GluedForms.Form y}} _ _ (Patches.leftAgreement (inSeam y inside) other),
+      right := \fun (other: Space.Member Away.right y) => sym!{{GluedForms.Form y}} _ _ (Patches.rightAgreement (inSeam y inside) other),
+      seam := \fun (other: Space.Member SeamImage.points y) => \refl(Patches.seamForm (inSeam y inside)),
+    }
+  };
+\definition covered[y: Point]: Logic.Or[Space.Member Away.left y, Logic.Or[Space.Member Away.right y, Space.Member SeamImage.points y]] :=
+  \parent.\parent.\parent.\parent.\parent.Cover[y := y].covered y;
+\definition choices[y: Point]: \exists Choice y :=
+  Logic.orElim (Space.Member Away.left y) (Logic.Or[Space.Member Away.right y, Space.Member SeamImage.points y]) (\exists Choice y) (covered y)
+    (\fun (inside: Space.Member Away.left y) => \exact(left y inside, Choice y))
+    (\fun (other: Logic.Or[Space.Member Away.right y, Space.Member SeamImage.points y]) =>
+      Logic.orElim (Space.Member Away.right y) (Space.Member SeamImage.points y) (\exists Choice y) other
+        (\fun (inside: Space.Member Away.right y) => \exact(right y inside, Choice y))
+        (\fun (inside: Space.Member SeamImage.points y) => \exact(seam y inside, Choice y)));
+\definition laws[y: Point][theta: Choice y]: Laws[y, theta] := \bysub(GluedForms.Form y, Forms y, theta);
+\definition unique[y: Point][u, v: Choice y]: u = v :=
+  boundary_manifolds.Refinement[A := GluedForms.Form y].equality (Forms y) u v
+    (Logic.orElim (Space.Member Away.left y) (Logic.Or[Space.Member Away.right y, Space.Member SeamImage.points y])
+      ((u \of GluedForms.Form y) = v) (covered y)
+      (\fun (inside: Space.Member Away.left y) => trans!{{GluedForms.Form y}} _ _ _ ((laws y u).left inside)
+        (sym!{{GluedForms.Form y}} _ _ ((laws y v).left inside)))
+      (\fun (other: Logic.Or[Space.Member Away.right y, Space.Member SeamImage.points y]) =>
+        Logic.orElim (Space.Member Away.right y) (Space.Member SeamImage.points y) ((u \of GluedForms.Form y) = v) other
+          (\fun (inside: Space.Member Away.right y) => trans!{{GluedForms.Form y}} _ _ _ ((laws y u).right inside)
+            (sym!{{GluedForms.Form y}} _ _ ((laws y v).right inside)))
+          (\fun (inside: Space.Member SeamImage.points y) => trans!{{GluedForms.Form y}} _ _ _ ((laws y u).seam inside)
+            (sym!{{GluedForms.Form y}} _ _ ((laws y v).seam inside)))));
+\definition chosen[y: Point]: Choice y := \choice Choice y \by { existence: choices y, uniqueness: unique y };
+\definition field: GluedForms.VolumeField := \fun (y: Point) => chosen y;
+\definition onLeft[y: \Cast[Point] Away.left]: field y = Patches.leftForm y := (laws y (chosen y)).left (\bysub(Point, Away.left, y));
+\definition onRight[y: \Cast[Point] Away.right]: field y = Patches.rightForm y := (laws y (chosen y)).right (\bysub(Point, Away.right, y));
+\definition onSeam[y: \Cast[Point] SeamImage.points]: field y = Patches.seamForm y := (laws y (chosen y)).seam (\bysub(Point, SeamImage.points, y));
+\import Orientations.On[W := LeftPatch.manifold] \as LeftFormsLocal;
+\import Orientations.On[W := RightPatch.manifold] \as RightFormsLocal;
+\definition nonzero[y: Point]: GluedForms.Nonzero y (field y) :=
+  Logic.orElim (Space.Member Away.left y) (Logic.Or[Space.Member Away.right y, Space.Member SeamImage.points y])
+    (GluedForms.Nonzero y (field y)) (covered y)
+    (\fun (inside: Space.Member Away.left y) =>
+      \idelim Patches.leftForm (inLeft y inside) = field y \with f: GluedForms.Form y => GluedForms.Nonzero y f \by {
+        base: LeftPatch.At[x := inLeft y inside].extendNonzero (Patches.leftVolume (inLeft y inside))
+          ((LeftFormsLocal.volumeLaws Patches.leftVolume).nonzero (inLeft y inside)),
+        equality: sym!{{GluedForms.Form y}} _ _ (onLeft (inLeft y inside))
+      })
+    (\fun (other: Logic.Or[Space.Member Away.right y, Space.Member SeamImage.points y]) =>
+      Logic.orElim (Space.Member Away.right y) (Space.Member SeamImage.points y) (GluedForms.Nonzero y (field y)) other
+        (\fun (inside: Space.Member Away.right y) =>
+          \idelim Patches.rightForm (inRight y inside) = field y \with f: GluedForms.Form y => GluedForms.Nonzero y f \by {
+            base: RightPatch.At[x := inRight y inside].extendNonzero (Patches.rightLocalVolume (inRight y inside))
+              ((RightFormsLocal.volumeLaws Patches.rightLocalVolume).nonzero (inRight y inside)),
+            equality: sym!{{GluedForms.Form y}} _ _ (onRight (inRight y inside))
+          })
+        (\fun (inside: Space.Member SeamImage.points y) =>
+          \idelim Patches.seamForm (inSeam y inside) = field y \with f: GluedForms.Form y => GluedForms.Nonzero y f \by {
+            base: SeamPatch.At[x := inSeam y inside].extendNonzero (volume (inSeam y inside))
+              ((SeamForms.volumeLaws volume).nonzero (inSeam y inside)),
+            equality: sym!{{GluedForms.Form y}} _ _ (onSeam (inSeam y inside))
+          }));
+
+\import \parent.\parent.\parent.\parent.\parent.Boundary[] \as Boundary;
+\definition chartAt[i: Index]: GluedForms.MemberChart := \into[Charts.Chart](chart i, gluedManifold.atlas.charts) \by { Boundary.member i };
+\definition chartLeft[c: LeftTransport.OldChart]: GluedForms.MemberChart := chartAt (Indices.inl c);
+\definition chartRight[c: RightTransport.OldChart]: GluedForms.MemberChart := chartAt (Indices.inr (Others.inl c));
+\definition chartSeam[c: SeamTransport.OldChart]: GluedForms.MemberChart := chartAt (Indices.inr (Others.inr c));
+\definition leftContains[c: LeftTransport.OldChart][p: Charts.LocalPoint (chartLeft c)]: Space.Member Away.left p :=
+  \bysub(Point, Away.left, LeftTransport.In[c := c].range p);
+\definition rightContains[c: RightTransport.OldChart][p: Charts.LocalPoint (chartRight c)]: Space.Member Away.right p :=
+  \bysub(Point, Away.right, RightTransport.In[c := c].range p);
+\definition seamContainsChart[c: SeamTransport.OldChart][p: Charts.LocalPoint (chartSeam c)]: Space.Member SeamImage.points p :=
+  \bysub(Point, SeamImage.points, SeamTransport.In[c := c].range p);
+\definition continuousIn: \forall (i: Index) -> GluedForms.InChart[c := chartAt i].Continuous field :=
+  \induction (i: Index) \return GluedForms.InChart[c := chartAt i].Continuous field \with {
+    | inl: \fun (c: LeftTransport.OldChart) =>
+      LeftPatch.ContainsChart[c := chartLeft c, contains := leftContains c].continuous field Patches.leftVolume onLeft
+    | inr: \induction (j: Others.Carrier) \return GluedForms.InChart[c := chartAt (Indices.inr j)].Continuous field \with {
+      | inl: \fun (c: RightTransport.OldChart) =>
+        RightPatch.ContainsChart[c := chartRight c, contains := rightContains c].continuous field Patches.rightLocalVolume onRight
+      | inr: \fun (c: SeamTransport.OldChart) =>
+        SeamPatch.ContainsChart[c := chartSeam c, contains := seamContainsChart c].continuous field volume onSeam
+    }
+  };
+\definition continuous[c: GluedForms.MemberChart]: GluedForms.InChart[c := c].Continuous field := \block {
+  \takefrom i: \Cast[Index] ({ k: Index \where (c \of Charts.Chart) = chart k }) \by \bysub(Charts.Chart, gluedManifold.atlas.charts, c) \then
+  \let same: c = chartAt i := boundary_manifolds.Refinement[A := Charts.Chart].equality gluedManifold.atlas.charts c (chartAt i)
+    (\bysub(Index, { k: Index \where (c \of Charts.Chart) = chart k }, i)) \then
+  \return \idelim chartAt i = c \with d: GluedForms.MemberChart => GluedForms.InChart[c := d].Continuous field \by {
+    base: continuousIn i, equality: sym!{{GluedForms.MemberChart}} _ _ same
+  }
+};
+\definition globalVolume: GluedForms.Volume := \into[GluedForms.VolumeField](field, GluedForms.Volumes) \by {
+  GluedForms.VolumeLaws[field] { nonzero := nonzero, continuous := continuous }
+};
