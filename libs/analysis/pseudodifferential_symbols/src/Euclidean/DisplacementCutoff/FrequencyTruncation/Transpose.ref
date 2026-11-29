@@ -1,0 +1,150 @@
+\import \parent.\parent.TransposeDecay[m := m, a := a, r := r, c := c] \as Decay;
+\import Decay.FourierFormula[] \as Formula;
+\import Fourier.Integral[] \as Integral;
+\import Fourier.Integrability[] \as Integrability;
+\import Fourier.Kernel[] \as Kernel;
+\import Fourier.Inversion[] \as Inversion;
+\import fourier_schwartz.Normalization[] \as Normalization;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\import Complex.Prop[] \as ComplexLaws;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+
+\import \parent.CompactDensity[f := f, y := y, r := r, c := c] \as D;
+\import D.Joint[] \as Joint;
+\import D.CompactTests[] \as Compact;
+\import D.Swapped[] \as Reversed;
+\import lp_spaces.On[A := Point, mu := Lebesgue.measure].One[].Norm[] \as L1;
+\definition joint: Fubini.complexJoint := Joint.value;
+\definition swapped: Fubini.complexJoint := Fubini.Transpose[f := joint].value;
+
+\definition xSection[x: Point]: Integral.Input :=
+  Integral.scaleInput (C.ofReal (D.cut x))
+    (Integral.section (Integrability.complex (Inverse.section truncated (Whole.point x) r c))
+      (Coordinates.negPoint (Coordinates.subPoint x y)));
+\definition xSectionValue[x, xi: Point]: xSection x xi = joint (Fubini.pair x xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+      (\fun (v: Complex.Complex) => C.mul (C.ofReal (D.cut x)) (C.mul v (Kernel.value xi (Coordinates.negPoint (Coordinates.subPoint x y))))) _ _
+      (Inverse.At[a := truncated, x := Whole.point x, r := r, c := c].sectionValue xi) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAssoc (C.ofReal (D.cut x)) (D.symbolAt x xi) (Kernel.value xi (Coordinates.negPoint (Coordinates.subPoint x y)))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+      (\fun (z: Complex.Complex) => C.mul z (Kernel.value xi (Coordinates.negPoint (Coordinates.subPoint x y)))) _ _
+      (Scalars.realProduct (D.cut x) (D.symbolAt x xi)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.scale (D.cut x) (D.symbolAt x xi))) _ _
+      (trans!{Complex.Complex} _ _ _ (Formula.phaseNegative xi (Coordinates.subPoint x y))
+        (Kernel.symmetric (Coordinates.negPoint xi) (Coordinates.subPoint x y))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Joint.pairValue x xi) }
+  };
+\definition scaleProduct[s, t: Real.Real][z, w: Complex.Complex]:
+  C.mul (C.scale s (C.scale t z)) w = C.scale t (C.mul (C.scale s z) w) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v w) _ _
+      (eq_reason_in!{Complex.Complex _
+        "=" _ "by" { Scalars.scaleCompose s t z }
+        "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (u: Real.Real) => C.scale u z) _ _ (Laws.fieldMulComm s t) }
+        "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.scaleCompose t s z) }
+      }))
+    (ComplexLaws.scaleMulLeft t (C.scale s z) w);
+\definition densityFormula[x, xi: Point]: D.density x xi = C.scale (chi xi) (Formula.integrand f x y xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+      (\fun (v: Complex.Complex) => C.mul (C.scale (D.cut x) v) (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi)))
+      _ _ (rawValue x xi r c) }
+    "=" _ "by" { scaleProduct (D.cut x) (chi xi) (Formula.symbol x xi) (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi)) }
+    "=" _ "by" { congr!{Real.Real Complex.Complex}
+      (\fun (v: Real.Real) => C.scale (chi xi) (C.mul (C.scale v (Formula.symbol x xi))
+        (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi))))
+      _ _ (Decay.cutoffTestValue f x y) }
+  };
+\definition xiSection[xi: Point]: Integral.Input :=
+  Integral.scaleInput (C.ofReal (chi xi)) (Formula.section f y xi);
+\definition xiSectionValue[xi, x: Point]: xiSection xi x = swapped (Fubini.pair xi x) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Scalars.realProduct (chi xi) (Formula.section f y xi x) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (chi xi)) _ _ (Formula.sectionValue f x y xi) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (densityFormula x xi) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Joint.pairValue x xi) }
+  };
+\import \parent.\parent.ProjectedIntegral[h := Compact.test Spatial.Component::real] \as LR;
+\import \parent.\parent.ProjectedIntegral[h := Compact.test Spatial.Component::imaginary] \as LI;
+\import \parent.\parent.ProjectedIntegral[h := Reversed.test Spatial.Component::real] \as RR;
+\import \parent.\parent.ProjectedIntegral[h := Reversed.test Spatial.Component::imaginary] \as RI;
+\definition pairInput[re, im: I.Representatives]: Integral.Input :=
+  \into[CI.Function]((\fun (x: Point) => Complex.make (re x) (im x)), Integral.Input) \by {
+    Logic.And[_, _]::# (I.integralLaw re).integrable (I.integralLaw im).integrable
+  };
+\definition sectionMass[g, h: I.Representatives][u: Integral.Input]:
+  (\forall (z: Point) -> g z = Complex.re (u z)) ->
+  (\forall (z: Point) -> h z = Complex.im (u z)) ->
+  Complex.make (I.integral g) (I.integral h) = CI.integral u :=
+  \fun (re: _)(im: _) => ComplexLaws.ext _ _
+    (L1.integralPointwise g (CI.realPart u) re) (L1.integralPointwise h (CI.imaginaryPart u) im);
+\definition leftComponent[x, xi: Point][part: Spatial.Component]:
+  Compact.test part (Blocks.join x xi) = Spatial.project part (xSection x xi) :=
+  trans!{Real.Real} _ _ _ (Compact.componentValue (Blocks.join x xi) part)
+    (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (sym!{Complex.Complex} _ _ (xSectionValue x xi)));
+\definition leftOuter: Integral.Input := pairInput LR.outer LI.outer;
+\definition leftOuterValue[x: Point]: leftOuter x = CI.integral (xSection x) :=
+  sectionMass (LR.section x) (LI.section x) (xSection x)
+    (\fun (xi: Point) => trans!{Real.Real} _ _ _ (LR.sectionValue x xi) (leftComponent x xi Spatial.Component::real))
+    (\fun (xi: Point) => trans!{Real.Real} _ _ _ (LI.sectionValue x xi) (leftComponent x xi Spatial.Component::imaginary));
+\definition rightComponent[xi, x: Point][part: Spatial.Component]:
+  Reversed.test part (Blocks.join xi x) = Spatial.project part (xiSection xi x) :=
+  trans!{Real.Real} _ _ _
+    (congr!{JointPoint Real.Real} (\fun (p: JointPoint) => D.component p part) _ _
+      (congr!{Point Point JointPoint} Blocks.join _ _ _ _ (Blocks.rightJoin xi x) (Blocks.leftJoin xi x)))
+    (trans!{Real.Real} _ _ _ (Compact.componentValue (Blocks.join x xi) part)
+      (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (sym!{Complex.Complex} _ _ (xiSectionValue xi x))));
+\definition rightOuter: Integral.Input := pairInput RR.outer RI.outer;
+\definition rightOuterValue[xi: Point]: rightOuter xi = CI.integral (xiSection xi) :=
+  sectionMass (RR.section xi) (RI.section xi) (xiSection xi)
+    (\fun (x: Point) => trans!{Real.Real} _ _ _ (RR.sectionValue xi x) (rightComponent xi x Spatial.Component::real))
+    (\fun (x: Point) => trans!{Real.Real} _ _ _ (RI.sectionValue xi x) (rightComponent xi x Spatial.Component::imaginary));
+\definition leftFamily: Fubini.Family[joint] := Fubini.Family[joint] {
+  sections := xSection, sectionValues := xSectionValue, outer := leftOuter, outerValues := leftOuterValue,
+};
+\definition rightFamily: Fubini.Family[swapped] := Fubini.Family[swapped] {
+  sections := xiSection, sectionValues := xiSectionValue, outer := rightOuter, outerValues := rightOuterValue,
+};
+\definition scaleComm[s, t: Real.Real][z: Complex.Complex]: C.scale s (C.scale t z) = C.scale t (C.scale s z) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Scalars.scaleCompose s t z }
+    "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (u: Real.Real) => C.scale u z) _ _ (Laws.fieldMulComm s t) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.scaleCompose t s z) }
+  };
+\definition normalizer: Real.Real := Normalization.inverse n;
+\definition summedKernel: Integral.Input := Integral.scaleInput (C.ofReal normalizer) leftOuter;
+\definition summedKernelValue[x: Point]: summedKernel x = C.scale (f x) (LocalizedTruncation.localized x y r c) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Scalars.realProduct normalizer (leftOuter x) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _ (leftOuterValue x) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _
+      (trans!{Complex.Complex} _ _ _
+        (CI.integralComplexScalar (C.ofReal (D.cut x)) (Integral.section (Integrability.complex (Inverse.section truncated (Whole.point x) r c))
+          (Coordinates.negPoint (Coordinates.subPoint x y))))
+        (Scalars.realProduct (D.cut x) (Integral.transform (Integrability.complex (Inverse.section truncated (Whole.point x) r c))
+          (Coordinates.negPoint (Coordinates.subPoint x y))))) }
+    "=" _ "by" { scaleComm normalizer (D.cut x) _ }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (D.cut x)) _ _
+      (sym!{Complex.Complex} _ _ (Inversion.inverseValue (Inverse.section truncated (Whole.point x) r c) (Coordinates.subPoint x y))) }
+    "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (v: Real.Real) => C.scale v (Inverse.kernel truncated (Whole.point x) y r c)) _ _
+      (trans!{Real.Real} _ _ _ (Decay.cutoffTestValue f x y) (Laws.fieldMulComm (b (Coordinates.subPoint x y)) (f x))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.scaleCompose (f x) (b (Coordinates.subPoint x y)) (Inverse.kernel truncated (Whole.point x) y r c)) }
+  };
+\definition frequencyDensity: Integral.Input := rightOuter;
+\definition frequencyValue[xi: Point]: frequencyDensity xi = C.scale (chi xi) (Decay.spectralTerm f y xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { rightOuterValue xi }
+    "=" _ "by" { CI.integralComplexScalar (C.ofReal (chi xi)) (Formula.section f y xi) }
+    "=" _ "by" { Scalars.realProduct (chi xi) (CI.integral (Formula.section f y xi)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (chi xi)) _ _ (Formula.integral f y xi) }
+  };
+\definition valueAt: Complex.Complex := Integral.mass summedKernel;
+\definition exchange: valueAt = C.scale normalizer (Integral.mass frequencyDensity) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { CI.integralComplexScalar (C.ofReal normalizer) leftOuter }
+    "=" _ "by" { Scalars.realProduct normalizer (CI.integral leftOuter) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _
+      (trans!{Complex.Complex} _ _ _ (sym!{Complex.Complex} _ _ (Fubini.exchange joint leftFamily))
+        (trans!{Complex.Complex} _ _ _ (sym!{Complex.Complex} _ _ Fubini.Transpose[f := joint].integral) (Fubini.exchange swapped rightFamily))) }
+  };
