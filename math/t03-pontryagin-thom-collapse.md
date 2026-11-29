@@ -515,6 +515,36 @@ the basepoint. Precomposing an actual finite Thom map along this
 homotopy preserves its stable class.
 [Isometry path on collapse classes](../libs/topology/pontryagin_thom_collapse/src/CoordinateIsometry/Along/Endpoints.ref)
 
+## The block exchange on stable collapse classes
+
+For blocks of dimensions \(a\) and \(b\), the normalized exchange acts
+on \(\mathbb R^{b+a}\). The coordinate calculation identifies the
+permutation of the actual reindexed linear map. Decompose that
+permutation into transpositions. Each distinct transposition is the
+reflection with normal \(e_i-e_j\). Choose its sign so that its pairing
+with the chosen coordinate axis is nonnegative. Moving the normal along
+the segment to that axis gives a continuous family of orthogonal maps.
+A repeated index contributes the identity. Composing the families
+realizes the whole permutation, and the determinant of the inverse
+normalized exchange identifies the endpoint multiplier as
+\((-1)^{ab}\). An empty ambient space has the constant identity path.
+[Normalized exchange](../libs/topology/pontryagin_thom_collapse/src/BlockExchange/Normalized.ref)
+[Transposition path](../libs/topology/pontryagin_thom_collapse/src/OrthogonalPath/Exchange/ToAxis.ref)
+[Word and determinant](../libs/topology/pontryagin_thom_collapse/src/BlockExchange/Normalized/Path.ref)
+
+The positive endpoint is the identity. The negative endpoint is the
+reflection reversing the chosen coordinate. The based sphere homotopy
+compares the two pullbacks of any finite Thom representative. On the
+right stabilized embedding, the normalized sphere action is exactly
+the exchange in the actual endpoint coordinate map, with the indicated
+dimension reindexing. The canonical-ladder equivalence then identifies
+the positively exchanged right collapse with its original T02 class.
+The even placement supplies the positive hypothesis. In the negative
+case the corresponding class is represented by precomposition with
+the specified reflection.
+[Based action](../libs/topology/pontryagin_thom_collapse/src/BlockExchange/Normalized/Path/At.ref)
+[Right collapse action](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds/Iteration/SourceAction.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -524,11 +554,11 @@ homotopy preserves its stable class.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Construct the ambient path from the actual normalized block exchange
-  to the identity in the positive case, or to a specified reflection in
-  the negative case. Relate the resulting based action to the canonical
-  source alignments and target comparison. This is needed to compare
-  the two original collapse classes in a single stable presentation.
+- Identify the transported target maps with the canonical rank and
+  ambient steps for the two original classes. In particular, relate
+  graph padding and the target action of the exchange to those steps.
+  This is needed to compare the two original collapse classes in a
+  single stable presentation.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
