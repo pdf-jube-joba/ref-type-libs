@@ -104,6 +104,37 @@ original round representative.
 [AmbientComparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison.ref)
 and [InBall](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/InBall.ref)
 
+## Source coordinates and the normal disk comparison
+
+[SourceCoordinates](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/SourceCoordinates.ref)
+moves the leading T02 coordinate to the appended G06 line and preserves
+squared norm. The map and its inverse preserve the disk boundaries, so
+they give a pointed homeomorphism on the disk quotients.
+[Product](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/SourceCoordinates/Enclosures/Product.ref)
+identifies the appended round unit disk with the old unit disk times the
+interval using T02's radial box construction. For a cylinder point of
+height `h` and old vector `v`, its round representative is the radial
+multiple of the appended vector `(v, h)`. The boundary corresponds to
+the cylinder side and ends. On quotient classes the map back to the
+T02 suspension sends this round representative to the suspension class
+of `(h, [v])`, where the interval parameter is recovered from `h`.
+
+[CapTrack](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/RankDisk/CapTrack.ref)
+interpolates on the old normal disk cylinder. At time `t` it applies
+G06's round cap to `(√(1−t h²)v, h)`. On the cylinder side the squared
+norm before capping is at least one, and the same holds at both ends
+because `h² = 1`. The cap therefore sends the entire boundary to the
+higher sphere boundary at every time. The first endpoint is the cap of
+`(v, h)`. At the last endpoint the cap fixes the rank-step vector
+`(√(1−h²)v, h)`.
+[Comparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/RankDisk/CapTrack/Comparison.ref)
+concatenates this family with G06's radial-to-cap comparison after
+collapsing the higher boundary.
+[Quotient](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/RankDisk/CapTrack/Comparison/Quotient.ref)
+descends the family from the cylinder to its pointed quotient and
+identifies its final map after passage to the universal Thom space with
+the reindexed T02 rank step on the suspended old normal Thom space.
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -113,14 +144,15 @@ and [InBall](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabi
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Identify the product endpoint of `AmbientComparison` with the
-  suspended old sphere map followed by the T02 rank step, up to based
-  homotopy. Align the T02 source cylinder's leading interval
-  coordinate with the G06 appended line and relate the round enclosure
-  to the old enclosure times the line interval. Compare G06's radial
-  product disk map with the rank-step vector
-  `(√(1−h²)v, h)` on the normal cylinder, preserving the side and ends
-  in the sphere boundary so the comparison descends.
+- Compare the ambient product collapse evaluated on the common round
+  enclosure with its evaluation on the old enclosing disk times the
+  unit line interval. Under `Product` this requires a based comparison
+  from the common-radius radial representative to the separately
+  scaled product representative. Identify the latter with the
+  suspension of the old sphere-to-normal-Thom collapse followed by
+  the radial normal Thom map, including the exterior and collapsed
+  boundary cases. This connects `AmbientComparison` to the normal
+  rank-step homotopy.
 - To compare different embeddings of the same manifold, place them in a
   common stabilized ambient space, compare the normal classifiers and
   tubular collapses along an embedding family, and identify the stabilized
