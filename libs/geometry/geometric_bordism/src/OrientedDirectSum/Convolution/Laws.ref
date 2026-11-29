@@ -1,0 +1,87 @@
+\import \parent.\parent.Addition[] \as Add;
+\import \parent.\parent.Addition[].Laws[] \as Additive;
+\import std.Alg[].Alg[] \as Alg;
+\import std.Alg[].Monoid[] \as Monoid;
+\import std.Alg[].Ring[] \as Rings;
+\definition induction3[P: Carrier -> Carrier -> Carrier -> \Prop]
+  [step: \forall (x, y, z: Expression) -> P (class x) (class y) (class z)]:
+  \forall (x, y, z: Carrier) -> P x y z :=
+  Classes.induction2 (\fun (x, y: Carrier) => \forall (z: Carrier) -> P x y z)
+    (\fun (x, y: Expression) => Classes.induction (P (class x) (class y)) (step x y));
+\definition equalExpressions[x, y: Expression][same: x = y]: class x = class y :=
+  congr!{Expression Carrier} class x y same;
+\definition leftUnit: \forall (x: Carrier) -> multiply one x = x :=
+  Classes.induction (\fun (x: Carrier) => multiply one x = x)
+    (\fun (x: Expression) => trans!{Carrier} _ _ _ (onClasses (single Monomial.point) x)
+      (equalExpressions (Finite.product (single Monomial.point) x) x (Finite.leftUnit x)));
+\definition rightUnit: \forall (x: Carrier) -> multiply x one = x :=
+  Classes.induction (\fun (x: Carrier) => multiply x one = x)
+    (\fun (x: Expression) => trans!{Carrier} _ _ _ (onClasses x (single Monomial.point))
+      (equalExpressions (Finite.product x (single Monomial.point)) x (Finite.rightUnit x)));
+\definition leftZero: \forall (x: Carrier) -> multiply Add.zero x = Add.zero :=
+  Classes.induction (\fun (x: Carrier) => multiply Add.zero x = Add.zero)
+    (\fun (x: Expression) => onClasses empty x);
+\definition rightZero: \forall (x: Carrier) -> multiply x Add.zero = Add.zero :=
+  Classes.induction (\fun (x: Carrier) => multiply x Add.zero = Add.zero)
+    (\fun (x: Expression) => trans!{Carrier} _ _ _ (onClasses x empty)
+      (equalExpressions (Finite.product x empty) empty (Finite.rightZero x)));
+
+\definition leftAssociated[x, y, z: Expression]:
+  multiply (multiply (class x) (class y)) (class z) = class (Finite.product (Finite.product x y) z) :=
+  trans!{Carrier} _ _ _
+    (congr!{Carrier Carrier} (\fun (u: Carrier) => multiply u (class z)) _ _ (onClasses x y))
+    (onClasses (Finite.product x y) z);
+\definition rightAssociated[x, y, z: Expression]:
+  multiply (class x) (multiply (class y) (class z)) = class (Finite.product x (Finite.product y z)) :=
+  trans!{Carrier} _ _ _
+    (congr!{Carrier Carrier} (multiply (class x)) _ _ (onClasses y z))
+    (onClasses x (Finite.product y z));
+\definition associative: \forall (x, y, z: Carrier) -> multiply (multiply x y) z = multiply x (multiply y z) :=
+  induction3 (\fun (x, y, z: Carrier) => multiply (multiply x y) z = multiply x (multiply y z))
+    (\fun (x, y, z: Expression) => trans!{Carrier} _ _ _ (leftAssociated x y z)
+      (trans!{Carrier} _ _ _
+        (equalExpressions (Finite.product (Finite.product x y) z) (Finite.product x (Finite.product y z)) (Finite.associative y z x))
+        (sym!{Carrier} _ _ (rightAssociated x y z))));
+\definition sumOfProducts[x, y, u, v: Expression]:
+  Add.add (multiply (class x) (class y)) (multiply (class u) (class v)) =
+    class (append (Finite.product x y) (Finite.product u v)) :=
+  trans!{Carrier} _ _ _
+    (congr!{Carrier Carrier Carrier} Add.add _ _ _ _ (onClasses x y) (onClasses u v))
+    (Add.onClasses (Finite.product x y) (Finite.product u v));
+\definition distributesFirstOnLists[x, y, z: Expression]:
+  multiply (Add.add (class x) (class y)) (class z) = Add.add (multiply (class x) (class z)) (multiply (class y) (class z)) :=
+  trans!{Carrier} _ _ _
+    (congr!{Carrier Carrier} (\fun (u: Carrier) => multiply u (class z)) _ _ (Add.onClasses x y))
+    (trans!{Carrier} _ _ _ (onClasses (append x y) z)
+      (trans!{Carrier} _ _ _
+        (equalExpressions (Finite.product (append x y) z) (append (Finite.product x z) (Finite.product y z)) (Finite.appendFirst x y z))
+        (sym!{Carrier} _ _ (sumOfProducts x z y z))));
+\definition distributesSecondOnLists[x, y, z: Expression]:
+  multiply (class x) (Add.add (class y) (class z)) = Add.add (multiply (class x) (class y)) (multiply (class x) (class z)) :=
+  trans!{Carrier} _ _ _
+    (congr!{Carrier Carrier} (multiply (class x)) _ _ (Add.onClasses y z))
+    (trans!{Carrier} _ _ _ (onClasses x (append y z))
+      (trans!{Carrier} _ _ _
+        (related (Finite.product x (append y z)) (append (Finite.product x y) (Finite.product x z)) (Finite.appendSecond x y z))
+        (sym!{Carrier} _ _ (sumOfProducts x y x z))));
+\definition distributesFirst: \forall (x, y, z: Carrier) -> multiply (Add.add x y) z = Add.add (multiply x z) (multiply y z) :=
+  induction3 (\fun (x, y, z: Carrier) => multiply (Add.add x y) z = Add.add (multiply x z) (multiply y z)) distributesFirstOnLists;
+\definition distributesSecond: \forall (x, y, z: Carrier) -> multiply x (Add.add y z) = Add.add (multiply x y) (multiply x z) :=
+  induction3 (\fun (x, y, z: Carrier) => multiply x (Add.add y z) = Add.add (multiply x y) (multiply x z)) distributesSecondOnLists;
+\definition ring: Rings.Ring[Carrier] :=
+  \into[Rings.RingData[Carrier]](Rings.RingData[Carrier] { zero := Add.zero, one := one, add := Add.add, neg := Add.negative, mul := multiply }, Rings.Ring[Carrier]) \by {
+    Rings.RingLaws[_, _] {
+      semiring := Alg.SemiringLaws[_, _] {
+        additive := Monoid.CommutativeMonoidLaws[_, _] {
+          monoid := Monoid.MonoidLaws[_, _] {
+            leftIdentity := Additive.leftUnit, rightIdentity := Additive.rightUnit, associative := Additive.associative,
+          },
+          commutative := Additive.commutative,
+        },
+        multiplicative := Monoid.MonoidLaws[_, _] { leftIdentity := leftUnit, rightIdentity := rightUnit, associative := associative },
+        leftDistributive := distributesSecond, rightDistributive := distributesFirst,
+        zeroAbsorbsLeft := leftZero, zeroAbsorbsRight := rightZero,
+      },
+      additiveInverse := Additive.leftInverse,
+    }
+  };
