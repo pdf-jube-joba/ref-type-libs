@@ -1,0 +1,39 @@
+\import Action.Compatibility[] \as Compatibility;
+\import \parent.\parent.\parent.Separated[k := k, terms := terms, m := m, a := a, represented := represented] \as QuantizationProof;
+\definition testSumValue[x: Position]: \forall (h: N.Nat^)(f: Fin.Fin h -> Inputs.ComplexTest) ->
+  Action.testValue (testSum h f) x = complexSum h (\fun (j: Fin.Fin h) => Action.testValue (f j) x) :=
+  \induction (h: N.Nat^) \return \forall (f: Fin.Fin h -> Inputs.ComplexTest) ->
+    Action.testValue (testSum h f) x = complexSum h (\fun (j: Fin.Fin h) => Action.testValue (f j) x) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest) => \refl(C.zero)
+      | succ: \fun (h: N.Nat^)(previous: \forall (f: Fin.Fin h -> Inputs.ComplexTest) ->
+        Action.testValue (testSum h f) x = complexSum h (\fun (j: Fin.Fin h) => Action.testValue (f j) x))
+        (f: Fin.Fin (N.Nat^::succ h) -> Inputs.ComplexTest) =>
+        congr!{Complex.Complex Complex.Complex} (C.add (Action.testValue (f (Fin.zero h)) x)) _ _
+          (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j)))
+    };
+\definition testTermValue[f: Inputs.ComplexTest][x: Position][r: Row][c: Column][j: Fin.Fin k]:
+  Action.testValue (testTerm f r c j) x =
+  C.mul (Local.value ((terms j).coefficient r c) x)
+    (Schwartz.value (action (Inputs.lift f) (terms j).polynomial) x) :=
+  trans!{Complex.Complex} _ _ _
+    (Compatibility.coefficientValue ((terms j).coefficient r c) (Expr.testApply f (terms j).polynomial) x)
+    (congr!{Schwartz.Function Complex.Complex}
+      (\fun (v: Schwartz.Function) => C.mul (Local.value ((terms j).coefficient r c) x) (Schwartz.value v x))
+      _ _ (Compatibility.liftPolynomial f (terms j).polynomial));
+\definition testOutputValue[u: Column -> Inputs.ComplexTest][x: Position][r: Row]:
+  Action.testValue (testOutput u r) x = complexSum columns (\fun (c: Column) => complexSum k (\fun (j: Fin.Fin k) =>
+    C.mul (Local.value ((terms j).coefficient r c) x) (Schwartz.value (action (Inputs.lift (u c)) (terms j).polynomial) x))) :=
+  \block {
+    \let differentialTerm: Column -> Fin.Fin k -> Complex.Complex := \fun (c: Column)(j: Fin.Fin k) =>
+      C.mul (Local.value ((terms j).coefficient r c) x) (Schwartz.value (action (Inputs.lift (u c)) (terms j).polynomial) x) \then
+    \let channelValue: \forall (c: Column) -> Action.testValue (testChannel (u c) r c) x = complexSum k (differentialTerm c) :=
+      \fun (c: Column) => trans!{Complex.Complex} _ _ _ (testSumValue x k (testTerm (u c) r c))
+        (sumCongruence k (\fun (j: Fin.Fin k) => Action.testValue (testTerm (u c) r c j) x)
+          (differentialTerm c) (testTermValue (u c) x r c)) \then
+    \return trans!{Complex.Complex} _ _ _ (testSumValue x columns (\fun (c: Column) => testChannel (u c) r c))
+      (sumCongruence columns (\fun (c: Column) => Action.testValue (testChannel (u c) r c) x)
+        (\fun (c: Column) => complexSum k (differentialTerm c)) channelValue)
+  };
+\definition testAgreement[u: Column -> Inputs.ComplexTest][x: Position][r: Row]:
+  test m a u x r = Action.testValue (testOutput u r) x :=
+  trans!{Complex.Complex} _ _ _ (QuantizationProof.testFormula u x r) (sym!{Complex.Complex} _ _ (testOutputValue u x r));
