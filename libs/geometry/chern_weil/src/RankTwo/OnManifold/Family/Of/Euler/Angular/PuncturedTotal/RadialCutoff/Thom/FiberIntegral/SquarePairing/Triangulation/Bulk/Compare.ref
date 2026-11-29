@@ -1,0 +1,71 @@
+\import Lower.OfForm[omega := omega] \as Left;
+\import Upper.OfForm[omega := omega] \as Right;
+\import \parent.NullDiagonal[] \as Diagonal;
+\import LebIntegral.Linear[] \as IntegralLinearity;
+\import LebIntegral.Null[] \as NullIntegral;
+\import Measure.AlmostEverywhere[mu := Lebesgue.measure] \as Almost;
+\import SquareRegion.Of[f := SquareOpen.function (Top.coefficient omega)] \as Rectangle;
+\definition sum: LebIntegral.Representatives := IntegralLinearity.addRepresentative Left.targetRep Right.targetRep;
+\definition lowerValue[z: SquareRegion.Carrier][inside: Sets.Member Lower.image z]: Left.targetRep z = Rectangle.representative z :=
+  trans!{R.Real} _ _ _ (Left.targetInside (\into[Point](z, Lower.image) \by { inside }))
+    (sym!{R.Real} _ _ (Rectangle.inside z));
+\definition upperValue[z: SquareRegion.Carrier][inside: Sets.Member Upper.image z]: Right.targetRep z = Rectangle.representative z :=
+  trans!{R.Real} _ _ _ (Right.targetInside (\into[Point](z, Upper.image) \by { inside }))
+    (sym!{R.Real} _ _ (Rectangle.inside z));
+\definition onSquare[z: SquareRegion.Carrier][outside: Logic.Not (z first = z second)]: sum z = Rectangle.representative z :=
+  \block {
+    \let covered: Logic.Or[Geometry.LowerImage z, Geometry.UpperImage z] :=
+      Geometry.At[z := z, inside := \bysub(Point, Square.points, z)].covered \then
+    \return either!{covered {sum z = Rectangle.representative z}
+      {\fun (inLower: Sets.Member Lower.image z) => \block {
+        \let notUpper: Logic.Not (Sets.Member Upper.image z) := \fun (inUpper: _) => outside (Geometry.shared z inLower inUpper) \then
+        \return trans!{R.Real} _ _ _
+          (congr!{R.Real R.Real R.Real} R.add _ _ _ _ (lowerValue z inLower) (Right.targetOutside z notUpper))
+          (Spaces.addZeroRight (Rectangle.representative z))
+      }}
+      {\fun (inUpper: Sets.Member Upper.image z) => \block {
+        \let notLower: Logic.Not (Sets.Member Lower.image z) := \fun (inLower: _) => outside (Geometry.shared z inLower inUpper) \then
+        \return trans!{R.Real} _ _ _
+          (congr!{R.Real R.Real R.Real} R.add _ _ _ _ (Left.targetOutside z notLower) (upperValue z inUpper))
+          (Spaces.addZeroLeft (Rectangle.representative z))
+      }}}
+  };
+\definition offSquare[z: Point][outside: Logic.Not (Sets.Member Square.points z)]: sum z = Rectangle.representative z :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (Left.targetOutside z (\fun (inside: Sets.Member Lower.image z) => outside (Geometry.lowerBounds z inside).left))
+      (Right.targetOutside z (\fun (inside: Sets.Member Upper.image z) => outside (Geometry.upperBounds z inside).left)))
+    (trans!{R.Real} _ _ _ (Spaces.addZeroLeft R.zero) (sym!{R.Real} _ _ (Rectangle.outside z outside)));
+\definition offDiagonal[z: Point][outside: Logic.Not (z first = z second)]: sum z = Rectangle.representative z :=
+  either!{{Classical.excludedMiddle (Sets.Member Square.points z)} {sum z = Rectangle.representative z}
+    {\fun (inside: Sets.Member Square.points z) => onSquare (\into[Point](z, Square.points) \by { inside }) outside}
+    {offSquare z}};
+\definition almost: Measure.AlmostEqual Lebesgue.measure sum Rectangle.representative :=
+  Almost.nullSubset ({ z: Point \where Logic.Not (sum z = Rectangle.representative z) }) Diagonal.diagonal
+    (\fun (z: Point)(different: Logic.Not (sum z = Rectangle.representative z)) =>
+      Order.byContradiction (z first = z second) (\fun (outside: _) => different (offDiagonal z outside)))
+    Diagonal.null;
+\definition partition: R.add Left.targetIntegral Right.targetIntegral = bulkIntegral omega :=
+  trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (IntegralLinearity.integralAdd Left.targetRep Right.targetRep))
+    (NullIntegral.integralAlmost sum Rectangle.representative almost);
+\definition lowerLaw: LowerIntegral.cochain omega = Left.targetIntegral :=
+  trans!{R.Real} _ _ _ Left.signedLaw
+    (trans!{R.Real} _ _ _
+      (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a Left.unweightedIntegral) _ _ AffineModel.lowerDet)
+      (sym!{R.Real} _ _ Left.targetLaw));
+\definition upperLaw: UpperIntegral.cochain omega = R.neg Right.targetIntegral :=
+  eq_reason_in!{R.Real _
+    "=" {R.mul (Volume.determinant AffineModel.upperMap) Right.unweightedIntegral} "by" { Right.signedLaw }
+    "=" {R.mul (R.neg mass) Right.unweightedIntegral} "by" {
+      congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a Right.unweightedIntegral) _ _ AffineModel.upperDet }
+    "=" {R.neg (R.mul mass Right.unweightedIntegral)} "by" { Laws.fieldMulNegLeft mass Right.unweightedIntegral }
+    "=" {R.neg Right.targetIntegral} "by" { congr!{R.Real R.Real} R.neg _ _ (sym!{R.Real} _ _ Right.targetLaw) }
+  };
+\definition law: triangularBulk omega = bulkIntegral omega :=
+  eq_reason_in!{R.Real _
+    "=" {R.sub Left.targetIntegral (R.neg Right.targetIntegral)} "by" {
+      congr!{R.Real R.Real R.Real} R.sub _ _ _ _ lowerLaw upperLaw }
+    "=" {R.add Left.targetIntegral Right.targetIntegral} "by" {
+      congr!{R.Real R.Real} (R.add Left.targetIntegral) _ _ (Laws.negInvolutive Right.targetIntegral) }
+    "=" {bulkIntegral omega} "by" { partition }
+  };

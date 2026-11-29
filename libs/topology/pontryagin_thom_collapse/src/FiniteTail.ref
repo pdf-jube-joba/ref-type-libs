@@ -1,0 +1,100 @@
+\import std.Data[].Nat[] \as N;
+\import N.Basic[].Def[] \as Nat;
+\import N.Basic[].Prop[] \as Order;
+\import std.Logic[].Equality[] \as Eq;
+\import Eq.Transport[A := N.Nat^] \as Transport;
+\use Eq.congr;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.eq_reason_in;
+\definition zero: N.Nat^ := N.Nat^::zero;
+\definition level[j: N.Nat^]: N.Nat^ := Nat.add offset j;
+\definition stageAt[j: N.Nat^]: \Set := Stage (level j);
+\definition stepAt[j: N.Nat^]: stageAt j -> stageAt (N.Nat^::succ j) := step (level j);
+\import stable_thom_spaces.Stable[].Sequential[Stage := Stage, step := step] \as Full;
+\import stable_thom_spaces.Stable[].Sequential[Stage := stageAt, step := stepAt] \as Tail;
+\definition Carrier: \Set := Tail.Carrier;
+\definition ofStage: _ := Tail.ofStage;
+\definition forwardStage[j: N.Nat^][x: stageAt j]: Full.Carrier := Full.ofStage (level j) x;
+\import Tail.Descend[Target := Full.Carrier, stageMap := forwardStage, agreesNext := (\fun (j: N.Nat^) => Full.next (level j))] \as Forward;
+\definition include: Carrier -> Full.Carrier := Forward.map;
+\definition includeOnStage: _ := Forward.onStage;
+\definition bound[j: N.Nat^]: Order.Le j (level j) := Order.leAddLeft offset j;
+\definition fromStage[j: N.Nat^][x: Stage j]: Carrier := Tail.ofStage j (Full.advance j (level j) (bound j) x);
+\definition advanceNext[j: N.Nat^][x: Stage j]:
+  step (level j) (Full.advance j (level j) (bound j) x) =
+    Full.advance (N.Nat^::succ j) (level (N.Nat^::succ j)) (bound (N.Nat^::succ j)) (step j x) :=
+  eq_reason_in!{{stageAt (N.Nat^::succ j)} _
+    "=" _ "by" { sym!{{stageAt (N.Nat^::succ j)}} _ _ (Full.advanceSuccessor j (level j) (bound j) x) }
+    "=" _ "by" { Full.compose j (N.Nat^::succ j) (level (N.Nat^::succ j))
+      (Order.leSelfSucc j) (bound (N.Nat^::succ j)) x }
+    "=" _ "by" { congr!{{Stage (N.Nat^::succ j)} {stageAt (N.Nat^::succ j)}}
+      (Full.advance (N.Nat^::succ j) (level (N.Nat^::succ j)) (bound (N.Nat^::succ j))) _ _ (Full.oneStep j x) }
+  };
+\definition adjacent[j: N.Nat^][x: Stage j]: fromStage j x = fromStage (N.Nat^::succ j) (step j x) :=
+  eq_reason_in!{Carrier _
+    "=" _ "by" { Tail.next j (Full.advance j (level j) (bound j) x) }
+    "=" _ "by" { congr!{{stageAt (N.Nat^::succ j)} Carrier} (Tail.ofStage (N.Nat^::succ j)) _ _ (advanceNext j x) }
+  };
+\import Full.Descend[Target := Carrier, stageMap := fromStage, agreesNext := adjacent] \as Restrict;
+\definition restrict: Full.Carrier -> Carrier := Restrict.map;
+\definition restrictOnStage: _ := Restrict.onStage;
+\definition walkLength[i: N.Nat^]: \forall (d: N.Nat^) -> Nat.add (level i) d = level (Nat.add i d) :=
+  \induction (d: N.Nat^) \return Nat.add (level i) d = level (Nat.add i d) \with {
+    | zero: \refl(level i)
+    | succ: \fun (d: N.Nat^)(previous: _) => Nat.succCong _ _ previous
+  };
+\definition sameWalk[i: N.Nat^][x: stageAt i]: \forall (d: N.Nat^) ->
+  Tail.walk i d x = Full.arrive (level i) (level (Nat.add i d)) d (walkLength i d) x :=
+  \induction (d: N.Nat^) \return
+    Tail.walk i d x = Full.arrive (level i) (level (Nat.add i d)) d (walkLength i d) x \with {
+    | zero: sym!{{stageAt i}} _ _ (Transport.castRefl Stage (level i) x)
+    | succ: \fun (d: N.Nat^)(previous: _) => trans!{{stageAt (N.Nat^::succ (Nat.add i d))}} _ _ _
+      (congr!{{stageAt (Nat.add i d)} {stageAt (N.Nat^::succ (Nat.add i d))}} (stepAt (Nat.add i d)) _ _ previous)
+      (sym!{{stageAt (N.Nat^::succ (Nat.add i d))}} _ _
+        (Full.arriveSuccessor (level i) (level (Nat.add i d)) d (walkLength i d) x))
+  };
+\definition sameArrival[i,j,d: N.Nat^][endAt: Nat.add i d = j][x: stageAt i]:
+  Tail.arrive i j d endAt x =
+    Full.arrive (level i) (level j) d
+      (trans!{N.Nat^} _ _ _ (walkLength i d) (congr!{N.Nat^ N.Nat^} level _ _ endAt)) x :=
+  eq_reason_in!{{stageAt j} _
+    "=" _ "by" { Transport.reindex Stage level (Nat.add i d) j endAt (Tail.walk i d x) }
+    "=" _ "by" { congr!{{stageAt (Nat.add i d)} {stageAt j}}
+      (Transport.cast Stage (level (Nat.add i d)) (level j) (congr!{N.Nat^ N.Nat^} level _ _ endAt))
+      _ _ (sameWalk i x d) }
+    "=" _ "by" { Transport.castComposition Stage (Nat.add (level i) d) (level (Nat.add i d)) (level j)
+      (walkLength i d) (congr!{N.Nat^ N.Nat^} level _ _ endAt) (Full.walk (level i) d x) }
+  };
+\definition sameAdvance[i,j: N.Nat^][ij: Order.Le i j][raised: Order.Le (level i) (level j)][x: stageAt i]:
+  Tail.advance i j ij x = Full.advance (level i) (level j) raised x :=
+  trans!{{stageAt j}} _ _ _ (sameArrival i j (Nat.sub j i) (Order.addSubOfLe i j ij) x)
+    (sym!{{stageAt j}} _ _
+      (Full.advanceOffset (level i) (level j) (Nat.sub j i) raised x
+        (trans!{N.Nat^} _ _ _ (walkLength i (Nat.sub j i))
+          (congr!{N.Nat^ N.Nat^} level _ _ (Order.addSubOfLe i j ij)))));
+\definition restrictOnTail[j: N.Nat^][x: stageAt j]: restrict (Full.ofStage (level j) x) = Tail.ofStage j x :=
+  eq_reason_in!{Carrier _
+    "=" _ "by" { restrictOnStage (level j) x }
+    "=" _ "by" { congr!{{stageAt (level j)} Carrier} (Tail.ofStage (level j)) _ _
+      (sym!{{stageAt (level j)}} _ _ (sameAdvance j (level j) (bound j) (bound (level j)) x)) }
+    "=" _ "by" { sym!{Carrier} _ _ (Tail.compatible j (level j) (bound j) x) }
+  };
+\definition onBottom[x: Stage offset]: restrict (Full.ofStage offset x) = Tail.ofStage zero x := restrictOnTail zero x;
+\definition restrictsTail: \forall (c: Carrier) -> restrict (include c) = c :=
+  Tail.induction (\fun (c: Carrier) => restrict (include c) = c)
+    (\fun (j: N.Nat^)(x: stageAt j) => trans!{Carrier} _ _ _
+      (congr!{Full.Carrier Carrier} restrict _ _ (includeOnStage j x)) (restrictOnTail j x));
+\definition includesOriginal: \forall (c: Full.Carrier) -> include (restrict c) = c :=
+  Full.induction (\fun (c: Full.Carrier) => include (restrict c) = c)
+    (\fun (j: N.Nat^)(x: Stage j) => eq_reason_in!{Full.Carrier _
+      "=" _ "by" { congr!{Carrier Full.Carrier} include _ _ (restrictOnStage j x) }
+      "=" _ "by" { includeOnStage j (Full.advance j (level j) (bound j) x) }
+      "=" _ "by" { sym!{Full.Carrier} _ _ (Full.compatible j (level j) (bound j) x) }
+    });
+\module Descend(Target: \Set, stageMap: \forall (j: N.Nat^) -> stageAt j -> Target,
+  agreesNext: \forall (j: N.Nat^)(x: stageAt j) -> stageMap j x = stageMap (N.Nat^::succ j) (stepAt j x)) {
+  \import Tail.Descend[Target := Target, stageMap := stageMap, agreesNext := agreesNext] \as Descend;
+  \definition map: Carrier -> Target := Descend.map;
+  \definition onStage: _ := Descend.onStage;
+}
