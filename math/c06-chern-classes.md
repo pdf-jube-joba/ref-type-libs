@@ -82,12 +82,29 @@ uses the homotopy equivalence to keep pullback from the original base
 injective, realizes the ordered split sum there, and identifies the pulled
 classes by C06 naturality and line normalization.
 
+## Cup products with local vanishing
+
+The long exact sequence of a pair lifts an ordinary integral class that
+vanishes on a subset to relative cohomology. `CupSupport.On` compares the
+sequence's integer-indexed maps with ordinary restriction and forgetting
+in each nonnegative degree.
+
+`CupSupport.Join` uses the relative cup product to show that a product
+of classes vanishing on two opens vanishes on their union. Iteration in
+`CupSupport.Finite` gives zero for the ordinary cup product of a nonempty
+finite list of classes when the corresponding opens cover the space.
+
 ## Remaining work
 
-Prove the product-of-linear-factors relation for a split sum of lines,
-identify its coefficients as the elementary symmetric polynomials, and
-use flag injectivity to descend the Whitney sum formula. The subsequent
-splitting formulas and projective-space computations remain open.
+On the projectivization of a split sum of lines, use the opens where
+the projection from the tautological line to a summand is nonzero.
+Prove that these opens cover and that the corresponding projection
+identifies the two line bundles over each open. Their Euler classes
+then agree there, so each factor `u − π* c₁(Lᵢ)` vanishes on its open.
+Apply finite-cover cup vanishing, identify the coefficients as the
+elementary symmetric polynomials, and descend the Whitney sum formula
+by flag injectivity. The subsequent splitting formulas and
+projective-space computations remain open.
 
 
 ## Dependencies
