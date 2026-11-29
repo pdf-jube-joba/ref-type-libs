@@ -30,12 +30,28 @@ the relation along a continuous map of finite CW bases. Taking the
 coordinate in each projective summand and applying the empty-pair
 comparison proves ordinary cohomological pullback of the class.
 
+## Rank-one normalization and rank bounds
+
+For a complex line with projector family `P`, C05 has a single projective
+summand, at exponent zero. In `Line.Over`, the C06 relation becomes
+`π* c₁ = u` in ordinary integral cohomology. The continuous section
+`x ↦ (x, P(x))` of the projective projection pulls the tautological
+classifier back to `P`. Pullback along the section identifies `c₁` with
+the Euler class of the given complex line, defined by pulling back the
+universal Euler generator along `P`.
+
+`Complex.Over.Orders` gives the class in degree `2j` for every order `j`.
+It agrees with the projective-relation class in positive orders through
+the rank, is the unit at order zero, and vanishes above the rank.
+`ZeroRank.Over` gives the unit at order zero and zero in every positive
+order for a rank-zero projector family. The pullback laws hold in every
+order for both constructions.
+
 ## Remaining work
 
-Extend the construction to rank zero and show independence of the
-projector representation. Prove line normalization, rank vanishing, and
-the Whitney sum formula. The splitting formulas and projective-space
-computations remain open in this package.
+Prove independence of the projector representation and the Whitney sum
+formula. The splitting formulas and projective-space computations remain
+open in this package.
 
 
 ## Dependencies

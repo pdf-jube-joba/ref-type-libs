@@ -1,0 +1,63 @@
+\structure Realization: \Set := {
+  family: Path,
+  starts: \forall (v: E.Vector)(i: Index) -> (family.at I.start).linear.forward.apply v i = v (Permutations.swap s i),
+  axis: \forall (v: E.Vector) -> (family.at I.end).linear.forward.apply v reference = Rule.multiplier s (v reference),
+  fixed: \forall (v: E.Vector)(i: Index) -> Logic.Not (i = reference) -> (family.at I.end).linear.forward.apply v i = v i,
+};
+\import \parent.\parent.TranspositionLaws[first := s.first, second := s.second] \as Swap;
+\import B.Prop[] \as BoolLaws;
+\definition equal[i,j: Index][test: Nat.eqb i j = B.Bool^::true]: i = j :=
+  coordinateEquality i j (NatLaws.eqOfEqbTrue j i test);
+\definition apart[i,j: Index][test: Nat.eqb i j = B.Bool^::false]: Logic.Not (i = j) :=
+  \fun (same: i = j) => BoolLaws.falseNeTrue
+    (trans!{B.Bool^} _ _ _ (sym!{B.Bool^} _ _ test) (NatLaws.eqbTrueOfEq i j same));
+\definition trivial[test: Nat.eqb s.first s.second = B.Bool^::true]: Realization := Realization {
+  family := Paths.constant identity,
+  starts := \fun (v: E.Vector)(i: Index) => congr!{Index R.Real} v _ _ (sym!{Index} _ _ (Swap.fixed (equal s.first s.second test) i)),
+  axis := \fun (v: E.Vector) => sym!{R.Real} _ _
+    (congr!{B.Bool^ R.Real} (\fun (b: B.Bool^) => B.ite R.Real b (v reference) (R.neg (v reference))) _ _ test),
+  fixed := \fun (v: E.Vector)(i: Index)(_: Logic.Not (i = reference)) => \refl(v i),
+};
+\definition usingPath[test: Nat.eqb s.first s.second = B.Bool^::false][family: Path]
+    [start: \forall (v: E.Vector)(i: Index) -> (family.at I.start).linear.forward.apply v i = v (Permutations.swap s i)]
+    [finish: \forall (v: E.Vector) -> (family.at I.end).linear.forward.apply v = reflected (E.basis reference) v]: Realization :=
+  Realization {
+    family := family,
+    starts := start,
+    axis := \fun (v: E.Vector) => eq_reason_in!{R.Real _
+      "=" _ "by" { congr!{E.Vector R.Real} (\fun (w: E.Vector) => w reference) _ _ (finish v) }
+      "=" _ "by" { Axis.atAxis v }
+      "=" _ "by" { sym!{R.Real} _ _
+        (congr!{B.Bool^ R.Real} (\fun (b: B.Bool^) => B.ite R.Real b (v reference) (R.neg (v reference))) _ _ test) }
+    },
+    fixed := \fun (v: E.Vector)(i: Index)(away: Logic.Not (i = reference)) =>
+      trans!{R.Real} _ _ _ (congr!{E.Vector R.Real} (\fun (w: E.Vector) => w i) _ _ (finish v)) (Axis.offAxis v i away),
+  };
+\module Distinct(test: Nat.eqb s.first s.second = B.Bool^::false) {
+  \definition distinct: Logic.Not (s.first = s.second) := apart s.first s.second test;
+  \definition opp: Logic.Not (s.second = s.first) := \fun (same: s.second = s.first) => distinct (sym!{Index} _ _ same);
+  \module Direct(away: Logic.Not (reference = s.second)) {
+    \import \parent.\parent.\parent.\parent.Exchange[first := s.first, second := s.second, distinct := distinct]
+      .ToAxis[reference := reference, away := away] \as Exchange;
+    \definition result: Realization := usingPath test Exchange.path Exchange.atStart Exchange.atEnd;
+  }
+  \module Reversed(same: reference = s.second) {
+    \definition away: Logic.Not (reference = s.first) :=
+      \fun (equal: reference = s.first) => opp (trans!{Index} _ _ _ (sym!{Index} _ _ same) equal);
+    \import \parent.\parent.\parent.\parent.Exchange[first := s.second, second := s.first, distinct := opp]
+      .ToAxis[reference := reference, away := away] \as Exchange;
+    \definition start[v: E.Vector][i: Index]: (Exchange.path.at I.start).linear.forward.apply v i = v (Permutations.swap s i) :=
+      trans!{R.Real} _ _ _ (Exchange.atStart v i) (congr!{Index R.Real} v _ _ (Swap.symmetry i));
+    \definition result: Realization := usingPath test Exchange.path start Exchange.atEnd;
+  }
+  \definition exists: \exists Realization :=
+    B.cases (\fun (b: B.Bool^) => Nat.eqb reference s.second = b -> \exists Realization)
+      (\fun (known: Nat.eqb reference s.second = B.Bool^::false) => \exact(Direct[away := apart reference s.second known].result, Realization))
+      (\fun (known: Nat.eqb reference s.second = B.Bool^::true) => \exact(Reversed[same := equal reference s.second known].result, Realization))
+      (Nat.eqb reference s.second) (\refl(Nat.eqb reference s.second));
+}
+\definition exists: \exists Realization :=
+  B.cases (\fun (b: B.Bool^) => Nat.eqb s.first s.second = b -> \exists Realization)
+    (\fun (test: Nat.eqb s.first s.second = B.Bool^::false) => Distinct[test := test].exists)
+    (\fun (test: Nat.eqb s.first s.second = B.Bool^::true) => \exact(trivial test, Realization))
+    (Nat.eqb s.first s.second) (\refl(Nat.eqb s.first s.second));
