@@ -1,0 +1,54 @@
+\import std.Data[].Nat[] \as N;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\use Eq.eq_reason_in;
+\import real.Analysis[] \as R;
+\import dedekind_reals.DedekindReal[].Arithmetic[].Prop[] \as Field;
+\import linear_algebra.Euclidean[n := a] \as Left;
+\import linear_algebra.Euclidean[n := b] \as Right;
+\import Left.Blocks[m := b] \as Before;
+\import Right.Blocks[m := a] \as After;
+\definition beforeDimension: N.Nat^ := Before.dimension;
+\definition afterDimension: N.Nat^ := After.dimension;
+\import linear_algebra.Euclidean[n := beforeDimension] \as Start;
+\import linear_algebra.Euclidean[n := afterDimension] \as End;
+\definition forward[v: Start.Vector]: End.Vector := After.join (Before.right v) (Before.left v);
+\definition backward[w: End.Vector]: Start.Vector := Before.join (After.right w) (After.left w);
+\import linear_algebra.Commutative[K := R.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing R.Real R.Algebra[].field] \as Spaces;
+\import Spaces.Linear[V := Start.Vector, W := End.Vector, source := Start.space, target := End.space] \as Forward;
+\import Spaces.Linear[V := End.Vector, W := Start.Vector, source := End.space, target := Start.space] \as Backward;
+\definition move: Forward.Map := Forward.Map {
+  apply := forward,
+  preservesAdd := \fun (v, w: Start.Vector) => After.addition (Before.right v) (Before.right w) (Before.left v) (Before.left w),
+  preservesScale := \fun (c: R.Real)(v: Start.Vector) => After.scalar c (Before.right v) (Before.left v),
+};
+\definition restore: Backward.Map := Backward.Map {
+  apply := backward,
+  preservesAdd := \fun (v, w: End.Vector) => Before.addition (After.right v) (After.right w) (After.left v) (After.left w),
+  preservesScale := \fun (c: R.Real)(v: End.Vector) => Before.scalar c (After.right v) (After.left v),
+};
+\definition onJoin[v: Left.Vector][w: Right.Vector]: forward (Before.join v w) = After.join w v :=
+  congr!{Right.Vector Left.Vector End.Vector} After.join _ _ _ _ (Before.rightJoin v w) (Before.leftJoin v w);
+\definition backJoin[w: Right.Vector][v: Left.Vector]: backward (After.join w v) = Before.join v w :=
+  congr!{Left.Vector Right.Vector Start.Vector} Before.join _ _ _ _ (After.rightJoin w v) (After.leftJoin w v);
+\definition leftInverse[v: Start.Vector]: backward (forward v) = v :=
+  trans!{Start.Vector} _ _ _ (backJoin (Before.right v) (Before.left v)) (Before.recover v);
+\definition rightInverse[w: End.Vector]: forward (backward w) = w :=
+  trans!{End.Vector} _ _ _ (onJoin (After.right w) (After.left w)) (After.recover w);
+\definition isometry[v, w: Start.Vector]: End.dot (forward v) (forward w) = Start.dot v w :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { After.dotJoined (Before.right v) (Before.right w) (Before.left v) (Before.left w) }
+    "=" _ "by" { Field.addComm (Right.dot (Before.right v) (Before.right w)) (Left.dot (Before.left v) (Before.left w)) }
+    "=" _ "by" { sym!{R.Real} _ _ (Before.dotSplit v w) }
+  };
+\import Spaces.Isomorphism[V := Start.Vector, W := End.Vector, source := Start.space, target := End.space] \as Iso;
+\definition linear: Iso.Isomorphism := Iso.Isomorphism {
+  forward := move, backward := restore, leftInverse := leftInverse, rightInverse := rightInverse,
+};
+\definition orthogonal: Start.OrthogonalIsomorphism[afterDimension] :=
+  Start.OrthogonalIsomorphism[afterDimension] { linear := linear, isometry := isometry };
+\definition trailingZero[v: Left.Vector]: forward (Before.inclusion.apply v) = After.join Right.space.zero v :=
+  onJoin v Right.space.zero;
+\module Thom(k, l: N.Nat^);

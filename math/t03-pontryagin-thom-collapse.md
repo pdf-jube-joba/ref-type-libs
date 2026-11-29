@@ -336,6 +336,39 @@ straight common-slice collapse maps followed by T02 ambient padding
 and the target permutation.
 [Align.Comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison.ref)
 
+## Block coordinates at the stabilized endpoints
+
+The common left embedding has its extra zero block on the right.
+The common right embedding is obtained from trailing zero padding
+by exchanging the two blocks. The exchange is an explicit orthogonal
+isomorphism and descends, together with the dimension reindexings, to
+basepoint-preserving homeomorphisms of the round disk quotient models.
+Their formulas use the same exchanged ambient vector on disk
+representatives and preserve the collapsed sphere.
+[BlockExchange](../libs/topology/pontryagin_thom_collapse/src/BlockExchange.ref)
+[Sphere transport](../libs/topology/pontryagin_thom_collapse/src/CoordinateIsometry/Sphere.ref)
+[StabilizedEnds](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds.ref)
+
+The recursive embedding uses the actual G06 stabilization at each
+successor rank. Its first ambient coordinates agree with the original
+embedding and each appended coordinate is zero. After reindexing,
+this is exactly trailing block padding. Applying that formula to both
+ends identifies the actual common-slice embeddings with the iterated
+embeddings at their ordered source-sphere identifications.
+[Iterated](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated.ref)
+[Endpoint identifications](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedEnds/Iteration.ref)
+
+Conjugating the finite direct-sum projector by the exchange gives
+the two projectors in opposite order. The finite Thom map also
+transports the rank index by natural-number commutativity. On
+representatives of the T02 one-coordinate rank step, the line
+coordinate moves to the front of the disk vector and the full line
+projector moves to the front of the old normal projector. These
+formulas descend through the rank step and hold at its quotient
+basepoint.
+[Finite Thom exchange](../libs/topology/pontryagin_thom_collapse/src/BlockExchange/Thom.ref)
+[RankLineExchange](../libs/topology/pontryagin_thom_collapse/src/RankLineExchange.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -345,13 +378,11 @@ and the target permutation.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Compare the actual common spatial endpoints with the original
-  chosen collapses after iterating one-coordinate stabilization.
-  The left slice uses a trailing zero block and the right slice uses
-  a leading zero block. Check the block permutations on the source
-  spheres and target rank steps, including their orientation effect.
-  This requires relating those permuted rank steps to the finite target
-  comparison above before passing to stable classes.
+- Compare the collapse maps of the identified common-slice embeddings
+  with the original chosen collapses after iterated one-coordinate
+  stabilization. The block exchange acts on the source spheres and
+  finite target stages. Relate those actions to repeated rank steps
+  on stable classes and prove the orientation signs.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct

@@ -1,0 +1,59 @@
+\import \parent.\parent.Stage[q := N.Nat^::succ q] \as Next;
+\import tubular_neighborhoods.Euclidean[n := n, k := rank].On[M := M].Of[e := f].Stabilized[] \as G06;
+\import normal_bundles.Stabilization[n := n, k := rank] \as Stabilize;
+\import Stabilize.On[M := M].Of[i := Embeddings.asImmersion f] \as Padded;
+\definition embedding: Next.Embedding := G06.Identification[compact := compact].embedding;
+\import calculus.Real[].OneDimension[] \as Line;
+\import Fin.Sum[m := dimension, n := Line.dimension] \as Indices;
+\import linear_algebra.Euclidean[n := dimension].Blocks[m := Line.dimension] \as Blocks;
+\import \root.BlockPadding[a := dimension, b := Line.dimension] \as Pad;
+\import \root.IndexReindex[a := Stabilize.sumDimension, b := Next.dimension, same := Stabilize.dimensionEquality] \as ToNext;
+\definition reverseDimension: Next.dimension = Stabilize.sumDimension :=
+  sym!{N.Nat^} Stabilize.sumDimension Next.dimension Stabilize.dimensionEquality;
+\import \root.IndexReindex[a := Next.dimension, b := Stabilize.sumDimension, same := reverseDimension] \as Back;
+\import linear_algebra.Euclidean[n := Stabilize.sumDimension].Reindex[m := Next.dimension, same := Stabilize.dimensionEquality] \as Change;
+\definition padded[x: M.Point]: Next.apply embedding x = Change.isomorphism.forward.apply (Blocks.inclusion.apply (apply f x)) :=
+  Padded.inclusionFormula x;
+\definition oldEntry[x: M.Point][i: Fin.Fin dimension][j: Fin.Fin Next.dimension][same: Fin.value dimension i = Fin.value Next.dimension j]:
+  Next.apply embedding x j = apply f x i :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{Next.Vector R.Real} (\fun (w: Next.Vector) => w j) _ _ (padded x) }
+    "=" _ "by" { ToNext.coordinate (Blocks.inclusion.apply (apply f x)) (Indices.left i) j same }
+    "=" _ "by" { Pad.old (apply f x) i }
+  };
+\definition newEntry[x: M.Point][j: Fin.Fin Next.dimension][outside: NL.Le dimension (Fin.value Next.dimension j)]:
+  Next.apply embedding x j = R.zero := \block {
+  \let i: Fin.Fin Stabilize.sumDimension := Back.castIndex j \then
+  \let same: Fin.value Stabilize.sumDimension i = Fin.value Next.dimension j := Back.indexValue j \then
+  \return eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{Next.Vector R.Real} (\fun (w: Next.Vector) => w j) _ _ (padded x) }
+    "=" _ "by" { ToNext.coordinate (Blocks.inclusion.apply (apply f x)) i j same }
+    "=" _ "by" { Pad.zero (apply f x) i
+      (\idelim Fin.value Next.dimension j = Fin.value Stabilize.sumDimension i \with z: N.Nat^ => NL.Le dimension z \by {
+        base: outside, equality: sym!{N.Nat^} _ _ same
+      }) }
+  }
+};
+\definition lower[i: N.Nat^][outside: Logic.Not (NL.Lt i dimension)]: NL.Le dimension i :=
+  (\induction (b: Bool.Bool^) \return Nat.ltb i dimension = b -> NL.Le dimension i \with {
+    | true: \fun (same: _) => Logic.falseElim _ (outside same)
+    | false: \fun (same: _) => NL.leOfLtbFalse i dimension same
+  }) (Nat.ltb i dimension) (\refl(Nat.ltb i dimension));
+\definition step[previous: Shape f]: Next.Shape embedding :=
+  Logic.And[Next.Prefix embedding, Next.Suffix embedding]::#
+    (\block {
+      \fun (x: M.Point)(i: Fin.Fin Tubular.d)(j: Fin.Fin Next.dimension)(same: Fin.value Tubular.d i = Fin.value Next.dimension j) \then
+      \let earlier: Fin.Fin dimension := \into[N.Nat^](i, { z: N.Nat^ \where NL.Lt z dimension }) \by {
+        NL.ltLeTrans i Tubular.d dimension (Fin.bound Tubular.d i) includes
+      } \then
+      \return trans!{R.Real} _ _ _ (oldEntry x earlier j same) (previous.left x i earlier (\refl(i)))
+    })
+    (\fun (x: M.Point)(j: Fin.Fin Next.dimension)(outside: NL.Le Tubular.d (Fin.value Next.dimension j)) =>
+      Logic.orElim (NL.Lt j dimension) (Logic.Not (NL.Lt j dimension)) (Next.apply embedding x j = R.zero)
+        (Classical.excludedMiddle (NL.Lt j dimension))
+        (\block {
+          \fun (inside: NL.Lt j dimension) \then
+          \let earlier: Fin.Fin dimension := \into[N.Nat^](j, { z: N.Nat^ \where NL.Lt z dimension }) \by { inside } \then
+          \return trans!{R.Real} _ _ _ (oldEntry x earlier j (\refl(j))) (previous.right x earlier outside)
+        })
+        (\fun (beyond: _) => newEntry x j (lower j beyond)));
