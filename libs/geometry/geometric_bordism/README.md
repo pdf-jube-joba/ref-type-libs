@@ -24,11 +24,13 @@
 | ProductAssociativity, ProductCommutativity | Smooth reassociation and factor exchange give the class laws after transport along the corresponding equalities of degrees. |
 | UnorientedGraded | Homogeneous classes have an additive commutative group in every degree and a unital, distributive product with explicit graded associativity and commutativity. Degree transport composes, is independent of the equality proof, and preserves zero, addition, and multiplication. Degree zero is a commutative ring. |
 | UnorientedDirectSum | Finite lists of homogeneous classes modulo coefficient equality are in bijection with the families that vanish from some degree onward. Addition is pointwise. Convolution sums the transported products of pairs of terms that contribute to each degree. The point is the unit of the resulting commutative ring. |
-| Oriented.Fixed, Oriented.Between.Along | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Pullback along a diffeomorphism preserves nonvanishing and commutes with orientation reversal. |
+| Oriented.Fixed, Oriented.On.Rays, Oriented.Between.Along.Rays | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Positive pointwise rescaling defines its orientation class. Form reversal and smooth diffeomorphism pullback descend to these classes. |
+| OrientedBoundary.On.With, OrientedBoundary.On.Rays.Boundary | Outward-first contraction induces a continuous field of boundary orientation rays. The construction is independent of the inward normal used to compute it, descends under positive rescaling of the ambient form, and reverses every boundary ray when the ambient volume is reversed. |
+| OrientedBoundary.On.With.Between.Compact, OrientedBoundary.CylinderProduct | A compact marked cobordism with an ambient orientation class has a canonical induced boundary orientation. The model product form `dt ∧ ω` contracts to `−ω` at the incoming end and to `ω` at the outgoing end. |
 | Framed.Fixed | A closed Euclidean representative carries a smooth frame-bundle section of the tangent bundle plus a trivial summand. |
 
 The closed representative type stores an ambient dimension, a subset, a maximal atlas on its subtype, and compactness. Cobordism models carry an atlas with boundary and a cover by half-space charts at boundary points. Each marked cobordism model admits a neat presentation.
 
-The direct-sum ring of finite sums of homogeneous classes remains open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
+The oriented cylinder still needs the global product orientation and transport of the model signs through its two smooth end identifications. The direct oriented relation, its gluing and quotient, and the stable tangent and normal comparison for framed boundaries remain open.
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [T01 plan](../../../math/t01-geometric-bordism.md)
