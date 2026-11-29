@@ -68,4 +68,8 @@ The smooth stable tangent frame of a closed representative determines a linear f
 
 At the two marked ends, the outward-first splitting sends the line unit to the negative of the proved strict inward vector. On the tangent part it is the differential of the actual end marking followed by boundary inclusion. Restricting the cylinder product framing reflects the extra line at the incoming end and preserves it at the outgoing end. Both restrictions retain the given stable framing on the base part.
 
-Smoothness of the stabilized cylinder and end frame fields, restriction for general collars, stable tangent and normal comparison, and the framed relation and quotient remain open.
+The columns of the original smooth section give smooth coordinate matrices in the base frame bundle charts. Matrix inversion gives smooth coefficients in the other direction. On the marked ends, the coordinate matrices in both directions are the corresponding base matrices with the fixed reflected or positive normal line.
+
+The original product charts belong to and cover the normalized cylinder atlas. In each shared chart, the actual normalization differential has the identity matrix. The chart matrices for the stabilized cylinder framing use derivatives of the smooth base and time coordinate maps, the smooth matrices of the base framing, and identity on stabilization coordinates. The two coordinate derivatives form an invertible matrix on the chart points. Its nonsingular locus in the open coordinate model supplies the smooth inverse extension. Both the framing and its inverse agree with the actual fiber maps on the chart.
+
+Restriction for general collars, stable tangent and normal comparison, and the framed relation and quotient remain open.
