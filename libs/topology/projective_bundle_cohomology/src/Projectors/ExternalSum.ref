@@ -1,0 +1,84 @@
+\import std.Data[].Nat[] \as N;
+\import std.Data[].Pair[] \as Pair;
+\import std.Data[].List[] \as Lists;
+\import \root.Enumeration[A := F] \as Enumeration;
+\import std.Logic[].Equality[] \as Eq;
+\import std.Logic[].Proposition[] \as Logic;
+\use Eq.sym;
+\use Eq.trans;
+\import vector_bundles.Bundles[].Over[K := K, field := field, conjugation := scalar, scalar := scalarBundle] \as Bundles;
+\import bundle_operations.Operations[].Over[K := K, field := field, conjugation := scalar, scalar := scalarBundle] \as Operations;
+\import bundle_complements.Complements[].Over[K := K, field := field, conjugation := scalar, scalar := scalarBundle] \as Projections;
+\import Projections.Projection[X := F, n := n, baseSpace := labels, P := Q, regular := regularQ] \as LabelBundle;
+\import Operations.Zero[X := X, baseSpace := space] \as Zero;
+\import Ambient.Families[X := X].Matrix[m := n] \as Matrix;
+\import \parent.Ordered[F := F, Q := Q] \as Decomposition;
+
+\definition Classifier: \Set := \Cast[X -> F] ({ q: X -> F \where
+  topology.Continuity[A := X, B := F].Continuous space labels q });
+\definition Classifiers[k: N.Nat^]: \Set := Fin.Fin k -> Classifier;
+\definition tail[k: N.Nat^][lines: Classifiers (N.Nat^::succ k)][i: Fin.Fin k]: Classifier :=
+  lines (Fin.succ k i);
+\definition values[k: N.Nat^][lines: Classifiers k][x: X]: Lists.List[F] :=
+  Enumeration.values k (\fun (i: Fin.Fin k) => lines i x);
+\definition LineFiber[q: Classifier][x: X]: \Set := LabelBundle.Fiber (q x);
+\module Line(q: Classifier) {
+  \definition continuous: topology.Continuity[A := X, B := F].Continuous space labels q :=
+    \bysub((X -> F), Classifier, q);
+  \import LabelBundle.Pullback[Y := X, source := space, f := q, regularBase := continuous] \as Pullback;
+  \definition bundle: Bundles.Family[X := X, F := LineFiber q].Bundle := Pullback.firstBundle;
+  \definition projector[x: X]: Ambient.Projection := Q (q x);
+  \definition regular: Matrix.Regular space (\fun (x: X) => (projector x).map) := Pullback.composedRegular;
+  \definition imageBundle: Bundles.Family[X := X, F := LineFiber q].Bundle := Pullback.secondBundle;
+  \import Bundles.Isomorphisms[X := X, F := LineFiber q, G := LineFiber q, source := bundle, target := imageBundle] \as Iso;
+  \definition fromImage: _ := Iso.inverse Pullback.isomorphism;
+}
+
+\definition ProjectorFamily: \Set := \Cast[X -> Ambient.Projection] ({ P: X -> Ambient.Projection \where
+  Matrix.Regular space (\fun (x: X) => (P x).map) });
+\definition regular[P: ProjectorFamily]: Matrix.Regular space (\fun (x: X) => (P x).map) :=
+  \bysub((X -> Ambient.Projection), ProjectorFamily, P);
+\definition Certificate[k: N.Nat^][lines: Classifiers k][P: ProjectorFamily]: \Prop :=
+  \forall (x: X) -> Decomposition.Certificate[P x, values k lines x];
+\definition Certified[k: N.Nat^][lines: Classifiers k]: \Set :=
+  \Cast[ProjectorFamily] ({ P: ProjectorFamily \where Certificate k lines P });
+\definition certificate[k: N.Nat^][lines: Classifiers k][P: Certified k lines]: Certificate k lines P :=
+  \bysub(ProjectorFamily, Certified k lines, P);
+\definition Bundle[Fiber: X -> \Set]: \Set := Bundles.Family[X := X, F := Fiber].Bundle;
+\definition Based[Fiber: X -> \Set]: \Set :=
+  \Cast[Bundle Fiber] ({ e: Bundle Fiber \where e.baseSpace = space });
+\definition hasBase[Fiber: X -> \Set][e: Based Fiber]: e.baseSpace = space :=
+  \bysub(Bundle Fiber, Based Fiber, e);
+\module From(P: ProjectorFamily, Target: X -> \Set, direct: Bundle Target) {
+  \import Projections.Projection[X := X, n := n, baseSpace := space, P := P, regular := regular P] \as Original;
+  \definition Source[x: X]: \Set := Original.Fiber x;
+  \definition source: Bundle Source := Original.bundle;
+  \import Bundles.Isomorphisms[X := X, F := Source, G := Target, source := source, target := direct] \as Iso;
+  \definition Isomorphism: \Set := Iso.Isomorphism;
+}
+\structure Details[k: N.Nat^, lines: Classifiers k, Fiber: X -> \Set]: \Set := {
+  bundle: Based Fiber,
+  isomorphism: \forall (P: Certified k lines) -> From[P := P, Target := Fiber, direct := bundle].Isomorphism
+};
+\structure Model[k: N.Nat^, lines: Classifiers k]: \Set(1) := {
+  Fiber: X -> \Set,
+  dataLift: \forall (V: \Set) -> (Details[k, lines, Fiber] -> V) -> V
+};
+\definition details[k: N.Nat^][lines: Classifiers k][m: Model[k, lines]]: Details[k, lines, m.Fiber] :=
+  m.dataLift Details[k, lines, m.Fiber] (\fun (d: Details[k, lines, m.Fiber]) => d);
+\definition pack[k: N.Nat^][lines: Classifiers k][fiber: X -> \Set][d: Details[k, lines, fiber]]: Model[k, lines] :=
+  Model[k, lines] { Fiber := fiber, dataLift := \fun (V: \Set)(f: Details[k, lines, fiber] -> V) => f d };
+\module Empty(lines: Classifiers N.Nat^::zero);
+\module Add(k: N.Nat^, lines: Classifiers (N.Nat^::succ k), previous: Model[k, tail k lines]);
+\definition build: \forall (k: N.Nat^)(lines: Classifiers k) -> Model[k, lines] :=
+  \induction (k: N.Nat^) \return \forall (lines: Classifiers k) -> Model[k, lines] \with {
+    | zero: \fun (lines: Classifiers N.Nat^::zero) => Empty[lines := lines].result
+    | succ: \fun (k: N.Nat^)(previous: \forall (lines: Classifiers k) -> Model[k, lines])(lines: Classifiers (N.Nat^::succ k)) =>
+      Add[k := k, lines := lines, previous := previous (tail k lines)].result
+  };
+\definition Fiber[k: N.Nat^][lines: Classifiers k]: X -> \Set := (build k lines).Fiber;
+\definition bundle[k: N.Nat^][lines: Classifiers k]: Bundle (Fiber k lines) := (details k lines (build k lines)).bundle;
+\definition isomorphism[k: N.Nat^][lines: Classifiers k][P: ProjectorFamily][known: Certificate k lines P]:
+  From[P := P, Target := Fiber k lines, direct := bundle k lines].Isomorphism :=
+  (details k lines (build k lines)).isomorphism
+    (\into[ProjectorFamily](P, Certified k lines) \by { known });
