@@ -48,4 +48,6 @@ For a real test function \(\phi\) supported in a fixed compact set, the localize
 
 For each compact frequency truncation, the displacement-localized kernel transpose is the normalized frequency integral of the cutoff times the transpose spectral term. Compact support in the spatial and frequency variables gives a product-measure integrable density. Integrating either variable first yields the real and imaginary representatives required for Fubini.
 
-The general nonsmoothing action still requires control of the output derivatives in the compact-support test seminorms. Oscillatory amplitudes, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
+For cutoffs bounded by one in absolute value and converging pointwise to one, the untruncated spectral term is integrable. Its normalized integral is the uniform zeroth-order limit of the actual truncated transpose, with a bound given by the masses of the cutoff-error envelopes. Both components of the limit and all truncations are supported in the same compact displacement window.
+
+The general nonsmoothing action still requires identification and convergence of the positive-order output jets and quantitative bounds in the input test seminorms for continuity of the limiting test map. Oscillatory amplitudes, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
