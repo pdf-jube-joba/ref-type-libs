@@ -10,7 +10,7 @@
 ## Progress
 
 - The global primitives for the differences of `tr(F)` and `tr(F) ∧ tr(F)` give connection independence of their de Rham classes and commute with smooth pullback.
-- The local Bianchi formula gives `d tr(B ∧ F) = tr((D_A B) ∧ F)`. Transgression for `tr(F ∧ F)` still needs the endpoint curvature comparison, cubic correction, and global gluing.
+- The endpoint curvature comparison and cubic correction give a global three-form transgressing `tr(F ∧ F)`. Its exactness proves connection independence of the degree-four de Rham class. Pullback of this primitive remains open.
 - General invariant polynomials, characteristic-class normalizations, and direct-sum and product formulas remain open.
 
 ## Dependencies
