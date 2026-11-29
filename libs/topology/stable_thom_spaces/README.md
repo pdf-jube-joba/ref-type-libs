@@ -16,7 +16,9 @@ Pointed homotopy classes and their stabilization, with finite Grassmannian Thom 
 | `Framed` | The sphere spectrum with the inverse of the pointed disk suspension comparison as its structure map. |
 | `FiniteThom` / `Grassmannian` | Finite disk and sphere bundles of pullbacks of the tautological projection bundle. Includes the unoriented and oriented Thom spaces and the orientation-forgetting pointed map. |
 | `Grassmannian.RankStep` | Finite unoriented rank stabilization from the suspension of the rank-k Thom space. The map adds a line to the underlying plane and sends the two cylinder ends and the original disk boundary to the target basepoint. |
+| `Grassmannian.OrientedRankStep` | Finite oriented rank stabilization with the standard positively oriented line placed after the original frame. `Comparison.commutes` compares the map with unoriented rank stabilization through the orientation-forgetting maps. |
+| `Grassmannian.Ambient` | Fixed-rank ambient stabilization by appending zeros. `RankComparison.compare` identifies the fiber vectors of both orders of rank and ambient stabilization after exchanging the line and the zero block. `RankComparison.Projection.compare` gives the corresponding projection formula. |
 
-The stable class sets have a distinguished zero class. The abelian group laws, finite ambient factorization for Thom representatives, compatibility of the finite rank structure maps with ambient stabilization, oriented rank structure maps, and products and signs are further T02 requirements.
+The stable class sets have a distinguished zero class. The abelian group laws, finite ambient factorization for Thom representatives, compatibility of the finite rank structure maps with ambient stabilization on Thom classes, and products and signs are further T02 requirements.
 
 [Source](src/root.ref) · [Plan](../../../math/t02-stable-thom.md) · [Checking](../../USAGE.md)
