@@ -1,0 +1,79 @@
+\import \parent.\parent.Normals[] \as Spatial;
+\import \parent.At[u := u] \as At;
+\import GraphMaps.Differential[U := domain, V := TargetOpen.whole, f := plot, a := u] \as Graph;
+\import Order.Arithmetic[].Prop[] \as Laws;
+\definition graphNormal[z: TargetE.Vector]: \Prop :=
+  \forall (v: InputE.Vector) -> TargetE.dot z (Graph.value.apply v) = R.zero;
+\definition correction[w: Raw.Vector]: R.Real := R.neg (Raw.dot w (velocity u));
+\definition timeDot[z: TargetE.Vector]: TargetE.dot z (Graph.value.apply Input.first) =
+  R.add (Target.head z) (Raw.dot (Target.tail z) (velocity u)) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{TargetE.Vector R.Real} (TargetE.dot z) _ _ At.temporal }
+    "=" _ "by" { Target.dotSplit z (Target.join R.one (velocity u)) }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.mul (Target.head z)) _ _ (Target.joinHead R.one (velocity u)))
+        (R.Algebra[].mulOneRight (Target.head z)))
+      (congr!{Raw.Vector R.Real} (Raw.dot (Target.tail z)) _ _ (Target.joinTail R.one (velocity u))) }
+  };
+\definition spaceDot[z: TargetE.Vector][v: TangentCoordinates.Vector]: TargetE.dot z (Graph.value.apply (spatial v)) =
+  Raw.dot (Target.tail z) (vertical u v) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{TargetE.Vector R.Real} (TargetE.dot z) _ _ (At.verticalDerivative v) }
+    "=" _ "by" { Target.dotSplit z (Target.join R.zero (vertical u v)) }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.mul (Target.head z)) _ _ (Target.joinHead R.zero (vertical u v)))
+        (Laws.fieldMulZeroRight (Target.head z)))
+      (congr!{Raw.Vector R.Real} (Raw.dot (Target.tail z)) _ _ (Target.joinTail R.zero (vertical u v))) }
+    "=" _ "by" { Laws.addZeroLeft (Raw.dot (Target.tail z) (vertical u v)) }
+  };
+\definition timeLaw[z: TargetE.Vector][h: graphNormal z]: Target.head z = correction (Target.tail z) :=
+  Laws.addCancelRight (Target.head z) (correction (Target.tail z)) (Raw.dot (Target.tail z) (velocity u))
+    (trans!{R.Real} _ R.zero _ (trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (timeDot z)) (h Input.first))
+      (sym!{R.Real} _ _ (Laws.addNegLeft (Raw.dot (Target.tail z) (velocity u)))));
+\definition spatialLaw[z: TargetE.Vector][h: graphNormal z]: Spatial.spatialNormal u (Target.tail z) :=
+  (Spatial.orthogonality u (Target.tail z)).ltr
+    (\fun (v: TangentCoordinates.Vector) => trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (spaceDot z v)) (h (spatial v)));
+\definition decomposeDot[z: TargetE.Vector][v: InputE.Vector]: TargetE.dot z (Graph.value.apply v) =
+  R.add (R.mul (Input.head v) (TargetE.dot z (Graph.value.apply Input.first)))
+    (TargetE.dot z (Graph.value.apply (spatial (Input.tail v)))) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{InputE.Vector R.Real} (\fun (w: InputE.Vector) => TargetE.dot z (Graph.value.apply w)) _ _
+      (sym!{InputE.Vector} _ _ (decomposition v)) }
+    "=" _ "by" { congr!{TargetE.Vector R.Real} (TargetE.dot z) _ _
+      (Graph.value.preservesAdd (InputE.space.smul (Input.head v) Input.first) (spatial (Input.tail v))) }
+    "=" _ "by" { TargetE.form.addRight z (Graph.value.apply (InputE.space.smul (Input.head v) Input.first))
+        (Graph.value.apply (spatial (Input.tail v))) }
+    "=" _ "by" { congr!{R.Real R.Real} (\fun (q: R.Real) => R.add q (TargetE.dot z (Graph.value.apply (spatial (Input.tail v))))) _ _
+      (trans!{R.Real} _ _ _ (congr!{TargetE.Vector R.Real} (TargetE.dot z) _ _
+        (Graph.value.preservesScale (Input.head v) Input.first))
+        (TargetE.form.scaleRight (Input.head v) z (Graph.value.apply Input.first))) }
+  };
+\definition intro[z: TargetE.Vector][first: Target.head z = correction (Target.tail z)]
+  [rest: Spatial.spatialNormal u (Target.tail z)]: graphNormal z :=
+  \fun (v: InputE.Vector) => eq_reason_in!{R.Real _
+    "=" _ "by" { decomposeDot z v }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (congr!{R.Real R.Real} (R.mul (Input.head v)) _ _
+        (trans!{R.Real} _ _ _ (timeDot z) (trans!{R.Real} _ _ _
+          (congr!{R.Real R.Real} (\fun (a: R.Real) => R.add a (Raw.dot (Target.tail z) (velocity u))) _ _ first)
+          (Laws.addNegLeft (Raw.dot (Target.tail z) (velocity u))))))
+      (trans!{R.Real} _ _ _ (spaceDot z (Input.tail v)) ((Spatial.orthogonality u (Target.tail z)).rtl rest (Input.tail v))) }
+    "=" _ "by" { congr!{R.Real R.Real} (\fun (a: R.Real) => R.add a R.zero) _ _ (Laws.fieldMulZeroRight (Input.head v)) }
+    "=" _ "by" { Laws.addZeroRight R.zero }
+  };
+\definition unflatten[w: Raw.Vector]: TargetE.Vector := Target.join (correction w) w;
+\definition tailLaw[w: Raw.Vector]: Target.tail (unflatten w) = w := Target.joinTail (correction w) w;
+\definition graphOfSpatial[w: Raw.Vector][h: Spatial.spatialNormal u w]: graphNormal (unflatten w) :=
+  intro (unflatten w) (trans!{R.Real} _ _ _ (Target.joinHead (correction w) w)
+    (congr!{Raw.Vector R.Real} correction _ _ (sym!{Raw.Vector} _ _ (tailLaw w))))
+    (\idelim w = Target.tail (unflatten w) \with v: Raw.Vector => Spatial.spatialNormal u v \by {
+      base: h, equality: sym!{Raw.Vector} _ _ (tailLaw w)
+    });
+\definition recovers[z: TargetE.Vector][h: graphNormal z]: unflatten (Target.tail z) = z :=
+  trans!{TargetE.Vector} _ _ _
+    (congr!{R.Real TargetE.Vector} (\fun (a: R.Real) => Target.join a (Target.tail z)) _ _ (sym!{R.Real} _ _ (timeLaw z h)))
+    (Target.recover z);
+\definition collar[w: Raw.Vector][zero: velocity u = Raw.space.zero]: unflatten w = Target.embedding.apply w :=
+  congr!{R.Real TargetE.Vector} (\fun (a: R.Real) => Target.join a w) _ _
+    (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} R.neg _ _
+      (trans!{R.Real} _ _ _ (congr!{Raw.Vector R.Real} (Raw.dot w) _ _ zero) (Raw.form.zeroRight w))) Laws.negZero);

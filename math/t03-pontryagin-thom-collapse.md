@@ -204,6 +204,42 @@ classifier and the corresponding T02 pullback disk and sphere over the
 entire collared family.
 [Glued](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/Classifier/Glued.ref)
 
+## Vertical lift along the collared graph
+
+[LevelGraph](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/InChart/LevelGraph.ref)
+pairs the time coordinate with the collared embedding in each product
+chart. Its differential has time component equal to the input time
+component and spatial component equal to the differential of the
+collared embedding. A unit time tangent gives `(1, ∂ₜF)` and a purely
+spatial tangent gives `(0, DₓF(v))`. The fixed-time immersion proves
+injectivity of the full chart differential.
+[At](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/InChart/LevelGraph/At.ref)
+
+The spatial projection takes a graph normal to a spatial normal.
+Its inverse is the smooth linear family
+`w ↦ (−⟨w, ∂ₜF⟩, w)`. The vertical ambient action sends `(a,w)` to
+`(0,w)`. Its quadratic form on graph normals is `‖w‖²`, which
+can vanish only at zero. The time derivative vanishes on both
+closed exterior collars, including their endpoints, by approaching
+from the constant side. On those collars the inverse is the inclusion
+`w ↦ (0,w)`.
+[Lift](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/InChart/LevelGraph/Lift.ref)
+and [Collar](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/InChart/LevelGraph/Collar.ref)
+
+[GraphTube](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/GraphTube/On/Of.ref)
+constructs the G06 lift for a smooth Euclidean embedding whose
+differential admits a unit time component at each point. Its action
+preserves the time coordinate of the tube endpoint. Over a compact
+base subset, G06 gives a relative neighborhood and a compact
+restricted disk. The tube lemma for scalar multiplication gives
+a positive radius whose entire scaled disk fits inside that
+neighborhood. This applies once the smooth collared graph embedding
+and the tangent comparison with its checked chart models are supplied.
+[Placement](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/GraphTube/On/Of/Along/Inside/Placement.ref)
+proves that the scaled disk is homeomorphic to its closed image and
+retains the time coordinate of the zero section.
+[Along](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/GraphTube/On/Of/Along.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -213,13 +249,13 @@ entire collared family.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Assemble the collared graph as a smooth embedding on an open time
-  domain. Relate its normal bundle to the spatial normal bundle by
-  projection onto the ambient summand. Prove that the inverse takes
-  a spatial normal `w` to `(−⟨w,∂ₜF⟩,w)` smoothly. Use the resulting vertical lift
-  and the compact time strip in G06 to construct a uniform tube. Prove
-  the shell, outside, and basepoint laws for the moving collapse in one
-  round enclosure and identify its endpoint Thom maps.
+- Assemble the collared graph as an ordinary smooth embedding on an
+  open time domain, and identify its intrinsic differential and normal
+  bundle with the checked chart models under the ambient reindexing.
+  Apply the relative radius theorem to the compact time strip. Identify
+  its rescaled restricted disks with the spatial classifier disks and
+  prove the shell, outside, and basepoint laws for the moving collapse
+  in one round enclosure. Identify the two endpoint Thom maps.
 - Relate the two block inclusions to iterated one-coordinate
   stabilization. Check the coordinate permutations on both the source
   sphere and the target rank step, including their effect on orientation.

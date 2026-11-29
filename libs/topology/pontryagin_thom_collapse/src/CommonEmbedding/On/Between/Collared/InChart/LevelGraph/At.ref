@@ -1,0 +1,73 @@
+\import GraphMaps.Differential[U := domain, V := TargetOpen.whole, f := plot, a := u] \as Graph;
+\import Plots.Differential[U := domain, V := Output.whole, f := map, a := u] \as Family;
+\import calculus.Real[].Multivariable[n := DomainBlocks.dimension].Differential[].Prop[] \as Linear;
+\import calculus.Real[].Multivariable[n := DomainBlocks.dimension].Differential[].Def[] \as ScalarDiff;
+\import Domain.Analysis[] \as Analysis;
+\definition headIndex: Fin.Fin graphDimension := Fin.zero dimension;
+\definition timeIndex: Fin.Fin DomainBlocks.dimension := SourceIndices.left One.index;
+\definition headRow: ScalarDiff.LinearMap := Linear.coordinateDifferential timeIndex;
+\definition headLaw: Analysis.HasDifferentialAt domain (Graph.component headIndex) u headRow :=
+  \idelim (\fun (a: Point) => a timeIndex) = (\fun (a: Point) => Graph.component headIndex a)
+    \with f: Domain.ScalarFunction domain => Analysis.HasDifferentialAt domain f u headRow \by {
+      base: Analysis.Linear[U := domain, d := headRow].law u,
+      equality: \axiom:funext((\fun (a: Point) => a timeIndex), (\fun (a: Point) => Graph.component headIndex a),
+        \fun (a: Point) => sym!{R.Real} _ _ (Target.joinHead (time a) (Plots.apply domain Output.whole map a)))
+    };
+\definition timeComponent[v: InputE.Vector]: Target.head (Graph.value.apply v) = Input.head v :=
+  congr!{ScalarDiff.LinearMap R.Real} (\fun (d: ScalarDiff.LinearMap) => d.apply v) _ _
+    (Analysis.Differential[U := domain, f := Graph.component headIndex, a := u, d := Graph.row headIndex]
+      .uniqueness headRow (Graph.componentLaw headIndex) headLaw);
+\definition tailLaw[j: Fin.Fin dimension]: Analysis.HasDifferentialAt domain (Graph.component (Fin.succ dimension j)) u (Family.row j) :=
+  \idelim (\fun (a: Point) => Family.component j a) = (\fun (a: Point) => Graph.component (Fin.succ dimension j) a)
+    \with f: Domain.ScalarFunction domain => Analysis.HasDifferentialAt domain f u (Family.row j) \by {
+      base: Family.componentLaw j,
+      equality: \axiom:funext((\fun (a: Point) => Family.component j a), (\fun (a: Point) => Graph.component (Fin.succ dimension j) a),
+        \fun (a: Point) => congr!{Raw.Vector R.Real} (\fun (v: Raw.Vector) => v j) _ _
+          (sym!{Raw.Vector} _ _ (Target.joinTail (time a) (Plots.apply domain Output.whole map a))))
+    };
+\definition spatialComponent[v: InputE.Vector]: Target.tail (Graph.value.apply v) = Family.value.apply v :=
+  \axiom:funext(Target.tail (Graph.value.apply v), Family.value.apply v, \fun (j: Fin.Fin dimension) =>
+    congr!{ScalarDiff.LinearMap R.Real} (\fun (d: ScalarDiff.LinearMap) => d.apply v) _ _
+      (Analysis.Differential[U := domain, f := Graph.component (Fin.succ dimension j), a := u, d := Graph.row (Fin.succ dimension j)]
+        .uniqueness (Family.row j) (Graph.componentLaw (Fin.succ dimension j)) (tailLaw j)));
+\definition derivative[v: InputE.Vector]:
+  Graph.value.apply v = Target.join (Input.head v) (Family.value.apply v) :=
+  Target.ext _ _ (trans!{R.Real} _ _ _ (timeComponent v) (sym!{R.Real} _ _ (Target.joinHead (Input.head v) (Family.value.apply v))))
+    (trans!{Raw.Vector} _ _ _ (spatialComponent v) (sym!{Raw.Vector} _ _ (Target.joinTail (Input.head v) (Family.value.apply v))));
+\definition temporal: Graph.value.apply Input.first = Target.join R.one (velocity u) :=
+  trans!{TargetE.Vector} _ _ _ (derivative Input.first)
+    (congr!{R.Real TargetE.Vector} (\fun (t: R.Real) => Target.join t (velocity u)) _ _ Input.firstHead);
+\definition verticalDerivative[v: TangentCoordinates.Vector]: Graph.value.apply (spatial v) = Target.join R.zero (vertical u v) :=
+  trans!{TargetE.Vector} _ _ _ (derivative (spatial v))
+    (congr!{R.Real TargetE.Vector} (\fun (t: R.Real) => Target.join t (vertical u v)) _ _
+      (trans!{R.Real} _ _ _ (congr!{InputE.Vector R.Real} Input.head _ _ (spatialAsTail v)) (Input.joinHead R.zero v)));
+\definition spatialExpansion[v: InputE.Vector]:
+  Family.value.apply v = Raw.space.add (Raw.space.smul (Input.head v) (velocity u)) (vertical u (Input.tail v)) :=
+  eq_reason_in!{Raw.Vector _
+    "=" _ "by" { congr!{InputE.Vector Raw.Vector} Family.value.apply _ _ (sym!{InputE.Vector} _ _ (decomposition v)) }
+    "=" _ "by" { Family.value.preservesAdd (InputE.space.smul (Input.head v) Input.first) (spatial (Input.tail v)) }
+    "=" _ "by" { congr!{Raw.Vector Raw.Vector}
+      (\fun (w: Raw.Vector) => Raw.space.add w (vertical u (Input.tail v))) _ _ (Family.value.preservesScale (Input.head v) Input.first) }
+  };
+\import linear_algebra.Commutative[K := R.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing R.Real (R.Algebra[].field)]
+  .Laws[V := Raw.Vector, space := Raw.space] \as RawLaws;
+\import \parent.\parent.FixedTime[u := u].Intrinsic[] \as Slice;
+\definition injective[v,w: InputE.Vector][same: Graph.value.apply v = Graph.value.apply w]: v = w := \block {
+  \let first: Input.head v = Input.head w := eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (timeComponent v) }
+    "=" _ "by" { congr!{TargetE.Vector R.Real} Target.head _ _ same }
+    "=" _ "by" { timeComponent w }
+  } \then
+  \let total: Raw.space.add (Raw.space.smul (Input.head w) (velocity u)) (vertical u (Input.tail v)) =
+    Raw.space.add (Raw.space.smul (Input.head w) (velocity u)) (vertical u (Input.tail w)) := eq_reason_in!{Raw.Vector _
+      "=" _ "by" { congr!{R.Real Raw.Vector}
+        (\fun (t: R.Real) => Raw.space.add (Raw.space.smul t (velocity u)) (vertical u (Input.tail v))) _ _ (sym!{R.Real} _ _ first) }
+      "=" _ "by" { sym!{Raw.Vector} _ _ (spatialExpansion v) }
+      "=" _ "by" { sym!{Raw.Vector} _ _ (spatialComponent v) }
+      "=" _ "by" { congr!{TargetE.Vector Raw.Vector} Target.tail _ _ same }
+      "=" _ "by" { spatialComponent w }
+      "=" _ "by" { spatialExpansion w }
+    } \then
+  \return Input.ext v w first
+    (Slice.injective (Input.tail v) (Input.tail w) (RawLaws.cancelLeft _ _ _ total))
+};
