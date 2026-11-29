@@ -1,0 +1,158 @@
+\import Tests.On[U := U] \as Local;
+\import Tests.TestOperations[] \as Operations;
+\import JointTests.JetBounds[] \as JointJets;
+\import Open.Whole[] \as Whole;
+\import Open.Smooth[] \as SmoothOn;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import calculus.Real[].Multivariable[n := n].Space[].Prop[] \as Space;
+\import calculus.Real[].Derivative[].Def[] \as Derivative;
+\import Real.Distance[] \as Distance;
+\import N.Basic[].Prop[] \as Nat;
+\import lp_spaces.Powers[] \as Exponents;
+
+\definition section[k: Kernel][x: Point]: Local.Test := \parent.Fiber[k := k, x := x].test;
+\definition sectionSupport[k: Kernel][x: Point]: Sets.Subset (Bumps.support (section k x)) (inputSupport k) :=
+  \parent.Fiber[k := k, x := x].supported;
+\definition verticalPartial[k: Kernel][i: Coordinate]: Kernel :=
+  \into[JointTests.Test](JointOperations.partial k (Indices.right i), Kernel) \by {
+    JointSets.subsetTrans (JointBumps.support (JointOperations.partial k (Indices.right i))) (support k) productDomain.points
+      (JointOperations.partialSupport k (Indices.right i)) (within k)
+  };
+\definition sectionPartial[k: Kernel][x: Point][i: Coordinate]:
+  Operations.partial (section k x) i = section (verticalPartial k i) x :=
+  Operations.ext (Operations.partial (section k x) i) (section (verticalPartial k i) x)
+    (\fun (y: Point) => Analysis.Properties[].partialUnique Open.whole (Restriction.function Open.whole (section k x))
+      i (Whole.point y) _ _ (Operations.partialLaw (section k x) i (Whole.point y))
+      (\parent.Fiber[k := k, x := x].Partial[y := y, i := i].partial));
+\definition verticalDirections: Directions -> JointTests.Directions :=
+  \induction (d: Directions) \return JointTests.Directions \with {
+    | nil: JointTests.Directions::nil
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: JointTests.Directions) =>
+      JointTests.Directions::cons (Indices.right i) previous
+  };
+\definition verticalOrder: \forall (d: Directions) -> JointTests.order (verticalDirections d) = Tests.order d :=
+  \induction (d: Directions) \return JointTests.order (verticalDirections d) = Tests.order d \with {
+    | nil: \refl(N.Nat^::zero)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => congr!{N.Nat^ N.Nat^} N.Nat^::succ _ _ previous
+  };
+\definition verticalJet[k: Kernel]: Directions -> Kernel :=
+  \induction (d: Directions) \return Kernel \with {
+    | nil: k
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Kernel) => verticalPartial previous i
+  };
+\definition verticalJetValue[k: Kernel]: \forall (d: Directions)(z: JointPoint) ->
+  verticalJet k d z = JointOperations.jet (verticalDirections d) k z :=
+  \induction (d: Directions) \return \forall (z: JointPoint) -> verticalJet k d z = JointOperations.jet (verticalDirections d) k z \with {
+    | nil: \fun (z: JointPoint) => \refl(k z)
+    | cons: \fun (i: Coordinate)(tail: Directions)
+      (previous: \forall (z: JointPoint) -> verticalJet k tail z = JointOperations.jet (verticalDirections tail) k z)(z: JointPoint) =>
+      congr!{JointTests.Test Real.Real} (\fun (a: JointTests.Test) => JointOperations.partial a (Indices.right i) z)
+        (verticalJet k tail) (JointOperations.jet (verticalDirections tail) k)
+        (JointOperations.ext (verticalJet k tail) (JointOperations.jet (verticalDirections tail) k) previous)
+  };
+\definition sectionJet[k: Kernel][x: Point]: \forall (d: Directions) ->
+  Operations.jet d (section k x) = section (verticalJet k d) x :=
+  \induction (d: Directions) \return Operations.jet d (section k x) = section (verticalJet k d) x \with {
+    | nil: \refl(section k x)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Operations.jet tail (section k x) = section (verticalJet k tail) x) =>
+      trans!{Tests.Test} _ _ _
+        (congr!{Tests.Test Tests.Test} (\fun (f: Tests.Test) => Operations.partial f i)
+          (Operations.jet tail (section k x)) (section (verticalJet k tail) x) previous)
+      (sectionPartial (verticalJet k tail) x i)
+  };
+\definition liftedOrder[d: Directions][m: N.Nat^]: Nat.Le (Tests.order d) m -> Nat.Le (JointTests.order (verticalDirections d)) m :=
+  \fun (bound: _) => \idelim Tests.order d = JointTests.order (verticalDirections d)
+    \with p: N.Nat^ => Nat.Le p m \by { base: bound, equality: sym!{N.Nat^} _ _ (verticalOrder d) };
+\definition sectionJetValue[k: Kernel][x: Point][d: Directions][y: Point]:
+  Operations.jet d (section k x) y = JointOperations.jet (verticalDirections d) k (Blocks.join x y) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => f y) _ _ (sectionJet k x d))
+    (verticalJetValue k d (Blocks.join x y));
+\definition sectionBound[k: Kernel][m: N.Nat^][c: Tests.Nonnegative]:
+  JointTests.JetBound k m c -> \forall (x: Point) -> Tests.JetBound (section k x) m c :=
+  \fun (bounded: _)(x: Point)(d: Directions)(order: _)(y: Point) => R.leReplaceLeft _ _ _
+    (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (sectionJetValue k x d y)))
+    (bounded (verticalDirections d) (liftedOrder d m order) (Blocks.join x y));
+\definition value[k: Kernel][T: Local.Distribution][x: Point]: Real.Real := T.eval (section k x);
+\definition spatialSectionSupport[k: Kernel][x: Point][i: Coordinate]:
+  Sets.Subset (Bumps.support (section (spatialPartial k i) x)) (inputSupport k) :=
+  Sets.subsetTrans _ _ _ (sectionSupport (spatialPartial k i) x)
+    (\fun (y: Point)(member: _) => Maps.imageElim Blocks.right (support (spatialPartial k i)) y (Sets.Member (inputSupport k) y)
+      (\fun (p: JointPoint)(inside: _)(same: _) =>
+        \idelim Blocks.right p = y \with z: Point => Sets.Member (inputSupport k) z \by {
+          base: Maps.imageMember Blocks.right (support k) p (JointOperations.partialSupport k (Indices.left i) p inside),
+          equality: same
+        }) member);
+\definition sectionSpatialJetValue[k: Kernel][x: Point][d: Directions][i: Coordinate][y: Point]:
+  Operations.jet d (section (spatialPartial k i) x) y =
+    JointOperations.partial (JointOperations.jet (verticalDirections d) k) (Indices.left i) (Blocks.join x y) :=
+  trans!{Real.Real} _ _ _ (sectionJetValue (spatialPartial k i) x d y)
+    (congr!{JointTests.Test Real.Real} (\fun (f: JointTests.Test) => f (Blocks.join x y)) _ _
+      (sym!{JointTests.Test} _ _ (JointJets.jetPartialCommute (verticalDirections d) k (Indices.left i))));
+\definition sectionSpatialBound[k: Kernel][m: N.Nat^][c: Tests.Nonnegative]:
+  JointTests.JetBound k (N.Nat^::succ m) c -> \forall (x: Point)(i: Coordinate) -> Tests.JetBound (section (spatialPartial k i) x) m c :=
+  \fun (bounded: _)(x: Point)(i: Coordinate)(d: Directions)(order: _)(y: Point) => R.leReplaceLeft _ _ _
+    (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (sectionSpatialJetValue k x d i y)))
+    (bounded (JointTests.Directions::cons (Indices.left i) (verticalDirections d))
+      (Nat.leSuccSucc _ _ (liftedOrder d m order)) (Blocks.join x y));
+\definition difference[f, g: Local.Test]: Local.Test := Local.add f (Local.scale (Real.neg Real.one) g);
+\definition negativeScale[a: Real.Real]: Real.mul (Real.neg Real.one) a = Real.neg a :=
+  calculus.Real[].Derivative[].Operations[].negativeScale a;
+\definition differenceSupport[f, g: Local.Test][K: \Pow Point]:
+  Sets.IsClosedIn Ambient.topology K -> Sets.Subset (Bumps.support f) K ->
+  Sets.Subset (Bumps.support g) K -> Sets.Subset (Bumps.support (difference f g)) K :=
+  \fun (closed: _)(first: _)(second: _) => Operations.addSupport f (Local.scale (Real.neg Real.one) g) K closed first
+    (Sets.subsetTrans _ _ _ (Operations.scaleSupport (Real.neg Real.one) g) second);
+\definition differenceJet[d: Directions][f, g: Local.Test][y: Point]:
+  Operations.jet d (difference f g) y = Real.sub (Operations.jet d f y) (Operations.jet d g y) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => h y) _ _
+      (Operations.jetAdd d f (Local.scale (Real.neg Real.one) g)) }
+    "=" _ "by" { congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => Real.add (Operations.jet d f y) (h y)) _ _
+      (Operations.jetScale d (Real.neg Real.one) g) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (Operations.jet d f y)) _ _ (negativeScale (Operations.jet d g y)) }
+  };
+\definition evaluateDifference[T: Local.Distribution][f, g: Local.Test]: T.eval (difference f g) = Real.sub (T.eval f) (T.eval g) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { T.additive f (Local.scale (Real.neg Real.one) g) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (T.eval f)) _ _ (T.homogeneous (Real.neg Real.one) g) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (T.eval f)) _ _ (negativeScale (T.eval g)) }
+  };
+\module LeftLine(k: JointTests.Test, x, y: Point, i: Coordinate);
+\module Remainder(k: Kernel, x: Point, i: Coordinate, t: Real.Real);
+\module Differentiation(k: Kernel, T: Local.Distribution, x: Point, i: Coordinate);
+\module Continuity(k: Kernel, T: Local.Distribution, x: Point);
+\module Radius(c: Real.Real, nonnegative: R.Le Real.zero c, epsilon: Real.Real, positive: R.Lt Real.zero epsilon);
+\definition partial[k: Kernel][T: Local.Distribution][i: Coordinate]:
+  Analysis.HasPartialDerivative Open.whole (Restriction.function Open.whole (value k T)) i
+    (Restriction.function Open.whole (value (spatialPartial k i) T)) :=
+  \fun (x: Open.Carrier Open.whole) => Differentiation[k := k, T := T, x := x, i := i].partial;
+\definition continuous[k: Kernel][T: Local.Distribution]:
+  Analysis.ContinuousOn Open.whole (Restriction.function Open.whole (value k T)) :=
+  \fun (x: Open.Carrier Open.whole) => Continuity[k := k, T := T, x := x].continuous;
+
+\definition spatialJet[k: Kernel]: Directions -> Kernel :=
+  \induction (d: Directions) \return Kernel \with {
+    | nil: k
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Kernel) => spatialPartial previous i
+  };
+\definition family[k: Kernel][T: Local.Distribution][d: Directions]: Open.ScalarFunction Open.whole :=
+  Restriction.function Open.whole (value (spatialJet k d) T);
+\definition smooth[k: Kernel][T: Local.Distribution]: Bumps.IsSmooth (value k T) :=
+  \fun (m: N.Nat^) => Logic.existsIntro[SmoothOn.PartialFamily Open.whole,
+    { jets: SmoothOn.PartialFamily Open.whole \where SmoothOn.ContDiffLaws[Open.whole, family k T Directions::nil, m, jets] }] (family k T)
+    (SmoothOn.ContDiffLaws[Open.whole, family k T Directions::nil, m, family k T] {
+      partials := SmoothOn.PartialFamilyLaws[Open.whole, family k T Directions::nil, m, family k T] {
+        function := \refl(family k T Directions::nil),
+        derivative := \fun (d: Directions)(bound: _)(i: Coordinate) => partial (spatialJet k d) T i,
+      },
+      continuous := \fun (d: Directions)(bound: _) => continuous (spatialJet k d) T,
+    });
+\module Apply(k: Kernel, T: Local.Distribution);
+\definition operator[k: Kernel][T: Local.Distribution]: Local.Test := Apply[k := k, T := T].test;
+\definition operatorSupport[k: Kernel][T: Local.Distribution]:
+  Sets.Subset (Bumps.support (operator k T)) (outputSupport k) := Apply[k := k, T := T].supported;
+\definition operatorPartial[k: Kernel][T: Local.Distribution][i: Coordinate]:
+  Analysis.HasPartialDerivative Open.whole (Restriction.function Open.whole (operator k T)) i
+    (Restriction.function Open.whole (operator (spatialPartial k i) T)) := partial k T i;
+\module Regular(k: Kernel, f: Local.Test);

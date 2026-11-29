@@ -24,4 +24,6 @@ For all symbols, finite spatial Leibniz expansions have compact-local integrable
 
 A smooth real kernel with compact support in \(U\times U\) acts linearly on A08 test functions by integration against the input variable. Each spatial derivative integrates the corresponding kernel derivative. The output is a test function on \(U\) supported in the first projection of the kernel support. Both projections of the kernel support have compact inverse images of compact sets.
 
-Symbol-order construction for general polynomial representations, general oscillatory amplitudes, proper support for symbol quantization, distributional action, the identification of smoothing symbols with smoothing operators, principal-symbol uniqueness, and realization of asymptotic series remain open.
+The same compact kernel acts on an A08 distribution on \(U\) by evaluating it on each input section of the kernel. Every section is supported in the same compact second projection. Mixed kernel derivatives control their finite-order seminorms and the difference-quotient error, yielding a smooth output with support in the first projection. For distributions induced by input test functions this action agrees with the integral operator.
+
+Symbol-order construction for general polynomial representations, general oscillatory amplitudes, proper support and distributional action for general symbol quantization, the identification of smoothing symbols with smoothing operators, principal-symbol uniqueness, and realization of asymptotic series remain open.
