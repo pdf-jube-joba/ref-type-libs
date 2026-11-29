@@ -63,10 +63,31 @@ the source relation with the target's signed coefficients. Uniqueness of
 the coefficients gives equality in every positive order through the rank.
 The unit and vanishing formulas extend this equality to every order.
 
+## The projective relation on flag lines
+
+`Complex.Over.Relation.Ordinary` expresses the signed relation as a finite
+sum of ordinary cup products, with each term transported to degree `2r`.
+The formula applies to candidate coefficients as well as the constructed
+classes, and the equality with `u^r` characterizes the coefficients.
+
+A continuous line in a pulled-back projector family gives a map to the
+original projectivization. `LineRoot` evaluates the signed equation along
+this map. The degree-two root is the Euler class of that actual line, and
+its powers use the ordinary cup product. `FlagRoots` gives the equation
+for every ordered summand of the C05 splitting on the actual flag space.
+Pullback to the flag space detects equality of the coefficient families.
+
+The actual flag space has a finite CW model supplied by C05. `OnModel`
+uses the homotopy equivalence to keep pullback from the original base
+injective, realizes the ordered split sum there, and identifies the pulled
+classes by C06 naturality and line normalization.
+
 ## Remaining work
 
-Prove the Whitney sum formula. The splitting formulas and projective-space
-computations remain open in this package.
+Prove the product-of-linear-factors relation for a split sum of lines,
+identify its coefficients as the elementary symmetric polynomials, and
+use flag injectivity to descend the Whitney sum formula. The subsequent
+splitting formulas and projective-space computations remain open.
 
 
 ## Dependencies
