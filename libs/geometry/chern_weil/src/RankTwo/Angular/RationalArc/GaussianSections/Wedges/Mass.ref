@@ -1,0 +1,120 @@
+\import \parent.Mask[S := rightRegion, measurable := rightMeasurable] \as Right;
+\import \parent.Mask[S := leftRegion, measurable := leftMeasurable] \as Left;
+\import \parent.Reflection[] \as Reflection;
+\import \parent.Boundary[] \as Boundary;
+\import \root.Coefficients[] \as Numbers;
+\import fourier_schwartz.Normalization[] \as Circle;
+\import PM.Integral[mu := Joint.jointMeasure].Null[] \as Null;
+\import PM.AlmostEverywhere[mu := Joint.jointMeasure] \as AE;
+\definition horizontal: PI.Representatives := Linear.addRepresentative Right.representative Left.representative;
+\import SwapMap.RealFunction[f := horizontal] \as Swap;
+\definition vertical: PI.Representatives := Swap.representative;
+\definition total: PI.Representatives := Linear.addRepresentative horizontal vertical;
+\definition swap[p: Joint.PairPoint]: Joint.PairPoint := Pair.swap E.Point E.Point p;
+\definition swapGaussian[p: Joint.PairPoint]: gaussian (swap p) = gaussian p :=
+  trans!{R.Real} _ _ _ (gaussianLaw (swap p))
+    (trans!{R.Real} _ _ _ (Spaces.mulComm (Gaussian.function (Joint.second p)) (Gaussian.function (Joint.first p)))
+      (sym!{R.Real} _ _ (gaussianLaw p)));
+\definition boundedByAbs[a: R.Real]: Reals.Le a (Product.abs a) :=
+  either!{{Arithmetic.nonnegativeOrNegativeReal a} {Reals.Le a (Product.abs a)}
+    {\fun (positive: Reals.Le R.zero a) =>
+      Reals.leReplaceRight _ _ _ (sym!{R.Real} _ _ (Product.absOfNonnegative a positive)) (Reals.leRefl a)}
+    {\fun (negative: Reals.Lt a R.zero) => Reals.leTrans _ _ _
+      (Order.leOfLt a R.zero negative) (Product.absNonnegative a)}
+  };
+\definition negBoundedByAbs[a: R.Real]: Reals.Le (R.neg a) (Product.abs a) :=
+  Reals.leReplaceRight _ _ _ (Product.absNeg a) (boundedByAbs (R.neg a));
+\definition small[p: Joint.PairPoint]: Reals.Lt (absoluteX p) (absoluteY p) -> horizontal p = R.zero :=
+  \fun (below: _) => eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (Right.outside p (\fun (member: Logic.And[Reals.Lt R.zero (x p), Reals.Le (absoluteY p) (x p)]) =>
+        Reals.ltNotLeReverse _ _ below (Reals.leTrans _ _ _ member.right (boundedByAbs (x p)))))
+      (Left.outside p (\fun (member: Logic.And[Reals.Lt R.zero (negativeX p), Reals.Le (absoluteY p) (negativeX p)]) =>
+        Reals.ltNotLeReverse _ _ below (Reals.leTrans _ _ _ member.right (negBoundedByAbs (x p))))) }
+    "=" _ "by" { Spaces.addZeroLeft R.zero }
+  };
+\definition large[p: Joint.PairPoint]: Reals.Lt (absoluteY p) (absoluteX p) -> horizontal p = gaussian p :=
+  \fun (above: _) => \block {
+    \let positive: Reals.Lt R.zero (absoluteX p) :=
+      Reals.leLtTrans _ _ _ (Product.absNonnegative (y p)) above \then
+    \let bound: Reals.Le (absoluteY p) (absoluteX p) := Order.leOfLt _ _ above \then
+    \return either!{{Arithmetic.nonnegativeOrNegativeReal (x p)} {horizontal p = gaussian p}
+      {\fun (nonnegative: Reals.Le R.zero (x p)) => \block {
+        \let same: absoluteX p = x p := Product.absOfNonnegative (x p) nonnegative \then
+        \let interior: Sets.Member rightRegion p :=
+          Logic.And[_, _]::# (Reals.ltReplaceRight _ _ _ same positive)
+            (Reals.leReplaceRight _ _ _ same bound) \then
+        \return eq_reason_in!{R.Real _
+          "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _ (Right.inside p interior)
+            (Left.outside p (\fun (left: Logic.And[Reals.Lt R.zero (negativeX p), Reals.Le (absoluteY p) (negativeX p)]) =>
+              Reals.ltNotLeReverse _ _ left.left (Product.negNonnegative (x p) nonnegative))) }
+          "=" _ "by" { Spaces.addZeroRight (gaussian p) }
+        }
+      }}
+      {\fun (negative: Reals.Lt (x p) R.zero) => \block {
+        \let same: absoluteX p = negativeX p := Product.absOfNegative (x p) negative \then
+        \let interior: Sets.Member leftRegion p :=
+          Logic.And[_, _]::# (Reals.ltReplaceRight _ _ _ same positive)
+            (Reals.leReplaceRight _ _ _ same bound) \then
+        \return eq_reason_in!{R.Real _
+          "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+            (Right.outside p (\fun (right: Logic.And[Reals.Lt R.zero (x p), Reals.Le (absoluteY p) (x p)]) =>
+              Reals.ltNotLeReverse _ _ negative (Order.leOfLt _ _ right.left))) (Left.inside p interior) }
+          "=" _ "by" { Spaces.addZeroLeft (gaussian p) }
+        }
+      }}
+    }
+  };
+\definition offBoundary[p: Joint.PairPoint]: Logic.Not (Sets.Member boundary p) -> total p = gaussian p :=
+  \fun (outside: _) => either!{{Order.ltTrichotomy (absoluteX p) (absoluteY p)} {total p = gaussian p}
+    {\fun (less: Reals.Lt (absoluteX p) (absoluteY p)) => eq_reason_in!{R.Real _
+      "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _ (small p less) (large (swap p) less) }
+      "=" _ "by" { Spaces.addZeroLeft (gaussian (swap p)) }
+      "=" _ "by" { swapGaussian p }
+    }}
+    {\fun (rest: Logic.Or[absoluteX p = absoluteY p, Reals.Lt (absoluteY p) (absoluteX p)]) =>
+      either!{rest {total p = gaussian p}
+        {\fun (same: absoluteX p = absoluteY p) => Logic.falseElim _
+          (outside (Logic.And[_, _]::#
+            (Reals.leReplaceLeft _ _ _ same (Reals.leRefl (absoluteX p)))
+            (Reals.leReplaceRight _ _ _ same (Reals.leRefl (absoluteX p)))))}
+        {\fun (greater: Reals.Lt (absoluteY p) (absoluteX p)) => eq_reason_in!{R.Real _
+          "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _ (large p greater) (small (swap p) greater) }
+          "=" _ "by" { Spaces.addZeroRight (gaussian p) }
+        }}
+      }
+    }
+  };
+\definition almost: PM.AlmostEqual Joint.jointMeasure total gaussian :=
+  AE.nullSubset ({ p: Joint.PairPoint \where Logic.Not (total p = gaussian p) }) boundary
+    (\fun (p: Joint.PairPoint)(different: Logic.Not (total p = gaussian p)) =>
+      Order.byContradiction (Sets.Member boundary p) (\fun (outside: _) => different (offBoundary p outside)))
+    (Logic.existsIntro[\Pow Joint.PairPoint, { S: \Pow Joint.PairPoint \where PM.NullCover[Joint.jointMeasure, boundary, S] }] boundary
+      (PM.NullCover[Joint.jointMeasure, boundary, boundary] {
+        measurable := boundaryMeasurable, measure := Boundary.measureZero,
+        included := \fun (p: Joint.PairPoint)(member: Sets.Member boundary p) => member,
+      }));
+\import SwapMap.RealFunction[f := Right.representative] \as Upper;
+\import SwapMap.RealFunction[f := Left.representative] \as Lower;
+\definition upperMass: PI.integral Upper.representative = PI.integral Right.representative := Upper.integral;
+\definition lowerMass: PI.integral Lower.representative = PI.integral Right.representative :=
+  trans!{R.Real} _ _ _ Lower.integral Reflection.integral;
+\definition twiceMass: PI.integral horizontal = R.mul Numbers.twice (PI.integral Right.representative) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { Linear.integralAdd Right.representative Left.representative }
+    "=" _ "by" { congr!{R.Real R.Real} (R.add (PI.integral Right.representative)) _ _ Reflection.integral }
+    "=" _ "by" { sym!{R.Real} _ _ (trans!{R.Real} _ _
+      _ (Spaces.addMul R.one R.one (PI.integral Right.representative))
+      (congr!{R.Real R.Real R.Real} R.add _ _ _ _ (Spaces.mulOneLeft _) (Spaces.mulOneLeft _))) }
+  };
+\definition four: R.Real := R.add Numbers.twice Numbers.twice;
+\definition split: PI.integral gaussian = R.mul four (PI.integral Right.representative) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (Null.integralAlmost total gaussian almost) }
+    "=" _ "by" { Linear.integralAdd horizontal vertical }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _ twiceMass (trans!{R.Real} _ _ _ Swap.integral twiceMass) }
+    "=" _ "by" { sym!{R.Real} _ _ (Spaces.addMul Numbers.twice Numbers.twice (PI.integral Right.representative)) }
+  };
+\definition planeMass: PI.integral gaussian = Normalization.twoPi :=
+  trans!{R.Real} _ _ _ Factorization.jointIntegral
+    (trans!{R.Real} _ _ _ Factorization.law (sym!{R.Real} _ _ Circle.twoPi));

@@ -1,0 +1,147 @@
+\import euclidean_measure.RealLine[] \as Line;
+\import euclidean_measure.Euclidean[n := one] \as E;
+\import E.MeasureConstruction[] \as Measure;
+\import euclidean_measure.EuclideanBorel[n := one] \as Borel;
+\import product_integration.Euclidean[n := one] \as Euclidean;
+\import lp_spaces.Euclidean[n := one] \as LP;
+\import LP.Joint[] \as Joint;
+\import std.Data[].Pair[] \as Pair;
+\import functional_analysis.Measure[A := E.Point] \as EM;
+\import functional_analysis.Measure[A := R.Real] \as RM;
+\import RM.Integral[mu := Line.measure] \as RI;
+\import EM.Integral[mu := Measure.measure] \as EI;
+\import functional_analysis.Measure[A := Joint.PairPoint] \as PM;
+\import PM.Functions[mu := Joint.jointMeasure] \as Measurable;
+\import PM.Integral[mu := Joint.jointMeasure] \as PI;
+\import lp_spaces.On[A := Joint.PairPoint, mu := Joint.jointMeasure].Products[] \as Products;
+\import product_integration.Integration[A := E.Point, B := E.Point, mu := Measure.measure, nu := Measure.measure,
+  left := Euclidean.exhaustion, right := Euclidean.exhaustion] \as Fubini;
+\import product_integration.MeasureMap[A := E.Point, B := R.Real, source := Measure.measure, target := Line.measure] \as Map;
+\definition scalarMap: Map.Data := Map.Data {
+  function := Line.scalar,
+  measurable := \fun (S: \Pow R.Real)(valid: _) => valid,
+  value := \fun (S: \Pow R.Real)(valid: _) => \refl(Line.measure.value S),
+};
+\import Map.On[map := scalarMap] \as Scalar;
+\import \root.RankTwo[n := one].Angular[].RationalArc[].Interval[] \as Interval;
+\import \root.RankTwo[n := one].Angular[].RationalArc[].GaussianSections[] \as Sections;
+\import Line.IntervalIntegral[interval := Interval.bounds] \as Indicator;
+\import fourier_schwartz.Euclidean[n := one].Gaussian[] \as Gaussian;
+\import fourier_schwartz.Euclidean[n := one].Integrability[] \as IntegrableGaussian;
+\import IntegrableGaussian.Borel[f := Gaussian.schwartz] \as GaussianBorel;
+\definition x[p: Joint.PairPoint]: R.Real := Line.scalar (Joint.second p);
+\definition s[p: Joint.PairPoint]: R.Real := Line.scalar (Joint.first p);
+\definition xMeasurable: PM.IsMeasurable Joint.jointMeasure x :=
+  Joint.rightMeasurable Line.scalar (\fun (r: R.Real) => Borel.aboveMeasurable (Fin.zero zero) r);
+\definition sMeasurable: PM.IsMeasurable Joint.jointMeasure s :=
+  Joint.leftMeasurable Line.scalar (\fun (r: R.Real) => Borel.aboveMeasurable (Fin.zero zero) r);
+\definition clip[p: Joint.PairPoint]: R.Real := R.Distance[].max R.zero (x p);
+\definition constantMeasurable: PM.IsMeasurable Joint.jointMeasure (\fun (p: Joint.PairPoint) => R.zero) :=
+  (PI.integralLaw PI.Zero[].representative).integrable.left;
+\definition clipMeasurable: PM.IsMeasurable Joint.jointMeasure clip :=
+  Measurable.maxMeasurable (\fun (p: Joint.PairPoint) => R.zero) x constantMeasurable xMeasurable;
+\definition times[p: Joint.PairPoint]: E.Point := Line.point (R.mul (s p) (x p));
+\definition timesMeasurable[i: Fin.Fin one]: PM.IsMeasurable Joint.jointMeasure (\fun (p: Joint.PairPoint) => times p i) :=
+  Products.measurable s x sMeasurable xMeasurable;
+\import LP.MeasurableMap[A := Joint.PairPoint, source := Joint.jointMeasure, map := times, coordinates := timesMeasurable] \as Times;
+\definition gX[p: Joint.PairPoint]: R.Real := Gaussian.function (Line.point (x p));
+\definition gXMeasurable: PM.IsMeasurable Joint.jointMeasure gX :=
+  \idelim (\fun (p: Joint.PairPoint) => Gaussian.function (Joint.second p)) = gX
+    \with f: (Joint.PairPoint -> R.Real) => PM.IsMeasurable Joint.jointMeasure f \by {
+      base: Joint.rightMeasurable Gaussian.function
+        (EI.integralLaw (IntegrableGaussian.representative Gaussian.schwartz)).integrable.left,
+      equality: \axiom:funext((\fun (p: Joint.PairPoint) => Gaussian.function (Joint.second p)), gX,
+        \fun (p: Joint.PairPoint) => congr!{E.Point R.Real} Gaussian.function _ _
+          (sym!{E.Point} _ _ (Line.pointScalar (Joint.second p))))
+    };
+\definition gSX[p: Joint.PairPoint]: R.Real := Gaussian.function (times p);
+\definition gSXMeasurable: PM.IsMeasurable Joint.jointMeasure gSX :=
+  Times.scalar Gaussian.function (GaussianBorel.measurable);
+\definition weight[p: Joint.PairPoint]: R.Real := R.mul (gX p) (gSX p);
+\definition weightMeasurable: PM.IsMeasurable Joint.jointMeasure weight := Products.measurable gX gSX gXMeasurable gSXMeasurable;
+\definition rayWeight[p: Joint.PairPoint]: R.Real := R.mul (clip p) (weight p);
+\definition rayWeightMeasurable: PM.IsMeasurable Joint.jointMeasure rayWeight := Products.measurable clip weight clipMeasurable weightMeasurable;
+\definition rayWeightNonnegative[p: Joint.PairPoint]: Reals.Le R.zero (rayWeight p) :=
+  Arithmetic.fieldMulNonnegative _ _ (R.Distance[].maxLeft R.zero (x p))
+    (Arithmetic.fieldMulNonnegative _ _ (Order.leOfLt _ _ (Gaussian.positive (Line.point (x p))))
+      (Order.leOfLt _ _ (Gaussian.positive (times p))));
+\import Scalar.RealFunction[f := Indicator.representative] \as LiftIndicator;
+\definition indicator[p: Joint.PairPoint]: R.Real := Indicator.representative (s p);
+\definition indicatorMeasurable: PM.IsMeasurable Joint.jointMeasure indicator :=
+  Joint.leftMeasurable LiftIndicator.representative (LiftIndicator.integrable.left);
+\definition function[p: Joint.PairPoint]: R.Real := R.mul (indicator p) (rayWeight p);
+\definition functionMeasurable: PM.IsMeasurable Joint.jointMeasure function :=
+  Products.measurable indicator rayWeight indicatorMeasurable rayWeightMeasurable;
+\definition indicatorNonnegative[t: R.Real]: Reals.Le R.zero (Indicator.representative t) :=
+  either!{{std.Logic[].Classical[].excludedMiddle (Logic.And[Reals.Le Interval.bounds.left t, Reals.Le t Interval.bounds.right])}
+    {Reals.Le R.zero (Indicator.representative t)}
+    {\fun (inside: Logic.And[Reals.Le Interval.bounds.left t, Reals.Le t Interval.bounds.right]) =>
+      Reals.leReplaceRight _ _ _ (sym!{R.Real} _ _ (Indicator.pointwiseInside t inside.left inside.right)) Arithmetic.oneNonnegative}
+    {\fun (outside: _) =>
+      Reals.leReplaceRight _ _ _ (sym!{R.Real} _ _ (Indicator.pointwiseOutside t outside)) (Reals.leRefl R.zero)}
+  };
+\definition functionNonnegative[p: Joint.PairPoint]: Reals.Le R.zero (function p) :=
+  Arithmetic.fieldMulNonnegative _ _ (indicatorNonnegative (s p)) (rayWeightNonnegative p);
+\definition data: PI.NonnegativeMeasurable := PI.NonnegativeMeasurable {
+  function := function, measurable := functionMeasurable, nonnegative := functionNonnegative,
+};
+\import RI.Scaling[] \as Scaling;
+\import EI.Absolute[] \as Absolute;
+\import EI.SimpleLaws[] \as Simple;
+\import product_integration.Cuts[A := E.Point] \as Cuts;
+\import product_integration.ExtendedIntegral[A := E.Point, mu := Measure.measure] \as Extended;
+\module Slice(p: E.Point) {
+  \import Sections.At[s := Line.scalar p] \as Section;
+  \definition ray: RI.Representatives :=
+    \into[R.Real -> R.Real](Section.density, RI.Representatives) \by { Section.hasIntegral.integrable };
+  \definition weighted: RI.Representatives := Scaling.scalarRepresentative (Indicator.representative (Line.scalar p)) ray;
+  \import Scalar.RealFunction[f := weighted] \as Lift;
+  \definition value: R.Real := R.mul (Indicator.representative (Line.scalar p)) (Section.value);
+  \definition mass: EI.integral Lift.representative = value :=
+    trans!{R.Real} _ _ _ Lift.integral
+      (trans!{R.Real} _ _ _ (Scaling.integralScalar (Indicator.representative (Line.scalar p)) ray)
+        (congr!{R.Real R.Real} (R.mul (Indicator.representative (Line.scalar p))) _ _
+          (RI.integralUnique Section.density (RI.integral ray) Section.value (RI.integralLaw ray) Section.hasIntegral)));
+  \definition lower: Fubini.sectionLower data p = Cuts.cut value :=
+    Cuts.fromSup (Fubini.sectionLower data p) value
+      (Simple.lowerNonnegative Lift.function)
+      (\idelim EI.integral Lift.representative = value
+        \with v: R.Real => Reals.Completeness[].LeastUpperBound[Fubini.sectionLower data p, v]
+        \by {
+          base: Absolute.nonnegativeIntegralSup Lift.function _
+            (\fun (x: E.Point) => functionNonnegative (Pair.pair E.Point E.Point p x)) (EI.integralLaw Lift.representative),
+          equality: mass
+        });
+}
+\import Scalar.RealFunction[f := Interval.kernelRep] \as Outer;
+\definition lower: PI.lowerIntegral function = EI.lowerIntegral Outer.function :=
+  eq_reason_in!{PM.Value _
+    "=" _ "by" { Fubini.tonelli data }
+    "=" _ "by" { congr!{{E.Point -> EM.Value} PM.Value} Extended.lowerIntegral _ _
+      (\axiom:funext((Fubini.sectionLower data), (\fun (p: E.Point) => Cuts.cut (Outer.function p)),
+        \fun (p: E.Point) => Slice[p := p].lower)) }
+    "=" _ "by" { Extended.realAgreement Outer.function }
+  };
+\definition outerNonnegative[p: E.Point]: Reals.Le R.zero (Outer.function p) :=
+  Arithmetic.fieldMulNonnegative _ _ (indicatorNonnegative (Line.scalar p))
+    (Order.leOfLt _ _ (Product.invPositive _ (denominatorPositive (TimePath.sample (Line.scalar p)))));
+\definition outerIntegral: EI.integral Outer.representative = Interval.kernelValue :=
+  trans!{R.Real} _ _ _ Outer.integral Interval.kernelRepIntegral;
+\import product_integration.IntegralTools[A := Joint.PairPoint, mu := Joint.jointMeasure] \as Tools;
+\definition hasIntegral: PI.HasIntegral[function, Interval.kernelValue] :=
+  Tools.nonnegativeSup function Interval.kernelValue functionNonnegative functionMeasurable
+    (\idelim EI.lowerIntegral Outer.function = PI.lowerIntegral function
+      \with l: PM.Value => Reals.Completeness[].LeastUpperBound[l, Interval.kernelValue]
+      \by {
+        base: \idelim EI.integral Outer.representative = Interval.kernelValue
+          \with v: R.Real => Reals.Completeness[].LeastUpperBound[EI.lowerIntegral Outer.function, v]
+          \by {
+            base: Absolute.nonnegativeIntegralSup Outer.function _ outerNonnegative (EI.integralLaw Outer.representative),
+            equality: outerIntegral
+          },
+        equality: sym!{PM.Value} _ _ lower
+      });
+\definition representative: PI.Representatives :=
+  \into[Joint.PairPoint -> R.Real](function, PI.Representatives) \by { hasIntegral.integrable };
+\definition integral: PI.integral representative = Interval.kernelValue :=
+  PI.integralUnique function (PI.integral representative) Interval.kernelValue (PI.integralLaw representative) hasIntegral;
