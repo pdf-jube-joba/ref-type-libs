@@ -34,4 +34,10 @@ Smooth pullback preserves continuous top forms. The diffeomorphic marked collar 
 
 The actual positive and negative signed collar maps pull the seam volume back to the left and positively corrected right fields. The smooth overlap maps therefore carry the same top form through both off-seam chart transitions. The three compatible fields give a continuous nowhere-zero volume on the glued manifold.
 
-The differentials of the retained markings preserve the outward-first contractions under the off-seam atlas identifications. The retained incoming ray is negative and the retained outgoing ray is positive relative to the given endpoint orientations. Transporting the volume and markings to the neat Euclidean presentation yields a witness to transitivity of the direct oriented relation. The oriented quotient and its operations remain open. The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
+The differentials of the retained markings preserve the outward-first contractions under the off-seam atlas identifications. The retained incoming ray is negative and the retained outgoing ray is positive relative to the given endpoint orientations. Transporting the volume and markings to the neat Euclidean presentation yields a witness to transitivity of the direct oriented relation.
+
+The fixed-degree oriented quotient identifies exactly the directly bordant representatives. It uses reflexivity, symmetry, and transitivity of the marked oriented relation.
+
+For disjoint unions, the smooth top form on the closed Euclidean presentation pulls back to the two original top forms. The compact cobordism sum carries a continuous volume obtained from the two disjoint open charts. The actual incoming and outgoing markings preserve the prescribed rays through the component differentials and transport to the neat Euclidean witness. Disjoint union therefore defines addition on oriented bordism classes, independently of the Euclidean presentation.
+
+The oriented addition laws, products, and graded operations remain open. The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
