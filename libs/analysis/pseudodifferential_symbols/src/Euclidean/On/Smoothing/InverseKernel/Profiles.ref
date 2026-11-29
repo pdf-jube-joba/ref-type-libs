@@ -1,0 +1,70 @@
+\import \parent.Bounds[] \as Bounds;
+\import \parent.\parent.\parent.SchwartzBounds[] \as Products;
+\import Quantization.SpatialIntegrand[m := Real.zero] \as Spatial;
+\import Fourier.Integral[] \as Integral;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+\import Fourier.Decay[] \as Decay;
+\import Fourier.Kernel[] \as PhaseKernel;
+\import fourier_schwartz.Phase[] \as Phase;
+\import N.Basic[].Def[] \as Nat;
+
+\structure Profile: \Set := {
+  symbol: SmoothingSymbol,
+  moments: Directions,
+};
+\definition spatialSymbol[a: SmoothingSymbol][i: Coordinate]: SmoothingSymbol :=
+  \into[Amplitude](spatial domain a i, SmoothingSymbol) \by {
+    \fun (m: Real.Real) => spatialEstimate m (atOrder a m) i
+  };
+\definition inPosition[p: Profile][i: Coordinate]: Profile :=
+  Profile { symbol := spatialSymbol p.symbol i, moments := p.moments };
+\definition inDisplacement[p: Profile][i: Coordinate]: Profile :=
+  Profile { symbol := p.symbol, moments := Directions::cons i p.moments };
+\definition initial[a: SmoothingSymbol]: Profile := Profile { symbol := a, moments := Directions::nil };
+\definition factorStep[i: Coordinate][xi: Point]: Complex.Complex := C.scale (xi i) C.i;
+\definition factor[xi: Point]: Directions -> Complex.Complex :=
+  \induction (d: Directions) \return Complex.Complex \with {
+    | nil: C.one
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Complex.Complex) => C.mul (factorStep i xi) previous
+  };
+\definition moments[f: Schwartz.Function]: Directions -> Schwartz.Function :=
+  \induction (d: Directions) \return Schwartz.Function \with {
+    | nil: f
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Schwartz.Function) => Spatial.moment i previous
+  };
+\definition momentProduct[i: Coordinate][f: Schwartz.Function][xi: Point]:
+  Schwartz.value (Spatial.moment i f) xi = C.mul (factorStep i xi) (Schwartz.value f xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Spatial.momentValue i f xi }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (xi i)) _ _ (sym!{Complex.Complex} _ _ (Phase.rotateAsProduct (Schwartz.value f xi))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.scaleMulLeft (xi i) C.i (Schwartz.value f xi)) }
+  };
+\definition momentValue[f: Schwartz.Function][xi: Point]: \forall (d: Directions) ->
+  Schwartz.value (moments f d) xi = C.mul (factor xi d) (Schwartz.value f xi) :=
+  \induction (d: Directions) \return Schwartz.value (moments f d) xi = C.mul (factor xi d) (Schwartz.value f xi) \with {
+    | nil: sym!{Complex.Complex} _ _ (ComplexLaws.mulOneLeft (Schwartz.value f xi))
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { momentProduct i (moments f tail) xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (factorStep i xi)) _ _ previous }
+      "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAssoc (factorStep i xi) (factor xi tail) (Schwartz.value f xi)) }
+    }
+  };
+\definition input[p: Profile][x: Position][r: Row][c: Column]: Schwartz.Function :=
+  moments (section p.symbol x r c) p.moments;
+\definition integrand[p: Profile][x: Position][z: Point][r: Row][c: Column]: Integral.Input :=
+  Integral.section (Integrability.complex (input p x r c)) (Coordinates.negPoint z);
+\definition entry[a: SmoothingSymbol][x: Position][xi: Point][r: Row][c: Column]: Complex.Complex :=
+  value domain a (ProductDomain.joinPoint x (Whole.point xi)) r c;
+\definition integrandValue[p: Profile][x: Position][z: Point][r: Row][c: Column][xi: Point]:
+  integrand p x z r c xi =
+    C.mul (C.mul (factor xi p.moments) (entry p.symbol x xi r c)) (PhaseKernel.value xi (Coordinates.negPoint z)) :=
+  congr!{Complex.Complex Complex.Complex} (\fun (s: Complex.Complex) => C.mul s (PhaseKernel.value xi (Coordinates.negPoint z))) _ _
+    (trans!{Complex.Complex} _ _ _ (momentValue (section p.symbol x r c) xi p.moments)
+      (congr!{Complex.Complex Complex.Complex} (C.mul (factor xi p.moments)) _ _
+        (\parent.At[a := p.symbol, x := x, r := r, c := c].sectionValue xi)));
+\definition componentValue[p: Profile][x: Position][z: Point][r: Row][c: Column][part: Spatial.Component]: I.Representatives :=
+  Spatial.representative part (integrand p x z r c);
+\definition integral[p: Profile][x: Position][z: Point][r: Row][c: Column][part: Spatial.Component]: Real.Real :=
+  I.integral (componentValue p x z r c part);
+\module Uniform(K: \Pow Point, compact: CompactIn K, r: Row, c: Column);
