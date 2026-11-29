@@ -1,0 +1,105 @@
+\definition function[r: Row]: Schwartz.Function := Transform.sum columns (output r);
+\definition original[x: Position][r: Row][c: Column]: Integral.Input :=
+  integrand m a x r c (Transform.value (u c));
+\definition frequency[r: Row][c: Column]: Integral.Input := Integrability.complex (Transform.value (output r c));
+\definition channelFourier[r: Row][c: Column]: Schwartz.Function := Transform.value (output r c);
+\definition assembled[r: Row]: Schwartz.Function := Transform.sum columns (channelFourier r);
+\definition assembledValue[r: Row][xi: Point]:
+  Schwartz.value (assembled r) xi = Schwartz.value (Transform.value (function r)) xi :=
+  trans!{Complex.Complex} _ _ _ (sumValue columns (channelFourier r) xi)
+    (sym!{Complex.Complex} _ _ (sumTransform columns (output r) xi));
+\definition rowTransform[x: Position][r: Row]:
+  complexSum columns (\fun (c: Column) => Integral.transform (original x r c) (Coordinates.negPoint x)) =
+    FourierTransform.function (Transform.value (function r)) (Coordinates.negPoint x) :=
+  eq_reason_in!{Complex.Complex _
+    "=" { complexSum columns (\fun (c: Column) => Integral.transform (frequency r c) (Coordinates.negPoint x)) } "by" {
+      sumCongruence columns
+        (\fun (c: Column) => Integral.transform (original x r c) (Coordinates.negPoint x))
+        (\fun (c: Column) => Integral.transform (frequency r c) (Coordinates.negPoint x))
+        (\fun (c: Column) => transformPointwise (original x r c) (frequency r c) (Coordinates.negPoint x) (represented x r c))
+    }
+    "=" { FourierTransform.function (assembled r) (Coordinates.negPoint x) } "by" {
+      sym!{Complex.Complex} _ _ (sumTransform columns (channelFourier r) (Coordinates.negPoint x))
+    }
+    "=" { FourierTransform.function (Transform.value (function r)) (Coordinates.negPoint x) } "by" {
+      TransformLaws.pointwise (assembled r) (Transform.value (function r)) (assembledValue r) (Coordinates.negPoint x)
+    }
+  };
+\definition agreement[x: Position][r: Row]: quantize m a u x r = Schwartz.value (function r) x :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.scale (Normalization.inverse n)) _ _ (rowTransform x r))
+    (Inversion.theorem (function r) x);
+
+\definition included: Open.Included U Open.whole := \fun (x: Point)(member: _) => \refl(x);
+\definition restrict[f: Fourier.Function]: LocalFunctions.Function :=
+  \into[Open.ScalarFunction U](Open.restrict U Open.whole included f, LocalFunctions.Function) \by {
+    Restriction.localSmooth U Open.whole included f
+      (\bysub(Open.ScalarFunction Open.whole, { g: Open.ScalarFunction Open.whole \where LocalSmooth.SmoothOn Open.whole g }, f))
+  };
+\definition restrictDerivative[f: Fourier.Function][i: Coordinate]:
+  LocalDerivative.derivative U (restrict f) i = restrict (LocalDerivative.derivative Open.whole f i) :=
+  LocalFunctions.ext (LocalDerivative.derivative U (restrict f) i) (restrict (LocalDerivative.derivative Open.whole f i))
+    (\fun (x: Position) => LocalProperties.partialUnique U (restrict f) i x _ _
+      (LocalDerivative.partialLaw U (restrict f) i x)
+      (Restriction.localPartial U Open.whole included f (LocalDerivative.derivative Open.whole f i) i
+        (LocalDerivative.partialLaw Open.whole f i) x));
+
+\definition jet[r: Row]: Directions -> Schwartz.Function :=
+  \induction (d: Directions) \return Schwartz.Function \with {
+    | nil: function r
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Schwartz.Function) => Schwartz.partial previous i
+  };
+\definition real[r: Row][d: Directions]: LocalFunctions.Function := restrict (jet r d).real;
+\definition imaginary[r: Row][d: Directions]: LocalFunctions.Function := restrict (jet r d).imaginary;
+\definition realPartial[r: Row][d: Directions][i: Coordinate]:
+  LocalDerivative.derivative U (real r d) i = real r (Directions::cons i d) := restrictDerivative (jet r d).real i;
+\definition imaginaryPartial[r: Row][d: Directions][i: Coordinate]:
+  LocalDerivative.derivative U (imaginary r d) i = imaginary r (Directions::cons i d) := restrictDerivative (jet r d).imaginary i;
+\definition value[r: Row][d: Directions][x: Position]: Complex.Complex := Complex.make (real r d x) (imaginary r d x);
+\definition valueAgreement[x: Position][r: Row]: quantize m a u x r = value r Directions::nil x := agreement x r;
+
+\definition moment[i: Coordinate][g: Schwartz.Function]: Schwartz.Function :=
+  Schwartz.scale C.i (Schwartz.coordinate g i);
+\definition momentValue[i: Coordinate][g: Schwartz.Function][xi: Point]:
+  Schwartz.value (moment i g) xi = C.scale (xi i) (Phase.rotate (Schwartz.value g xi)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Schwartz.jetScale C.i (Schwartz.coordinate g i) Directions::nil xi }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul C.i) _ _ (Schwartz.coordinateValue g i xi) }
+    "=" _ "by" { Scalars.scaleRight (xi i) C.i (Schwartz.value g xi) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (xi i)) _ _ (Phase.rotateAsProduct (Schwartz.value g xi)) }
+  };
+\definition moments[r: Row]: Directions -> Schwartz.Function :=
+  \induction (d: Directions) \return Schwartz.Function \with {
+    | nil: Transform.value (function r)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Schwartz.Function) => moment i previous
+  };
+\definition originalFrequency[r: Row][x: Position][xi: Point]:
+  Schwartz.value (moments r Directions::nil) xi =
+    complexSum columns (\fun (c: Column) => original x r c xi) :=
+  trans!{Complex.Complex} _ _ _ (sumTransform columns (output r) xi)
+    (sumCongruence columns (\fun (c: Column) => FourierTransform.function (output r c) xi)
+      (\fun (c: Column) => original x r c xi) (\fun (c: Column) => sym!{Complex.Complex} _ _ (represented x r c xi)));
+\definition momentTransform[r: Row][xi: Point]: \forall (d: Directions) ->
+  Schwartz.value (moments r d) xi = FourierTransform.function (jet r d) xi :=
+  \induction (d: Directions) \return Schwartz.value (moments r d) xi = FourierTransform.function (jet r d) xi \with {
+    | nil: \refl(FourierTransform.function (function r) xi)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { momentValue i (moments r tail) xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.scale (xi i) (Phase.rotate z)) _ _ previous }
+      "=" _ "by" { sym!{Complex.Complex} _ _ (TransformLaws.spatialDerivative (jet r tail) xi i) }
+    }
+  };
+\definition jetIntegral[r: Row][d: Directions][x: Position]:
+  value r d x = inverseIntegral (Integrability.complex (moments r d)) x :=
+  trans!{Complex.Complex} _ _ _ (sym!{Complex.Complex} _ _ (Inversion.theorem (jet r d) x))
+    (congr!{Complex.Complex Complex.Complex} (C.scale (Normalization.inverse n)) _ _
+      (transformPointwise (Integrability.complex (Transform.value (jet r d))) (Integrability.complex (moments r d))
+        (Coordinates.negPoint x) (\fun (xi: Point) => sym!{Complex.Complex} _ _ (momentTransform r xi d))));
+\definition differentiatedIntegral[r: Row][d: Directions][i: Coordinate][x: Position]:
+  Complex.make (LocalDerivative.derivative U (real r d) i x) (LocalDerivative.derivative U (imaginary r d) i x) =
+    inverseIntegral (Integrability.complex (moment i (moments r d))) x :=
+  trans!{Complex.Complex} _ _ _
+    (ComplexLaws.ext _ _
+      (congr!{LocalFunctions.Function Real.Real} (\fun (f: LocalFunctions.Function) => f x) _ _ (realPartial r d i))
+      (congr!{LocalFunctions.Function Real.Real} (\fun (f: LocalFunctions.Function) => f x) _ _ (imaginaryPartial r d i)))
+    (jetIntegral r (Directions::cons i d) x);
