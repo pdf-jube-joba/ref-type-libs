@@ -1,0 +1,77 @@
+\definition matches[b: Middle.manifold.Point]: Logic.PropEquiv[LeftSpace.Member LeftWindow.image (LeftSeam.apply b), RightSpace.Member RightWindow.image (RightSeam.apply b)] :=
+  Logic.PropEquiv[_, _] {
+    ltr := \fun (member: _) => RightWindow.centerInside (RightSeam.boundaryValue b) (RightSeam.inside b),
+    rtl := \fun (member: _) => LeftWindow.centerInside (LeftSeam.boundaryValue b) (LeftSeam.inside b),
+  };
+\import manifold_gluing.SeamOpen[A := W.Point, B := V.Point, C := Middle.manifold.Point, u := LeftSeam.apply, v := RightSeam.apply].On[
+  left := W.space, right := V.space, injections := injections].Pair[U := LeftWindow.image, V := RightWindow.image,
+  openU := LeftWindow.imageOpen, openV := RightWindow.imageOpen, matched := matches] \as Region;
+\definition points: \Pow Point := Region.image;
+\definition open: Space.IsOpenIn topology points := Region.open;
+\definition leftMember[p: Source.Point]: Space.Member points (leftValue p) :=
+  Region.ofLeft (\parent.LeftSide[].forwardInput (\parent.LeftSide[].input p)) (\bysub(W.Point, LeftWindow.image, \parent.LeftSide[].forwardInput (\parent.LeftSide[].input p)));
+\definition rightMember[p: Source.Point]: Space.Member points (rightValue p) :=
+  Region.ofRight (\parent.RightSide[].forwardInput (\parent.RightSide[].input p)) (\bysub(V.Point, RightWindow.image, \parent.RightSide[].forwardInput (\parent.RightSide[].input p)));
+\definition contains[p: Source.Point]: Space.Member points (apply p) :=
+  Logic.orElim (SourceSpace.Member Positive p) (SourceSpace.Member Negative p) (Space.Member points (apply p)) (covered p)
+    (\fun (member: SourceSpace.Member Positive p) => \idelim leftValue p = apply p \with y: Point => Space.Member points y \by {
+      base: leftMember p, equality: sym!{Point} _ _ (onLeft p member)
+    })
+    (\fun (member: SourceSpace.Member Negative p) => \idelim rightValue p = apply p \with y: Point => Space.Member points y \by {
+      base: rightMember p, equality: sym!{Point} _ _ (onRight p member)
+    });
+\definition ImagePoint: \Set := \Cast[Point] points;
+\definition imageTopology: topology.Structures[].Topology[ImagePoint] := Space.Subspace[S := points].topology topology;
+\definition forward[p: Source.Point]: ImagePoint := \into[Point](apply p, points) \by { contains p };
+\definition forwardContinuous: topology.Continuity[A := Source.Point, B := ImagePoint].Continuous Source.topology imageTopology forward :=
+  topology.Continuity[A := Source.Point, B := Point].Corestriction[S := points].corestrictContinuous Source.topology topology forward continuous;
+
+\import manifold_gluing.CompactEmbedding[A := W.Point, B := Point].On[source := W.space, target := topology, f := inl,
+  compact := leftCompact, hausdorff := hausdorff, continuous := Pushout.inlContinuous W.space V.space, injective := leftInjective] \as LeftEmbedding;
+\import manifold_gluing.CompactEmbedding[A := V.Point, B := Point].On[source := V.space, target := topology, f := inr,
+  compact := rightCompact, hausdorff := hausdorff, continuous := Pushout.inrContinuous W.space V.space, injective := rightInjective] \as RightEmbedding;
+\import topology.Topology[Carrier := ImagePoint] \as ImageSpace;
+\definition leftPart: \Pow ImagePoint := { y: ImagePoint \where Space.Member LeftEmbedding.image y };
+\definition rightPart: \Pow ImagePoint := { y: ImagePoint \where Space.Member RightEmbedding.image y };
+\definition inclusionContinuous: topology.Continuity[A := ImagePoint, B := Point].Continuous imageTopology topology (\fun (y: ImagePoint) => y) :=
+  topology.Continuity[A := ImagePoint, B := Point].Corestriction[S := points].inclusionContinuous topology;
+\definition leftClosed: ImageSpace.IsClosedIn imageTopology leftPart :=
+  topology.Continuity[A := ImagePoint, B := Point].closedPreimage imageTopology topology (\fun (y: ImagePoint) => y) inclusionContinuous LeftEmbedding.image LeftEmbedding.closed;
+\definition rightClosed: ImageSpace.IsClosedIn imageTopology rightPart :=
+  topology.Continuity[A := ImagePoint, B := Point].closedPreimage imageTopology topology (\fun (y: ImagePoint) => y) inclusionContinuous RightEmbedding.image RightEmbedding.closed;
+\import topological_constructions.Gluing[A := ImagePoint, B := Source.Point].Pasting[F := leftPart, G := rightPart] \as InversePasting;
+\definition coveredBySides: InversePasting.Covered := \fun (y: ImagePoint) =>
+  Pushout.induction (\fun (z: Point) => Logic.Or[Space.Member LeftEmbedding.image z, Space.Member RightEmbedding.image z])
+    (\fun (a: W.Point) => Logic.Or[_, _]::left (LeftMaps.imageMember inl LeftSpace.Whole a (\refl(a))))
+    (\fun (b: V.Point) => Logic.Or[_, _]::right (RightMaps.imageMember inr RightSpace.Whole b (\refl(b)))) y;
+\module OnLeft(y: InversePasting.Left);
+\module OnRight(y: InversePasting.Right);
+\definition leftBranch[y: InversePasting.Left]: Source.Point := OnLeft[y := y].point;
+\definition rightBranch[y: InversePasting.Right]: Source.Point := OnRight[y := y].point;
+\module LeftRegularity;
+\module RightRegularity;
+\definition compatible: InversePasting.Compatible leftBranch rightBranch :=
+  \fun (a: InversePasting.Left)(b: InversePasting.Right)(same: a = b) => injective (leftBranch a) (rightBranch b)
+    (trans!{Point} _ _ _ (OnLeft[y := a].value)
+      (trans!{Point} _ _ _ (congr!{ImagePoint Point} (\fun (y: ImagePoint) => y) _ _ same) (sym!{Point} _ _ (OnRight[y := b].value))));
+\definition backward: ImagePoint -> Source.Point := InversePasting.apply leftBranch rightBranch coveredBySides compatible;
+\definition backwardContinuous: topology.Continuity[A := ImagePoint, B := Source.Point].Continuous imageTopology Source.topology backward :=
+  InversePasting.continuous imageTopology Source.topology leftBranch rightBranch coveredBySides compatible leftClosed rightClosed
+    LeftRegularity[].continuous RightRegularity[].continuous;
+\definition rightValue[y: ImagePoint]: apply (backward y) = (y \of Point) :=
+  Logic.orElim (ImageSpace.Member leftPart y) (ImageSpace.Member rightPart y) (apply (backward y) = (y \of Point)) (coveredBySides y)
+    (\fun (member: ImageSpace.Member leftPart y) => trans!{Point} _ _ _
+      (congr!{{Source.Point} Point} apply _ _ (InversePasting.onLeft leftBranch rightBranch coveredBySides compatible (\into[ImagePoint](y, leftPart) \by { member })))
+      (OnLeft[y := \into[ImagePoint](y, leftPart) \by { member }].value))
+    (\fun (member: ImageSpace.Member rightPart y) => trans!{Point} _ _ _
+      (congr!{{Source.Point} Point} apply _ _ (InversePasting.onRight leftBranch rightBranch coveredBySides compatible (\into[ImagePoint](y, rightPart) \by { member })))
+      (OnRight[y := \into[ImagePoint](y, rightPart) \by { member }].value));
+\definition homeomorphism: topology.Homeomorphism[A := Source.Point, B := ImagePoint].Homeomorphism[Source.topology, imageTopology] :=
+  topology.Homeomorphism[A := Source.Point, B := ImagePoint].Homeomorphism[Source.topology, imageTopology] {
+    forward := forward, backward := backward, forwardContinuous := forwardContinuous, backwardContinuous := backwardContinuous,
+    leftInverse := \fun (p: Source.Point) => injective (backward (forward p)) p (rightValue (forward p)),
+    rightInverse := \fun (y: ImagePoint) => boundary_manifolds.Refinement[A := Point].equality points (forward (backward y)) y (rightValue y),
+  };
+
+\definition toLeft[a: W.Point][member: Space.Member points (inl a)]: LeftSpace.Member LeftWindow.image a := Region.toLeft a member;
+\definition toRight[b: V.Point][member: Space.Member points (inr b)]: RightSpace.Member RightWindow.image b := Region.toRight b member;
