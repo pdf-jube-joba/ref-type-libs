@@ -18,11 +18,13 @@
 | BordismSum.Between.With, Unoriented.Relation.Sum | The disjoint union of two compact marked cobordisms carries the sum atlas and the paired incoming and outgoing markings. It gives a direct bordism between Euclidean presentations of the two boundary sums. |
 | Unoriented.Relation.Quotient.Addition | Disjoint union induces a binary operation in each degree. Its value on classes is the class of any Euclidean presentation of the smooth sum. Addition is associative and commutative, with the empty class as a two-sided unit. Marking both ends of the cylinder incoming proves that every class is its own additive inverse. |
 | ClosedProduct.Between | The product of closed compact manifolds is closed and has a Euclidean presentation in the sum degree. |
+| BoundaryProduct.Between.With.Using | A marked bordism times a closed manifold has boundary smoothly identified with the old boundary times the closed factor. The identification transports both markings. |
+| UnorientedProduct.Quotient | Cartesian product preserves direct bordism in each variable and descends in the sum degree. A Euclidean presentation of the smooth product computes its class. |
 | Oriented.Fixed, Oriented.Between.Along | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Pullback along a diffeomorphism preserves nonvanishing and commutes with orientation reversal. |
 | Framed.Fixed | A closed Euclidean representative carries a smooth frame-bundle section of the tangent bundle plus a trivial summand. |
 
 The closed representative type stores an ambient dimension, a subset, a maximal atlas on its subtype, and compactness. Cobordism models carry an atlas with boundary and a cover by half-space charts at boundary points. Each marked cobordism model admits a neat presentation.
 
-Descent of products to the unoriented quotient remains open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
+The unit and distributivity laws for product remain open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [T01 plan](../../../math/t01-geometric-bordism.md)
