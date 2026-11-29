@@ -44,4 +44,10 @@ Exchange, reassociation, and insertion of the empty manifold are smooth diffeomo
 
 The cylinder with both ends marked incoming bounds the sum of a manifold and its opposite orientation. The lower end has the negative ray of the original orientation. The upper end has the positive ray of the original orientation, which is the negative ray of its opposite. The nullbordism and uniqueness of inverses give a well-defined orientation reversal on classes and an abelian group in every degree.
 
-Oriented products and graded operations remain open. The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
+The Cartesian product of oriented closed representatives uses the wedge of the two projection pullbacks, in factor order. Evaluation on a split tangent tuple multiplies the two factor evaluations and proves nonvanishing. The product's oriented bordism class is independent of the Euclidean presentation and of positive rescaling of either factor's volume.
+
+For the product top form, contraction by a normal in the first factor has the sign of the first factor contraction. A normal in the second factor contributes the sign `(-1)^dim(left)` by the signed shuffle formula. For a cobordism in the first factor, the lift of a strict inward normal with zero second component stays strictly inward in the normalized product.
+
+Continuity of the product cobordism volume and its comparison with the induced rays at the actual marked ends remain open. These are needed for descent under arbitrary oriented bordisms and for the graded multiplication.
+
+The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
