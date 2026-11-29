@@ -1,0 +1,82 @@
+\import LeftCollars.For[c := c.left, U := first.outgoing.region.points, open := first.outgoing.region.open] \as Left;
+\import RightCollars.For[c := c.right, U := second.incoming.region.points, open := second.incoming.region.open] \as Right;
+\definition leftContains[x: Middle.manifold.Point]: LeftSpace.Member Left.image (LeftSeam.apply x) := Left.contains (LeftSeam.boundaryValue x) (LeftSeam.inside x);
+\definition rightContains[x: Middle.manifold.Point]: RightSpace.Member Right.image (RightSeam.apply x) := Right.contains (RightSeam.boundaryValue x) (RightSeam.inside x);
+\definition matched[x: Middle.manifold.Point]: Logic.PropEquiv[LeftSpace.Member Left.image (LeftSeam.apply x), RightSpace.Member Right.image (RightSeam.apply x)] :=
+  Logic.PropEquiv[_, _] {
+    ltr := \fun (member: _) => rightContains x,
+    rtl := \fun (member: _) => leftContains x,
+  };
+\import manifold_gluing.SeamOpen[A := W.Point, B := V.Point, C := Middle.manifold.Point, u := LeftSeam.apply, v := RightSeam.apply].On[
+  left := W.space, right := V.space, injections := injections].Pair[U := Left.image, V := Right.image,
+  openU := Left.imageOpen, openV := Right.imageOpen, matched := matched] \as SeamRegion;
+\definition points: \Pow Point := SeamRegion.image;
+\definition open: Space.IsOpenIn topology points := SeamRegion.open;
+\definition contains[x: Middle.manifold.Point]: Space.Member points (inl (LeftSeam.apply x)) := SeamRegion.ofLeft (LeftSeam.apply x) (leftContains x);
+\import std.Logic[].Classical[] \as Classical;
+\import topology.Maps[A := W.Point, B := Point] \as LeftMaps;
+\import topology.Maps[A := V.Point, B := Point] \as RightMaps;
+\import \parent.\parent.Regions[] \as Away;
+\definition Cover[z: Point]: \Prop := Logic.Or[Space.Member Away.left z, Logic.Or[Space.Member Away.right z, Space.Member points z]];
+\definition LeftShared[x: W.Point]: \Prop := Space.Member (RightMaps.Image inr RightSpace.Whole) (inl x);
+\definition leftAt[x: W.Point]: Cover (inl x) := Logic.orElim (LeftShared x) (Logic.Not (LeftShared x)) (Cover (inl x))
+  (Classical.excludedMiddle (LeftShared x))
+  (\fun (shared: LeftShared x) => Logic.Or[_, _]::right (Logic.Or[_, _]::right
+    (RightMaps.imageElim inr RightSpace.Whole (inl x) (Space.Member points (inl x)) (\block {
+      \fun (y: V.Point)(whole: RightSpace.Member RightSpace.Whole y)(same: inr y = inl x) \then
+      \takefrom b: \Cast[Middle.manifold.Point] ({ b: Middle.manifold.Point \where Logic.And[x = LeftSeam.apply b, y = RightSeam.apply b] })
+        \by Embedded.crossOfEqual x y (sym!{Point} _ _ same) \then
+      \let equations: Logic.And[x = LeftSeam.apply b, y = RightSeam.apply b] :=
+        \bysub(Middle.manifold.Point, { b: Middle.manifold.Point \where Logic.And[x = LeftSeam.apply b, y = RightSeam.apply b] }, b) \then
+      \return \idelim LeftSeam.apply b = x \with a: W.Point => Space.Member points (inl a) \by {
+        base: contains b, equality: sym!{W.Point} _ _ equations.left
+      }
+    }) shared)))
+  (\fun (outside: Space.Member Away.left (inl x)) => Logic.Or[_, _]::left outside);
+\definition RightShared[y: V.Point]: \Prop := Space.Member (LeftMaps.Image inl LeftSpace.Whole) (inr y);
+\definition rightAt[y: V.Point]: Cover (inr y) := Logic.orElim (RightShared y) (Logic.Not (RightShared y)) (Cover (inr y))
+  (Classical.excludedMiddle (RightShared y))
+  (\fun (shared: RightShared y) => Logic.Or[_, _]::right (Logic.Or[_, _]::right
+    (LeftMaps.imageElim inl LeftSpace.Whole (inr y) (Space.Member points (inr y)) (\block {
+      \fun (x: W.Point)(whole: LeftSpace.Member LeftSpace.Whole x)(same: inl x = inr y) \then
+      \takefrom b: \Cast[Middle.manifold.Point] ({ b: Middle.manifold.Point \where Logic.And[x = LeftSeam.apply b, y = RightSeam.apply b] })
+        \by Embedded.crossOfEqual x y same \then
+      \let equations: Logic.And[x = LeftSeam.apply b, y = RightSeam.apply b] :=
+        \bysub(Middle.manifold.Point, { b: Middle.manifold.Point \where Logic.And[x = LeftSeam.apply b, y = RightSeam.apply b] }, b) \then
+      \return \idelim RightSeam.apply b = y \with z: V.Point => Space.Member points (inr z) \by {
+        base: SeamRegion.ofRight (RightSeam.apply b) (rightContains b), equality: sym!{V.Point} _ _ equations.right
+      }
+    }) shared)))
+  (\fun (outside: Space.Member Away.right (inr y)) => Logic.Or[_, _]::right (Logic.Or[_, _]::left outside));
+\definition covers: \forall (z: Point) -> Cover z := Pushout.induction Cover leftAt rightAt;
+
+\definition incomingOutside[x: Start.manifold.Point]: Logic.Not (Space.Member points (incoming x)) := \block {
+  \fun (inside: Space.Member points (incoming x)) \then
+  \let point: \Cast[W.Point] Left.image := \into[W.Point](Incoming.apply x, Left.image) \by { SeamRegion.toLeft (Incoming.apply x) inside } \then
+  \takefrom b: \Cast[\Cast[LeftInclusion.manifold.Point] first.outgoing.region.points]
+    ({ b: \Cast[LeftInclusion.manifold.Point] first.outgoing.region.points \where LeftInclusion.apply b = (point \of W.Point) })
+    \by Left.boundaryPart point (\bysub(W.Point, LeftBoundary.points, Incoming.boundaryValue x)) \then
+  \let value: LeftInclusion.apply b = Incoming.apply x := \bysub(\Cast[LeftInclusion.manifold.Point] first.outgoing.region.points,
+    { b: \Cast[LeftInclusion.manifold.Point] first.outgoing.region.points \where LeftInclusion.apply b = (point \of W.Point) }, b) \then
+  \return first.disjoint (Incoming.boundaryValue x) (Incoming.inside x)
+    (\idelim (b \of LeftInclusion.manifold.Point) = Incoming.boundaryValue x \with z: LeftInclusion.manifold.Point =>
+      \In[LeftInclusion.manifold.Point] first.outgoing.region.points z \by {
+        base: \bysub(LeftInclusion.manifold.Point, first.outgoing.region.points, b),
+        equality: LeftProperties.inclusionInjective b (Incoming.boundaryValue x) value
+      })
+};
+\definition outgoingOutside[y: Finish.manifold.Point]: Logic.Not (Space.Member points (outgoing y)) := \block {
+  \fun (inside: Space.Member points (outgoing y)) \then
+  \let point: \Cast[V.Point] Right.image := \into[V.Point](Outgoing.apply y, Right.image) \by { SeamRegion.toRight (Outgoing.apply y) inside } \then
+  \takefrom b: \Cast[\Cast[RightInclusion.manifold.Point] second.incoming.region.points]
+    ({ b: \Cast[RightInclusion.manifold.Point] second.incoming.region.points \where RightInclusion.apply b = (point \of V.Point) })
+    \by Right.boundaryPart point (\bysub(V.Point, RightBoundary.points, Outgoing.boundaryValue y)) \then
+  \let value: RightInclusion.apply b = Outgoing.apply y := \bysub(\Cast[RightInclusion.manifold.Point] second.incoming.region.points,
+    { b: \Cast[RightInclusion.manifold.Point] second.incoming.region.points \where RightInclusion.apply b = (point \of V.Point) }, b) \then
+  \return second.disjoint (Outgoing.boundaryValue y)
+    (\idelim (b \of RightInclusion.manifold.Point) = Outgoing.boundaryValue y \with z: RightInclusion.manifold.Point =>
+      \In[RightInclusion.manifold.Point] second.incoming.region.points z \by {
+        base: \bysub(RightInclusion.manifold.Point, second.incoming.region.points, b),
+        equality: RightProperties.inclusionInjective b (Outgoing.boundaryValue y) value
+      }) (Outgoing.inside y)
+};
