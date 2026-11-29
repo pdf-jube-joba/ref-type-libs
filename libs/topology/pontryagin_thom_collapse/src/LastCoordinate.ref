@@ -1,0 +1,83 @@
+\import std.Data[].Nat[] \as N;
+\import std.Data[].FinSet[] \as Fin;
+\import std.Logic[].Proposition[] \as Logic;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\use Eq.eq_reason_in;
+\import real.Analysis[] \as R;
+\import dedekind_reals.DedekindReal[].Arithmetic[].Prop[] \as Field;
+\import linear_algebra.Euclidean[n := n] \as Spatial;
+\definition one: N.Nat^ := N.Nat^::succ N.Nat^::zero;
+\import linear_algebra.Euclidean[n := one] \as Line;
+\import Spatial.Blocks[m := one] \as Trailing;
+\import Spatial.Successor[] \as Leading;
+\definition startDimension: N.Nat^ := Trailing.dimension;
+\definition endDimension: N.Nat^ := N.Nat^::succ n;
+\import linear_algebra.Euclidean[n := startDimension] \as Start;
+\import linear_algebra.Euclidean[n := endDimension] \as End;
+\definition index: Fin.Fin one := Fin.zero N.Nat^::zero;
+\definition coordinate[v: Line.Vector]: R.Real := v index;
+\definition line[x: R.Real][i: Fin.Fin one]: R.Real := x;
+\definition lineLaw[v: Line.Vector]: line (coordinate v) = v :=
+  \axiom:funext(line (coordinate v), v, Fin.cases N.Nat^::zero
+    (\fun (i: Fin.Fin one) => line (coordinate v) i = v i) (\refl(v index))
+    (\fun (i: Fin.Fin N.Nat^::zero) => Logic.falseElim _ (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))));
+\definition lineDot[v,w: Line.Vector]: Line.dot v w = R.mul (coordinate v) (coordinate w) :=
+  Field.addZeroRight (R.mul (coordinate v) (coordinate w));
+\definition forward[v: Start.Vector]: End.Vector := Leading.join (coordinate (Trailing.right v)) (Trailing.left v);
+\definition backward[w: End.Vector]: Start.Vector := Trailing.join (Leading.tail w) (line (Leading.head w));
+\import linear_algebra.Commutative[K := R.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing R.Real R.Algebra[].field] \as Spaces;
+\import Spaces.Linear[V := Start.Vector, W := End.Vector, source := Start.space, target := End.space] \as Forward;
+\import Spaces.Linear[V := End.Vector, W := Start.Vector, source := End.space, target := Start.space] \as Backward;
+\definition move: Forward.Map := Forward.Map {
+  apply := forward,
+  preservesAdd := \fun (v,w: Start.Vector) => Leading.addition (coordinate (Trailing.right v)) (coordinate (Trailing.right w)) (Trailing.left v) (Trailing.left w),
+  preservesScale := \fun (a: R.Real)(v: Start.Vector) => Leading.scalar a (coordinate (Trailing.right v)) (Trailing.left v),
+};
+\definition restore: Backward.Map := Backward.Map {
+  apply := backward,
+  preservesAdd := \fun (v,w: End.Vector) => Trailing.addition (Leading.tail v) (Leading.tail w) (line (Leading.head v)) (line (Leading.head w)),
+  preservesScale := \fun (a: R.Real)(v: End.Vector) => Trailing.scalar a (Leading.tail v) (line (Leading.head v)),
+};
+\definition leading[w: End.Vector]: forward (backward w) = w :=
+  eq_reason_in!{End.Vector _
+    "=" _ "by" { congr!{R.Real Spatial.Vector End.Vector} Leading.join _ _ _ _
+      (congr!{Line.Vector R.Real} coordinate _ _ (Trailing.rightJoin (Leading.tail w) (line (Leading.head w))))
+      (Trailing.leftJoin (Leading.tail w) (line (Leading.head w))) }
+    "=" _ "by" { Leading.recover w }
+  };
+\definition trailing[v: Start.Vector]: backward (forward v) = v :=
+  eq_reason_in!{Start.Vector _
+    "=" _ "by" { congr!{Spatial.Vector Line.Vector Start.Vector} Trailing.join _ _ _ _
+      (Leading.joinTail (coordinate (Trailing.right v)) (Trailing.left v))
+      (trans!{Line.Vector} _ _ _ (congr!{R.Real Line.Vector} line _ _
+        (Leading.joinHead (coordinate (Trailing.right v)) (Trailing.left v))) (lineLaw (Trailing.right v))) }
+    "=" _ "by" { Trailing.recover v }
+  };
+\import Spaces.Isomorphism[V := Start.Vector, W := End.Vector, source := Start.space, target := End.space] \as Iso;
+\definition isomorphism: Iso.Isomorphism := Iso.Isomorphism {
+  forward := move, backward := restore, leftInverse := trailing, rightInverse := leading,
+};
+\definition onJoin[v: Spatial.Vector][w: Line.Vector]: forward (Trailing.join v w) = Leading.join (coordinate w) v :=
+  congr!{R.Real Spatial.Vector End.Vector} Leading.join _ _ _ _
+    (congr!{Line.Vector R.Real} coordinate _ _ (Trailing.rightJoin v w)) (Trailing.leftJoin v w);
+\definition onZero[v: Spatial.Vector]: forward (Trailing.inclusion.apply v) = Leading.embedding.apply v := onJoin v Line.space.zero;
+\definition isometry[v,w: Start.Vector]: End.dot (forward v) (forward w) = Start.dot v w :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { Leading.dotSplit (forward v) (forward w) }
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (congr!{R.Real R.Real R.Real} R.mul _ _ _ _ (Leading.joinHead (coordinate (Trailing.right v)) (Trailing.left v))
+        (Leading.joinHead (coordinate (Trailing.right w)) (Trailing.left w)))
+      (congr!{Spatial.Vector Spatial.Vector R.Real} Spatial.dot _ _ _ _
+        (Leading.joinTail (coordinate (Trailing.right v)) (Trailing.left v))
+        (Leading.joinTail (coordinate (Trailing.right w)) (Trailing.left w))) }
+    "=" _ "by" { Field.addComm (R.mul (coordinate (Trailing.right v)) (coordinate (Trailing.right w))) (Spatial.dot (Trailing.left v) (Trailing.left w)) }
+    "=" _ "by" { congr!{R.Real R.Real} (R.add (Spatial.dot (Trailing.left v) (Trailing.left w))) _ _
+      (sym!{R.Real} _ _ (lineDot (Trailing.right v) (Trailing.right w))) }
+    "=" _ "by" { sym!{R.Real} _ _ (Trailing.dotSplit v w) }
+  };
+\definition orthogonal: Start.OrthogonalIsomorphism[endDimension] :=
+  Start.OrthogonalIsomorphism[endDimension] { linear := isomorphism, isometry := isometry };
+\module Thom(k: N.Nat^);
