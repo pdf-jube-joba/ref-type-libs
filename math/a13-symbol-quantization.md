@@ -82,4 +82,8 @@ The test transpose uses the reversed amplitude \(a(x,y,-\xi)\) in the variables 
 
 The tensor pairing identity follows from product measure symmetry at each frequency and invariance of the outer integral under frequency reflection. It identifies the transpose pairing with the original joint oscillatory pairing. The componentwise transpose is linear and continuous in the A08 test topology. Precomposition with this test map defines the distribution action, whose evaluation on regular test-function inputs agrees with the regular output proved above.
 
-Amplitudes without a common compact spatial support, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
+For amplitudes supported in a closed spatial relation with both projections proper, a compact input stage cuts out a compact slice of the relation. A smooth compact cutoff equal to one on that slice gives compact profiles of the same order. The product rule controls their jets from the compact-local amplitude bounds and the cutoff jets.
+
+On a fixed test-support stage, cutoffs that agree on the relevant slice give the same forward output or transpose test. The same equality applies when a stage is enlarged and both cutoffs equal one on their respective slices. The output and all its jets are supported in the projection of the slice to the other coordinate. To prove vanishing outside this projection, one may use an equivalent cutoff whose support avoids the entire fiber over the point in question.
+
+Assembling these stage maps into a global continuous transpose for properly supported amplitudes remains open. Amplitudes with unrestricted spatial support, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
