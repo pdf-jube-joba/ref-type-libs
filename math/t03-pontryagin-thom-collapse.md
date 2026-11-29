@@ -69,6 +69,25 @@ Any classifier into the original Grassmannian whose projectors fix
 exactly the embedded normal planes equals the orthogonal normal
 classifier as a function. [Classifier.sameNormalPlanes](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Classifier.ref)
 
+## Standard stabilization of the normal Thom maps
+
+Adjoining a zero coordinate to the embedding gives the normal projector
+`P ⊕ 1`. Reindexing the ambient dimension and rank identifies the
+T02 rank-step classifier with the classifier of the G06 stabilized
+embedding. The same reindexing gives homeomorphisms of the universal
+disk and sphere pairs and their pointed Thom quotients.
+[Stabilization](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization.ref)
+and [RankCoordinates.Disks](../libs/topology/pontryagin_thom_collapse/src/RankCoordinates/Disks.ref)
+
+On the suspension of the original normal Thom space, the rank-step
+map agrees with the map formed from the stabilized normal disk
+coordinates. At interval height `h`, the vector is the old normal
+vector scaled by `√(1−h²)` with `h` appended. The cylinder ends and
+the original sphere boundary map to the higher sphere boundary. The
+descended map is continuous and preserves the Thom basepoint.
+[RankDisk](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/RankDisk.ref)
+and [ThomComparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/RankDisk/ThomComparison.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -78,6 +97,11 @@ classifier as a function. [Classifier.sameNormalPlanes](../libs/topology/pontrya
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
+- For the standard ambient stabilization of the collapse itself, align
+  the T02 source-sphere coordinates with the G06 appended line,
+  compare the radial product-to-round identification with the
+  rank-step cylinder formula, and descend the G06 compactly supported
+  comparison to a based homotopy of the ambient sphere maps.
 - To compare different embeddings of the same manifold, place them in a
   common stabilized ambient space, compare the normal classifiers and
   tubular collapses along an embedding family, and identify the stabilized
