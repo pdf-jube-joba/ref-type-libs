@@ -1,0 +1,128 @@
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+\import I.Absolute[] \as Abs;
+\import I.Linear[] \as Linear;
+\import I.Scaling[] \as Scaling;
+\definition K: \Pow Point := Sets.Singleton x;
+\definition compact: WholeDomain.CompactIn K := Logic.And[_, _]::#
+  (Sets.Compactness[].singletonCompact Ambient.topology x)
+  (\fun (y: Point)(inside: _) => \bysub(Point, Open.whole.points, Whole.point y));
+\definition Bounded[B: Tests.Nonnegative]: \Prop :=
+  \forall (xi: Point) -> R.Le (Absolute.abs (entry Real.zero a r c xi)) B;
+\definition existsBound: \exists (B: Tests.Nonnegative \where Bounded B) := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where
+    WholeDomain.JetEstimate Real.zero a K Directions::nil Directions::nil r c B })
+    \by WholeDomain.estimates Real.zero a K compact Directions::nil Directions::nil r c \then
+  \let bound: WholeDomain.JetEstimate Real.zero a K Directions::nil Directions::nil r c B := \bysub(Tests.Nonnegative, { D: Tests.Nonnegative \where
+    WholeDomain.JetEstimate Real.zero a K Directions::nil Directions::nil r c D }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { D: Tests.Nonnegative \where Bounded D }] B
+    (\fun (xi: Point) => R.leReplaceRight _ _ _ (eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul B) _ _
+        (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => weight t xi) _ _ (decreaseZero Real.zero)) (weightZero xi)) }
+      "=" _ "by" { Algebra.mulOneRight B }
+    }) (bound (Whole.point x) (\refl(x)) (Whole.point xi)))
+};
+\definition absoluteWeight: I.Representatives :=
+  Linear.addRepresentative (Abs.representative (CI.realPart spectralWeight)) (Abs.representative (CI.imaginaryPart spectralWeight));
+\definition sequence[k: N.Nat^]: Integral.Input := \parent.Response[m := Real.zero, a := a, r := r, c := c, eta := probes k].shifted;
+\definition probeResponse[k: N.Nat^]: Complex.Complex := \parent.Response[m := Real.zero, a := a, r := r, c := c, eta := probes k].valueAt;
+\definition responseLaw[k: N.Nat^]: probeResponse k = C.scale normalization (Integral.mass (sequence k)) :=
+  \parent.Response[m := Real.zero, a := a, r := r, c := c, eta := probes k].spectralFormula;
+\definition densityLaw[k: N.Nat^][xi: Point]:
+  sequence k xi = C.mul (entry Real.zero a r c (frequency (probes k) xi)) (spectralWeight xi) :=
+  \parent.Response[m := Real.zero, a := a, r := r, c := c, eta := probes k].shiftedValue xi;
+\definition limitDensity: Integral.Input := Integral.scaleInput z spectralWeight;
+\definition modulus[B: Tests.Nonnegative][bound: Bounded B][k: N.Nat^][xi: Point]:
+  R.Le (Absolute.abs (sequence k xi)) (Real.mul B (absoluteWeight xi)) :=
+  R.leReplaceLeft _ _ _
+    (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+      (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (densityLaw k xi))
+      (Absolute.multiplicative (entry Real.zero a r c (frequency (probes k) xi)) (spectralWeight xi))))
+    (R.leTrans _ _ _
+      (R.leReplace _ _ _ _
+        (Laws.fieldMulComm (Absolute.abs (spectralWeight xi)) (Absolute.abs (entry Real.zero a r c (frequency (probes k) xi))))
+        (Laws.fieldMulComm (Absolute.abs (spectralWeight xi)) B)
+        (Estimates.mulMonotone (Absolute.abs (spectralWeight xi)) _ _ (Absolute.nonnegative _) (bound (frequency (probes k) xi))))
+      (Estimates.mulMonotone B _ _ (\bysub(Real.Real, { D: Real.Real \where R.Le Real.zero D }, B)) (CI.absComponents (spectralWeight xi))));
+\definition values[xi: Point]: N.Nat^ -> Complex.Complex := \fun (k: N.Nat^) => entry Real.zero a r c (frequency (probes k) xi);
+\definition realProductLimit[xi: Point]:
+  Sequence.Converges (\fun (k: N.Nat^) => Complex.re (sequence k xi)) (Complex.re (limitDensity xi)) :=
+  Sequences.congruent
+    (\fun (k: N.Nat^) => Real.sub (Real.mul (Complex.re (spectralWeight xi)) (Complex.re (values xi k)))
+      (Real.mul (Complex.im (spectralWeight xi)) (Complex.im (values xi k))))
+    (\fun (k: N.Nat^) => Complex.re (sequence k xi)) _
+    (\fun (k: N.Nat^) => congr!{Complex.Complex Real.Real} Complex.re _ _
+      (trans!{Complex.Complex} _ _ _ (ComplexLaws.mulComm (spectralWeight xi) (values xi k))
+        (sym!{Complex.Complex} _ _ (densityLaw k xi))))
+    (\idelim C.mul (spectralWeight xi) z = C.mul z (spectralWeight xi)
+      \with v: Complex.Complex => Sequence.Converges
+        (\fun (k: N.Nat^) => Real.sub (Real.mul (Complex.re (spectralWeight xi)) (Complex.re (values xi k)))
+          (Real.mul (Complex.im (spectralWeight xi)) (Complex.im (values xi k)))) (Complex.re v) \by {
+        base: Sequences.subConverges _ _ _ _
+          (Sequences.scaleConverges (Complex.re (spectralWeight xi)) _ _ (realLimit xi))
+          (Sequences.scaleConverges (Complex.im (spectralWeight xi)) _ _ (imaginaryLimit xi)),
+        equality: ComplexLaws.mulComm (spectralWeight xi) z
+      });
+\definition imaginaryProductLimit[xi: Point]:
+  Sequence.Converges (\fun (k: N.Nat^) => Complex.im (sequence k xi)) (Complex.im (limitDensity xi)) :=
+  Sequences.congruent
+    (\fun (k: N.Nat^) => Real.add (Real.mul (Complex.re (spectralWeight xi)) (Complex.im (values xi k)))
+      (Real.mul (Complex.im (spectralWeight xi)) (Complex.re (values xi k))))
+    (\fun (k: N.Nat^) => Complex.im (sequence k xi)) _
+    (\fun (k: N.Nat^) => congr!{Complex.Complex Real.Real} Complex.im _ _
+      (trans!{Complex.Complex} _ _ _ (ComplexLaws.mulComm (spectralWeight xi) (values xi k))
+        (sym!{Complex.Complex} _ _ (densityLaw k xi))))
+    (\idelim C.mul (spectralWeight xi) z = C.mul z (spectralWeight xi)
+      \with v: Complex.Complex => Sequence.Converges
+        (\fun (k: N.Nat^) => Real.add (Real.mul (Complex.re (spectralWeight xi)) (Complex.im (values xi k)))
+          (Real.mul (Complex.im (spectralWeight xi)) (Complex.re (values xi k)))) (Complex.im v) \by {
+        base: Sequences.addConverges _ _ _ _
+          (Sequences.scaleConverges (Complex.re (spectralWeight xi)) _ _ (imaginaryLimit xi))
+          (Sequences.scaleConverges (Complex.im (spectralWeight xi)) _ _ (realLimit xi)),
+        equality: ComplexLaws.mulComm (spectralWeight xi) z
+      });
+\definition dominated[B: Tests.Nonnegative][bound: Bounded B]: CI.DominatedData := CI.DominatedData {
+  sequence := sequence,
+  limit := limitDensity,
+  bound := Scaling.scalarRepresentative B absoluteWeight,
+  realBound := \fun (k: N.Nat^)(xi: Point) => R.leTrans _ _ _ (Scalars.realAbsolute (sequence k xi)) (modulus B bound k xi),
+  imaginaryBound := \fun (k: N.Nat^)(xi: Point) => R.leTrans _ _ _ (Scalars.imaginaryAbsolute (sequence k xi)) (modulus B bound k xi),
+  realConverges := realProductLimit,
+  imaginaryConverges := imaginaryProductLimit,
+};
+\definition limitMass: C.scale normalization (Integral.mass limitDensity) = C.mul z (C.ofReal (window x)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalization) _ _
+      (CI.integralComplexScalar z spectralWeight) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.scaleRight normalization z (Integral.mass spectralWeight)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul z) _ _ mass }
+  };
+\definition ConvergesTo[z0: Complex.Complex]: \Prop := Logic.And[
+  Sequence.Converges (\fun (k: N.Nat^) => Complex.re (probeResponse k)) (Complex.re z0),
+  Sequence.Converges (\fun (k: N.Nat^) => Complex.im (probeResponse k)) (Complex.im z0)];
+\definition convergence: ConvergesTo (C.mul z (C.ofReal (window x))) := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Bounded B }) \by existsBound \then
+  \let bound: Bounded B := \bysub(Tests.Nonnegative, { D: Tests.Nonnegative \where Bounded D }, B) \then
+  \let d: CI.DominatedData := dominated B bound \then
+  \let re: Sequence.Converges (\fun (k: N.Nat^) => Complex.re (Integral.mass (sequence k))) (Complex.re (Integral.mass limitDensity)) :=
+    CI.Dominated[d := d].realConvergence \then
+  \let im: Sequence.Converges (\fun (k: N.Nat^) => Complex.im (Integral.mass (sequence k))) (Complex.im (Integral.mass limitDensity)) :=
+    CI.Dominated[d := d].imaginaryConvergence \then
+  \return \idelim C.scale normalization (Integral.mass limitDensity) = C.mul z (C.ofReal (window x))
+    \with w: Complex.Complex => ConvergesTo w \by {
+      base: Logic.And[_, _]::#
+        (Sequences.congruent _ (\fun (k: N.Nat^) => Complex.re (probeResponse k)) _
+          (\fun (k: N.Nat^) => congr!{Complex.Complex Real.Real} Complex.re _ _ (sym!{Complex.Complex} _ _ (responseLaw k)))
+          (Sequences.scaleConverges normalization _ _ re))
+        (Sequences.congruent _ (\fun (k: N.Nat^) => Complex.im (probeResponse k)) _
+          (\fun (k: N.Nat^) => congr!{Complex.Complex Real.Real} Complex.im _ _ (sym!{Complex.Complex} _ _ (responseLaw k)))
+          (Sequences.scaleConverges normalization _ _ im)),
+      equality: limitMass
+    }
+};
+\definition recovers:
+  window x = Real.one -> ConvergesTo z :=
+  \fun (one: _) => \idelim C.mul z (C.ofReal (window x)) = z \with w: Complex.Complex => ConvergesTo w \by {
+    base: convergence,
+    equality: trans!{Complex.Complex} _ _ _
+      (congr!{Real.Real Complex.Complex} (\fun (t: Real.Real) => C.mul z (C.ofReal t)) _ _ one) (ComplexLaws.mulOneRight z)
+  };
