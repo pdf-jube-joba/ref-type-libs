@@ -577,17 +577,16 @@ comparison identifies the spatial tail of every graph normal vector as
 a spatial normal. The time tangent with time component one proves that
 a graph normal with zero spatial tail is zero.
 
-For a unit graph normal disk vector (w), let (v) be its spatial
+For a unit graph normal disk vector $w$, let $v$ be its spatial
 tail. The vector
-[
-  rac{v}{1-lVert w
-Vert+lVert v
-Vert}
-]
+
+$$
+\frac{v}{1-\lVert w\rVert+\lVert v\rVert}
+$$
+
 is continuous on the closed disk, has length at most one, and has
 length one on the boundary. The denominator can vanish only if
-(lVert w
-Vert=1) and (v=0), which the time tangent rules out.
+$\lVert w\rVert=1$ and $v=0$, which the time tangent rules out.
 On either closed collar the graph vector is vertical and the formula
 returns exactly (v). Thus the graph disk collapse can be followed by
 a pointed quotient map to the finite spatial universal Thom space.
@@ -640,6 +639,35 @@ The initial-to-stabilized equalities still take place in each original
 T02 rank tower.
 [Ordered comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered.ref)
 
+## Ordered comparison of the rank-tower tails
+
+For original ambient dimensions `d0` and `d1`, the left tail starts at
+grade `d1` and the right tail at grade `d0`. At each tail grade, the
+original T02 stage is identified with the corresponding stage of the
+tower restarted at the cutoff. The identification commutes with the
+actual T02 step, which raises the Thom ambient dimension and rank by
+one and suspends the source sphere. Restriction to a finite tail and
+inclusion induce inverse maps on the sequential colimits.
+
+The initial source maps are the checked backward source alignment on
+the left and the checked ordered reindexing followed by the backward
+source alignment on the right. At each successor the map of source
+spheres is the suspension of the previous map, conjugated by the
+two T02 sphere-to-suspension homeomorphisms. The target uses the
+inverse canonical-ladder reindexing, the appropriate ordered Thom
+isometry with the same extra line adjoined at each step, and the final
+rank reindexing. Precomposition and postcomposition therefore give
+a commuting adjacent-stage square for every pointed map in either
+original tail. At grade zero these maps recover the ordered finite
+placements of the chosen collapse representatives.
+
+The two tail comparisons descend to maps from the original stable
+rank towers into the same spatial rank tower. In the collared
+comparison, these maps send the two initial collapse classes to the
+same class, by the checked equality of the ordered collar endpoints.
+[Rank-tower tail](../libs/topology/pontryagin_thom_collapse/src/RankTower/Shift.ref)
+[Ordered stage and class comparisons](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -649,10 +677,9 @@ T02 rank tower.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Check that the ordered comparison on the chosen collapse
-  representatives extends to a comparison compatible with every stage
-  of the two original rank towers, and relate that comparison to
-  general stable embedding independence.
+- Relate the common spatial images to the stable classes used for
+  general embedding independence, with the needed naturality under
+  further changes of ambient coordinates and dimensions.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
