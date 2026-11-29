@@ -48,6 +48,10 @@ The Cartesian product of oriented closed representatives uses the wedge of the t
 
 For the product top form, contraction by a normal in the first factor has the sign of the first factor contraction. A normal in the second factor contributes the sign `(-1)^dim(left)` by the signed shuffle formula. For a cobordism in the first factor, the lift of a strict inward normal with zero second component stays strictly inward in the normalized product.
 
-Continuity of the product cobordism volume and its comparison with the induced rays at the actual marked ends remain open. These are needed for descent under arbitrary oriented bordisms and for the graded multiplication.
+For a marked cobordism in the first factor, the product field is continuous in the normalized atlas. In each product chart its coefficient is the product of the two factor coefficients and a smooth Jacobian term. Under the actual product boundary diffeomorphism, the induced contraction is the wedge of the first factor's outward contraction and the second factor's form.
+
+After pulling back along the actual product markings, the incoming ray is negative and the outgoing ray is positive relative to the closed product orientations. The comparison uses the same positive rescaling factors as the original markings. Transport to a neat Euclidean presentation proves that multiplication by a fixed oriented right representative descends to classes in the first variable.
+
+Descent in the second variable and graded multiplication on oriented classes remain open. The second variable requires the separate normal-contraction sign `(-1)^dim(left)` when comparing both marked ends.
 
 The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
