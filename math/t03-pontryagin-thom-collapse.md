@@ -43,17 +43,41 @@ representative sends the class of the disk centre to the class of the
 zero normal vector over the classified line, which is distinct from the
 Thom basepoint.
 
+## Choice independence for a fixed embedding
+
+Any two enclosing radii for the same tubular collapse give based-homotopic
+maps. Each enclosing disk of radius `r` is parametrized by `v ↦ rv` on
+the unit disk, so the source at every time is the same T02 `Sphere.Disk`.
+The linear interpolation of the radii stays at least as large as the
+smaller radius and keeps the tube image strictly inside the enclosing
+disk. The disk cylinder therefore maps its entire side to the Thom
+basepoint. Descent through the product quotient proves joint continuity,
+fixes the adjoined basepoint, and recovers both given maps on quotient
+representatives. [CompareEnclosures](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/CompareEnclosures.ref) and [SphereFamily.Descend](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/SphereFamily/Descend.ref)
+
+For any two choices of straight tubular disk neighborhood and enclosing
+disk, the two finite pointed homotopy classes are equal. The G06 convex
+comparison for the straight lift supplies a homotopy of the ambient
+collapses with common compact support. Postcomposing with the normal disk
+identification and `ToUniversal.map` gives a homotopy into the same
+universal Thom space. A single larger radius encloses the support and
+both original disks. The sphere homotopy at that radius is concatenated
+with the two enclosing-radius homotopies to recover the original
+pointed maps. [CompareTubes](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/CompareTubes.ref)
+
+Any classifier into the original Grassmannian whose projectors fix
+exactly the embedded normal planes equals the orthogonal normal
+classifier as a function. [Classifier.sameNormalPlanes](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Classifier.ref)
+
 ## Remaining proofs
 
-- For a fixed embedding, transport the G06 tubular and radius comparisons
-  through the normal disk identification and `ToUniversal.map`. Choose
-  a common enclosing disk for their support, descend the resulting
-  cylinder maps to pointed homotopies, and compare different enclosing
-  radii by rescaling. For alternate normal classifying data, construct
-  the finite-stage homotopy after a common ambient enlargement and
-  verify that its pullback disk and sphere identifications restrict to
-  the two chosen identifications. Frame independence of the orthogonal
-  projector is the pointwise equality proved by the classifier.
+- For alternate normal classifying data that change the ambient fiber
+  embedding, construct the finite-stage homotopy after a common ambient
+  enlargement and verify that the pullback disk and sphere identifications
+  restrict to the two chosen identifications.
+- For tubular lifts other than the straight lift, transport G06's
+  comparison through the normalized Thom identifications and verify
+  compatibility with the map into the universal Thom space.
 - To compare different embeddings of the same manifold, place them in a
   common stabilized ambient space, compare the normal classifiers and
   tubular collapses along an embedding family, and identify the stabilized
