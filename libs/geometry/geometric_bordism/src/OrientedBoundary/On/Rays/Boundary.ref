@@ -1,0 +1,82 @@
+\import \root.OrientedBoundary[n := n].On[W := W].Reverse[] \as Reversal;
+\import \root.OrientedBoundary[n := n].On[W := W].With[cover := cover] \as Target;
+\import manifold_gluing.BoundaryInclusion[n := n].On[M := W].With[cover := cover] \as Inclusion;
+\module AtBoundary(b: Inclusion.manifold.Point) {
+  \import Target.At[b := b] \as Induced;
+  \import boundary_manifolds.Tangent[n := dimension].On[M := W].At[x := Inclusion.apply b] \as Ambient;
+  \import \root.PositiveRescaling[].On[A := Arguments (Inclusion.apply b)] \as SourceScale;
+  \import \root.PositiveRescaling[].On[A := Induced.Arguments] \as FaceScale;
+  \import Fin.Tuples[A := Ambient.Vector] \as Tuples;
+  \import manifold_gluing.BoundaryDifferential[n := n].On[M := W].With[cover := cover].At[x := b] \as D;
+
+  \definition same[f, g: Volume][related: Equivalent f g]: Target.inducedField f b = Target.inducedField g b := \block {
+    \let x: W.Point := Inclusion.apply b \then
+    \takefrom normal: \Cast[Ambient.Vector] ({ v: Ambient.Vector \where Induced.Inward v }) \by Induced.normals \then
+    \let inward: Induced.Inward normal := \bysub(Ambient.Vector, { v: Ambient.Vector \where Induced.Inward v }, normal) \then
+    \let fVolume: Induced.Volume := Induced.contraction (f x) ((volumeLaws f).nonzero x) normal inward \then
+    \let gVolume: Induced.Volume := Induced.contraction (g x) ((volumeLaws g).nonzero x) normal inward \then
+    \takefrom a: \Cast[S.Real] ({ r: S.Real \where SourceScale.LawsFor (f x) (g x) r }) \by related x \then
+    \let law: SourceScale.LawsFor (f x) (g x) a := SourceScale.decompose (f x) (g x) a \then
+    \let scaled: Induced.Equivalent fVolume gVolume := FaceScale.byFactor fVolume gVolume a law.left
+      (\fun (u: Induced.Arguments) => law.right
+        (Tuples.extend n (Ambient.space.neg normal) (\fun (i: Fin.Fin n) => D.apply (u i)))) \then
+    \return eq_reason_in!{{Induced.Orientation} _
+      "=" _ "by" { Induced.inducedBy (f x) ((volumeLaws f).nonzero x) normal inward }
+      "=" _ "by" { Induced.sameRay fVolume gVolume scaled }
+      "=" _ "by" { sym!{{Induced.Orientation}} _ _ (Induced.inducedBy (g x) ((volumeLaws g).nonzero x) normal inward) }
+    }
+  };
+  \definition reverses[omega: Volume]: Target.inducedField (Reversal.volume omega) b =
+    Induced.Opposite[].reverse (Target.inducedField omega b) := \block {
+    \let x: W.Point := Inclusion.apply b \then
+    \let minus: Volume := Reversal.volume omega \then
+    \takefrom normal: \Cast[Ambient.Vector] ({ v: Ambient.Vector \where Induced.Inward v }) \by Induced.normals \then
+    \let inward: Induced.Inward normal := \bysub(Ambient.Vector, { v: Ambient.Vector \where Induced.Inward v }, normal) \then
+    \let first: Induced.Volume := Induced.contraction (omega x) ((volumeLaws omega).nonzero x) normal inward \then
+    \let second: Induced.Volume := Induced.contraction (minus x) ((volumeLaws minus).nonzero x) normal inward \then
+    \let same: Induced.Equivalent second (Induced.Opposite[].volume first) :=
+      FaceScale.byFactor second (Induced.Opposite[].volume first) S.one Positive.onePositive
+        (\fun (u: Induced.Arguments) => eq_reason_in!{{S.Real} _
+          "=" _ "by" { Induced.Opposite[].value first u }
+          "=" _ "by" { sym!{{S.Real}} _ _ (Reversal.AtPoint[x := x].value (omega x)
+            (Tuples.extend n (Ambient.space.neg normal) (\fun (i: Fin.Fin n) => D.apply (u i)))) }
+          "=" _ "by" { sym!{{S.Real}} _ _ (Laws.fieldMulOneLeft (second u)) }
+        }) \then
+    \return eq_reason_in!{{Induced.Orientation} _
+      "=" _ "by" { Induced.inducedBy (minus x) ((volumeLaws minus).nonzero x) normal inward }
+      "=" _ "by" { Induced.sameRay second (Induced.Opposite[].volume first) same }
+      "=" _ "by" { sym!{{Induced.Orientation}} _ _ (Induced.Opposite[].onVolume first) }
+      "=" _ "by" { congr!{{Induced.Orientation} {Induced.Orientation}} Induced.Opposite[].reverse _ _
+        (sym!{{Induced.Orientation}} _ _ (Induced.inducedBy (omega x) ((volumeLaws omega).nonzero x) normal inward)) }
+    }
+  };
+}
+\definition respectsRescaling[f, g: Volume][related: Equivalent f g]: Target.induce f = Target.induce g :=
+  boundary_manifolds.Refinement[A := Target.OrientationField].equality
+    ({ orientation: Target.OrientationField \where Target.Continuous orientation })
+    (Target.induce f) (Target.induce g)
+    (\axiom:funext(Target.inducedField f, Target.inducedField g,
+      \fun (b: Inclusion.manifold.Point) => AtBoundary[b := b].same f g related));
+\import Quotient.Maps[B := Target.Orientation] \as Maps;
+\definition induce[orientation: Orientation]: Target.Orientation := Maps.value equivalence Target.induce respectsRescaling orientation;
+\definition onVolume[omega: Volume]: induce (ofVolume omega) = Target.induce omega :=
+  Maps.onClass equivalence Target.induce respectsRescaling omega;
+
+\module End(b: Inclusion.manifold.Point) {
+  \import Target.At[b := b] \as Fiber;
+  \definition at[orientation: Orientation]: Fiber.Orientation := induce orientation b;
+  \definition valueOnVolume[omega: Volume]: at (ofVolume omega) = Target.inducedField omega b :=
+    congr!{{Target.Orientation} {Fiber.Orientation}} (\fun (orientation: Target.Orientation) => orientation b)
+      _ _ (onVolume omega);
+  \definition reversesOnVolume[omega: Volume]: at (reverse (ofVolume omega)) = Fiber.Opposite[].reverse (at (ofVolume omega)) :=
+    eq_reason_in!{{Fiber.Orientation} _
+      "=" _ "by" { congr!{{Orientation} {Fiber.Orientation}} at _ _ (reverseOnVolume omega) }
+      "=" _ "by" { valueOnVolume (Reversal.volume omega) }
+      "=" _ "by" { \parent.AtBoundary[b := b].reverses omega }
+      "=" _ "by" { congr!{{Fiber.Orientation} {Fiber.Orientation}} Fiber.Opposite[].reverse _ _
+        (sym!{{Fiber.Orientation}} _ _ (valueOnVolume omega)) }
+    };
+  \definition reverses: \forall (orientation: Orientation) -> at (reverse orientation) = Fiber.Opposite[].reverse (at orientation) :=
+    Quotient.induction (\fun (orientation: Orientation) => at (reverse orientation) = Fiber.Opposite[].reverse (at orientation))
+      reversesOnVolume;
+}

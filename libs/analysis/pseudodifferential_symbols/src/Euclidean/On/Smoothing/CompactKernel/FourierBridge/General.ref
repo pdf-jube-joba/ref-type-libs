@@ -1,0 +1,99 @@
+\import \root.Euclidean[n := n, rows := rows, columns := columns].JointFourier[] \as Joint;
+\import Joint.Regularity[] \as Regularity;
+\import Joint.Operations[] \as Ops;
+\import Joint.Uniform[] \as Uniform;
+\import \parent.Displacement[k := k] \as Displaced;
+\import \parent.\parent.\parent.\parent.Quantization[] \as Quantization;
+\import Quantization.Left[] \as LeftQuantization;
+\import \parent.\parent.\parent.Separated[].Bounds[] \as SeparatedBounds;
+\import JointOpen.Restriction[] \as JointRestriction;
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import JointOpen.Smooth[].Algebra[U := domain] \as Functions;
+\import lp_spaces.Powers[] \as Exponents;
+
+\definition profile: Joint.Profile := Joint.realProfile Displaced.test;
+\definition displacementSupport: \Pow Point := Joint.commonSupport Displaced.test;
+\definition displacementCompact: Sets.IsCompactIn Ambient.topology displacementSupport := Joint.commonCompact Displaced.test;
+\definition displacementSupported[x: Point]: Sets.Subset (Bumps.support (displacement k x)) displacementSupport :=
+  \idelim Joint.section Displaced.test x = displacement k x
+    \with f: Tests.Test => Sets.Subset (Bumps.support f) displacementSupport \by {
+      base: Joint.sectionSupported Displaced.test x,
+      equality: Tests.TestOperations[].ext (Joint.section Displaced.test x) (displacement k x) (Displaced.sectionValue x)
+    };
+\definition included: JointOpen.Included domain JointOpen.whole := \fun (p: JointPoint)(member: _) => \refl(p);
+\definition component[p: Joint.Profile][c: Regularity.Component]: Functions.Function :=
+  \into[JointOpen.ScalarFunction domain](JointOpen.restrict domain JointOpen.whole included (Regularity.function p c), Functions.Function)
+    \by { JointRestriction.localSmooth domain JointOpen.whole included (Regularity.function p c) (Regularity.smooth p c) };
+\definition componentPartial[p, q: Joint.Profile][c: Regularity.Component][i: JointCoordinate]:
+  JointAnalysis.HasPartialDerivative JointOpen.whole (Regularity.function p c) i (Regularity.function q c) ->
+  Derivative.derivative domain (component p c) i = component q c :=
+  \fun (partial: _) => Functions.ext (Derivative.derivative domain (component p c) i) (component q c)
+    (\fun (a: JointOpen.Carrier domain) => JointAnalysis.Properties[].partialUnique domain (component p c) i a _ _
+      (Derivative.partialLaw domain (component p c) i a)
+      (JointRestriction.localPartial domain JointOpen.whole included (Regularity.function p c) (Regularity.function q c) i partial a));
+\definition amplitude[p: Joint.Profile]: Amplitude :=
+  \fun (r: Row)(c: Column) => Entry[domain] {
+    realPart := component p Regularity.Component::real,
+    imaginaryPart := component p Regularity.Component::imaginary,
+  };
+\definition amplitudePartial[p, q: Joint.Profile][i: JointCoordinate]:
+  (\forall (c: Regularity.Component) -> JointAnalysis.HasPartialDerivative JointOpen.whole (Regularity.function p c) i (Regularity.function q c)) ->
+  partial domain (amplitude p) i = amplitude q :=
+  \fun (law: _) => ext domain (partial domain (amplitude p) i) (amplitude q)
+    (\fun (r: Row)(c: Column) => congr!{{Derivative.Function domain} {Derivative.Function domain} {Entry[domain]}} (Entry[domain]::#)
+      _ _ _ _ (componentPartial p q Regularity.Component::real i (law Regularity.Component::real))
+      (componentPartial p q Regularity.Component::imaginary i (law Regularity.Component::imaginary)));
+\definition spatialStep[p: Joint.Profile][i: Coordinate]:
+  spatial domain (amplitude p) i = amplitude (Joint.spatial p i) :=
+  amplitudePartial p (Joint.spatial p i) (Indices.left i) (\fun (c: Regularity.Component) => Regularity.leftPartial p c i);
+\definition frequencyStep[p: Joint.Profile][i: Coordinate]:
+  partial domain (amplitude p) (Indices.right i) = amplitude (Ops.moment p i) :=
+  amplitudePartial p (Ops.moment p i) (Indices.right i) (\fun (c: Regularity.Component) => Regularity.rightPartial p c i);
+\definition spatialJet[p: Joint.Profile]: \forall (d: Directions) ->
+  iterate domain Indices.left (amplitude p) d = amplitude (Joint.spatialJet p d) :=
+  \induction (d: Directions) \return iterate domain Indices.left (amplitude p) d = amplitude (Joint.spatialJet p d) \with {
+    | nil: \refl(amplitude p)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => trans!{Amplitude} _ _ _
+      (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => spatial domain a i) _ _ previous)
+      (spatialStep (Joint.spatialJet p tail) i)
+  };
+\definition frequencyJet[p: Joint.Profile]: \forall (d: Directions) ->
+  iterate domain Indices.right (amplitude p) d = amplitude (Joint.frequencyJet p d) :=
+  \induction (d: Directions) \return iterate domain Indices.right (amplitude p) d = amplitude (Joint.frequencyJet p d) \with {
+    | nil: \refl(amplitude p)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) => trans!{Amplitude} _ _ _
+      (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => partial domain a (Indices.right i)) _ _ previous)
+      (frequencyStep (Joint.frequencyJet p tail) i)
+  };
+\definition jetLaw[p: Joint.Profile][dx, dxi: Directions]:
+  jet domain (amplitude p) dx dxi = amplitude (Joint.mixed p dx dxi) :=
+  trans!{Amplitude} _ _ _
+    (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => iterate domain Indices.left a dx) _ _ (frequencyJet p dxi))
+    (spatialJet (Joint.frequencyJet p dxi) dx);
+\definition valueAt[p: Joint.Profile][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (amplitude p) (ProductDomain.joinPoint x xi) r c = Joint.frequency p x xi :=
+  trans!{Complex.Complex}
+    (value domain (amplitude p) (ProductDomain.joinPoint x xi) r c)
+    (Joint.frequency p (Blocks.left (Blocks.join x xi)) (Blocks.right (Blocks.join x xi))) (Joint.frequency p x xi)
+    (ComplexLaws.ext _ _ (\refl(Complex.re (Joint.frequency p (Blocks.left (Blocks.join x xi)) (Blocks.right (Blocks.join x xi)))))
+      (\refl(Complex.im (Joint.frequency p (Blocks.left (Blocks.join x xi)) (Blocks.right (Blocks.join x xi))))))
+    (congr!{Point Point Complex.Complex} (Joint.frequency p) _ _ _ _ (Blocks.leftJoin x xi) (Blocks.rightJoin x xi));
+\definition mixedValue[p: Joint.Profile][dx, dxi: Directions][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (jet domain (amplitude p) dx dxi) (ProductDomain.joinPoint x xi) r c =
+    Joint.frequency (Joint.mixed p dx dxi) x xi :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Amplitude Complex.Complex} (\fun (a: Amplitude) => value domain a (ProductDomain.joinPoint x xi) r c) _ _ (jetLaw p dx dxi))
+    (valueAt (Joint.mixed p dx dxi) x xi r c);
+\module Estimates;
+\definition symbol: SmoothingSymbol := \into[Amplitude](amplitude profile, SmoothingSymbol) \by {
+  \fun (m: Real.Real)(K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) =>
+    Estimates[].estimate profile m K dx dxi r c
+};
+\definition transformAgrees[x, xi: Point]: Joint.frequency profile x xi = Schwartz.value (frequency k x) xi :=
+  Transform.Identities[].pointwise (Joint.fiber profile x) (realLift (displacement k x))
+    (\fun (z: Point) => ComplexLaws.ext _ _ (Displaced.sectionValue x z) (\refl(Real.zero))) xi;
+\definition symbolValue[m: Real.Real][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (atOrder symbol m) (ProductDomain.joinPoint x xi) r c = Schwartz.value (frequency k x) xi :=
+  trans!{Complex.Complex} _ _ _ (valueAt profile x xi r c) (transformAgrees x xi);
+\module Apply(f: Tests.TestOn U, x: Position);
+\module OnTests(f: Column -> Tests.TestOn U, x: Position);

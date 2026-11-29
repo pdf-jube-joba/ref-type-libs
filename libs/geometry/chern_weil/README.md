@@ -25,6 +25,8 @@ Curvature and trace forms for smooth real vector bundles with connection.
 | `Global.On.Family.Of.Transgression.Pontryagin` | Scaled trace-of-curvature-square primitive and connection independence of the first Pontryagin class |
 | `RankTwo.On.Orthogonal.Euler` | Closed normalized curvature entry and its local square formula for a rank-two orthonormal metric connection |
 | `RankTwo.OnManifold.Family.Of.Euler` | Euler form on an oriented orthonormal bundle atlas and its global square formula |
+| `RankTwo.OnManifold.Family.Of.Transgression` | The global Euler primitive for two connections compatible with the same metric and equality of their de Rham classes |
+| `RankTwo.OnManifold.Family.Of.Euler.Pullback` | Naturality of the Euler form and class for the induced metric, connection, and ordered frames |
 | `Pullback.Between.Family.Of.Naturality` | Pullback of the trace forms, the second Chern polynomial, the first Pontryagin form, and their de Rham classes |
 | `Pullback.Between.Family.Of.Transgression` | Pullback of the trace, second Chern polynomial, and first Pontryagin primitives |
 
@@ -41,5 +43,11 @@ For independently presented bundles, the intersection charts restrict each first
 The real first Pontryagin form uses `p₁(F) = −tr(F ∧ F)/(8π²)`. The normalization uses the circle constant from `fourier_schwartz.Normalization` with a proof that `8π²` is nonzero. `Independent.With.Connections.CharacteristicForms.Pontryagin` proves form additivity for the block-diagonal connection on the sum of independently presented bundles. Its `For` module gives class additivity for any connection on that sum.
 
 For a rank-two connection compatible with the bundle metric, use an atlas whose ordered frames have identity Gram matrix and whose transitions have the form `[[a, b], [−b, a]]` with `a² + b² = 1`. The Euler form uses `F₁₂/(2π)`, with the first frame vector indexing the row and the second indexing the column. The connection and curvature matrices are skew, and the actual transition matrices preserve the normalized entry on overlaps. The resulting closed degree-two form satisfies `p₁(F) = e(F) ∧ e(F)` for the same connection.
+
+For two connections preserving the same metric, the normalized entry `(A₁ − A₀)₁₂/(2π)` glues to a global one-form. Its exterior derivative is `e(F₁) − e(F₀)`. Pullback uses the metric, connection, and ordered frames induced on the pullback bundle and preserves both the Euler form and its de Rham class.
+
+Swapping both ordered indices of the connection in each chart produces the negative Euler form in those coordinates. The corresponding global form is uniquely determined by these reversed chart entries.
+
+Identification with the real image of the topological Euler class still requires a comparison between the curvature construction and the Thom-class definition.
 
 [D02 requirements](../../../math/d02-chern-weil.md) · [Dependencies](ref.toml) · [Checking](../../USAGE.md)

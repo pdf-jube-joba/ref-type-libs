@@ -1,0 +1,64 @@
+\import Boundary.In[c := c, contains := contains] \as Chart;
+\import AmbientTangent.Coordinate[chart := Chart.targetChart] \as Coordinates;
+\import AmbientTangent.ChartIsomorphism[chart := Chart.targetChart] \as CoordinateMaps;
+\import FaceTangent.Coordinate[chart := Chart.sourceChart] \as FaceCoordinates;
+\import FaceTangent.ChartIsomorphism[chart := Chart.sourceChart] \as FaceMaps;
+\import manifold_gluing.HalfChartBoundary[n := n].On[M := W].In[c := c] \as Criterion;
+\import boundary_manifolds.Model[n := dimension] \as Model;
+\import calculus.Blocks[n := n, m := One.dimension] \as Blocks;
+\import \root.OrientedBoundary[n := n].CoordinateSpace[d := dimension] \as CoordinatesTop;
+\definition frame: CoordinatesTop.Frame[BoundaryAtlas.normal] := \root.OrientedBoundary[n := n].frame BoundaryAtlas.normal;
+\import Spaces.Multilinear[V := Vectors.Vector, space := Vectors.space].Alternating[].Precomposition[
+  W := AmbientTangent.Vector, target := AmbientTangent.space] \as CoordinateForm;
+\import Fin.Tuples[A := Vectors.Vector].Mapping[B := AmbientTangent.Vector] \as MapTuples;
+
+\definition point: Charts.LocalPoint c := \into[W.Point](b, c.domain) \by { contains };
+\definition active: Model.Active c.constraints (AmbientTangent.coordinate Chart.targetChart) BoundaryAtlas.normal :=
+  Logic.And[_, _]::# Criterion.At[p := point].normalSelected (Criterion.normalZero point (\bysub(W.Point, Atlas.points, b)));
+\definition activeOnly[i: Fin.Fin dimension][at: Model.Active c.constraints (AmbientTangent.coordinate Chart.targetChart) i]:
+  BoundaryAtlas.normal = i := sym!{{Fin.Fin dimension}} _ _
+    (\idelim c.constraints = Model.halfSpace BoundaryAtlas.normal \with C: Model.Constraints => \In[Model.Coordinate] C i \by {
+      base: at.left, equality: Atlas.constraints c
+    });
+\definition coefficient[v: AmbientTangent.Vector]: S.Real := Coordinates.decode v BoundaryAtlas.normal;
+\definition tangent[v: AmbientTangent.Vector][zero: coefficient v = S.zero]: Cones.Tangential v :=
+  Cones.Lineality[c := Chart.targetChart, v := v].toIntrinsic
+    (\fun (i: Fin.Fin dimension)(at: _) => \idelim BoundaryAtlas.normal = i \with j: Fin.Fin dimension =>
+      Coordinates.decode v j = S.zero \by { base: zero, equality: activeOnly i at });
+\definition strictlyInward[v: AmbientTangent.Vector][positive: R.Lt S.zero (coefficient v)]: Inward v :=
+  Logic.And[_, _]::#
+    (Cones.criterion Chart.targetChart v (\fun (i: Fin.Fin dimension)(at: _) =>
+      \idelim BoundaryAtlas.normal = i \with j: Fin.Fin dimension => R.Le S.zero (Coordinates.decode v j) \by {
+        base: R.Order[].leOfLt S.zero (coefficient v) positive, equality: activeOnly i at
+      }))
+    (\fun (tangential: _) => R.Order[].ltNotEq S.zero (coefficient v) positive
+      (sym!{{S.Real}} _ _ (Cones.Lineality[c := Chart.targetChart, v := v].fromIntrinsic tangential BoundaryAtlas.normal active)));
+\definition coefficientPositive[v: AmbientTangent.Vector][inward: Inward v]: R.Lt S.zero (coefficient v) :=
+  R.Order[].ltOfLeNotEq S.zero (coefficient v) (inward.left Chart.targetChart BoundaryAtlas.normal active)
+    (\fun (same: S.zero = coefficient v) => inward.right (tangent v (sym!{{S.Real}} _ _ same)));
+\definition normal: AmbientTangent.Vector := Coordinates.encode (Basis.vectors BoundaryAtlas.normal);
+\definition normalCoefficient: coefficient normal = S.one :=
+  trans!{{S.Real}} _ _ _
+    (congr!{{Vectors.Vector} S.Real} (\fun (v: Vectors.Vector) => v BoundaryAtlas.normal) _ _
+      (Coordinates.decodeEncode (Basis.vectors BoundaryAtlas.normal)))
+    (Vectors.Kronecker[].equal BoundaryAtlas.normal BoundaryAtlas.normal (\refl(BoundaryAtlas.normal)));
+\definition inwardNormal: Inward normal :=
+  strictlyInward normal (R.ltReplaceRight S.zero S.one (coefficient normal) (sym!{{S.Real}} _ _ normalCoefficient) Positive.onePositive);
+
+\definition tailTangent[i: Fin.Fin n]: Cones.Tangential (Coordinates.encode (frame.tail i)) :=
+  tangent (Coordinates.encode (frame.tail i)) (trans!{{S.Real}} _ _ _
+    (congr!{{Vectors.Vector} S.Real} (\fun (v: Vectors.Vector) => v BoundaryAtlas.normal) _ _ (Coordinates.decodeEncode (frame.tail i)))
+    (frame.tailZero i));
+\definition arguments[i: Fin.Fin n]: FaceTangent.Vector :=
+  Chart.Onto[v := Coordinates.encode (frame.tail i), tangent := tailTangent i].input;
+\definition horizontal[i: Fin.Fin n]: Boundary.apply (arguments i) = Coordinates.encode (frame.tail i) :=
+  Chart.Onto[v := Coordinates.encode (frame.tail i), tangent := tailTangent i].law;
+
+
+\definition modelArguments[u: Fin.Fin n -> Fin.Fin n -> S.Real]: CoordinatesTop.Arguments :=
+  Fin.Tuples[A := Vectors.Vector].extend n (Basis.vectors BoundaryAtlas.normal)
+    (\fun (i: Fin.Fin n) => Blocks.join (u i) (\fun (j: One.Index) => S.zero));
+\definition faceCoordinates[u: Arguments][i: Fin.Fin n]: Fin.Fin n -> S.Real := FaceCoordinates.decode (u i);
+
+\module Evaluation(omega: Forms.AmbientForm);
+\module Compare(omega: Forms.AmbientForm, v: AmbientTangent.Vector);

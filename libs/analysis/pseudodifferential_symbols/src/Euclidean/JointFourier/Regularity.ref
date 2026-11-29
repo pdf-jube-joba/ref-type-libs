@@ -1,0 +1,101 @@
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import JointOpen.Smooth[] \as Smooth;
+\import JointOpen.Smooth[].Properties[] \as SmoothProperties;
+\import \parent.Operations[] \as Ops;
+\import \parent.Uniform[] \as Bounds;
+\import WholeDomain.Smoothing[].Separated[].Lift[pick := Indices.left, injective := Indices.leftInjective] \as Left;
+\import WholeDomain.Smoothing[].Separated[].Lift[pick := Indices.right, injective := Indices.rightInjective] \as Right;
+\import WholeDomain.Smoothing[].Separated[] \as Separated;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as JointCoordinates;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Norm[] \as Geometry;
+\import Real.FiniteSums[] \as Sums;
+\import Real.Distance[] \as Distance;
+\inductive Component: \Set :=
+  | real: Component
+  | imaginary: Component;
+\definition component: Component -> Complex.Complex -> Real.Real :=
+  \induction (c: Component) \return Complex.Complex -> Real.Real \with {
+    | real: Complex.re
+    | imaginary: Complex.im
+  };
+\definition function[p: Profile][c: Component][a: JointOpen.Carrier JointOpen.whole]: Real.Real :=
+  component c (frequency p (Blocks.left a) (Blocks.right a));
+\definition spatialLaw[p: Profile][xi: Point][i: Coordinate]: \forall (c: Component) ->
+  Analysis.HasPartialDerivative Open.whole (\fun (x: Open.Carrier Open.whole) => component c (frequency p x xi)) i
+    (\fun (x: Open.Carrier Open.whole) => component c (frequency (spatial p i) x xi)) :=
+  \induction (c: Component) \return
+    Analysis.HasPartialDerivative Open.whole (\fun (x: Open.Carrier Open.whole) => component c (frequency p x xi)) i
+      (\fun (x: Open.Carrier Open.whole) => component c (frequency (spatial p i) x xi)) \with {
+        | real: \parent.SpatialAt[p := p, xi := xi].real i
+        | imaginary: \parent.SpatialAt[p := p, xi := xi].imaginary i
+      };
+\definition frequencyLaw[p: Profile][x: Point][i: Coordinate]: \forall (c: Component) ->
+  Analysis.HasPartialDerivative Open.whole (\fun (xi: Open.Carrier Open.whole) => component c (frequency p x xi)) i
+    (\fun (xi: Open.Carrier Open.whole) => component c (frequency (Ops.moment p i) x xi)) :=
+  \induction (c: Component) \return
+    Analysis.HasPartialDerivative Open.whole (\fun (xi: Open.Carrier Open.whole) => component c (frequency p x xi)) i
+      (\fun (xi: Open.Carrier Open.whole) => component c (frequency (Ops.moment p i) x xi)) \with {
+        | real: \parent.FrequencyAt[p := p, x := x].real i
+        | imaginary: \parent.FrequencyAt[p := p, x := x].imaginary i
+      };
+\module AlongLeft(p: Profile, c: Component, a: JointOpen.Carrier JointOpen.whole, i: Coordinate);
+\module AlongRight(p: Profile, c: Component, a: JointOpen.Carrier JointOpen.whole, i: Coordinate);
+\definition leftPartial[p: Profile][c: Component][i: Coordinate]:
+  JointAnalysis.HasPartialDerivative JointOpen.whole (function p c) (Indices.left i) (function (spatial p i) c) :=
+  \fun (a: JointOpen.Carrier JointOpen.whole) => AlongLeft[p := p, c := c, a := a, i := i].partial;
+\definition rightPartial[p: Profile][c: Component][i: Coordinate]:
+  JointAnalysis.HasPartialDerivative JointOpen.whole (function p c) (Indices.right i) (function (Ops.moment p i) c) :=
+  \fun (a: JointOpen.Carrier JointOpen.whole) => AlongRight[p := p, c := c, a := a, i := i].partial;
+\definition step[p: Profile]: Indices.Index -> Profile :=
+  \induction (s: Indices.Index) \return Profile \with {
+    | inl: \fun (i: Coordinate) => spatial p i
+    | inr: \fun (i: Coordinate) => Ops.moment p i
+  };
+\definition differentiate[p: Profile][j: JointCoordinate]: Profile := step p (Indices.split j);
+\definition partial[p: Profile][c: Component][j: JointCoordinate]:
+  JointAnalysis.HasPartialDerivative JointOpen.whole (function p c) j (function (differentiate p j) c) :=
+  \idelim Indices.inflate (Indices.split j) = j
+    \with i: JointCoordinate => JointAnalysis.HasPartialDerivative JointOpen.whole (function p c) i (function (differentiate p j) c) \by {
+      base: (\induction (s: Indices.Index) \return JointAnalysis.HasPartialDerivative JointOpen.whole (function p c)
+        (Indices.inflate s) (function (step p s) c) \with { | inl: leftPartial p c | inr: rightPartial p c }) (Indices.split j),
+      equality: Indices.inflateSplit j
+    };
+\import Fin.Choice[A := Tests.Nonnegative] \as Choice;
+\definition Coefficients: \Set := JointCoordinate -> Tests.Nonnegative;
+\definition EachBound[p: Profile][b: Coefficients]: \Prop :=
+  \forall (j: JointCoordinate) -> Bounds.ProfileBound (differentiate p j) (b j);
+\definition coefficient[b: Coefficients]: Real.Real := Sums.sum Blocks.dimension (\fun (j: JointCoordinate) => b j);
+\definition componentBound[c: Component][z: Complex.Complex]:
+  R.Le (Product.abs (component c z)) (Absolute.abs z) :=
+  (\induction (part: Component) \return R.Le (Product.abs (component part z)) (Absolute.abs z) \with {
+    | real: Scalars.realAbsolute z
+    | imaginary: Scalars.imaginaryAbsolute z
+  }) c;
+\definition nonnegative[b: Coefficients]: R.Le Real.zero (coefficient b) :=
+  Sums.nonnegative Blocks.dimension (\fun (j: JointCoordinate) => b j)
+    (\fun (j: JointCoordinate) => Exponents.baseNonnegative (b j));
+\definition partialBound[p: Profile][c: Component][a: JointOpen.Carrier JointOpen.whole][j: JointCoordinate][b: Coefficients]:
+  EachBound p b -> R.Le (Real.distance (function (differentiate p j) c a) Real.zero) (coefficient b) :=
+  \fun (bounded: _) => R.leReplaceLeft _ _ _ (Distance.distanceSymmetric Real.zero (function (differentiate p j) c a))
+    (R.leTrans _ _ _
+      (R.leTrans _ _ _ (componentBound c (frequency (differentiate p j) (Blocks.left a) (Blocks.right a)))
+        (bounded j (Blocks.left a) (Blocks.right a)))
+      (Sums.coordinateUpper Blocks.dimension (\fun (i: JointCoordinate) => b i)
+        (\fun (i: JointCoordinate) => Exponents.baseNonnegative (b i)) j));
+\module Continuity(p: Profile, c: Component, a: JointOpen.Carrier JointOpen.whole, bounds: Coefficients, bounded: EachBound p bounds);
+\definition continuous[p: Profile][c: Component]: JointAnalysis.ContinuousOn JointOpen.whole (function p c) :=
+  \fun (a: JointOpen.Carrier JointOpen.whole) => \block {
+    \takefrom b: \Cast[Coefficients] ({ f: Coefficients \where EachBound p f }) \by
+      Choice.exists Blocks.dimension (\fun (j: JointCoordinate)(r: Tests.Nonnegative) => Bounds.ProfileBound (differentiate p j) r)
+        (\fun (j: JointCoordinate) => Bounds.existsBound (differentiate p j)) \then
+    \return Continuity[p := p, c := c, a := a, bounds := b,
+      bounded := \bysub(Coefficients, { f: Coefficients \where EachBound p f }, b)].continuous
+  };
+\definition allOrders[c: Component]: \forall (k: N.Nat^)(p: Profile) -> Smooth.ContDiffOn JointOpen.whole k (function p c) :=
+  \induction (k: N.Nat^) \return \forall (p: Profile) -> Smooth.ContDiffOn JointOpen.whole k (function p c) \with {
+    | zero: \fun (p: Profile) => SmoothProperties.zeroOfContinuous JointOpen.whole (function p c) (continuous p c)
+    | succ: \fun (k: N.Nat^)(previous: \forall (p: Profile) -> Smooth.ContDiffOn JointOpen.whole k (function p c))(p: Profile) =>
+      Smooth.Successor[U := JointOpen.whole, f := function p c, g := \fun (j: JointCoordinate) => function (differentiate p j) c, k := k].contDiff
+        (continuous p c) (partial p c) (\fun (j: JointCoordinate) => previous (differentiate p j))
+  };
+\definition smooth[p: Profile][c: Component]: Smooth.SmoothOn JointOpen.whole (function p c) := \fun (k: N.Nat^) => allOrders c k p;
