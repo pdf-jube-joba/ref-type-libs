@@ -1,0 +1,82 @@
+\import \parent.InBall[ball := first] \as First;
+\import \parent.InBall[ball := second] \as Second;
+\import \parent.\parent.SphereFamily[] \as Family;
+\import algebraic_topology.Interval[] \as I;
+\import algebraic_topology.Cylinder[A := SphereDisk.DiskCarrier] \as Disks;
+\import metric_spaces.RealFunctions[A := I.Carrier] \as Functions;
+\import R.Estimates[] \as Estimates;
+\definition blend[t: I.Carrier][a, b: R.Real]: R.Real := R.add (R.mul (I.reverse t) a) (R.mul t b);
+\definition radius[t: I.Carrier]: R.Real := blend t first.radius second.radius;
+\definition regular: Functions.Continuous I.topology radius :=
+  Functions.sumContinuous I.topology (\fun (t: I.Carrier) => R.mul (I.reverse t) first.radius)
+    (\fun (t: I.Carrier) => R.mul t second.radius)
+    (Functions.Product[].continuous I.topology (\fun (t: I.Carrier) => I.reverse t) (\fun (t: I.Carrier) => first.radius)
+      (topology.Composition[A := I.Carrier, B := I.Carrier, C := R.Real].composeContinuous
+        I.topology I.topology Line.topology I.reverse (\fun (t: I.Carrier) => t) I.reverseContinuous I.inclusionContinuous)
+      (Functions.constantContinuous I.topology first.radius))
+    (Functions.Product[].continuous I.topology (\fun (t: I.Carrier) => t) (\fun (t: I.Carrier) => second.radius)
+      I.inclusionContinuous (Functions.constantContinuous I.topology second.radius));
+\definition startRadius: radius I.start = first.radius :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a first.radius) _ _ I.reverseStart)
+        (Scalars.fieldMulOneLeft first.radius))
+      (Scalars.fieldMulZeroLeft second.radius))
+    (Scalars.addZeroRight first.radius);
+\definition endRadius: radius I.end = second.radius :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a first.radius) _ _ I.reverseEnd)
+        (Scalars.fieldMulZeroLeft first.radius))
+      (Scalars.fieldMulOneLeft second.radius))
+    (Scalars.addZeroLeft second.radius);
+\definition smaller: R.Real := Distance.min first.radius second.radius;
+\definition smallerPositive: Order.Lt R.zero smaller :=
+  Estimates.Product[].minPositive first.radius second.radius first.positive second.positive;
+\definition constantBlend[t: I.Carrier]: blend t smaller smaller = smaller :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (Algebra.mulAddRight (I.reverse t) t smaller) }
+    "=" _ "by" { congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a smaller) _ _ (I.Convex[].weight t) }
+    "=" _ "by" { Scalars.fieldMulOneLeft smaller }
+  };
+\definition lower[t: I.Carrier]: Order.Le smaller (radius t) :=
+  Order.leReplaceLeft _ _ _ (constantBlend t) (Estimates.addLe _ _ _ _
+    (Estimates.mulMonotone (I.reverse t) smaller first.radius (I.bounds (I.reverse t)).left (Distance.minLeft first.radius second.radius))
+    (Estimates.mulMonotone t smaller second.radius (I.bounds t).left (Distance.minRight first.radius second.radius)));
+\definition smallerContains[p: Disk.Point]: Order.Lt (size p) (R.mul smaller smaller) :=
+  Logic.orElim (Order.Le first.radius second.radius) (Order.Le second.radius first.radius) _ (Bounds.leTotal first.radius second.radius)
+    (\fun (le: _) => \idelim first.radius = smaller \with s: R.Real => Order.Lt (size p) (R.mul s s) \by {
+      base: first.contains p, equality: sym!{R.Real} _ _ (Distance.minOfLe first.radius second.radius le)
+    })
+    (\fun (le: _) => \idelim second.radius = smaller \with s: R.Real => Order.Lt (size p) (R.mul s s) \by {
+      base: second.contains p, equality: sym!{R.Real} _ _ (Distance.minOfGe first.radius second.radius le)
+    });
+\definition contains[t: I.Carrier][p: Disk.Point]: Order.Lt (size p) (R.mul (radius t) (radius t)) :=
+  Order.ltLeTrans _ _ _ (smallerContains p)
+    (Root.squareMonotone smaller (radius t) (Bounds.leOfLt R.zero smaller smallerPositive)
+      (Order.leTrans R.zero smaller (radius t) (Bounds.leOfLt R.zero smaller smallerPositive) (lower t)) (lower t));
+\import Family.Scale[radius := radius, regular := regular] \as Scale;
+\definition value[p: Disks.Carrier]: Target.Carrier := ambient (Scale.value p);
+\definition continuous: topology.Continuity[A := Disks.Carrier, B := Target.Carrier].Continuous
+  (Disks.topology SphereDisk.diskTopology) Target.pointed.topology value :=
+  topology.Composition[A := Disks.Carrier, B := E.Vector, C := Target.Carrier].composeContinuous
+    (Disks.topology SphereDisk.diskTopology) Bundle.ambient.space Target.pointed.topology Scale.value ambient Scale.continuous ambientContinuous;
+\definition boundary[t: I.Carrier][z: SphereDisk.DiskCarrier][member: \In[SphereDisk.DiskCarrier] SphereDisk.boundary z]:
+  value (Disks.at t z) = Target.pointed.basepoint :=
+  outside (Scale.value (Disks.at t z)) (\fun (p: Disk.Point)(same: placement p = Scale.value (Disks.at t z)) =>
+    Bounds.ltNotEq _ _ (contains t p)
+      (trans!{R.Real} _ _ _ (congr!{{E.Vector} R.Real} Ball.normSquared _ _ same) (Scale.squaredBoundary t z member)));
+\definition start[z: SphereDisk.DiskCarrier]: value (Disks.at I.start z) = First.map (SphereDisk.class z) :=
+  trans!{Target.Carrier} _ _ _
+    (congr!{R.Real Target.Carrier} (\fun (a: R.Real) => ambient (Ball.Contraction[].scale a (First.vector z))) _ _ startRadius)
+    (sym!{Target.Carrier} _ _ (First.onClass z));
+\definition end[z: SphereDisk.DiskCarrier]: value (Disks.at I.end z) = Second.map (SphereDisk.class z) :=
+  trans!{Target.Carrier} _ _ _
+    (congr!{R.Real Target.Carrier} (\fun (a: R.Real) => ambient (Ball.Contraction[].scale a (Second.vector z))) _ _ endRadius)
+    (sym!{Target.Carrier} _ _ (Second.onClass z));
+\import Family.Descend[value := value, regular := continuous, boundary := boundary].Between[
+  f := First.map, g := Second.map, start := start, end := end] \as Pointed;
+\import stable_thom_spaces.Stable[].Sphere[].Classes[n := Tubular.d, A := Target.Carrier, target := Target.pointed] \as Classes;
+\definition homotopy: Classes.Homotopy[First.map, Second.map] := Pointed.homotopy;
+\definition equal: First.homotopyClass = Second.homotopyClass :=
+  Classes.equalOfHomotopic First.map Second.map (\exact(homotopy, Classes.Homotopy[First.map, Second.map]));
