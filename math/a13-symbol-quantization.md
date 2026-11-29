@@ -58,4 +58,8 @@ On each compact test support stage, symbol-order estimates for the spatial ampli
 
 These stage bounds prove continuity of the entrywise real and imaginary limiting transposes in the A08 test topology. Precomposition defines an A08 distribution with support in the displacement strip image of the input support. This action preserves weak sequential convergence of distributions, and the cutoff pairings converge to it at every test input.
 
-Oscillatory amplitudes, the regular-input formula for general displacement-localized distributional quantization, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
+For each symbol entry of arbitrary real order and real A08 test input \(u\), the localized forward output is left quantization at \(x\) with the test input \(y\mapsto b(x-y)u(y)\). The Fourier transforms of these tests have uniform polynomial decay of every order. On each compact set of output points this gives one integrable frequency envelope for the symbol product and its bounded frequency truncations.
+
+At each compact frequency truncation, Fubini equates the forward kernel pairing with the actual truncated test transpose pairing. Dominated convergence identifies the forward pairing limit with the previously checked distribution action. The untruncated forward output vanishes outside the compact strip image of the input support. A test cutoff equal to one there gives an integrable representative for each component, and its regular A08 distribution equals the localized distribution action. Where \(b(x-y)=1\) for all \(y\) in the input support, the forward value equals the ordinary unlocalized left quantization.
+
+General oscillatory amplitudes, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
