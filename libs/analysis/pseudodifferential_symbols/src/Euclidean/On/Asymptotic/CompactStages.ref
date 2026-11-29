@@ -1,0 +1,70 @@
+\import \parent.Bounds[] \as Bounds;
+\import euclidean_measure.Exhaustion[n := n] \as Boxes;
+\import functional_analysis.ScalarLimits[] \as Limits;
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+\import Sets.Compactness[] \as Compactness;
+\import Sets.Finite[] \as Finite;
+\import Sets.Interior[] \as Interior;
+\import smooth_partitions.Exponential[].Plateau[] \as Plateau;
+\definition outside[center: Point]: \Prop := Logic.Not (\In[Point] U.points center);
+\definition forbidden[j: N.Nat^]: \Pow (\Pow Point) :=
+  { V: \Pow Point \where \exists (center: Point \where Logic.And[outside center, V = Metric.Ball Geometry.metric center (Bounds.factor j)]) };
+\definition excluded[j: N.Nat^]: \Pow Point := Sets.Union (forbidden j);
+\definition safe[j: N.Nat^]: \Pow Point := Sets.Complement (excluded j);
+\definition ballInFamily[j: N.Nat^][center: Point]: outside center ->
+  Sets.FamilyMember (forbidden j) (Metric.Ball Geometry.metric center (Bounds.factor j)) :=
+  \fun (off: _) => Logic.existsIntro[Point, { x: Point \where Logic.And[outside x,
+    Metric.Ball Geometry.metric center (Bounds.factor j) = Metric.Ball Geometry.metric x (Bounds.factor j)] }]
+    center (Logic.And[_, _]::# off (\refl(Metric.Ball Geometry.metric center (Bounds.factor j))));
+\definition excludedElim[j: N.Nat^][x: Point][P: \Prop]:
+  (\forall (c: Point) -> outside c -> R.Lt (Geometry.metric.distance c x) (Bounds.factor j) -> P) ->
+  \In[Point] (excluded j) x -> P :=
+  \fun (use: _)(member: _) => Sets.unionMemberElim (forbidden j) x P
+    (\fun (V: \Pow Point)(found: _)(inside: _) => \block {
+      \takefrom c: \Cast[Point] ({ c: Point \where Logic.And[outside c, V = Metric.Ball Geometry.metric c (Bounds.factor j)] }) \by found \then
+      \let witness: Logic.And[outside c, V = Metric.Ball Geometry.metric c (Bounds.factor j)] :=
+        \bysub(Point, { c: Point \where Logic.And[outside c, V = Metric.Ball Geometry.metric c (Bounds.factor j)] }, c) \then
+      \return use c witness.left (\idelim V = Metric.Ball Geometry.metric c (Bounds.factor j)
+        \with W: \Pow Point => \In[Point] W x \by { base: inside, equality: witness.right })
+    }) member;
+\definition excludedIntro[j: N.Nat^][x,c: Point]: outside c -> R.Lt (Geometry.metric.distance c x) (Bounds.factor j) ->
+  \In[Point] (excluded j) x :=
+  \fun (off: _)(near: _) => Sets.unionMemberOf (forbidden j) (Metric.Ball Geometry.metric c (Bounds.factor j)) x (ballInFamily j c off) near;
+\definition safeClosed[j: N.Nat^]: Sets.IsClosedIn Ambient.topology (safe j) :=
+  Finite.openComplementClosed Ambient.topology (excluded j)
+    ((Sets.topologyLaws Ambient.topology).unionOpen (forbidden j) (\fun (V: \Pow Point)(found: _) => \block {
+      \takefrom c: \Cast[Point] ({ c: Point \where Logic.And[outside c, V = Metric.Ball Geometry.metric c (Bounds.factor j)] }) \by found \then
+      \let witness: Logic.And[outside c, V = Metric.Ball Geometry.metric c (Bounds.factor j)] :=
+        \bysub(Point, { c: Point \where Logic.And[outside c, V = Metric.Ball Geometry.metric c (Bounds.factor j)] }, c) \then
+      \return \idelim Metric.Ball Geometry.metric c (Bounds.factor j) = V \with W: \Pow Point => Sets.IsOpenIn Ambient.topology W \by {
+        base: MetricTopology.ballOpenIn Geometry.metric c (Bounds.factor j),
+        equality: sym!{\Pow Point} _ _ witness.right
+      }
+    }));
+\definition safeWithin[j: N.Nat^]: Sets.Subset (safe j) U.points :=
+  \fun (x: Point)(member: _) => Order.byContradiction (\In[Point] U.points x)
+    (\fun (off: _) => member (excludedIntro j x x off
+      (R.ltReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Geometry.metric.self x)) (Bounds.factorPositive j))));
+\definition safeGrowing[j,l: N.Nat^]: NatLe.Le j l -> Sets.Subset (safe j) (safe l) :=
+  \fun (later: _)(x: Point)(inSafe: _)(bad: _) => excludedElim l x Logic.False
+    (\fun (c: Point)(off: _)(near: _) => inSafe (excludedIntro j x c off
+      (R.ltLeTrans _ _ _ near (Limits.dyadicDecreasing l j later)))) bad;
+\definition boxRadius[j: N.Nat^]: Real.Real := Real.mul (Boxes.radius j) Plateau.two;
+\definition boxGrowing[j,l: N.Nat^]: NatLe.Le j l -> R.Le (boxRadius j) (boxRadius l) :=
+  \fun (later: _) => R.leReplace _ _ _ _ (Laws.fieldMulComm Plateau.two (Boxes.radius j)) (Laws.fieldMulComm Plateau.two (Boxes.radius l))
+    (Estimates.mulMonotone Plateau.two _ _ (Order.leOfLt _ _ Plateau.twoPositive) (Boxes.radiusGrowing j l later));
+\definition boxStrict[j: N.Nat^]: R.Lt (Boxes.radius j) (boxRadius j) :=
+  R.ltReplaceLeft _ _ _ (Algebra.mulOneRight (Boxes.radius j))
+    (Product.mulStrict (Boxes.radius j) Real.one Plateau.two (Boxes.radiusPositive j)
+      (R.ltReplaceLeft _ _ _ (Laws.addZeroRight Real.one) (Laws.ltAddLeft Real.one Real.zero Real.one Product.onePositive)));
+\module At(j: N.Nat^);
+\definition stage[j: N.Nat^]: \Pow Point := At[j := j].stage;
+\definition compact[j: N.Nat^]: CompactIn (stage j) := At[j := j].compact;
+\definition interior[j: N.Nat^]: \Pow Point := Interior.interior Ambient.topology (stage j);
+\definition insideStage[j: N.Nat^]: Sets.Subset (interior j) (stage j) := Interior.inside Ambient.topology (stage j);
+\definition stageGrowing[j,l: N.Nat^]: NatLe.Le j l -> Sets.Subset (stage j) (stage l) :=
+  \fun (later: _)(x: Point)(member: \In[Point] (stage j) x) => Logic.And[_, _]::#
+    (At[j := j].extendEnvelope l later x member.left) (safeGrowing j l later x member.right);
+\module Neighborhood(x: Point, belongs: \In[Point] U.points x);
+\module Cofinal;
+\module Complete(orders: \forall (j: N.Nat^) -> HasOrder (order j) (terms j));
