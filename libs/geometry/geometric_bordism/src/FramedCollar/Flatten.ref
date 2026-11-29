@@ -1,6 +1,5 @@
 \use Logic.either;
 \import smooth_partitions.Exponential[].Step[] \as Step;
-\import Step.Affine[a := S.neg S.one, b := speed] \as Ramp;
 \import S.Estimates[] \as Estimates;
 \import S.Algebra[] \as Algebra;
 \import R.Order[] \as Order;
@@ -11,6 +10,15 @@
 \import TimeSmooth.Operations[] \as Operations;
 \import Blocks.On[U := U, V := Interval.domain] \as Product;
 \definition domain: Open.OpenSet := Product.domain;
+\definition halfRadius: S.Real := S.mul S.half radius;
+\definition width: S.Real := S.mul S.half halfRadius;
+\definition widthPositive: R.Lt S.zero width := Estimates.halfOfPositive halfRadius (Estimates.halfOfPositive radius positive);
+\definition twoWidths: S.Real := S.add width width;
+\definition outerWithin: R.Lt twoWidths radius :=
+  R.ltReplaceLeft halfRadius twoWidths radius (sym!{{S.Real}} _ _ (Estimates.halfTwice halfRadius)) (Estimates.halfStrict radius positive);
+\definition speed: S.Real := RealLaws.fieldInv width;
+\definition speedPositive: R.Lt S.zero speed := Estimates.Product[].invPositive width widthPositive;
+\import Step.Affine[a := S.neg S.one, b := speed] \as Ramp;
 \definition threshold[t: S.Real]: S.Real := S.add (S.neg S.one) (S.mul speed t);
 \definition value[t: S.Real]: S.Real := S.mul (Step.value (threshold t)) t;
 \definition near[t: S.Real][small: R.Le (S.mul speed t) S.one]: value t = S.zero :=
@@ -23,6 +31,20 @@
   trans!{{S.Real}} _ _ _
     (congr!{{S.Real} {S.Real}} (\fun (v: S.Real) => S.mul v t) _ _ (Step.oneOn (threshold t) large))
     (RealLaws.fieldMulOneLeft t);
+\definition speedNonnegative: R.Le S.zero speed := Order.leOfLt _ _ speedPositive;
+\definition scaledWidth: S.mul speed width = S.one :=
+  RealLaws.fieldInverseNonzero width (S.Inverse[].positiveNonzero width widthPositive);
+\definition smallTime[t: S.Real][small: R.Le t width]: R.Le (S.mul speed t) S.one :=
+  R.leReplaceRight _ _ S.one scaledWidth (Estimates.mulMonotone speed t width speedNonnegative small);
+\definition atTwoWidths: threshold twoWidths = S.one :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { congr!{{S.Real} {S.Real}} (S.add (S.neg S.one)) _ _ (RealLaws.fieldMulAdd speed width width) }
+    "=" _ "by" { congr!{{S.Real} {S.Real}} (\fun (v: S.Real) => S.add (S.neg S.one) (S.add v v)) _ _ scaledWidth }
+    "=" _ "by" { RealLaws.addNegCancelLeft S.one S.one }
+  };
+\definition largeTime[t: S.Real][large: R.Le twoWidths t]: R.Le S.one (threshold t) :=
+  R.leReplaceLeft _ S.one _ atTwoWidths
+    (RealLaws.addMonotoneLeft _ _ (S.neg S.one) (Estimates.mulMonotone speed twoWidths t speedNonnegative large));
 \definition nonnegative[t: S.Real][time: R.Le S.zero t]: R.Le S.zero (value t) :=
   RealLaws.fieldMulNonnegative _ _ (Step.nonnegative (threshold t)) time;
 \definition below[t: S.Real][time: R.Le S.zero t]: R.Le (value t) t :=
@@ -79,6 +101,16 @@
           trans!{{S.Real}} _ _ _ (far (timeAt x) large)
             (congr!{{One.Index} {S.Real}} (Blocks.right x) _ _ (sym!{{One.Index}} _ _ (Fin.singletonValue i))))))
       (Blocks.recover x));
+\definition boundary[x: Open.Carrier domain][zero: timeAt x = S.zero]: parameterAt x = x :=
+  trans!{{Open.Carrier domain}} _ _ _ (onCollar x (smallTime (timeAt x)
+    (R.leReplaceLeft S.zero _ width (sym!{{S.Real}} _ _ zero) (Order.leOfLt _ _ widthPositive))))
+    (boundary_manifolds.Refinement[A := Vectors.Vector].equality domain.points (zeroSection x) x
+      (trans!{{Vectors.Vector}} _ _ _
+        (congr!{{Line.Vector} {Vectors.Vector}} (Blocks.join (Blocks.left x)) _ _
+          (\axiom:funext(Jets.zero, Blocks.right x, \fun (i: One.Index) => trans!{{S.Real}} _ _ _
+            (sym!{{S.Real}} _ _ zero)
+            (congr!{{One.Index} {S.Real}} (Blocks.right x) _ _ (sym!{{One.Index}} _ _ (Fin.singletonValue i))))))
+        (Blocks.recover x)));
 \import Calculus.Composition[U := domain, V := domain, f := parameter] \as Composition;
 \import SmoothAmbient.Derivative[] \as Partials;
 \definition regular[family: Open.Carrier domain -> FrameMaps.Map][smooth: AmbientRegularity.Regular domain family]:
@@ -94,8 +126,10 @@
   \definition backward[smooth: AmbientRegularity.Regular domain (\fun (x: Open.Carrier domain) => (field x).backward)]:
     AmbientRegularity.Regular domain (\fun (x: Open.Carrier domain) => (flattened x).backward) :=
     regular (\fun (x: Open.Carrier domain) => (field x).backward) smooth;
-  \definition atSeam[x: Open.Carrier domain][small: R.Le (S.mul speed (timeAt x)) S.one]: flattened x = field (zeroSection x) :=
-    congr!{{Open.Carrier domain} {StableIso.Isomorphism}} field _ _ (onCollar x small);
-  \definition away[x: Open.Carrier domain][large: R.Le S.one (threshold (timeAt x))]: flattened x = field x :=
-    congr!{{Open.Carrier domain} {StableIso.Isomorphism}} field _ _ (outside x large);
+  \definition atSeam[x: Open.Carrier domain][small: R.Le (timeAt x) width]: flattened x = field (zeroSection x) :=
+    congr!{{Open.Carrier domain} {StableIso.Isomorphism}} field _ _ (onCollar x (smallTime (timeAt x) small));
+  \definition away[x: Open.Carrier domain][large: R.Le twoWidths (timeAt x)]: flattened x = field x :=
+    congr!{{Open.Carrier domain} {StableIso.Isomorphism}} field _ _ (outside x (largeTime (timeAt x) large));
+  \definition atBoundary[x: Open.Carrier domain][zero: timeAt x = S.zero]: flattened x = field x :=
+    congr!{{Open.Carrier domain} {StableIso.Isomorphism}} field _ _ (boundary x zero);
 }
