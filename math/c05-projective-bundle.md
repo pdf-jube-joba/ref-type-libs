@@ -20,10 +20,12 @@ ordinary cohomology bases, the exponent-zero pullback retraction, and the
 expansion of the first power outside the basis. The complex case uses
 integral coefficients and the real case uses mod-two coefficients.
 
-The attachment lemmas lift one product cell and give finite CW type from
-a finite sequence of actual attachments. The remaining requirements are
-the construction of those sequences for projective and flag bundles,
-the full flag-bundle splitting, and the flag-bundle pullback injection.
+The finite CW construction trivializes the projected bundle over each
+characteristic disk and lifts the fiber cells as products. It keeps the
+actual attachment sequence for the next stage of a flag tower. The real
+and complex projective and flag bundles over finite CW complexes therefore
+have finite CW type. The full flag-bundle splitting and the flag-bundle
+pullback injection remain to be proved.
 
 ## Dependencies
 

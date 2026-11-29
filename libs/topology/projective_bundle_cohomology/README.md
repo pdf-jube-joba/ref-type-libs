@@ -15,7 +15,9 @@ defines its orthogonal complement in the pulled-back bundle.
 | `Complex.Flags` and `Real.Flags` | Iterated projectivizations with an ordered list of tautological lines |
 | `Incidence.BaseChange` | Maps under continuous base change, with the composition law |
 | `ProductStep` and `BoxAttachment` | Lift a base cell against a fiber cell when a trivialization over the characteristic disk is supplied |
-| `CellFiltration` | Finite CW type from a finite list of actual attachments |
+| `CellSequence.Native` and `CellSequence.fullType` | Convert a native finite CW complex to an attachment sequence and obtain finite CW type from such a sequence |
+| `Complex.Over.FiniteCW` and `Real.Over.FiniteCW` | Finite CW type of projectivizations and the attachment sequences on their total spaces |
+| `Complex.Flags.FiniteCW` and `Real.Flags.FiniteCW` | Finite CW type of flag towers by lifting the attachment sequence at every projectivization |
 | `Complex.Over.Classes.Projective` | Integral complex projective bundle comparison, pullback retraction, and relation |
 | `Real.Over.Classes.Projective` | Mod-two real projective bundle comparison, pullback retraction, and relation |
 | `Complex.Over.Classes.Naturality` and `Real.Over.Classes.Naturality` | Pullback of the tautological Euler powers |
