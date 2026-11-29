@@ -52,6 +52,8 @@ For a marked cobordism in the first factor, the product field is continuous in t
 
 After pulling back along the actual product markings, the incoming ray is negative and the outgoing ray is positive relative to the closed product orientations. The comparison uses the same positive rescaling factors as the original markings. Transport to a neat Euclidean presentation proves that multiplication by a fixed oriented right representative descends to classes in the first variable.
 
-Descent in the second variable and graded multiplication on oriented classes remain open. The second variable requires the separate normal-contraction sign `(-1)^dim(left)` when comparing both marked ends.
+For a bordism in the second factor, the actual smooth exchange map identifies each closed product presentation with the normalized marking model in cobordism-first order. If the left factor has degree `n` and the right endpoints have degree `m`, the boundary correction `(-1)^n` and the bulk exchange sign `(-1)^(n(m+1))` combine to give `(-1)^(nm)`. Graded commutativity of the wedge computes this same sign for the reference forms pulled back along the two actual end maps. The sign-adjusted continuous volume gives the prescribed incoming and outgoing rays and a neat Euclidean witness.
+
+Cartesian product is therefore well defined on both oriented quotients, with output in degree `m+n`. Its representative formula is independent of the Euclidean presentation. The multiplication laws for the oriented graded family remain open.
 
 The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
