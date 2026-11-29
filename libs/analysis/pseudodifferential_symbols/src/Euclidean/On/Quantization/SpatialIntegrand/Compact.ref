@@ -1,0 +1,69 @@
+\definition sumBound[e, g: Expression][q: N.Nat^][b, d: Tests.Nonnegative]:
+  Weighted e q K r c b -> Weighted g q K r c d ->
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: Point) ->
+    R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (section x r c (Expression::sum e g) xi))) (Real.add b d) :=
+  \fun (left: _)(right: _)(x: Position)(member: _)(xi: Point) =>
+    R.leTrans _ _ _ (Estimates.mulMonotone _ _ _ (Fourier.weightNonnegative q xi)
+      (Absolute.triangle (section x r c e xi) (section x r c g xi)))
+      (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulAdd (Fourier.weight q xi)
+        (Absolute.abs (section x r c e xi)) (Absolute.abs (section x r c g xi))))
+        (Estimates.addLe _ _ _ _ (left x member xi) (right x member xi)));
+
+\definition weighted[q: N.Nat^]: \forall (e: Expression) -> \exists ( b: Tests.Nonnegative \where Weighted e q K r c b ) :=
+  \induction (e: Expression) \return \exists ( b: Tests.Nonnegative \where Weighted e q K r c b ) \with {
+    | term: \fun (a: Symbol m)(f: Schwartz.Function) => \block {
+      \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where
+        SchwartzBounds.WeightedProduct a f q K Directions::nil Directions::nil r c b })
+        \by SchwartzBounds.estimate m a f q K compact Directions::nil Directions::nil r c \then
+      \let bound: SchwartzBounds.WeightedProduct a f q K Directions::nil Directions::nil r c b :=
+        \bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where SchwartzBounds.WeightedProduct a f q K Directions::nil Directions::nil r c v }, b) \then
+      \return Logic.existsIntro[Tests.Nonnegative, { v: Tests.Nonnegative \where Weighted (Expression::term a f) q K r c v }] b
+        (\fun (x: Position)(member: _)(xi: Point) => R.leReplaceLeft _ _ _
+          (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} (Real.mul (Fourier.weight q xi)) _ _ (termModulus a f x r c xi)))
+          (bound x member (Whole.point xi)))
+    }
+    | sum: \fun (e: Expression)(left: _)(g: Expression)(right: _) => \block {
+      \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Weighted e q K r c b }) \by left \then
+      \takefrom d: \Cast[Tests.Nonnegative] ({ d: Tests.Nonnegative \where Weighted g q K r c d }) \by right \then
+      \let total: Tests.Nonnegative := \into[Real.Real](Real.add b d, { t: Real.Real \where R.Le Real.zero t }) \by {
+        Laws.addNonnegative b d (\bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, b))
+          (\bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, d))
+      } \then
+      \return Logic.existsIntro[Tests.Nonnegative, { v: Tests.Nonnegative \where Weighted (Expression::sum e g) q K r c v }] total
+        (sumBound e g q b d (\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where Weighted e q K r c v }, b))
+          (\bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where Weighted g q K r c v }, d)))
+    }
+  };
+\import Decay.Envelope[] \as Envelope;
+\import I.Scaling[] \as Scaling;
+\definition envelope[b: Tests.Nonnegative]: I.Representatives := Scaling.scalarRepresentative b Envelope.value;
+\definition componentBound[e: Expression][b: Tests.Nonnegative][x: Position][g: I.Representatives]:
+  Weighted e Decay.degree K r c b -> \In[Point] K x ->
+  (\forall (xi: Point) -> R.Le (Product.abs (g xi)) (Absolute.abs (section x r c e xi))) ->
+  \forall (xi: Point) -> R.Le (Product.abs (g xi)) (envelope b xi) :=
+  \fun (bound: _)(member: _)(component: _) => \block {
+    \let data: Decay.Data := Decay.Data {
+      function := g,
+      coefficient := b,
+      measurable := (I.integralLaw g).integrable.left,
+      bound := \fun (xi: Point) => R.leTrans _ _ _
+        (Estimates.mulMonotone _ _ _ (Fourier.weightNonnegative Decay.degree xi) (component xi)) (bound x member xi),
+    } \then
+    \return \fun (xi: Point) => Decay.Integrable[data := data].dominated xi
+  };
+\definition Dominates[e: Expression][g: I.Representatives]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: Point) ->
+  Logic.And[
+    R.Le (Product.abs (Complex.re (section x r c e xi))) (g xi),
+    R.Le (Product.abs (Complex.im (section x r c e xi))) (g xi)];
+\definition dominated[e: Expression]: \exists ( g: I.Representatives \where Dominates e g ) := \block {
+  \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Weighted e Decay.degree K r c b }) \by weighted Decay.degree e \then
+  \let bound: Weighted e Decay.degree K r c b :=
+    \bysub(Tests.Nonnegative, { v: Tests.Nonnegative \where Weighted e Decay.degree K r c v }, b) \then
+  \return Logic.existsIntro[I.Representatives, { g: I.Representatives \where Dominates e g }] (envelope b)
+    (\fun (x: Position)(member: _)(xi: Point) => Logic.And[_, _]::#
+      (componentBound e b x (Components.realPart (section x r c e)) bound member (\fun (eta: Point) => Scalars.realAbsolute (section x r c e eta)) xi)
+      (componentBound e b x (Components.imaginaryPart (section x r c e)) bound member (\fun (eta: Point) => Scalars.imaginaryAbsolute (section x r c e eta)) xi))
+};
+\definition differentiated[e: Expression][d: Directions]:
+  \exists ( g: I.Representatives \where Dominates (iterate e d) g ) := dominated (iterate e d);

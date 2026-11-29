@@ -1,0 +1,200 @@
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import Fourier.Kernel[] \as Kernel;
+\import Complex.Prop[] \as ComplexLaws;
+\import fourier_schwartz.Phase[] \as Phase;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\import \parent.\parent.SchwartzBounds[] \as SchwartzBounds;
+\import N.Basic[].Def[] \as Nat;
+\import measure_convergence.On[A := Point, mu := Lebesgue.measure].Complex[] \as Components;
+
+\inductive Expression: \Set :=
+  | term: Symbol m -> Schwartz.Function -> Expression
+  | sum: Expression -> Expression -> Expression;
+\definition section[x: Position][r: Row][c: Column]: Expression -> Integral.Input :=
+  \induction (e: Expression) \return Integral.Input \with {
+    | term: \fun (a: Symbol m)(f: Schwartz.Function) => Integral.section (integrand m a x r c f) (Coordinates.negPoint x)
+    | sum: \fun (e: Expression)(left: Integral.Input)(g: Expression)(right: Integral.Input) => Integral.addInput left right
+  };
+\definition moment[i: Coordinate][f: Schwartz.Function]: Schwartz.Function := Schwartz.scale C.i (Schwartz.coordinate f i);
+\definition momentValue[i: Coordinate][f: Schwartz.Function][xi: Point]:
+  Schwartz.value (moment i f) xi = C.scale (xi i) (Phase.rotate (Schwartz.value f xi)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Schwartz.jetScale C.i (Schwartz.coordinate f i) Directions::nil xi }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul C.i) _ _ (Schwartz.coordinateValue f i xi) }
+    "=" _ "by" { Scalars.scaleRight (xi i) C.i (Schwartz.value f xi) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (xi i)) _ _ (Phase.rotateAsProduct (Schwartz.value f xi)) }
+  };
+\definition differentiate[i: Coordinate]: Expression -> Expression :=
+  \induction (e: Expression) \return Expression \with {
+    | term: \fun (a: Symbol m)(f: Schwartz.Function) => Expression::sum
+      (Expression::term (partialX m a i) f) (Expression::term a (moment i f))
+    | sum: \fun (e: Expression)(left: Expression)(g: Expression)(right: Expression) => Expression::sum left right
+  };
+\definition iterate[e: Expression]: Directions -> Expression :=
+  \induction (d: Directions) \return Expression \with {
+    | nil: e
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: Expression) => differentiate i previous
+  };
+
+\definition Weighted[e: Expression][q: N.Nat^][K: \Pow Point][r: Row][c: Column][b: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: Point) ->
+    R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (section x r c e xi))) b;
+\definition termModulus[a: Symbol m][f: Schwartz.Function][x: Position][r: Row][c: Column][xi: Point]:
+  Absolute.abs (section x r c (Expression::term a f) xi) =
+    Absolute.abs (C.mul (value domain a (ProductDomain.joinPoint x (Whole.point xi)) r c) (Schwartz.value f xi)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Absolute.multiplicative (integrand m a x r c f xi) (Kernel.value xi (Coordinates.negPoint x)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Absolute.abs (integrand m a x r c f xi))) _ _
+      (Kernel.modulus xi (Coordinates.negPoint x)) }
+    "=" _ "by" { Algebra.mulOneRight (Absolute.abs (integrand m a x r c f xi)) }
+  };
+\definition termEstimate[a: Symbol m][f: Schwartz.Function][p, q: N.Nat^][K: \Pow Point][r: Row][c: Column][b: Tests.Nonnegative]:
+  R.Le (Real.mul Real.half m) (Natural.natural p) ->
+  JetEstimate m a K Directions::nil Directions::nil r c b ->
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: Point) ->
+    R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (section x r c (Expression::term a f) xi)))
+      (Real.mul b (Schwartz.seminorm f (Nat.add p q) Directions::nil)) :=
+  \fun (order: _)(estimate: _)(x: Position)(member: _)(xi: Point) => \block {
+    \let nonnegative: R.Le Real.zero b := \bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, b) \then
+    \let point: FrequencyPoint := Whole.point xi \then
+    \let symbol: Complex.Complex := value domain a (ProductDomain.joinPoint x point) r c \then
+    \let orderBound: R.Le (weight (decrease m Directions::nil) xi) (Fourier.weight p xi) :=
+      R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} (\fun (s: Real.Real) => weight s xi) _ _ (decreaseZero m)))
+        (weightNaturalBound m p xi order) \then
+    \return R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} (Real.mul (Fourier.weight q xi)) _ _ (termModulus a f x r c xi)))
+      (R.leTrans _ _ _
+        (SchwartzBounds.productBound p q xi symbol (Schwartz.value f xi) b
+          (R.leTrans _ _ _ (estimate x member point) (Estimates.mulMonotone b _ _ nonnegative orderBound)))
+        (Estimates.mulMonotone b _ _ nonnegative (Schwartz.pointBound f (Nat.add p q) Directions::nil xi)))
+  };
+\module Compact(K: \Pow Point, compact: CompactIn K, r: Row, c: Column);
+
+\import Open.Analysis[] \as Analysis;
+\import Open.Smooth[] \as SmoothLocal;
+\import SmoothLocal.Operations[] \as SmoothOperations;
+\import SmoothLocal.Properties[] \as SmoothProperties;
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+\import lp_spaces.Exponential[] \as Positive;
+\import lp_spaces.On[A := Point, mu := Lebesgue.measure] \as Lp;
+\definition phase[x: Position][xi: Point]: Complex.Complex := Kernel.value x (Coordinates.negPoint xi);
+\definition phaseAgreement[x: Position][xi: Point]: Kernel.value xi (Coordinates.negPoint x) = phase x xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" { Kernel.value (Coordinates.negPoint x) xi } "by" { Kernel.symmetric xi (Coordinates.negPoint x) }
+    "=" { C.conj (Kernel.value x xi) } "by" { Kernel.negative x xi }
+    "=" { C.conj (Kernel.value xi x) } "by" { congr!{Complex.Complex Complex.Complex} C.conj _ _ (Kernel.symmetric x xi) }
+    "=" { Kernel.value (Coordinates.negPoint xi) x } "by" { sym!{Complex.Complex} _ _ (Kernel.negative xi x) }
+    "=" _ "by" { Kernel.symmetric (Coordinates.negPoint xi) x }
+  };
+\module AtFrequency(xi: Point, a: Symbol m, r: Row, c: Column, f: Schwartz.Function);
+
+\inductive Component: \Set :=
+  | real: Component
+  | imaginary: Component;
+\definition project: Component -> Complex.Complex -> Real.Real :=
+  \induction (p: Component) \return Complex.Complex -> Real.Real \with {
+    | real: Complex.re
+    | imaginary: Complex.im
+  };
+\definition representative: Component -> Integral.Input -> I.Representatives :=
+  \induction (p: Component) \return Integral.Input -> I.Representatives \with {
+    | real: Components.realPart
+    | imaginary: Components.imaginaryPart
+  };
+\definition representativeValue[g: Integral.Input][xi: Point]: \forall (p: Component) -> representative p g xi = project p (g xi) :=
+  \induction (p: Component) \return representative p g xi = project p (g xi) \with {
+    | real: \refl(Complex.re (g xi))
+    | imaginary: \refl(Complex.im (g xi))
+  };
+
+\definition realSmooth[xi: Point][r: Row][c: Column]: \forall (e: Expression) ->
+  SmoothLocal.SmoothOn U (\fun (x: Position) => Complex.re (section x r c e xi)) :=
+  \induction (e: Expression) \return SmoothLocal.SmoothOn U (\fun (x: Position) => Complex.re (section x r c e xi)) \with {
+    | term: \fun (a: Symbol m)(f: Schwartz.Function) => AtFrequency[xi := xi, a := a, r := r, c := c, f := f].real
+    | sum: \fun (e: Expression)(left: _)(g: Expression)(right: _) => SmoothOperations.addSmooth U _ _ left right
+  };
+\definition imaginarySmooth[xi: Point][r: Row][c: Column]: \forall (e: Expression) ->
+  SmoothLocal.SmoothOn U (\fun (x: Position) => Complex.im (section x r c e xi)) :=
+  \induction (e: Expression) \return SmoothLocal.SmoothOn U (\fun (x: Position) => Complex.im (section x r c e xi)) \with {
+    | term: \fun (a: Symbol m)(f: Schwartz.Function) => AtFrequency[xi := xi, a := a, r := r, c := c, f := f].imaginary
+    | sum: \fun (e: Expression)(left: _)(g: Expression)(right: _) => SmoothOperations.addSmooth U _ _ left right
+  };
+\definition componentSmooth[e: Expression][r: Row][c: Column][xi: Point]: \forall (p: Component) ->
+  SmoothLocal.SmoothOn U (\fun (x: Position) => project p (section x r c e xi)) :=
+  \induction (p: Component) \return SmoothLocal.SmoothOn U (\fun (x: Position) => project p (section x r c e xi)) \with {
+    | real: realSmooth xi r c e
+    | imaginary: imaginarySmooth xi r c e
+  };
+\definition integrated[e: Expression][r: Row][c: Column][p: Component][x: Position]: Real.Real :=
+  I.integral (representative p (section x r c e));
+\structure Neighborhood[x: Position]: \Set := {
+  points: \Pow Point,
+  radius: Positive.Positive,
+  compact: CompactIn points,
+  contains: \forall (y: Point) -> R.Lt (Coordinates.pointDistance y x) radius -> \In[Point] points y,
+};
+\module NeighborhoodAt(x: Position, rho: Real.Real, ball: Open.BallInside[U.points, x, rho]);
+\definition neighborhood[x: Position]: \exists Neighborhood x := \block {
+  \takefrom rho: \Cast[Real.Real] ({ s: Real.Real \where Open.BallInside[U.points, x, s] })
+    \by U.open x (\bysub(Point, U.points, x)) \then
+  \let ball: Open.BallInside[U.points, x, rho] := \bysub(Real.Real, { s: Real.Real \where Open.BallInside[U.points, x, s] }, rho) \then
+  \return NeighborhoodAt[x := x, rho := rho, ball := ball].value
+};
+\module Continuity(e: Expression, r: Row, c: Column, p: Component, x: Position, K: Neighborhood x);
+\definition continuous[e: Expression][r: Row][c: Column][p: Component]: Analysis.ContinuousOn U (integrated e r c p) :=
+  \fun (x: Position)(epsilon: Real.Real)(positive: _) => \block {
+    \takefrom K: Neighborhood x \by neighborhood x \then
+    \return Continuity[e := e, r := r, c := c, p := p, x := x, K := K].continuous epsilon positive
+  };
+
+\module JoinReplace(x, xi: Point, i: Coordinate, t: Real.Real);
+\import Analysis.Operations[] \as PartialOperations;
+\definition realPartial[i: Coordinate][xi: Point][r: Row][c: Column]: \forall (e: Expression) ->
+  Analysis.HasPartialDerivative U (\fun (x: Position) => Complex.re (section x r c e xi)) i
+    (\fun (x: Position) => Complex.re (section x r c (differentiate i e) xi)) :=
+  \induction (e: Expression) \return Analysis.HasPartialDerivative U (\fun (x: Position) => Complex.re (section x r c e xi)) i
+      (\fun (x: Position) => Complex.re (section x r c (differentiate i e) xi)) \with {
+    | term: \fun (a: Symbol m)(f: Schwartz.Function)(x: Position) =>
+      AtFrequency[xi := xi, a := a, r := r, c := c, f := f].TermLine[x := x, i := i].real
+    | sum: \fun (e: Expression)(left: _)(g: Expression)(right: _) => PartialOperations.addPartial U _ _ _ _ i left right
+  };
+\definition imaginaryPartial[i: Coordinate][xi: Point][r: Row][c: Column]: \forall (e: Expression) ->
+  Analysis.HasPartialDerivative U (\fun (x: Position) => Complex.im (section x r c e xi)) i
+    (\fun (x: Position) => Complex.im (section x r c (differentiate i e) xi)) :=
+  \induction (e: Expression) \return Analysis.HasPartialDerivative U (\fun (x: Position) => Complex.im (section x r c e xi)) i
+      (\fun (x: Position) => Complex.im (section x r c (differentiate i e) xi)) \with {
+    | term: \fun (a: Symbol m)(f: Schwartz.Function)(x: Position) =>
+      AtFrequency[xi := xi, a := a, r := r, c := c, f := f].TermLine[x := x, i := i].imaginary
+    | sum: \fun (e: Expression)(left: _)(g: Expression)(right: _) => PartialOperations.addPartial U _ _ _ _ i left right
+  };
+\definition pointwisePartial[i: Coordinate][xi: Point][r: Row][c: Column][e: Expression]: \forall (p: Component) ->
+  Analysis.HasPartialDerivative U (\fun (x: Position) => project p (section x r c e xi)) i
+    (\fun (x: Position) => project p (section x r c (differentiate i e) xi)) :=
+  \induction (p: Component) \return Analysis.HasPartialDerivative U (\fun (x: Position) => project p (section x r c e xi)) i
+      (\fun (x: Position) => project p (section x r c (differentiate i e) xi)) \with {
+    | real: realPartial i xi r c e
+    | imaginary: imaginaryPartial i xi r c e
+  };
+
+\module Differentiation(e: Expression, r: Row, c: Column, p: Component, x: Position, i: Coordinate, K: Neighborhood x);
+\definition partial[i: Coordinate][e: Expression][r: Row][c: Column][p: Component]:
+  Analysis.HasPartialDerivative U (integrated e r c p) i (integrated (differentiate i e) r c p) :=
+  \fun (x: Position) => \block {
+    \takefrom K: Neighborhood x \by neighborhood x \then
+    \return Differentiation[e := e, r := r, c := c, p := p, x := x, i := i, K := K].partial
+  };
+
+\definition family[e: Expression][r: Row][c: Column][p: Component][d: Directions]: Open.ScalarFunction U :=
+  integrated (iterate e d) r c p;
+\definition smooth[e: Expression][r: Row][c: Column][p: Component]:
+  SmoothLocal.SmoothOn U (integrated e r c p) :=
+  \fun (k: N.Nat^) => Logic.existsIntro[SmoothLocal.PartialFamily U,
+    { jets: SmoothLocal.PartialFamily U \where SmoothLocal.ContDiffLaws[U, integrated e r c p, k, jets] }] (family e r c p)
+    (SmoothLocal.ContDiffLaws[U, integrated e r c p, k, family e r c p] {
+      partials := SmoothLocal.PartialFamilyLaws[U, integrated e r c p, k, family e r c p] {
+        function := \refl(integrated e r c p),
+        derivative := \fun (d: Directions)(bound: _)(i: Coordinate) => partial i (iterate e d) r c p,
+      },
+      continuous := \fun (d: Directions)(bound: _) => continuous (iterate e d) r c p,
+    });

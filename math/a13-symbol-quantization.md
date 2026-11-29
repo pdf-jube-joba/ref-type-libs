@@ -20,4 +20,6 @@ The package converts A08 test functions to A06 Schwartz functions and supplies a
 
 A06 frequency polynomials multiply Schwartz functions into Schwartz functions, with quantization given by substituting \(-i\partial_j\) for \(\xi_j\). An existing symbol represented by a finite sum of frequency polynomials with smooth spatial matrix coefficients has smooth output, the corresponding higher-order differential formula on test functions, and the spatial product rule. The spatial coordinate \(x_j\) gives a concrete order-zero symbol in this family.
 
-Regularity for arbitrary spatially dependent symbols, symbol-order construction for general polynomial representations, general oscillatory amplitudes, proper support, distributional action, smoothing operators, principal-symbol uniqueness, and realization of asymptotic series remain open.
+For all symbols, finite spatial Leibniz expansions have compact-local integrable envelopes. Local mean-value estimates dominate the difference quotients, and the parameter-integral theorem gives smooth left quantization with the differentiated-integral formula at every order. A spatial derivative either differentiates the symbol or inserts \(i\xi_j\) in the Fourier integrand.
+
+Symbol-order construction for general polynomial representations, general oscillatory amplitudes, proper support, distributional action, the smoothing operator theorem, principal-symbol uniqueness, and realization of asymptotic series remain open.

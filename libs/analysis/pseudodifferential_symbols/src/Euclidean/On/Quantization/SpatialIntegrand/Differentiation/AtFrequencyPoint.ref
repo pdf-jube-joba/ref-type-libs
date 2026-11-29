@@ -1,0 +1,70 @@
+\definition raw[y: Position]: Real.Real := project p (section y r c e xi);
+\definition rawDerivative[y: Position]: Real.Real := project p (section y r c (differentiate i e) xi);
+\import Analysis.Section[U := U, f := raw, a := x, i := i] \as Section;
+\definition curve[t: Real.Real]: Real.Real := family t xi;
+\definition coefficient[t: Real.Real]: Real.Real := derivativeFamily t xi;
+\definition within[s, t: Real.Real][near: Near s]:
+  R.Lt (Real.distance t s) (Real.sub K.radius (Real.distance s (x i))) -> Near t :=
+  \fun (close: _) => R.leLtTrans (Real.distance t (x i)) (Real.add (Real.distance t s) (Real.distance s (x i))) K.radius
+    (Distance.distanceTriangle t s (x i))
+    (R.ltReplaceRight _ _ _ (trans!{Real.Real} _ _ _
+      (Laws.addComm (Real.sub K.radius (Real.distance s (x i))) (Real.distance s (x i)))
+      (Estimates.addSubCancel K.radius (Real.distance s (x i))))
+      (Laws.ltAddRight _ _ (Real.distance s (x i)) close));
+\definition agreement[t: Real.Real][near: Near t]: Section.value t = curve t :=
+  trans!{Real.Real} _ _ _ (Section.agreement t (local t near) (\refl(point t)))
+    (sym!{Real.Real} _ _ (Source.inside (local t near) xi));
+\definition derivative[t: Real.Real][near: Near t]: Derivative.HasDerivativeAt curve t (coefficient t) :=
+  DerivativeLaws.localDerivative Section.value curve t (coefficient t)
+    (Real.sub K.radius (Real.distance t (x i))) (R.ltReplaceLeft _ _ _ (Laws.subSelf (Real.distance t (x i)))
+      (Laws.ltAddRight (Real.distance t (x i)) K.radius (Real.neg (Real.distance t (x i))) near))
+    (\fun (s: Real.Real)(close: _) => agreement s (within t s near close))
+    (\idelim rawDerivative (local t near) = coefficient t
+      \with d: Real.Real => Derivative.HasDerivativeAt Section.value t d \by {
+        base: Section.derivativeAt t (local t near) (rawDerivative (local t near)) (\refl(point t))
+          (pointwisePartial i xi r c e p (local t near)),
+        equality: sym!{Real.Real} _ _ (Target.inside (local t near) xi)
+      });
+\definition boundAt[t: Real.Real][g: I.Representatives][bound: Bounds.Dominates (differentiate i e) g][near: Near t]:
+  R.Le (Product.abs (coefficient t)) (g xi) :=
+  R.leReplaceLeft _ _ _
+    (congr!{I.Representatives Real.Real} (\fun (h: I.Representatives) => Product.abs (h xi)) _ _
+      (sym!{I.Representatives} _ _ (Target.agrees (local t near))))
+    (Target.estimate g (local t near) xi bound (member t near));
+\module Interval(lo, hi: Real.Real);
+\import Real.Inverse[] \as Inverse;
+\definition reverseInverse[t: Real.Real][earlier: R.Lt t (x i)]:
+  Laws.fieldInv (Real.sub t (x i)) = Real.neg (Laws.fieldInv (Real.sub (x i) t)) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} Laws.fieldInv _ _ (sym!{Real.Real} _ _ (Algebra.negSub (x i) t)))
+    (Inverse.inverseNeg (Real.sub (x i) t) (\fun (zero: _) =>
+      Order.ltNotEq t (x i) earlier (sym!{Real.Real} _ _ (Distance.subZeroEq (x i) t zero))));
+\definition reverse[t: Real.Real][earlier: R.Lt t (x i)]: Derivative.slope curve (x i) t = Derivative.slope curve t (x i) :=
+  trans!{Real.Real} (Derivative.slope curve (x i) t)
+    (Real.mul (Real.neg (Real.sub (curve (x i)) (curve t))) (Real.neg (Laws.fieldInv (Real.sub (x i) t))))
+    (Derivative.slope curve t (x i))
+    (congr!{Real.Real Real.Real Real.Real} Real.mul
+      (Real.sub (curve t) (curve (x i))) (Real.neg (Real.sub (curve (x i)) (curve t)))
+      (Laws.fieldInv (Real.sub t (x i))) (Real.neg (Laws.fieldInv (Real.sub (x i) t)))
+      (sym!{Real.Real} _ _ (Algebra.negSub (curve (x i)) (curve t))) (reverseInverse t earlier))
+    (Laws.fieldMulNegBoth (Real.sub (curve (x i)) (curve t)) (Laws.fieldInv (Real.sub (x i) t)));
+\definition between[t, s: Real.Real][near: Near t]:
+  R.Le (Distance.min (x i) t) s -> R.Le s (Distance.max (x i) t) -> Near s :=
+  \fun (lower: _)(upper: _) => R.leLtTrans _ _ _ (Estimates.betweenDistance (x i) t s lower upper) near;
+\definition dominated[t: Real.Real][g: I.Representatives][bound: Bounds.Dominates (differentiate i e) g]:
+  Logic.Not (t = x i) -> Near t -> R.Le (Product.abs (Derivative.slope curve (x i) t)) (g xi) :=
+  \fun (different: _)(near: _) => Logic.orElim _ _ _ (Order.leTotal (x i) t)
+    (\fun (later: _) => Interval[lo := x i, hi := t].slope g bound
+      (Order.ltOfLeNotEq (x i) t later (\fun (same: _) => different (sym!{Real.Real} _ _ same)))
+      (\fun (s: Real.Real)(lower: _)(upper: _) => between t s near
+        (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Distance.minOfLe (x i) t later)) lower)
+        (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Distance.maxOfLe (x i) t later)) upper)))
+    (\fun (earlier: _) => \block {
+      \let strict: R.Lt t (x i) := Order.ltOfLeNotEq t (x i) earlier different \then
+      \return R.leReplaceLeft _ _ _
+        (congr!{Real.Real Real.Real} Product.abs _ _ (sym!{Real.Real} _ _ (reverse t strict)))
+        (Interval[lo := t, hi := x i].slope g bound strict
+          (\fun (s: Real.Real)(lower: _)(upper: _) => between t s near
+            (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Distance.minOfGe (x i) t earlier)) lower)
+            (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Distance.maxOfGe (x i) t earlier)) upper)))
+    });
