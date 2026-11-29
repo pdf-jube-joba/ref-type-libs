@@ -1,0 +1,53 @@
+\import \parent.CompactTests[] \as Compact;
+\import calculus.Maps[n := Blocks.dimension, m := Blocks.dimension] \as CalculusMaps;
+\import Indices.Tuples[A := Real.Real] \as Tuples;
+\import JointOpen.Examples[] \as Examples;
+\import JointOpen.Smooth[].Derivative[] \as JointDerivative;
+\definition blockSwap[p: JointPoint]: JointPoint := Blocks.join (Blocks.right p) (Blocks.left p);
+\definition smoothCoordinate[j: Fin.Fin Blocks.dimension]:
+  JointSmooth.SmoothOn JointOpen.whole (\fun (p: JointOpen.Carrier JointOpen.whole) => blockSwap p j) :=
+  (\induction (index: Indices.Index) \return JointSmooth.SmoothOn JointOpen.whole
+    (\fun (p: JointOpen.Carrier JointOpen.whole) => Tuples.evaluate (Blocks.right p) (Blocks.left p) index) \with {
+      | inl: \fun (i: Coordinate) => Examples.projectionSmooth JointOpen.whole (Indices.right i)
+      | inr: \fun (i: Coordinate) => Examples.projectionSmooth JointOpen.whole (Indices.left i)
+    }) (Indices.split j);
+\definition map: CalculusMaps.Map JointOpen.whole JointOpen.whole :=
+  \into[CalculusMaps.Data[JointOpen.whole, JointOpen.whole]](
+    CalculusMaps.Data[JointOpen.whole, JointOpen.whole] { apply := \fun (p: JointOpen.Carrier JointOpen.whole) => JointWhole.point (blockSwap p) },
+      CalculusMaps.Map JointOpen.whole JointOpen.whole) \by {
+        CalculusMaps.Laws[JointOpen.whole, JointOpen.whole,
+          CalculusMaps.Data[JointOpen.whole, JointOpen.whole]::# (\fun (p: JointOpen.Carrier JointOpen.whole) => JointWhole.point (blockSwap p))] {
+            smooth := smoothCoordinate
+          }
+      };
+\import CalculusMaps.Composition[U := JointOpen.whole, V := JointOpen.whole, f := map] \as Pullback;
+\definition source[h: JointTests.Test]: JointDerivative.Function JointOpen.whole :=
+  \into[JointOpen.ScalarFunction JointOpen.whole](Restriction.function JointOpen.whole h, JointDerivative.Function JointOpen.whole) \by {
+    (JointL.smoothCompactLaws h).smooth
+  };
+\definition scalar[part: Spatial.Component][p: JointPoint]: Real.Real := component (blockSwap p) part;
+\definition smooth[part: Spatial.Component]: JointBumps.IsSmooth (scalar part) := Pullback.smooth (source (Compact.test part));
+\import \parent.Window[S := Compact.frequencySupport, T := Compact.spatialSupport,
+  compactS := Compact.frequencyCompact, compactT := Compact.spatialCompact] \as Reversed;
+\import \parent.Window[S := Compact.spatialSupport, T := Compact.frequencySupport,
+  compactS := Compact.spatialCompact, compactT := Compact.frequencyCompact] \as Direct;
+\definition transfer[p: JointPoint]: JointSets.Member Direct.points (blockSwap p) -> JointSets.Member Reversed.points p :=
+  \fun (present: JointSets.Member Direct.points (blockSwap p)) => Logic.And[_, _]::#
+    (\idelim Blocks.right (blockSwap p) = Blocks.left p \with x: Point => Sets.Member Compact.frequencySupport x \by {
+      base: present.right, equality: Blocks.rightJoin (Blocks.right p) (Blocks.left p) })
+    (\idelim Blocks.left (blockSwap p) = Blocks.right p \with x: Point => Sets.Member Compact.spatialSupport x \by {
+      base: present.left, equality: Blocks.leftJoin (Blocks.right p) (Blocks.left p) });
+\definition outside[part: Spatial.Component][p: JointPoint]:
+  Logic.Not (JointSets.Member Reversed.points p) -> scalar part p = Real.zero :=
+  \fun (off: _) => trans!{Real.Real} _ _ _ (Compact.componentValue (blockSwap p) part)
+    (trans!{Real.Real} _ _ _
+      (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _
+        (Compact.outside (blockSwap p) (\fun (present: _) => off (transfer p present))))
+      (Compact.zeroComponent part));
+\definition fits[part: Spatial.Component]: JointSets.Subset (JointBumps.support (scalar part)) Reversed.points :=
+  JointSupport.supportWithinClosed JointAmbient.topology (scalar part) Reversed.points Reversed.closed (outside part);
+\definition test[part: Spatial.Component]: JointTests.Test :=
+  \into[JointL.Function](scalar part, JointTests.Test) \by {
+    JointL.SmoothCompactLaws[scalar part] { smooth := smooth part,
+      compact := JointSupport.compactSupportWithin JointAmbient.topology (scalar part) Reversed.points Reversed.compact (fits part) }
+  };
