@@ -1,0 +1,132 @@
+\import \parent.Amplitude[] \as Amplitude;
+\import Fourier.Decay[] \as Decay;
+\import Decay.Envelope[] \as Shells;
+\import Decay.WeightBounds[] \as WeightBounds;
+\import fourier_schwartz.NaturalPowers[] \as PowerLaws;
+\import N.Basic[].Def[] \as NatDef;
+\import N.Basic[].Prop[] \as Nat;
+\import N.Induction[] \as Induction;
+\import euclidean_measure.Exhaustion[n := n] \as Exhaustion;
+\import euclidean_measure.Euclidean[n := n] \as EuclideanMeasure;
+
+\definition multiplyRight[t, u, v: Real.Real]: R.Le Real.zero t -> R.Le u v -> R.Le (Real.mul u t) (Real.mul v t) :=
+  \fun (nonnegative: _)(below: _) => R.leReplace _ _ _ _ (Laws.fieldMulComm t u) (Laws.fieldMulComm t v)
+    (Estimates.mulMonotone t u v nonnegative below);
+\definition cancel[w, t, B: Real.Real]: R.Lt Real.zero w -> R.Le (Real.mul w t) (Real.mul w B) -> R.Le t B :=
+  \fun (positive: _)(below: _) => \block {
+    \let reciprocal: Real.Real := Laws.fieldInv w \then
+    \let nonzero: Logic.Not (w = Real.zero) :=
+      \fun (zero: w = Real.zero) => Order.ltNotEq Real.zero w positive (sym!{Real.Real} _ _ zero) \then
+    \let identity: \forall (s: Real.Real) -> Real.mul reciprocal (Real.mul w s) = s :=
+      \fun (s: Real.Real) => eq_reason_in!{Real.Real _
+        "=" _ "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc reciprocal w s) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v s) _ _
+          (Laws.fieldInverseNonzero w nonzero) }
+        "=" _ "by" { Laws.fieldMulOneLeft s }
+      } \then
+    \return R.leReplace _ _ _ _ (identity t) (identity B)
+      (Estimates.mulMonotone reciprocal _ _ (Order.leOfLt _ _ (Product.invPositive w positive)) below)
+  };
+\definition weightedModulus[f: Tests.Test][p: N.Nat^][y, xi: Point]: Real.Real :=
+  Real.mul (Fourier.weight p xi) (Absolute.abs (spectralTerm f y xi));
+\definition weighted[f: Tests.Test][p: N.Nat^]:
+  Sets.Subset (Bumps.support f) K ->
+  \exists (B: Tests.Nonnegative \where \forall (y, xi: Point) ->
+    R.Le (Real.mul (Fourier.weight Decay.degree xi) (weightedModulus f p y xi)) B) :=
+  \fun (within: _) => \block {
+    \let threshold: Real.Real := Real.mul Real.half m \then
+    \takefrom l: \Cast[N.Nat^] ({ p: N.Nat^ \where R.Lt threshold (Natural.natural p) }) \by Exponents.naturalAbove threshold \then
+    \let enough: R.Le threshold (Natural.natural l) :=
+      Order.leOfLt _ _ (\bysub(N.Nat^, { p: N.Nat^ \where R.Lt threshold (Natural.natural p) }, l)) \then
+    \let tail: N.Nat^ := NatDef.add Decay.degree p \then
+    \let q: N.Nat^ := NatDef.add l tail \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Amplitude.SpectralBound f q b })
+      \by Amplitude.spectralDecay f q within \then
+    \let estimate: Amplitude.SpectralBound f q B :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where Amplitude.SpectralBound f q b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where \forall (y, xi: Point) ->
+      R.Le (Real.mul (Fourier.weight Decay.degree xi) (weightedModulus f p y xi)) b }] B
+      (\fun (y, xi: Point) => \block {
+        \let w: Real.Real := Fourier.weight l xi \then
+        \let v: Real.Real := Real.mul (Fourier.weight Decay.degree xi) (weightedModulus f p y xi) \then
+        \let t: Real.Real := Absolute.abs (spectralTerm f y xi) \then
+        \let inside: Real.mul (Fourier.weight tail xi) t = v :=
+          trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.mul x t) _ _
+              (PowerLaws.addition (Fourier.weightBase xi) Decay.degree p))
+            (Laws.fieldMulAssoc (Fourier.weight Decay.degree xi) (Fourier.weight p xi) t) \then
+        \let factor: Real.mul (Fourier.weight q xi) t = Real.mul w v :=
+          eq_reason_in!{Real.Real _
+            "=" _ "by" { congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.mul x t) _ _
+              (PowerLaws.addition (Fourier.weightBase xi) l tail) }
+            "=" _ "by" { Laws.fieldMulAssoc w (Fourier.weight tail xi) t }
+            "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul w) _ _ inside }
+          } \then
+        \return cancel w v B (R.ltLeTrans _ _ _ Product.onePositive (WeightBounds.weightOne l xi))
+          (R.leReplaceRight _ _ _ (Laws.fieldMulComm B w)
+            (R.leTrans _ _ _ (R.leReplaceLeft _ _ _ factor (estimate y xi))
+              (Estimates.mulMonotone B _ _ (Exponents.baseNonnegative B) (weightNaturalBound m l xi enough))))
+      })
+  };
+\definition predicate[x: Point][k: N.Nat^]: \Prop :=
+  Sets.Member (EuclideanMeasure.points (Exhaustion.box k)) x;
+\definition envelopeAt[x: Point][t: Real.Real][B: Tests.Nonnegative]:
+  R.Le Real.zero t -> R.Le (Real.mul (Fourier.weight Decay.degree x) t) B ->
+  \forall (k: N.Nat^) -> Induction.LeastLaws[predicate x, k] -> R.Le t (Real.mul B (Shells.value x)) :=
+  \fun (nonnegative: _)(bounded: _) =>
+  \induction (k: N.Nat^) \return Induction.LeastLaws[predicate x, k] -> R.Le t (Real.mul B (Shells.value x)) \with {
+    | zero: \fun (least: Induction.LeastLaws[predicate x, N.Nat^::zero]) => \block {
+      \let inside: Sets.Member (Decay.boxes N.Nat^::zero) x :=
+        Exhaustion.boxGrowing N.Nat^::zero (N.Nat^::succ N.Nat^::zero) (Nat.zeroLe _) x least.member \then
+      \let name: Real.one = Decay.term N.Nat^::zero x :=
+        sym!{Real.Real} _ _
+          (trans!{Real.Real} _ _ _ (Decay.Term[k := N.Nat^::zero].inside x inside) (PowerLaws.one Decay.degree)) \then
+      \let contains: R.Le Real.one (Shells.value x) := R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ name) (Shells.termBelow N.Nat^::zero x) \then
+      \return R.leTrans _ B _
+        (R.leTrans _ _ _
+          (R.leReplaceLeft _ _ _ (Laws.fieldMulOneLeft t) (multiplyRight t Real.one _ nonnegative (WeightBounds.weightOne Decay.degree x)))
+          bounded)
+        (R.leReplaceLeft _ _ _ (Algebra.mulOneRight B)
+          (Estimates.mulMonotone B _ _ (Exponents.baseNonnegative B) contains))
+    }
+    | succ: \fun (k: N.Nat^)(previous: _)(least: Induction.LeastLaws[predicate x, N.Nat^::succ k]) => \block {
+      \let outside: Logic.Not (predicate x k) :=
+        \fun (member: _) => Nat.ltIrrefl k (Nat.ltOfSuccLe k k (least.least k member)) \then
+      \let q: Real.Real := Natural.power (Exhaustion.radius k) Decay.degree \then
+      \let lower: R.Le q (Fourier.weight Decay.degree x) :=
+        PowerLaws.monotone (Exhaustion.radius k) (Fourier.weightBase x) (Order.leOfLt _ _ (Exhaustion.radiusPositive k))
+          (WeightBounds.outsideRadius k x outside) Decay.degree \then
+      \let scale: R.Le (Real.mul q t) B := R.leTrans _ _ _ (multiplyRight t q _ nonnegative lower) bounded \then
+      \let recover: Real.mul (Decay.coefficient k) (Real.mul q t) = t :=
+        trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulAssoc (Decay.coefficient k) q t))
+          (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v t) _ _ (WeightBounds.coefficientCancellation k))
+            (Laws.fieldMulOneLeft t)) \then
+      \let contains: R.Le (Decay.coefficient k) (Shells.value x) :=
+        R.leReplaceLeft _ _ _ (Decay.Term[k := k].inside x least.member) (Shells.termBelow k x) \then
+      \return R.leTrans t (Real.mul (Decay.coefficient k) B) (Real.mul B (Shells.value x))
+        (R.leReplaceLeft _ _ _ recover (Estimates.mulMonotone (Decay.coefficient k) _ _ (Decay.coefficientNonnegative k) scale))
+        (R.leReplaceRight _ _ _ (Laws.fieldMulComm (Shells.value x) B)
+          (multiplyRight B (Decay.coefficient k) (Shells.value x) (Exponents.baseNonnegative B) contains))
+    }
+  };
+\definition domination[f: Tests.Test][p: N.Nat^]:
+  Sets.Subset (Bumps.support f) K -> \exists (g: I.Representatives \where
+    \forall (y, xi: Point) -> R.Le (weightedModulus f p y xi) (g xi)) :=
+  \fun (within: _) => \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where \forall (y, xi: Point) ->
+      R.Le (Real.mul (Fourier.weight Decay.degree xi) (weightedModulus f p y xi)) b }) \by weighted f p within \then
+    \let estimate: \forall (y, xi: Point) ->
+      R.Le (Real.mul (Fourier.weight Decay.degree xi) (weightedModulus f p y xi)) B :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where \forall (y, xi: Point) ->
+        R.Le (Real.mul (Fourier.weight Decay.degree xi) (weightedModulus f p y xi)) b }, B) \then
+    \return Logic.existsIntro[I.Representatives, { g: I.Representatives \where
+      \forall (y, xi: Point) -> R.Le (weightedModulus f p y xi) (g xi) }] (Scaling.scalarRepresentative B Shells.value)
+      (\fun (y, xi: Point) => \block {
+        \takefrom k: Induction.LeastValue (predicate xi) \by Induction.leastExists (predicate xi) (Exhaustion.covers xi) \then
+        \return envelopeAt xi (weightedModulus f p y xi) B
+          (Laws.fieldMulNonnegative _ _ (Fourier.weightNonnegative p xi) (Absolute.nonnegative _))
+          (estimate y xi) k
+          (\bysub(N.Nat^, { j: N.Nat^ \where Induction.LeastLaws[predicate xi, j] }, k))
+      })
+  };

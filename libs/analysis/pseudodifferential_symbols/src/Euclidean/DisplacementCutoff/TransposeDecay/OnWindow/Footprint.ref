@@ -1,0 +1,61 @@
+\import \parent.\parent.\parent.Relation[S := strip, closed := stripClosed,
+  contained := \fun (p: JointPoint)(present: JointSets.Member strip p) => present] \as Strip;
+\import Transform.Identities[] \as TransformLaws;
+\import Complex.Prop[] \as ComplexLaws;
+\definition points: \Pow Point := Strip.inputWindow K;
+\definition pointsCompact: Sets.IsCompactIn Ambient.topology points := Strip.inputCompact K compact;
+\definition connects[x, y: Point]: Sets.Member K x -> Sets.Member displacementSupport (Coordinates.subPoint x y) ->
+  Sets.Member points y :=
+  \fun (xIn: _)(bIn: _) => \idelim Blocks.right (Blocks.join x y) = y
+    \with v: Point => Sets.Member points v \by {
+      base: Maps.imageMember Blocks.right (First.restriction strip K) (Blocks.join x y)
+        (Logic.And[_, _]::#
+          (\idelim Coordinates.subPoint x y = difference (Blocks.join x y)
+            \with z: Point => Sets.Member displacementSupport z \by {
+              base: bIn, equality: sym!{Point} _ _ (Difference.differenceJoin x y)
+            })
+          (\idelim x = Blocks.left (Blocks.join x y) \with u: Point => Sets.Member K u \by {
+            base: xIn, equality: sym!{Point} _ _ (Blocks.leftJoin x y)
+          })),
+      equality: Blocks.rightJoin x y
+    };
+\definition cutoffOutside[f: Tests.Test][x, y: Point]:
+  Sets.Subset (Bumps.support f) K -> Logic.Not (Sets.Member points y) ->
+  Real.mul (b (Coordinates.subPoint x y)) (f x) = Real.zero :=
+  \fun (within: _)(absent: _) => Logic.orElim (Sets.Member K x) (Logic.Not (Sets.Member K x))
+    (Real.mul (b (Coordinates.subPoint x y)) (f x) = Real.zero)
+    (Classical.excludedMiddle (Sets.Member K x))
+    (\fun (present: _) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (f x)) _ _
+        (Support.zeroOutsideSupport Ambient.topology b (Coordinates.subPoint x y)
+          (\fun (bIn: _) => absent (connects x y present bIn))))
+      (Laws.fieldMulZeroLeft (f x)))
+    (\fun (off: _) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.mul (b (Coordinates.subPoint x y))) _ _
+        (Support.zeroOutsideSupport Ambient.topology f x (\fun (member: _) => off (within x member))))
+      (Laws.fieldMulZeroRight (b (Coordinates.subPoint x y))));
+\definition componentOutside[f: Tests.Test][x, y, xi: Point][part: Spatial.Component]:
+  Sets.Subset (Bumps.support f) K -> Logic.Not (Sets.Member points y) ->
+  test f y xi part x = Real.zero :=
+  \fun (within: _)(absent: _) => eq_reason_in!{Real.Real _
+    "=" _ "by" { testValue f x y xi part }
+    "=" _ "by" { congr!{Real.Real Real.Real}
+      (Real.mul (Spatial.project part (\root.Euclidean[n := n, rows := rows, columns := columns].value
+        WholeDomain.domain a (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c)))
+      _ _ (cutoffOutside f x y within absent) }
+    "=" _ "by" { Laws.fieldMulZeroRight _ }
+  };
+\definition spectralOutside[f: Tests.Test][y, xi: Point]:
+  Sets.Subset (Bumps.support f) K -> Logic.Not (Sets.Member points y) -> spectralTerm f y xi = C.zero :=
+  \fun (within: _)(absent: _) => eq_reason_in!{Complex.Complex _
+    "=" { C.mul (Kernel.value y xi) (Transform.function Schwartz.zero (Coordinates.negPoint xi)) } "by" {
+      congr!{Complex.Complex Complex.Complex} (C.mul (Kernel.value y xi)) _ _
+        (TransformLaws.pointwise (fiber f y xi) Schwartz.zero
+          (\fun (x: Point) => ComplexLaws.ext _ _
+            (componentOutside f x y xi Spatial.Component::real within absent)
+            (componentOutside f x y xi Spatial.Component::imaginary within absent)) (Coordinates.negPoint xi))
+    }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (Kernel.value y xi)) _ _
+      (TransformLaws.zero (Coordinates.negPoint xi)) }
+    "=" _ "by" { ComplexLaws.mulZeroRight (Kernel.value y xi) }
+  };

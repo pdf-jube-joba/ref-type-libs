@@ -1,0 +1,74 @@
+\import Tests.Regular[] \as Regular;
+\import Fourier.Integrability[] \as Integrability;
+\import Fourier.Transform[].Preservation[] \as Preservation;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+\import I.Absolute[] \as Abs;
+\import I.Scaling[] \as Scaling;
+\import I.Linear[] \as Linear;
+\import std.Logic[].Classical[] \as Classical;
+\import Real.Distance[] \as Distance;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\definition compactSet: Regular.CompactSet := \into[\Pow Point](K, Regular.CompactSet) \by { compact };
+\definition indicator: I.Representatives := Regular.indicator compactSet;
+\definition volume: Real.Real := I.integral indicator;
+\definition inside[x: Point]: Sets.Member K x -> indicator x = Real.one :=
+  \fun (member: _) => trans!{Real.Real} _ (Real.mul Real.one (indicator x)) _
+    (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (indicator x))) (Regular.inside compactSet (\fun (z: Point) => Real.one) x member);
+\definition outside[x: Point]: Logic.Not (Sets.Member K x) -> indicator x = Real.zero :=
+  \fun (absent: _) => trans!{Real.Real} _ (Real.mul Real.one (indicator x)) _
+    (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (indicator x))) (Regular.outside compactSet (\fun (z: Point) => Real.one) x absent);
+\definition envelope[u: Real.Real]: I.Representatives := Scaling.scalarRepresentative u indicator;
+\definition absolute[f: Tests.Test]: I.Representatives := Abs.representative (Integrability.representative (Inputs.schwartz f));
+\definition scalarL1[f: Tests.Test][u: Real.Real]:
+  Sets.Subset (Bumps.support f) K -> (\forall (x: Point) -> R.Le (Product.abs (f x)) u) ->
+  R.Le (I.integral (absolute f)) (Real.mul u volume) :=
+  \fun (supported: _)(bound: _) => R.leReplaceRight _ _ _ (Scaling.integralScalar u indicator)
+    (Abs.integralMono (absolute f) (envelope u) (\fun (x: Point) =>
+      Logic.orElim (Sets.Member K x) (Logic.Not (Sets.Member K x)) (R.Le (absolute f x) (envelope u x))
+        (Classical.excludedMiddle (Sets.Member K x))
+        (\fun (member: _) => R.leReplaceRight _ _ _
+          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (Real.mul u) _ _ (inside x member)) (Algebra.mulOneRight u))) (bound x))
+        (\fun (absent: _) => R.leReplace _ _ _ _
+          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} Product.abs _ _
+              (Support.zeroOutsideSupport Ambient.topology f x (\fun (member: _) => absent (supported x member))))
+            (Distance.distanceSelf Real.zero)))
+          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (Real.mul u) _ _ (outside x absent)) (Laws.fieldMulZeroRight u)))
+          (R.leRefl Real.zero))));
+\definition complexTest[f, g: Tests.Test]: Schwartz.Function := Schwartz.Function {
+  real := Inputs.schwartz f, imaginary := Inputs.schwartz g,
+};
+\definition spectrumBound[f, g: Tests.Test][u, v: Real.Real][eta: Point]:
+  Sets.Subset (Bumps.support f) K -> Sets.Subset (Bumps.support g) K ->
+  (\forall (x: Point) -> R.Le (Product.abs (f x)) u) -> (\forall (x: Point) -> R.Le (Product.abs (g x)) v) ->
+  R.Le (Absolute.abs (Transform.function (complexTest f g) eta))
+    (Real.add (Real.mul (Real.add u v) volume) (Real.mul (Real.add u v) volume)) :=
+  \fun (left: _)(right: _)(re: _)(im: _) => \block {
+    \let h: Schwartz.Function := complexTest f g \then
+    \let mass: R.Le (I.integral (Preservation.dominator h)) (Real.mul (Real.add u v) volume) :=
+      R.leReplace _ _ _ _ (sym!{Real.Real} _ _ (Linear.integralAdd (absolute f) (absolute g)))
+        (sym!{Real.Real} _ _ (Algebra.mulAddRight u v volume))
+        (Estimates.addLe _ _ _ _ (scalarL1 f u left re) (scalarL1 g v right im)) \then
+    \return R.leTrans _ _ _ (Scalars.absComponents (Transform.function h eta))
+      (Estimates.addLe _ _ _ _
+        (R.leTrans _ _ _ (Preservation.uniformReal h eta) mass)
+        (R.leTrans _ _ _ (Preservation.uniformImaginary h eta) mass))
+  };
+\definition indicatorNonnegative[x: Point]: R.Le Real.zero (indicator x) :=
+  Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member K x))
+    (\fun (member: _) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (inside x member)) Laws.oneNonnegative)
+    (\fun (absent: _) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (outside x absent)) (R.leRefl Real.zero));
+\definition volumeNonnegative: R.Le Real.zero volume :=
+  Abs.integralNonnegative indicator volume indicatorNonnegative (I.integralLaw indicator);
+\module Growth;
+\module Elliptic;
+\module Amplitude;
+\module Footprint;
+\module Envelope;
+\import Real.Sequence[] \as Sequence;
+\import Fourier.Integral[] \as FourierIntegral;
+\module CutoffError(cutoff: N.Nat^ -> FourierIntegral.Bounded,
+  pointwise: \forall (xi: Point) -> Sequence.Converges (\fun (k: N.Nat^) => (cutoff k).function xi) Real.one);

@@ -1,0 +1,87 @@
+\import Tests.JetBounds[] \as TestJets;
+\definition Family: \Set := Point -> Point -> Tests.Test;
+\definition pointBound[g: Family][d: Directions][B: Tests.Nonnegative]: \Prop :=
+  \forall (y, xi, x: Point) -> R.Le (Product.abs (TestOps.jet d (g y xi) x)) (Real.mul B (weight m xi));
+\definition JetBound[g: Family][d: Directions]: \Prop := \exists (B: Tests.Nonnegative \where pointBound g d B);
+\structure Controlled[g: Family]: \Prop := {
+  support: \forall (y, xi: Point) -> Sets.Subset (Bumps.support (g y xi)) K,
+  jets: \forall (d: Directions) -> JetBound g d,
+};
+\definition positiveWeight[xi: Point]: R.Le Real.zero (weight m xi) := Order.leOfLt _ _ (weightPositive m xi);
+\definition total[B, C: Tests.Nonnegative]: Tests.Nonnegative :=
+  \into[Real.Real](Real.add B C, Tests.Nonnegative) \by {
+    Laws.addNonnegative B C (Exponents.baseNonnegative B) (Exponents.baseNonnegative C)
+  };
+\definition times[t: Real.Real][B: Tests.Nonnegative]: Tests.Nonnegative :=
+  \into[Real.Real](Real.mul (Product.abs t) B, Tests.Nonnegative) \by {
+    Laws.fieldMulNonnegative _ _ (Product.absNonnegative t) (Exponents.baseNonnegative B)
+  };
+\definition add[g, h: Family]: Family := \fun (y, xi: Point) => TestOps.add (g y xi) (h y xi);
+\definition scale[t: Real.Real][g: Family]: Family := \fun (y, xi: Point) => TestOps.scale t (g y xi);
+\definition partial[g: Family][i: Coordinate]: Family := \fun (y, xi: Point) => TestOps.partial (g y xi) i;
+\definition addBound[g, h: Family][d: Directions]: JetBound g d -> JetBound h d -> JetBound (add g h) d :=
+  \fun (L: JetBound g d)(R0: JetBound h d) => \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where pointBound g d b }) \by L \then
+    \takefrom C: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where pointBound h d b }) \by R0 \then
+    \let left: pointBound g d B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound g d b }, B) \then
+    \let right: pointBound h d C := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound h d b }, C) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound (add g h) d b }] (total B C)
+      (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
+        (sym!{Real.Real} _ _ (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _
+          (TestOps.jetAdd d (g y xi) (h y xi))))
+        (sym!{Real.Real} _ _ (Algebra.mulAddRight B C (weight m xi)))
+        (R.leTrans _ _ _
+          (Products.triangle (TestOps.jet d (g y xi) x) (TestOps.jet d (h y xi) x))
+          (Estimates.addLe _ _ _ _ (left y xi x) (right y xi x))))
+  };
+\definition scaleBound[t: Real.Real][g: Family][d: Directions]: JetBound g d -> JetBound (scale t g) d :=
+  \fun (given: JetBound g d) => \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where pointBound g d b }) \by given \then
+    \let own: pointBound g d B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound g d b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound (scale t g) d b }] (times t B)
+      (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
+        (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+          (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _
+            (TestOps.jetScale d t (g y xi)))
+          (Product.absProduct t (TestOps.jet d (g y xi) x))))
+        (sym!{Real.Real} _ _ (Laws.fieldMulAssoc (Product.abs t) B (weight m xi)))
+        (Estimates.mulMonotone (Product.abs t) _ _ (Product.absNonnegative t) (own y xi x)))
+  };
+\definition partialBound[g: Family][i: Coordinate][d: Directions]:
+  JetBound g (Directions::cons i d) -> JetBound (partial g i) d :=
+  \fun (given: _) => \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where pointBound g (Directions::cons i d) b }) \by given \then
+    \let own: pointBound g (Directions::cons i d) B :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound g (Directions::cons i d) b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound (partial g i) d b }] B
+      (\fun (y, xi, x: Point) => R.leReplaceLeft _ _ _
+        (congr!{Tests.Test Real.Real} (\fun (f: Tests.Test) => Product.abs (f x)) _ _ (TestJets.jetPartialCommute d (g y xi) i))
+        (own y xi x))
+  };
+\definition sum[g, h: Family]: Controlled[g] -> Controlled[h] -> Controlled[add g h] :=
+  \fun (left: Controlled[g])(right: Controlled[h]) => Controlled[add g h] {
+    support := \fun (y, xi: Point) => TestOps.addSupport (g y xi) (h y xi) K
+      (Sets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff K compact) (left.support y xi) (right.support y xi),
+    jets := \fun (d: Directions) => addBound g h d (left.jets d) (right.jets d),
+  };
+\definition scaled[t: Real.Real][g: Family]: Controlled[g] -> Controlled[scale t g] :=
+  \fun (law: Controlled[g]) => Controlled[scale t g] {
+    support := \fun (y, xi: Point) => Sets.subsetTrans _ _ _ (TestOps.scaleSupport t (g y xi)) (law.support y xi),
+    jets := \fun (d: Directions) => scaleBound t g d (law.jets d),
+  };
+\definition differentiated[g: Family][i: Coordinate]: Controlled[g] -> Controlled[partial g i] :=
+  \fun (law: Controlled[g]) => Controlled[partial g i] {
+    support := \fun (y, xi: Point) => Sets.subsetTrans _ _ _ (TestOps.partialSupport (g y xi) i) (law.support y xi),
+    jets := \fun (d: Directions) => partialBound g i d (law.jets (Directions::cons i d)),
+  };
+\definition zero: Family := \fun (y, xi: Point) => TestOps.zero;
+\definition zeroControlled: Controlled[zero] := Controlled[zero] {
+  support := \fun (y, xi, x: Point)(inside: _) => Logic.falseElim (Sets.Member K x) (TestOps.zeroSupport x inside),
+  jets := \fun (d: Directions) => Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where pointBound zero d b }]
+    (\into[Real.Real](Real.zero, Tests.Nonnegative) \by { R.leRefl Real.zero })
+    (\fun (y, xi, x: Point) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} Product.abs _ _ (congr!{Tests.Test Real.Real} (\fun (v: Tests.Test) => v x) _ _ (TestOps.jetZero d)))
+        (Distance.distanceSelf Real.zero)))
+      (sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (weight m xi))) (R.leRefl Real.zero)),
+};
