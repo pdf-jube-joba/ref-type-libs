@@ -135,6 +135,42 @@ descends the family from the cylinder to its pointed quotient and
 identifies its final map after passage to the universal Thom space with
 the reindexed T02 rank step on the suspended old normal Thom space.
 
+## One-coordinate ambient stabilization
+
+[NormalMap](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap.ref)
+lifts the chosen old sphere collapse to the normal Thom space. Its
+ambient collapse is the basepoint on and outside the enclosing sphere.
+Postcomposition to the universal Thom space recovers the chosen T03
+sphere map.
+
+[BoxEndpoint](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/BoxEndpoint.ref)
+uses G06's product formula on the old enclosing disk times the unit line
+interval. The product is the basepoint if the horizontal coordinate is
+on or outside the old enclosure, or if the line coordinate has squared
+value at least one. On the reidentified source cylinder the product
+equals the suspended old normal collapse followed by the radial normal
+Thom map, on disk classes and at the basepoint.
+[Suspended](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/BoxEndpoint/Suspended.ref)
+
+On the cylinder boundary the radial coefficient of the source
+homeomorphism is at least one half. Choose a common round enclosing
+radius at least twice the old enclosing radius and twice the line
+radius. Linear interpolation of the physical evaluation positions
+keeps the disk-cylinder side outside the old tube and the ends in the
+collapsed part of the line. It gives a based homotopy from the common
+round evaluation to the product evaluation with their stated endpoint
+values.
+[Round comparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/BoxEndpoint/Round/Comparison.ref)
+
+Concatenating the G06 ambient comparison, this enclosure homotopy,
+and the normal radial-to-rank homotopy compares the chosen padded
+collapse map to the reindexed T02 rank step of the suspended chosen
+old collapse. The source identification moves the suspension
+coordinate to the appended G06 line. The endpoint law uses the
+suspension of the original universal sphere map.
+[RankEndpoint](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/BoxEndpoint/Suspended/RankEndpoint.ref)
+and [BoxEndpoint.oneCoordinate](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/BoxEndpoint.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -144,15 +180,6 @@ the reindexed T02 rank step on the suspended old normal Thom space.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Compare the ambient product collapse evaluated on the common round
-  enclosure with its evaluation on the old enclosing disk times the
-  unit line interval. Under `Product` this requires a based comparison
-  from the common-radius radial representative to the separately
-  scaled product representative. Identify the latter with the
-  suspension of the old sphere-to-normal-Thom collapse followed by
-  the radial normal Thom map, including the exterior and collapsed
-  boundary cases. This connects `AmbientComparison` to the normal
-  rank-step homotopy.
 - To compare different embeddings of the same manifold, place them in a
   common stabilized ambient space, compare the normal classifiers and
   tubular collapses along an embedding family, and identify the stabilized
