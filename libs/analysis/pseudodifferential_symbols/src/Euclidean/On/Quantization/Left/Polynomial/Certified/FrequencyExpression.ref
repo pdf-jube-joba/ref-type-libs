@@ -1,0 +1,56 @@
+\definition degree: P.Expression -> Real.Real := \induction (p: P.Expression) \return Real.Real \with {
+  | constant: \fun (a: Real.Real) => Real.zero
+  | add: \fun (p: P.Expression)(d: Real.Real)(q: P.Expression)(e: Real.Real) => Distance.max d e
+  | scale: \fun (a: Real.Real)(p: P.Expression)(d: Real.Real) => d
+  | coordinate: \fun (i: Coordinate)(p: P.Expression)(d: Real.Real) => Real.add Real.one d
+};
+\definition constant[a: Real.Real]: Symbol Real.zero :=
+  Examples.constantSymbol (\fun (r: Row)(c: Column) => C.ofReal a);
+\definition scale[a,m: Real.Real][f: Symbol m]: Symbol m :=
+  \into[Amplitude](Products.multiply (constant a) f, Symbol m) \by {
+    \idelim Real.add Real.zero m = m \with s: Real.Real => HasOrder s (Products.multiply (constant a) f) \by {
+      base: Products.order Real.zero m (constant a) f,
+      equality: Laws.addZeroLeft m
+    }
+  };
+\definition symbol: \forall (p: P.Expression) -> Symbol (degree p) :=
+  \induction (p: P.Expression) \return Symbol (degree p) \with {
+    | constant: constant
+    | add: \fun (p: P.Expression)(a: Symbol (degree p))(q: P.Expression)(b: Symbol (degree q)) =>
+      SymbolOps.sumMax (degree p) (degree q) a b
+    | scale: \fun (a: Real.Real)(p: P.Expression)(b: Symbol (degree p)) => scale a (degree p) b
+    | coordinate: \fun (i: Coordinate)(p: P.Expression)(b: Symbol (degree p)) =>
+      Products.symbol Real.one (degree p) Examples.FrequencyCoordinate[j := i].symbol b
+  };
+\definition pointwise[x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  \forall (p: P.Expression) -> value domain (symbol p) (ProductDomain.joinPoint x xi) r c = C.ofReal (Fourier.value (P.function p) xi) :=
+  \induction (p: P.Expression) \return value domain (symbol p) (ProductDomain.joinPoint x xi) r c = C.ofReal (Fourier.value (P.function p) xi) \with {
+    | constant: \fun (a: Real.Real) =>
+      Examples.constantValue (\fun (r0: Row)(c0: Column) => C.ofReal a) (ProductDomain.joinPoint x xi) r c
+    | add: \fun (p: P.Expression)(a: _)(q: P.Expression)(b: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { addValue (symbol p) (symbol q) (ProductDomain.joinPoint x xi) r c }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ a b }
+      "=" _ "by" { ComplexLaws.ext
+        (C.add (C.ofReal (Fourier.value (P.function p) xi)) (C.ofReal (Fourier.value (P.function q) xi)))
+        (C.ofReal (Fourier.value (P.function (P.Expression::add p q)) xi))
+        (\refl(Real.add (Fourier.value (P.function p) xi) (Fourier.value (P.function q) xi))) (Laws.addZeroRight Real.zero) }
+    }
+    | scale: \fun (a: Real.Real)(p: P.Expression)(b: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { Products.pointwise (constant a) (symbol p) (ProductDomain.joinPoint x xi) r c }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _
+        (Examples.constantValue (\fun (r0: Row)(c0: Column) => C.ofReal a) (ProductDomain.joinPoint x xi) r c) b }
+      "=" _ "by" { Scalars.realProduct a (C.ofReal (Fourier.value (P.function p) xi)) }
+      "=" _ "by" { ComplexLaws.ext (C.scale a (C.ofReal (Fourier.value (P.function p) xi)))
+        (C.ofReal (Fourier.value (P.function (P.Expression::scale a p)) xi))
+        (\refl(Real.mul a (Fourier.value (P.function p) xi))) (Laws.fieldMulZeroRight a) }
+    }
+    | coordinate: \fun (i: Coordinate)(p: P.Expression)(b: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { Products.pointwise Examples.FrequencyCoordinate[j := i].symbol (symbol p) (ProductDomain.joinPoint x xi) r c }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _
+        (Examples.FrequencyCoordinate[j := i].coordinateValue x xi r c) b }
+      "=" _ "by" { Scalars.realProduct (xi i) (C.ofReal (Fourier.value (P.function p) xi)) }
+      "=" _ "by" { ComplexLaws.ext (C.scale (xi i) (C.ofReal (Fourier.value (P.function p) xi)))
+        (C.ofReal (Fourier.value (P.function (P.Expression::coordinate i p)) xi))
+        (\refl(Real.mul (xi i) (Fourier.value (P.function p) xi))) (Laws.fieldMulZeroRight (xi i)) }
+    }
+  };
