@@ -82,4 +82,6 @@ A global constructor takes stabilized frame fields on the two open side compleme
 
 At each retained end the old marking factors through the corresponding open side. The differential of its inclusion into the glued manifold takes the old marked tangents to the new marked tangents and preserves strict inward normals. Applying the glued frame to the transported outward-first splitting gives the old frame evaluation with the same stabilization coordinates.
 
-Comparison of stable tangent and normal framings and the framed bordism relation and quotient remain open.
+The geometric composition packages the compact glued manifold, its actual marking, the smooth stabilized frame and the retained endpoint laws. Its input class supplies smooth frames on the two open side complements and the signed collar with the checked pullback trace conditions. The endpoint reference uses a stabilized frame on the marked object and a separate line. The outward coordinate is reflected at an incoming marking and kept at an outgoing marking. Reversing any compact marked framed witness swaps its markings and reflects this output line. This preserves smoothness and changes the endpoint signs.
+
+Identity and transitivity of a fixed-presentation framed bordism relation, its quotient, and comparison of stable tangent and normal framings remain open.
