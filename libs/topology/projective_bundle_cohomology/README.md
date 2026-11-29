@@ -13,6 +13,7 @@ defines its orthogonal complement in the pulled-back bundle.
 | `Projectors.Over.Complement.Split` | Bundle isomorphism between the pulled-back projector image and the sum of the tautological line and its orthogonal complement |
 | `Complex.Over.Complement` and `Real.Over.Complement` | Classifying map of the rank-reduced complement |
 | `Complex.Flags` and `Real.Flags` | Iterated projectivizations with an ordered list of tautological lines |
+| `Complex.Flags.Splitting` and `Real.Flags.Splitting` | Indexed line bundles and the orthogonal decomposition of the pulled-back projector |
 | `Incidence.BaseChange` | Maps under continuous base change, with the composition law |
 | `ProductStep` and `BoxAttachment` | Lift a base cell against a fiber cell when a trivialization over the characteristic disk is supplied |
 | `CellSequence.Native` and `CellSequence.fullType` | Convert a native finite CW complex to an attachment sequence and obtain finite CW type from such a sequence |
@@ -21,7 +22,7 @@ defines its orthogonal complement in the pulled-back bundle.
 | `Complex.Flags.Cohomology` and `Real.Flags.Cohomology` | Injectivity of pullback along the flag projection over compact bases |
 | `Complex.Over.Classes.Projective` | Integral complex projective bundle comparison, pullback retraction, and relation |
 | `Real.Over.Classes.Projective` | Mod-two real projective bundle comparison, pullback retraction, and relation |
-| `Complex.Over.Classes.Naturality` and `Real.Over.Classes.Naturality` | Pullback of the tautological Euler powers |
+| `Complex.Over.Classes.Naturality` and `Real.Over.Classes.Naturality` | Naturality of tautological Euler powers and of the relative comparison |
 
 For a complex bundle of rank \(r>0\) over a finite CW complex, the
 comparison sends the summand indexed by \(i\) to the cup product of its
@@ -38,6 +39,11 @@ The exponent-zero retraction also applies over compact bases. A finite
 subcover of the bundle charts makes the comparison available at every
 projective stage, and cohomological functoriality gives injectivity along
 the whole flag projection.
+
+Over the flag space, the continuous rank-one projectors give the line
+bundles and sum to the pulled-back projector with pairwise orthogonal
+ranges. The explicit isomorphism with the iterated external direct sum
+remains open.
 
 Run the package checker from the repository root.
 

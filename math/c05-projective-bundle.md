@@ -19,6 +19,8 @@ finite-family Leray–Hirsch comparison from C11. They give the relative and
 ordinary cohomology bases, the exponent-zero pullback retraction, and the
 expansion of the first power outside the basis. The complex case uses
 integral coefficients and the real case uses mod-two coefficients.
+The comparison commutes with pullback along maps of pairs. The
+projective base-change maps compose.
 
 The finite CW construction trivializes the projected bundle over each
 characteristic disk and lifts the fiber cells as products. It keeps the
@@ -26,11 +28,17 @@ actual attachment sequence for the next stage of a flag tower. The real
 and complex projective and flag bundles over finite CW complexes therefore
 have finite CW type.
 
-The flag projections induce injections on integral complex and mod-two
-real cohomology over compact bases. Each stage uses the exponent-zero
-retraction of the comparison over a finite subcover, and the tower uses
-functoriality of pullback. The full iterated bundle isomorphism with the
-direct sum of line bundles remains to be proved.
+The complex flag projection induces an injection on integral cohomology
+over compact bases. The real flag projection does so with mod-two
+coefficients. Each stage uses the exponent-zero retraction of the
+comparison over a finite subcover, and the tower uses functoriality of
+pullback.
+
+The indexed rank-one projector families give line bundles over the flag
+space. Their ranges are pairwise orthogonal, and their projectors sum to
+the pulled-back projector. Each projective step gives an isomorphism
+with the sum of its tautological line and its complement. An explicit
+bundle isomorphism with the iterated external direct sum remains open.
 
 ## Dependencies
 
