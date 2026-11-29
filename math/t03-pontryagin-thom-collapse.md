@@ -309,6 +309,33 @@ class of that graph plane and the same lifted vector.
 [Classifier](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Collar/Classifier.ref)
 [Universal](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/Collapse/Universal.ref)
 
+## Finite collar coordinate comparison
+
+The isometry `(w,a) ↦ (a,w)` moves the time coordinate from
+the trailing position of the T02 ambient step to the leading
+position of the graph. This acts on the entire finite universal
+Thom stage by conjugating the projector and applying the isometry to
+the disk vector. The map preserves the fiber norm and sphere, so it
+descends to a pointed map on the quotient.
+[LastCoordinate](../libs/topology/pontryagin_thom_collapse/src/LastCoordinate.ref)
+[OrthogonalThom](../libs/topology/pontryagin_thom_collapse/src/OrthogonalThom.ref)
+
+After this permutation, the T02 ambient step has projector
+`(a,w) ↦ (0,Pw)` and takes a disk vector `v` to `(0,v)`.
+These are the actual graph projector and lifted normal vector at a
+closed collar. The two descriptions agree on the finite Thom classes
+of the lifted disks and on the basepoint, hence on the entire spatial
+normal Thom space.
+[LastCoordinate.Thom](../libs/topology/pontryagin_thom_collapse/src/LastCoordinate/Thom.ref)
+[CoordinateOrder](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Using/AtLevel/Agrees/CoordinateOrder.ref)
+
+The common spatial source sphere stays fixed during this target
+coordinate change. At the matched width and enclosure, the
+closed-collar graph family gives a based homotopy between the two
+straight common-slice collapse maps followed by T02 ambient padding
+and the target permutation.
+[Align.Comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -318,16 +345,13 @@ class of that graph plane and the same lifted vector.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Identify the leading zero time coordinate in the collar Thom map
-  with the T02 ambient map, including the change from trailing to
-  leading coordinates on the entire finite universal Thom stage.
 - Compare the actual common spatial endpoints with the original
   chosen collapses after iterating one-coordinate stabilization.
   The left slice uses a trailing zero block and the right slice uses
   a leading zero block. Check the block permutations on the source
   spheres and target rank steps, including their orientation effect.
-  These comparisons are needed to conclude stable embedding
-  independence.
+  This requires relating those permuted rank steps to the finite target
+  comparison above before passing to stable classes.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct

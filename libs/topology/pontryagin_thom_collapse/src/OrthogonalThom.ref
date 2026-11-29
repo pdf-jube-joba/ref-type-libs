@@ -1,0 +1,89 @@
+\import std.Data[].Nat[] \as N;
+\import std.Data[].FinSet[] \as Fin;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\use Eq.eq_reason_in;
+\import std.Logic[].Proposition[] \as Logic;
+\import real.Analysis[] \as R;
+\import hermitian_frames.Hermitian[] \as H;
+\import H.Real[] \as RealHermitian;
+\import H.Over[K := R.Real, field := R.Algebra[].field, scalar := RealHermitian.scalar, topological := RealHermitian.topological] \as Hermitian;
+\import linear_algebra.Hermitian[].Over[K := R.Real, field := R.Algebra[].field, scalar := RealHermitian.scalar] \as Coordinates;
+\import Coordinates.Finite[n := a] \as OldCoordinates;
+\import Coordinates.Finite[n := b] \as NewCoordinates;
+\import Hermitian.At[n := a] \as Old;
+\import Hermitian.At[n := b] \as New;
+\import linear_algebra.Euclidean[n := a] \as A;
+\import linear_algebra.Euclidean[n := b] \as B;
+\import linear_algebra.Euclidean[n := k] \as K;
+\import linear_algebra.Commutative[K := R.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing R.Real R.Algebra[].field] \as Spaces;
+\import Spaces.Isomorphism[V := A.Vector, W := B.Vector, source := A.space, target := B.space] \as Iso;
+\import grassmannians.Real[n := a, k := k].Model[] \as Source;
+\import grassmannians.Real[n := b, k := k].Model[] \as Target;
+\definition move: A.Vector -> B.Vector := change.linear.forward.apply;
+\definition restore: B.Vector -> A.Vector := change.linear.backward.apply;
+\definition left[v: A.Vector]: restore (move v) = v := (Iso.laws change.linear).leftInverse v;
+\definition right[w: B.Vector]: move (restore w) = w := (Iso.laws change.linear).rightInverse w;
+\definition adjoint[v: A.Vector][w: B.Vector]: B.dot (move v) w = A.dot v (restore w) :=
+  trans!{R.Real} _ _ _
+    (congr!{B.Vector R.Real} (B.dot (move v)) _ _ (sym!{B.Vector} _ _ (right w)))
+    (change.isometry v (restore w));
+\import Spaces.Linear[V := A.Vector, W := A.Vector, source := A.space, target := A.space]
+  .Composition[U := B.Vector, domain := B.space] \as Pull;
+\import Spaces.Linear[V := A.Vector, W := B.Vector, source := A.space, target := B.space]
+  .Composition[U := B.Vector, domain := B.space] \as Push;
+\definition operator[p: Source.Carrier]: New.Map := Push.compose change.linear.forward (Pull.compose p.map change.linear.backward);
+\definition selfAdjoint[p: Source.Carrier][v,w: B.Vector]: B.dot ((operator p).apply v) w = B.dot v ((operator p).apply w) :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { adjoint (p.map.apply (restore v)) w }
+    "=" _ "by" { (Source.laws p).selfAdjoint (restore v) (restore w) }
+    "=" _ "by" { A.symmetric (restore v) (p.map.apply (restore w)) }
+    "=" _ "by" { sym!{R.Real} _ _ (adjoint (p.map.apply (restore w)) v) }
+    "=" _ "by" { B.symmetric ((operator p).apply w) v }
+  };
+\definition idempotent[p: Source.Carrier][w: B.Vector]: (operator p).apply ((operator p).apply w) = (operator p).apply w :=
+  trans!{B.Vector} _ _ _
+    (congr!{A.Vector B.Vector} (\fun (v: A.Vector) => move (p.map.apply v)) _ _ (left (p.map.apply (restore w))))
+    (congr!{A.Vector B.Vector} move _ _ ((Source.laws p).idempotent (restore w)));
+\definition projection[p: Source.Carrier]: New.Projection :=
+  Target.asProjection (operator p) (selfAdjoint p) (idempotent p);
+\import Spaces.Linear[V := A.Vector, W := B.Vector, source := A.space, target := B.space]
+  .Composition[U := K.Vector, domain := K.space] \as PushBasis;
+\import Spaces.Linear[V := A.Vector, W := K.Vector, source := A.space, target := K.space]
+  .Composition[U := B.Vector, domain := B.space] \as PullBasis;
+\definition rank[p: Source.Carrier]: New.OnProjection[P := projection p].Rank[k := k].HasRank := \block {
+  \takefrom frame: Old.OnProjection[P := Source.projection p].Rank[k := k].Basis \by Source.rank p \then
+  \let moved: New.OnProjection[P := projection p].Rank[k := k].Basis :=
+    New.OnProjection[P := projection p].Rank[k := k].Basis {
+      value := PushBasis.compose change.linear.forward frame.value,
+      coordinate := PullBasis.compose frame.coordinate change.linear.backward,
+      leftInverse := \fun (v: K.Vector) => trans!{K.Vector} _ _ _
+        (congr!{A.Vector K.Vector} frame.coordinate.apply _ _ (left (frame.value.apply v)))
+        (frame.leftInverse v),
+      reconstruction := \fun (w: B.Vector) => congr!{A.Vector B.Vector} move _ _ (frame.reconstruction (restore w)),
+    } \then
+  \return \exact(moved, New.OnProjection[P := projection p].Rank[k := k].Basis)
+};
+\definition plane[p: Source.Carrier]: Target.Carrier := \block {
+  \let data: Target.Data := Target.Data { map := operator p } \then
+  \return \into[Target.Data](data, Target.points) \by {
+    Target.Laws[data] { selfAdjoint := selfAdjoint p, idempotent := idempotent p, rank := rank p }
+  }
+};
+\definition action[p: Source.Carrier][v: A.Vector]: (plane p).map.apply (move v) = move (p.map.apply v) :=
+  congr!{A.Vector B.Vector} (\fun (w: A.Vector) => move (p.map.apply w)) _ _ (left v);
+\import New.Families[X := Source.Carrier].Matrix[m := a] \as LinearFamily;
+\import topological_algebra.Matrix[K := R.Real, I := Fin.Fin b, J := Fin.Fin b] \as Entries;
+\import topological_constructions.Induced[A := Target.Carrier, B := Entries.Carrier].Universal[Z := Source.Carrier] \as Induced;
+\definition planeContinuous: topology.Continuity[A := Source.Carrier, B := Target.Carrier].Continuous Source.topology Target.topology plane :=
+  Induced.continuous Source.topology (Entries.topology RealHermitian.topological.space) Target.entries plane
+    (Entries.Universal[A := Source.Carrier].continuous Source.topology RealHermitian.topological.space
+      (\fun (p: Source.Carrier) => Target.entries (plane p))
+      (\fun (i,j: Fin.Fin b) =>
+        LinearFamily.evaluate Source.topology (\fun (_: Source.Carrier) => change.linear.forward)
+          (\fun (p: Source.Carrier) => p.map.apply (restore (NewCoordinates.basis j)))
+          (\fun (h: Fin.Fin a) => LinearFamily.constant Source.topology change.linear.forward (OldCoordinates.basis h))
+          (Source.regular (restore (NewCoordinates.basis j))) i));
+\module Quotient;
