@@ -15,7 +15,8 @@
 - The block-diagonal connection glues across the paired bundles’ common chart cover. Its curvature splits into blocks, both curvature traces are additive, and the degree-four Whitney formula descends to de Rham classes for arbitrary connections on the sum.
 - Intersection refinement handles independently indexed bundle atlases. The induced connections preserve the original trace and second Chern forms and classes, so the global Whitney formula applies to the original presentations.
 - The real first Pontryagin form `−tr(F ∧ F)/(8π²)` is closed and natural. Its explicit scaled primitive is natural and proves connection independence. Whitney additivity holds on independently presented bundles, and descends to the class for any connection on their sum.
-- The rank-two Euler comparison, integral comparison, complex normalization, general invariant polynomials, and other product formulas remain open.
+- On a rank-two oriented orthonormal atlas, metric compatibility gives skew curvature. The normalized entry `F₁₂/(2π)` glues to a closed Euler form whose wedge square is the first Pontryagin form of the same connection.
+- Comparison with topological Euler and integral Pontryagin classes, complex normalization, general invariant polynomials, and other product formulas remain open.
 
 ## Dependencies
 
