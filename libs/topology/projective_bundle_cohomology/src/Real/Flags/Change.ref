@@ -1,0 +1,163 @@
+\definition BaseMap[X, Y: \Set][base: topology.Topology[Carrier := X].Topology][source: topology.Topology[Carrier := Y].Topology]: \Set :=
+  \Cast[Y -> X] ({ f: Y -> X \where topology.Continuity[A := Y, B := X].Continuous source base f });
+
+\definition continuous[X, Y: \Set][base: topology.Topology[Carrier := X].Topology][source: topology.Topology[Carrier := Y].Topology]
+  [f: BaseMap X Y base source]: topology.Continuity[A := Y, B := X].Continuous source base f :=
+  \bysub((Y -> X), BaseMap X Y base source, f);
+
+\definition pulled[k: N.Nat^][X, Y: \Set][base: topology.Topology[Carrier := X].Topology][source: topology.Topology[Carrier := Y].Topology]
+  [P: Family k X base][f: BaseMap X Y base source]: Family k Y source :=
+  \into[(Y -> Grassmannian k)]((\fun (y: Y) => P (f y)), Family k Y source) \by {
+    topology.Composition[A := Y, B := X, C := Grassmannian k].composeContinuous source base (grassmannTopology k) f P
+      (continuous X Y base source f) (regular k X base P)
+  };
+
+\structure Map[k: N.Nat^, X, Y: \Set, base: topology.Topology[Carrier := X].Topology, source: topology.Topology[Carrier := Y].Topology,
+  P: Family k X base, f: BaseMap X Y base source, original: Tower[X, base, k, P], changed: Tower[Y, source, k, pulled k X Y base source P f]]: \Set := {
+  map: changed.Carrier -> original.Carrier,
+  regular: topology.Continuity[A := changed.Carrier, B := original.Carrier].Continuous
+    (details Y source k (pulled k X Y base source P f) changed).topology (details X base k P original).topology map,
+  square: \forall (p: changed.Carrier) -> (details X base k P original).projection (map p) =
+    f ((details Y source k (pulled k X Y base source P f) changed).projection p),
+  sameLine: \forall (i: Fin.Fin k)(p: changed.Carrier) -> (details X base k P original).classifier i (map p) =
+    (details Y source k (pulled k X Y base source P f) changed).classifier i p
+};
+
+\definition Maps[k: N.Nat^][maker: Builder k]: \Set(1) :=
+  \forall (X, Y: \Set)(base: topology.Topology[Carrier := X].Topology)(source: topology.Topology[Carrier := Y].Topology)
+    (P: Family k X base)(f: BaseMap X Y base source) ->
+      Map[k, X, Y, base, source, P, f, maker X base P, maker Y source (pulled k X Y base source P f)];
+
+\module Zero(X, Y: \Set, base: topology.Topology[Carrier := X].Topology, source: topology.Topology[Carrier := Y].Topology,
+  P: Family N.Nat^::zero X base, f: BaseMap X Y base source) {
+  \definition pulledZero: Family N.Nat^::zero Y source := pulled N.Nat^::zero X Y base source P f;
+  \definition result: Map[N.Nat^::zero, X, Y, base, source, P, f, build N.Nat^::zero X base P, build N.Nat^::zero Y source pulledZero] :=
+    Map[N.Nat^::zero, X, Y, base, source, P, f, build N.Nat^::zero X base P, build N.Nat^::zero Y source pulledZero] {
+      map := f,
+      regular := continuous X Y base source f,
+      square := \fun (p: Y) => \refl(f p),
+      sameLine := \fun (i: Fin.Fin N.Nat^::zero) => Logic.falseElim _ (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))
+    };
+}
+\module Step(k: N.Nat^, previous: Maps k (build k), X, Y: \Set,
+  base: topology.Topology[Carrier := X].Topology, source: topology.Topology[Carrier := Y].Topology,
+  P: Family (N.Nat^::succ k) X base, f: BaseMap X Y base source);
+\definition maps: \forall (k: N.Nat^) -> Maps k (build k) :=
+  \induction (k: N.Nat^) \return Maps k (build k) \with {
+    | zero: \fun (X, Y: \Set)(base: topology.Topology[Carrier := X].Topology)(source: topology.Topology[Carrier := Y].Topology)
+        (P: Family N.Nat^::zero X base)(f: BaseMap X Y base source) => Zero[X := X, Y := Y, base := base, source := source, P := P, f := f].result
+    | succ: \fun (k: N.Nat^)(previous: Maps k (build k))(X, Y: \Set)
+        (base: topology.Topology[Carrier := X].Topology)(source: topology.Topology[Carrier := Y].Topology)
+        (P: Family (N.Nat^::succ k) X base)(f: BaseMap X Y base source) =>
+      Step[k := k, previous := previous, X := X, Y := Y, base := base, source := source, P := P, f := f].result
+  };
+
+\module For(k: N.Nat^, X, Y: \Set, base: topology.Topology[Carrier := X].Topology, source: topology.Topology[Carrier := Y].Topology,
+  P: Family k X base, f: Y -> X, regularF: topology.Continuity[A := Y, B := X].Continuous source base f) {
+  \definition baseMap: BaseMap X Y base source := \into[(Y -> X)](f, BaseMap X Y base source) \by { regularF };
+  \definition family: Family k Y source := pulled k X Y base source P baseMap;
+  \definition original: Tower[X, base, k, P] := build k X base P;
+  \definition changed: Tower[Y, source, k, family] := build k Y source family;
+  \definition comparison: Map[k, X, Y, base, source, P, baseMap, original, changed] :=
+    maps k X Y base source P baseMap;
+  \definition map: changed.Carrier -> original.Carrier := comparison.map;
+  \definition continuous: _ := comparison.regular;
+  \definition square: _ := comparison.square;
+  \definition sameLine: _ := comparison.sameLine;
+  \module Along(Z: \Set, domain: topology.Topology[Carrier := Z].Topology,
+    g: Z -> Y, regularG: topology.Continuity[A := Z, B := Y].Continuous domain source g) {
+    \use Eq.sym;
+    \use Eq.trans;
+    \import \parent.\parent.For[k := k, X := Y, Y := Z, base := source, source := domain, P := family, f := g, regularF := regularG] \as First;
+    \definition composite[z: Z]: X := f (g z);
+    \definition regularComposite: _ :=
+      topology.Composition[A := Z, B := Y, C := X].composeContinuous domain source base g f regularG regularF;
+    \import \parent.\parent.For[k := k, X := X, Y := Z, base := base, source := domain, P := P, f := composite,
+      regularF := regularComposite] \as Direct;
+    \definition projectionLaw[p: Direct.changed.Carrier]:
+      (details X base k P original).projection (map (First.map p)) = (details X base k P original).projection (Direct.map p) :=
+      trans!{X} _ _ _ (square (First.map p))
+        (trans!{X} _ _ _ (congr!{Y X} f _ _ (First.square p)) (sym!{X} _ _ (Direct.square p)));
+    \definition lineLaw[i: Fin.Fin k][p: Direct.changed.Carrier]:
+      (details X base k P original).classifier i (map (First.map p)) =
+        (details X base k P original).classifier i (Direct.map p) :=
+      trans!{LineModel.Carrier} _ _ _ (sameLine i (First.map p))
+        (trans!{LineModel.Carrier} _ _ _ (First.sameLine i p) (sym!{LineModel.Carrier} _ _ (Direct.sameLine i p)));
+    \definition law[p: Direct.changed.Carrier]: map (First.map p) = Direct.map p :=
+      (details X base k P original).separates (map (First.map p)) (Direct.map p) (projectionLaw p)
+        (\fun (i: Fin.Fin k) => lineLaw i p);
+    \module Line(i: Fin.Fin k) {
+      \import \parent.\parent.\parent.Bundles[k := k, X := X, Y := Y, base := base, source := source, P := P, f := f, regularF := regularF].Line[i := i] \as LastLine;
+      \import \parent.\parent.\parent.Bundles[k := k, X := Y, Y := Z, base := source, source := domain, P := family, f := g, regularF := regularG].Line[i := i] \as FirstLine;
+      \import \parent.\parent.\parent.Bundles[k := k, X := X, Y := Z, base := base, source := domain, P := P, f := composite,
+        regularF := regularComposite].Line[i := i] \as DirectLine;
+      \import vector_bundles.Bundles[].Over[K := Numbers.Real, field := Numbers.Algebra[].field, conjugation := H.Real[].scalar,
+        scalar := vector_bundles.Bundles[].Real[].scalar] \as Bundles;
+      \import Bundles.Family[X := original.Carrier, F := \fun (x: original.Carrier) =>
+        LineModel.Fiber ((details X base k P original).classifier i x)] \as Target;
+      \import std.Logic[].Equality[].Transport[A := original.Carrier] \as Transport;
+      \definition ambient[v: Ambient.Vector]: Ambient.Vector := v;
+      \definition LineFiber[p: original.Carrier]: \Set := LineModel.Fiber ((details X base k P original).classifier i p);
+      \definition equalVectors[x: original.Carrier][a, b: LineFiber x][same: ambient a = ambient b]: (a \of LineFiber x) = b :=
+        \idelim a = b \with w: LineFiber x => (a \of LineFiber x) = w \by { base: \refl(a), equality: same };
+      \definition keepsVector[x, y: original.Carrier][same: x = y][v: LineModel.Fiber ((details X base k P original).classifier i x)]:
+        ambient (Transport.cast (\fun (p: original.Carrier) => LineModel.Fiber ((details X base k P original).classifier i p)) x y same v) = ambient v :=
+        (\idelim x = y \with z: original.Carrier => \forall (equal: x = z) ->
+          ambient (Transport.cast (\fun (p: original.Carrier) => LineModel.Fiber ((details X base k P original).classifier i p)) x z equal v) = ambient v
+          \by { base: \fun (equal: x = x) => congr!{{LineFiber x} Ambient.Vector} (\fun (w: LineFiber x) => ambient w) _ _ (Transport.castRefl LineFiber x v), equality: same }) same;
+      \definition composes[v: DirectLine.Point]:
+        LastLine.toOriginal (FirstLine.toOriginal v) = DirectLine.toOriginal v := \block {
+        \let a: Target.Point := LastLine.toOriginal (FirstLine.toOriginal v) \then
+        \let b: Target.Point := DirectLine.toOriginal v \then
+        \let same: a.base = b.base := law v.base \then
+        \return Target.ext a b same
+          (equalVectors b.base _ _ (trans!{Ambient.Vector} _ _ _ (keepsVector a.base b.base same a.vector)
+            (trans!{Ambient.Vector} _ _ _
+              (LastLine.vectorLaw (FirstLine.toOriginal v))
+              (trans!{Ambient.Vector} _ _ _ (FirstLine.vectorLaw v)
+                (sym!{Ambient.Vector} _ _ (DirectLine.vectorLaw v))))))
+      };
+    }
+    \module Splitting {
+      \import \parent.\parent.\parent.Bundles[k := k, X := X, Y := Y, base := base, source := source, P := P, f := f, regularF := regularF] \as Last;
+      \import \parent.\parent.\parent.Bundles[k := k, X := Y, Y := Z, base := source, source := domain, P := family, f := g, regularF := regularG] \as FirstSplit;
+      \import \parent.\parent.\parent.Bundles[k := k, X := X, Y := Z, base := base, source := domain, P := P, f := composite,
+        regularF := regularComposite] \as DirectSplit;
+      \import vector_bundles.Bundles[].Over[K := Numbers.Real, field := Numbers.Algebra[].field, conjugation := H.Real[].scalar,
+        scalar := vector_bundles.Bundles[].Real[].scalar] \as Bundles;
+      \import Bundles.Family[X := original.Carrier, F := Last.OriginalFiber] \as Target;
+      \import std.Logic[].Equality[].Transport[A := original.Carrier] \as Transport;
+      \definition ambient[v: Ambient.Vector]: Ambient.Vector := v;
+      \definition equalVectors[x: original.Carrier][a, b: Last.OriginalFiber x][same: ambient a = ambient b]: (a \of Last.OriginalFiber x) = b :=
+        \idelim a = b \with w: Last.OriginalFiber x => (a \of Last.OriginalFiber x) = w \by { base: \refl(a), equality: same };
+      \definition keepsVector[x, y: original.Carrier][same: x = y][v: Last.OriginalFiber x]:
+        ambient (Transport.cast Last.OriginalFiber x y same v) = ambient v :=
+        (\idelim x = y \with z: original.Carrier => \forall (equal: x = z) ->
+          ambient (Transport.cast Last.OriginalFiber x z equal v) = ambient v
+          \by { base: \fun (equal: x = x) => congr!{{Last.OriginalFiber x} Ambient.Vector} (\fun (w: Last.OriginalFiber x) => ambient w) _ _ (Transport.castRefl Last.OriginalFiber x v), equality: same }) same;
+      \definition sourceComposes[v: DirectSplit.SourcePoint]:
+        Last.sourceMap (FirstSplit.sourceMap v) = DirectSplit.sourceMap v := \block {
+        \let a: Target.Point := Last.sourceMap (FirstSplit.sourceMap v) \then
+        \let b: Target.Point := DirectSplit.sourceMap v \then
+        \let same: a.base = b.base := law v.base \then
+        \return Target.ext a b same
+          (equalVectors b.base _ _ (trans!{Ambient.Vector} _ _ _ (keepsVector a.base b.base same a.vector)
+            (trans!{Ambient.Vector} _ _ _
+              (Last.sourceMapVector (FirstSplit.sourceMap v))
+              (trans!{Ambient.Vector} _ _ _ (FirstSplit.sourceMapVector v)
+                (sym!{Ambient.Vector} _ _ (DirectSplit.sourceMapVector v))))))
+      };
+      \use Eq.eq_reason_in;
+      \definition sumComposes[v: DirectSplit.SumPoint]:
+        Last.sumMap (FirstSplit.sumMap v) = DirectSplit.sumMap v :=
+        eq_reason_in!{Last.OriginalSumPoint _
+          "=" _ "by" { Last.naturality (FirstSplit.sourceMap (FirstSplit.changedBackward v)) }
+          "=" _ "by" { congr!{Last.OriginalPoint Last.OriginalSumPoint}
+            (Last.originalForward) _ _
+            (sourceComposes (DirectSplit.changedBackward v)) }
+        };
+    }
+  }
+}
+\module Bundles(k: N.Nat^, X, Y: \Set, base: topology.Topology[Carrier := X].Topology, source: topology.Topology[Carrier := Y].Topology,
+  P: Family k X base, f: Y -> X, regularF: topology.Continuity[A := Y, B := X].Continuous source base f);

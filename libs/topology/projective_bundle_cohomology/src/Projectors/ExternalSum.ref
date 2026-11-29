@@ -6,6 +6,8 @@
 \import std.Logic[].Proposition[] \as Logic;
 \use Eq.sym;
 \use Eq.trans;
+\use Eq.congr;
+\use Eq.eq_reason_in;
 \import vector_bundles.Bundles[].Over[K := K, field := field, conjugation := scalar, scalar := scalarBundle] \as Bundles;
 \import bundle_operations.Operations[].Over[K := K, field := field, conjugation := scalar, scalar := scalarBundle] \as Operations;
 \import bundle_complements.Complements[].Over[K := K, field := field, conjugation := scalar, scalar := scalarBundle] \as Projections;
@@ -56,9 +58,38 @@
   \import Bundles.Isomorphisms[X := X, F := Source, G := Target, source := source, target := direct] \as Iso;
   \definition Isomorphism: \Set := Iso.Isomorphism;
 }
+\definition Split[P: ProjectorFamily][Target: X -> \Set][direct: Bundle Target]: \Set :=
+  From[P := P, Target := Target, direct := direct].Isomorphism;
+\module Inclusion(P: ProjectorFamily, q: Classifier, Target: X -> \Set, direct: Bundle Target,
+  split: Split P Target direct) {
+  \import \parent.Line[q := q] \as Term;
+  \import \parent.From[P := P, Target := Target, direct := direct] \as Image;
+  \import Bundles.Morphisms[X := X, Y := X, F := LineFiber q, G := Target, source := Term.bundle, target := direct, f := \fun (x: X) => x] \as Maps;
+  \import Bundles.Isomorphisms[X := X, F := Image.Source, G := Target, source := Image.source, target := direct] \as Iso;
+  \definition Map: \Set := Maps.Map;
+  \definition ambient[v: Ambient.Vector]: Ambient.Vector := v;
+  \definition Preserves[j: Maps.Map]: \Prop :=
+    \forall (x: X)(v: LineFiber q x) -> ambient ((split.backward.fiber x).apply ((j.fiber x).apply v)) = ambient v;
+  \definition Recognized: \Set := \Cast[Maps.Map] ({ j: Maps.Map \where Preserves j });
+  \definition formula[j: Recognized]: Preserves j := \bysub(Maps.Map, Recognized, j);
+  \definition equalVectors[x: X][a, b: Image.Source x][same: ambient a = ambient b]: (a \of Image.Source x) = b :=
+    \idelim a = b \with w: Image.Source x => (a \of Image.Source x) = w \by { base: \refl(a), equality: same };
+  \definition unique[a, b: Recognized]: a = b :=
+    Maps.ext a b (\fun (x: X)(v: LineFiber q x) => eq_reason_in!{{Target x} _
+      "=" _ "by" { sym!{{Target x}} _ _ ((\bysub(Iso.Data, Iso.Isomorphism, split)).rightInverse x ((a.fiber x).apply v)) }
+      "=" _ "by" { congr!{{Image.Source x} {Target x}} (split.forward.fiber x).apply _ _
+        (equalVectors x _ _ (trans!{Ambient.Vector} _ _ _ (formula a x v) (sym!{Ambient.Vector} _ _ (formula b x v)))) }
+      "=" _ "by" { (\bysub(Iso.Data, Iso.Isomorphism, split)).rightInverse x ((b.fiber x).apply v) }
+    });
+  \definition witness[j: Map][value: Preserves j]: \exists Recognized :=
+    Logic.existsIntro[Map, { map: Map \where Preserves map }] j value;
+  \definition select[found: \exists Recognized]: Recognized := \choice Recognized \by { existence: found, uniqueness: unique };
+}
 \structure Details[k: N.Nat^, lines: Classifiers k, Fiber: X -> \Set]: \Set := {
   bundle: Based Fiber,
-  isomorphism: \forall (P: Certified k lines) -> From[P := P, Target := Fiber, direct := bundle].Isomorphism
+  isomorphism: \forall (P: Certified k lines) -> From[P := P, Target := Fiber, direct := bundle].Isomorphism,
+  inclusions: \forall (P: Certified k lines)(i: Fin.Fin k) ->
+    \exists Inclusion[P := P, q := lines i, Target := Fiber, direct := bundle, split := isomorphism P].Recognized
 };
 \structure Model[k: N.Nat^, lines: Classifiers k]: \Set(1) := {
   Fiber: X -> \Set,
@@ -82,3 +113,8 @@
   From[P := P, Target := Fiber k lines, direct := bundle k lines].Isomorphism :=
   (details k lines (build k lines)).isomorphism
     (\into[ProjectorFamily](P, Certified k lines) \by { known });
+
+\definition include[k: N.Nat^][lines: Classifiers k][P: ProjectorFamily][known: Certificate k lines P][i: Fin.Fin k]:
+  Inclusion[P := P, q := lines i, Target := Fiber k lines, direct := bundle k lines, split := isomorphism k lines P known].Recognized :=
+  Inclusion[P := P, q := lines i, Target := Fiber k lines, direct := bundle k lines, split := isomorphism k lines P known].select
+    ((details k lines (build k lines)).inclusions (\into[ProjectorFamily](P, Certified k lines) \by { known }) i);
