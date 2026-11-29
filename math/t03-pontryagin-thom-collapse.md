@@ -886,17 +886,33 @@ involution of the finite oriented Thom space. Applying it again
 gives equality with the original oriented pointed map.
 [Oriented correction](../libs/topology/pontryagin_thom_collapse/src/RankReflection/Oriented.ref)
 
+The adjacent square for simultaneous sphere and Thom transport
+iterates on the actual pointed rank maps in both towers. For a
+fixed geometric pair and a representative in either endpoint
+tail, advancing by the extra ranks before applying the collar
+map gives the same pointed representative as advancing in the
+common receiver and applying the rank and dimension casts. Both
+representatives give the image of the original class in the
+promoted receiver. Applying the oriented reflection compensation
+at each new rank step also gives the ordinary iterated oriented
+rank map on every pointed representative.
+[Repeated sphere and Thom transport](../libs/topology/pontryagin_thom_collapse/src/CoordinateTransport/Stable/Oriented.ref)
+[Representatives of geometric promotion](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/RankPromotion/Representatives.ref)
+[Iterated oriented compensation](../libs/topology/pontryagin_thom_collapse/src/RankReflection/OrientedIteration.ref)
+
 ## Remaining proofs
 
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Comparing the two canonical pair promotions on arbitrary classes
-  of the shared embedding still requires identifying the iterated
-  source ladder alignments with the reordered sphere maps and
-  checking that the promoted oriented target frames use the
-  corresponding rank-line convention. The fresh-line reflection
-  identity applies once those identifications are supplied.
+- The pairwise collar maps have adjacent squares within each pair.
+  A comparison of arbitrary classes across pairs needs a starting
+  square identifying, for example, the $01$ right source alignment
+  with the reordered $12$ left source alignment on the common
+  grade. The geometric comparison currently takes values in the
+  unoriented rank tower. An oriented geometric comparison would
+  also require chosen compatible endpoint orientations and the
+  corresponding square on the oriented Thom maps.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
