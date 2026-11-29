@@ -1,0 +1,102 @@
+\import \parent.Projection[d := one] \as ToLine;
+\import \parent.Projection[d := two] \as ToPlane;
+\import \parent.\parent.Faces[] \as Faces;
+\import \parent.\parent.Geometry[] \as Geometry;
+\import Barycentric.At[n := one] \as IntervalSimplex;
+\import Barycentric.At[n := two] \as TriangleSimplex;
+\import manifold_integration.Simplex[n := one] \as Segment;
+\import Segment.Faces[] \as FaceGeometry;
+\import metric_spaces.RealLine[] \as RealLine;
+\import Line.Topology[].Of[U := Line.whole] \as WholeLine;
+\import Plane.Topology[].Of[U := Plane.whole] \as WholePlane;
+\import Plane.Topology[].Of[U := Puncture.domain] \as PuncturedPlane;
+\import PlaneMaps.Topology[U := Plane.whole, V := Plane.whole] \as SmoothPlane;
+\import EdgeMaps.Topology[U := Line.whole, V := Plane.whole] \as SmoothEdge;
+\import EdgeMaps.Topology[U := Line.whole, V := Puncture.domain] \as SmoothPunctured;
+\import topology.Continuity[A := Plane.Carrier Plane.whole, B := Point].Corestriction[S := Plane.whole.points] \as IntoPlane;
+\import LineMaps.Topology[U := Line.whole, V := Line.whole] \as LineContinuity;
+\definition timeCoordinate: LineFunctions.Function :=
+  LineFunctions.plus (LineFunctions.constant minusOne) (LineFunctions.scale twice (Parameter.function Axis.index));
+\definition timePoint[z: Line.Carrier Line.whole]: Line.Carrier Line.whole := Faces.linePoint (timeCoordinate z);
+\definition smoothTime: LineMaps.Map Line.whole Line.whole :=
+  \into[LineMaps.Data[Line.whole, Line.whole]](LineMaps.Data[Line.whole, Line.whole]::# timePoint, LineMaps.Map Line.whole Line.whole) \by {
+    LineMaps.Laws[Line.whole, Line.whole, LineMaps.Data[Line.whole, Line.whole]::# timePoint] {
+      smooth := \fun (j: Axis.Index) =>
+        \idelim (timeCoordinate \of Line.ScalarFunction Line.whole) = (\fun (z: Line.Carrier Line.whole) => timePoint z j)
+          \with f: Line.ScalarFunction Line.whole => Line.Smooth[].SmoothOn Line.whole f \by {
+            base: \bysub(Line.ScalarFunction Line.whole, LineFunctions.Predicate, timeCoordinate),
+            equality: \axiom:funext((timeCoordinate \of Line.ScalarFunction Line.whole),
+              (\fun (z: Line.Carrier Line.whole) => timePoint z j), \fun (z: Line.Carrier Line.whole) => \refl(timeCoordinate z))
+          },
+    }
+  };
+\definition time[x: Barycentric.Carrier one]: Faces.Time :=
+  \into[R.Real](timeCoordinate (ToLine.coordinate x), RealLine.ClosedInterval minusOne R.one) \by {
+    Geometry.fromUnit (Segment.project x Axis.index) (Segment.projectNonnegative x Axis.index)
+      (Reals.leReplaceLeft _ _ _ (Faces.sumOne (Segment.project x)) (Segment.projectBound x))
+  };
+\definition parameter[x: Barycentric.Carrier one]: Line.Carrier Line.whole := timePoint (ToLine.coordinate x);
+\definition parameterContinuous: topology.Continuity[A := Barycentric.Carrier one, B := Line.Carrier Line.whole].Continuous
+    IntervalSimplex.topology WholeLine.topology parameter :=
+  topology.Composition[A := Barycentric.Carrier one, B := Line.Carrier Line.whole, C := Line.Carrier Line.whole].composeContinuous
+    IntervalSimplex.topology WholeLine.topology WholeLine.topology ToLine.coordinate timePoint ToLine.continuous (LineContinuity.continuous smoothTime);
+\definition triangleMap[sigma: PlaneMaps.Map Plane.whole Plane.whole][x: Barycentric.Carrier two]: Point := sigma.apply (ToPlane.coordinate x);
+\definition edgeMap[sigma: EdgeMaps.Map Line.whole Plane.whole][x: Barycentric.Carrier one]: Point := sigma.apply (parameter x);
+\definition puncturedMap[sigma: EdgeMaps.Map Line.whole Puncture.domain][x: Barycentric.Carrier one]: PuncturedPoint := sigma.apply (parameter x);
+\definition triangle[sigma: PlaneMaps.Map Plane.whole Plane.whole]: PlaneSimplices.Carrier two :=
+  \into[PlaneSimplices.At[n := two].Function](triangleMap sigma, PlaneSimplices.Carrier two) \by {
+    topology.Composition[A := Barycentric.Carrier two, B := Plane.Carrier Plane.whole, C := Point].composeContinuous
+      TriangleSimplex.topology WholePlane.topology PointTopology ToPlane.coordinate (\fun (z: Plane.Carrier Plane.whole) => sigma.apply z)
+      ToPlane.continuous
+      (topology.Composition[A := Plane.Carrier Plane.whole, B := Plane.Carrier Plane.whole, C := Point].composeContinuous
+        WholePlane.topology WholePlane.topology PointTopology sigma.apply (\fun (z: Plane.Carrier Plane.whole) => z)
+        (SmoothPlane.continuous sigma) (IntoPlane.inclusionContinuous PointTopology))
+  };
+\definition edge[sigma: EdgeMaps.Map Line.whole Plane.whole]: PlaneSimplices.Carrier one :=
+  \into[PlaneSimplices.At[n := one].Function](edgeMap sigma, PlaneSimplices.Carrier one) \by {
+    topology.Composition[A := Barycentric.Carrier one, B := Plane.Carrier Plane.whole, C := Point].composeContinuous
+      IntervalSimplex.topology WholePlane.topology PointTopology (\fun (x: Barycentric.Carrier one) => sigma.apply (parameter x))
+      (\fun (z: Plane.Carrier Plane.whole) => z)
+      (topology.Composition[A := Barycentric.Carrier one, B := Line.Carrier Line.whole, C := Plane.Carrier Plane.whole].composeContinuous
+        IntervalSimplex.topology WholeLine.topology WholePlane.topology parameter sigma.apply parameterContinuous (SmoothEdge.continuous sigma))
+      (IntoPlane.inclusionContinuous PointTopology)
+  };
+\definition punctured[sigma: EdgeMaps.Map Line.whole Puncture.domain]: PuncturedSimplices.Carrier one :=
+  \into[PuncturedSimplices.At[n := one].Function](puncturedMap sigma, PuncturedSimplices.Carrier one) \by {
+    topology.Composition[A := Barycentric.Carrier one, B := Line.Carrier Line.whole, C := PuncturedPoint].composeContinuous
+      IntervalSimplex.topology WholeLine.topology PuncturedTopology parameter sigma.apply parameterContinuous (SmoothPunctured.continuous sigma)
+  };
+\definition projected[x: Barycentric.Carrier one]: FaceGeometry.Domain :=
+  \into[Axis.Index -> R.Real](Segment.project x, Segment.points) \by { Segment.member (Segment.project x) (Segment.projectNonnegative x) (Segment.projectBound x) };
+\definition parameterLaw[x: Barycentric.Carrier one]: Faces.standardParameter (time x) = projected x :=
+  \axiom:funext(Faces.standardParameter (time x), projected x,
+    \fun (j: Axis.Index) =>
+      trans!{R.Real} _ _ _ (Geometry.unitSigned (Segment.project x Axis.index))
+        (congr!{{Axis.Index} R.Real} (Segment.project x) _ _ (sym!{{Axis.Index}} _ _ (Fin.singletonValue j))));
+\definition originalLaw[x: Barycentric.Carrier one]: FaceGeometry.original (Faces.standardParameter (time x)) = x :=
+  trans!{{Barycentric.Carrier one}} _ _ _
+    (congr!{{FaceGeometry.Domain} {Barycentric.Carrier one}} FaceGeometry.original _ _ (parameterLaw x))
+    (Segment.liftProject x);
+\definition projectedFace[i: FaceGeometry.Face][x: Barycentric.Carrier one]:
+    (ToPlane.coordinate (Barycentric.face one i x) \of Point) = (FaceGeometry.apply i (Faces.standardParameter (time x)) \of Point) :=
+  congr!{{Barycentric.Carrier one} Point} (\fun (z: Barycentric.Carrier one) => ToPlane.coordinate (Barycentric.face one i z)) _ _
+    (sym!{{Barycentric.Carrier one}} _ _ (originalLaw x));
+\definition planePoint[z: Point]: Plane.Carrier Plane.whole :=
+  \into[Point](z, Plane.whole.points) \by { \refl(z) };
+\definition restrictValue[sigma: PlaneMaps.Map Plane.whole Plane.whole][i: FaceGeometry.Face][param: EdgeMaps.Map Line.whole Plane.whole]
+    [law: \forall (t: Faces.Time) -> (FaceGeometry.apply i (Faces.standardParameter t) \of Point) = param.apply (Interval.coordinate t)]
+    [x: Barycentric.Carrier one]:
+    triangleMap sigma (Barycentric.face one i x) = edgeMap (Faces.restrict sigma param) x :=
+  \block {
+    \let left: Point := ToPlane.coordinate (Barycentric.face one i x) \then
+    \let right: Point := param.apply (parameter x) \then
+    \let coordinateLaw: left = right :=
+      trans!{Point} _ _ _ (projectedFace i x) (law (time x)) \then
+    \let applySigma: Point -> Point := \fun (z: Point) => sigma.apply (planePoint z) \then
+    \return congr!{Point Point} applySigma left right coordinateLaw
+  };
+\definition restrictFace[sigma: PlaneMaps.Map Plane.whole Plane.whole][i: FaceGeometry.Face][param: EdgeMaps.Map Line.whole Plane.whole]
+    [law: \forall (t: Faces.Time) -> (FaceGeometry.apply i (Faces.standardParameter t) \of Point) = param.apply (Interval.coordinate t)]:
+    PlaneSimplices.face one i (triangle sigma) = edge (Faces.restrict sigma param) :=
+  PlaneSimplices.ext one (PlaneSimplices.face one i (triangle sigma)) (edge (Faces.restrict sigma param))
+    (restrictValue sigma i param law);
