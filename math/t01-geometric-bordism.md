@@ -14,6 +14,8 @@
 
 ## Implementation status
 
-[Geometric bordism](../libs/geometry/geometric_bordism/README.md) supplies Euclidean presentations for compact manifolds and their boundaries, marked unoriented witnesses and their reversal, and full-boundary gluing. Closed representatives have disjoint sums and products, orientation reversal, and stable tangent framing data. The cylinder has a neat presentation and the boundary is partitioned into two open ends.
+[Geometric bordism](../libs/geometry/geometric_bordism/README.md) constructs a set of closed Euclidean representatives in each degree. Any compact smooth manifold is diffeomorphic to a representative, and degree zero has an explicit point. The library constructs disjoint sums and products for supplied closed manifolds. The fixed-degree oriented and framed representative types carry top forms and stable tangent framings. Pullback along a diffeomorphism preserves nonvanishing and commutes with orientation reversal.
 
-To construct the bordism equivalence relation, identify the cylinder ends smoothly and glue along selected boundary components while preserving the other marked components. Transport the smooth structures to Euclidean images to form a set of representatives in each degree. Establish induced boundary orientations and stable framings, then prove that the operations descend to the resulting quotient sets.
+The two cylinder ends are smoothly identified with the base. The neat embedding transports the cylinder and its markings to a Euclidean image and proves reflexivity of the fixed-degree unoriented relation. Reversing the marking proves symmetry. Partial gluing has a compact Hausdorff, second-countable pushout that keeps the two unglued faces disjoint. The two open regions away from the seam inherit smooth structures. These regions and the open neighborhood formed by the selected collars cover the pushout.
+
+A smooth atlas across the seam and the induced identifications of the remaining boundary are needed for transitivity and the bordism quotient. Induced boundary orientations and framings, the stable tangent and normal comparison, and the operations on bordism classes remain open.
