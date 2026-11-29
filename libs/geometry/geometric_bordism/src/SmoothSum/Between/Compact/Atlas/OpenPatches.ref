@@ -1,0 +1,76 @@
+\import \root.OpenPatch[n := n].Between[M := M, N := T].Of[patch := first] \as L;
+\import \root.OpenPatch[n := n].Between[M := N, N := T].Of[patch := second] \as R;
+\import topology.Topology[Carrier := T.Point] \as TargetSpace;
+\import TargetSpace.Finite[] \as Sets;
+\definition region: \Pow T.Point := Sets.Join first.region.points second.region.points;
+\definition open: TargetSpace.IsOpenIn T.space region := Sets.joinOpen T.space first.region.points second.region.points first.region.open second.region.open;
+\import \parent.To[T := T].With[f := L.map, g := R.map] \as Into;
+\definition inside: \forall (x: manifold.Point) -> TargetSpace.Member region (Into.function x) :=
+  \induction (x: manifold.Point) \return TargetSpace.Member region (Into.function x) \with {
+    | inl: \fun (x: M.Point) => Logic.Or[_, _]::left (L.inside x)
+    | inr: \fun (x: N.Point) => Logic.Or[_, _]::right (R.inside x)
+  };
+\import manifold_gluing.OpenCorestriction[n := n, m := n].Between[M := manifold, N := T].Into[
+  U := region, open := open].Of[f := Into.map, inside := inside] \as Forward;
+\import manifold_gluing.OpenManifold[n := n].On[M := T].Within[U := region, open := open] \as Image;
+\definition leftPoint[y: Image.Point][member: TargetSpace.Member first.region.points y]: L.Point := \into[T.Point](y, first.region.points) \by { member };
+\definition rightPoint[y: Image.Point][member: TargetSpace.Member second.region.points y]: R.Point := \into[T.Point](y, second.region.points) \by { member };
+\definition leftValue[y: Image.Point][member: TargetSpace.Member first.region.points y]: Forward.function (Sum.inl (L.backward (leftPoint y member))) = y :=
+  boundary_manifolds.Refinement[A := T.Point].equality region (Forward.function (Sum.inl (L.backward (leftPoint y member)))) y (L.onto (leftPoint y member));
+\definition rightValue[y: Image.Point][member: TargetSpace.Member second.region.points y]: Forward.function (Sum.inr (R.backward (rightPoint y member))) = y :=
+  boundary_manifolds.Refinement[A := T.Point].equality region (Forward.function (Sum.inr (R.backward (rightPoint y member)))) y (R.onto (rightPoint y member));
+\definition onto[y: Image.Point]: \exists (x: manifold.Point \where Forward.function x = y) :=
+  Logic.orElim (TargetSpace.Member first.region.points y) (TargetSpace.Member second.region.points y) (\exists (x: manifold.Point \where Forward.function x = y))
+    (\bysub(T.Point, region, y))
+    (\fun (member: _) => Logic.existsIntro[manifold.Point, { x: manifold.Point \where Forward.function x = y }]
+      (Sum.inl (L.backward (leftPoint y member))) (leftValue y member))
+    (\fun (member: _) => Logic.existsIntro[manifold.Point, { x: manifold.Point \where Forward.function x = y }]
+      (Sum.inr (R.backward (rightPoint y member))) (rightValue y member));
+\definition distinct[x: M.Point][y: N.Point][eq: L.apply x = R.apply y]: Logic.False :=
+  disjoint (R.apply y)
+    (\idelim L.apply x = R.apply y \with q: T.Point => TargetSpace.Member first.region.points q \by { base: L.inside x, equality: eq })
+    (R.inside y);
+\definition ambientEqual[x, y: manifold.Point][same: Forward.function x = Forward.function y]: Into.function x = Into.function y :=
+  congr!{{Image.Point} {T.Point}} (\fun (z: Image.Point) => z) (Forward.function x) (Forward.function y) same;
+\definition firstInjective[a, b: M.Point][same: Forward.function (Sum.inl a) = Forward.function (Sum.inl b)]: Sum.inl a = Sum.inl b :=
+  congr!{{M.Point} {manifold.Point}} Sum.inl a b (L.injective a b (ambientEqual (Sum.inl a) (Sum.inl b) same));
+\definition secondInjective[a, b: N.Point][same: Forward.function (Sum.inr a) = Forward.function (Sum.inr b)]: Sum.inr a = Sum.inr b :=
+  congr!{{N.Point} {manifold.Point}} Sum.inr a b (R.injective a b (ambientEqual (Sum.inr a) (Sum.inr b) same));
+\definition fromFirst[a: M.Point]: \forall (y: manifold.Point) -> Forward.function (Sum.inl a) = Forward.function y -> Sum.inl a = y :=
+  \induction (y: manifold.Point) \return Forward.function (Sum.inl a) = Forward.function y -> Sum.inl a = y \with {
+    | inl: \fun (b: M.Point) => firstInjective a b
+    | inr: \fun (b: N.Point)(same: Forward.function (Sum.inl a) = Forward.function (Sum.inr b)) =>
+      Logic.falseElim (Sum.inl a = Sum.inr b) (distinct a b (ambientEqual (Sum.inl a) (Sum.inr b) same))
+  };
+\definition fromSecond[a: N.Point]: \forall (y: manifold.Point) -> Forward.function (Sum.inr a) = Forward.function y -> Sum.inr a = y :=
+  \induction (y: manifold.Point) \return Forward.function (Sum.inr a) = Forward.function y -> Sum.inr a = y \with {
+    | inl: \fun (b: M.Point)(same: Forward.function (Sum.inr a) = Forward.function (Sum.inl b)) =>
+      Logic.falseElim (Sum.inr a = Sum.inl b)
+        (distinct b a (sym!{{T.Point}} _ _ (ambientEqual (Sum.inr a) (Sum.inl b) same)))
+    | inr: \fun (b: N.Point) => secondInjective a b
+  };
+\definition injective: \forall (x, y: manifold.Point) -> Forward.function x = Forward.function y -> x = y :=
+  \induction (x: manifold.Point) \return \forall (y: manifold.Point) -> Forward.function x = Forward.function y -> x = y \with {
+    | inl: fromFirst
+    | inr: fromSecond
+  };
+\import topological_constructions.CompactQuotient[A := manifold.Point, B := Image.Point, source := manifold.space, target := Image.topology, q := Forward.function] \as Quotient;
+\import topology.Homeomorphism[A := manifold.Point, B := Image.Point].OfQuotient[f := Forward.function] \as Inverse;
+\definition homeomorphism: topology.Homeomorphism[A := manifold.Point, B := Image.Point].Homeomorphism[manifold.space, Image.topology] :=
+  Inverse.homeomorphism manifold.space Image.topology injective onto Forward.continuous
+    (Quotient.quotientMap compact Image.manifold.hausdorff Forward.continuous onto).reflectsOpen;
+\definition laws: topology.Homeomorphism[A := manifold.Point, B := Image.Point].Laws[manifold.space, Image.topology, homeomorphism] :=
+  topology.Homeomorphism[A := manifold.Point, B := Image.Point].laws manifold.space Image.topology homeomorphism;
+\import manifold_gluing.LocalSmoothMap[n := n, m := n].Between[M := Image.manifold, N := manifold].Of[function := homeomorphism.backward] \as Back;
+\module AtLeft(y: Image.Point, member: TargetSpace.Member first.region.points y);
+\module AtRight(y: Image.Point, member: TargetSpace.Member second.region.points y);
+\definition local[y: Image.Point]: \exists Back.Witness[y] :=
+  Logic.orElim (TargetSpace.Member first.region.points y) (TargetSpace.Member second.region.points y) (\exists Back.Witness[y]) (\bysub(T.Point, region, y))
+    (\fun (member: _) => AtLeft[y := y, member := member].exists)
+    (\fun (member: _) => AtRight[y := y, member := member].exists);
+\import manifold_gluing.Diffeomorphism[n := n, m := n].Between[M := manifold, N := Image.manifold] \as Maps;
+\definition diffeomorphism: Maps.Diffeomorphism := Maps.Diffeomorphism {
+  forward := Forward.map, backward := Back.map laws.backwardContinuous local,
+  leftInverse := laws.leftInverse, rightInverse := laws.rightInverse,
+};
+\definition target: Models.Manifold := Image.manifold;
