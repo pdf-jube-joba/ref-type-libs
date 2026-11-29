@@ -754,14 +754,40 @@ placement pads and exchanges the blocks.
 [Full fiber extension](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/Realization/Of/WholeFiber.ref)
 [Common interpolation and stable equality](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Chosen/InBall/NormalMap/BundleModel/Interpolate/Endpoints/Stable.ref)
 
+## Stabilized embedding comparison
+
+The two ordered tail maps into the common spatial tower are
+invertible. Removing a finite prefix gives a tail restriction with
+inverse inclusion.
+Each source alignment is a pointed homeomorphism. Its successor is
+obtained by suspending both directions and conjugating by the sphere
+successor homeomorphisms. On the target, inverse rank and ambient
+reindexing and the inverse orthogonal Thom map give inverses on the
+Thom quotient. The inverse orthogonal map preserves the Thom
+basepoint and recovers each disk representative. These inverse
+maps act on pointed homotopy classes at each grade. The forward
+adjacent-stage square and the two inverse laws give the inverse
+adjacent-stage square, so both directions descend to stable classes.
+
+Composing the left tail comparison with the inverse right comparison
+gives a specified bijection between the original rank towers' stable
+class sets. It sends the original left collapse class to the original
+right collapse class for every choice of the two straight tubular
+collapses and enclosing disks. The equality uses the collared split
+embedding path, its compact time-preserving graph tube, and the
+spatial endpoint comparisons. Compactness supplies the tube and
+enclosure choices used by the theorem.
+[Stable tower equivalence](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/Equivalence.ref)
+[Stabilized embedding comparison](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/StabilizedIndependence.ref)
+
 ## Remaining proofs
 
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Relate the common spatial images to the stable classes used for
-  general embedding independence, with the needed naturality under
-  further changes of ambient coordinates and dimensions.
+- Prove coherence of the pairwise stable tower comparisons for three
+  placements and identify them with a single chosen stable target
+  presentation.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
