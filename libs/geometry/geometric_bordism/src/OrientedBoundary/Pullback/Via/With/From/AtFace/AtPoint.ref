@@ -1,0 +1,83 @@
+\import OldMark.Point[x := x] \as SourceMark;
+\import NewMark.Point[x := x] \as TargetMark;
+\import OldBoundary.At[b := SourceMark.image] \as OldRay;
+\import NewBoundary.At[b := TargetMark.image] \as NewRay;
+\import NewInduction.End[b := TargetMark.image] \as End;
+\definition z: Z.Point := OldMap.apply x;
+\definition y: W.Point := NewMap.apply x;
+\import \parent.\parent.\parent.\parent.At[x := z] \as TransferPoint;
+\import TargetTangent.At[x := z] \as T;
+\import SourceTangent.At[x := y] \as U;
+\import BaseTangent.At[x := x] \as P;
+\import DForward.At[f := d.forward, x := z].Cones[] \as ForwardCone;
+\import Inverse.At[x := z] \as BackwardCone;
+\definition forwardInward[v: T.Vector][inside: OldRay.Inward v]: NewRay.Inward (TransferPoint.forward v) :=
+  Logic.And[_, _]::# (ForwardCone.preserves v inside.left) (BackwardCone.strict v inside.right);
+\import boundary_manifolds.Differential[n := n, m := n].Between[M := Base.manifold, N := OldInclusion.manifold].At[
+  f := OldMap.boundaryMap, x := x] \as DMarkOld;
+\import boundary_manifolds.Differential[n := n, m := n].Between[M := Base.manifold, N := NewInclusion.manifold].At[
+  f := NewMap.boundaryMap, x := x] \as DMarkNew;
+\import manifold_gluing.BoundaryDifferential[n := n].On[M := Z].With[cover := oldCover].At[x := SourceMark.image] \as DOld;
+\import manifold_gluing.BoundaryDifferential[n := n].On[M := W].With[cover := newCover].At[x := TargetMark.image] \as DNew;
+\definition derivative[v: P.Vector]: TransferPoint.forward (DOld.apply (DMarkOld.value.apply v)) =
+  DNew.apply (DMarkNew.value.apply v) :=
+  eq_reason_in!{{U.Vector} _
+    "=" _ "by" { congr!{{T.Vector} {U.Vector}} TransferPoint.forward _ _ (sym!{{T.Vector}} _ _ (OldChain.At[x := x].pointwise v)) }
+    "=" _ "by" { sym!{{U.Vector}} _ _ (Across.At[x := x].pointwise v) }
+    "=" _ "by" { NewChain.At[x := x].pointwise v }
+  };
+\import manifold_gluing.BoundaryForms[n := n].On[M := Z].With[cover := oldCover].At[b := SourceMark.image] \as OldForms;
+\import manifold_gluing.BoundaryForms[n := n].On[M := W].With[cover := newCover].At[b := TargetMark.image] \as NewForms;
+\import Fin.Tuples[A := T.Vector] \as OldTuples;
+\import Fin.Tuples[A := U.Vector] \as NewTuples;
+\import OldTuples.Mapping[B := U.Vector] \as TupleMap;
+\definition inwardEvaluation[omega: Target.VolumeField][normal: T.Vector][u: SourceMark.Arguments]:
+  NewForms.inward (field omega y) (TransferPoint.forward normal) (\fun (i: Fin.Fin n) => DMarkNew.value.apply (u i)) =
+    OldForms.inward (omega z) normal (\fun (i: Fin.Fin n) => DMarkOld.value.apply (u i)) :=
+  eq_reason_in!{{S.Real} _
+    "=" {field omega y (NewTuples.extend n (TransferPoint.forward normal)
+      (\fun (i: Fin.Fin n) => TransferPoint.forward (DOld.apply (DMarkOld.value.apply (u i)))))} "by" {
+      congr!{{Fin.Fin n -> U.Vector} {S.Real}}
+        (\fun (a: Fin.Fin n -> U.Vector) => field omega y (NewTuples.extend n (TransferPoint.forward normal) a)) _ _
+        (\axiom:funext((\fun (i: Fin.Fin n) => DNew.apply (DMarkNew.value.apply (u i))),
+          (\fun (i: Fin.Fin n) => TransferPoint.forward (DOld.apply (DMarkOld.value.apply (u i)))),
+          \fun (i: Fin.Fin n) => sym!{{U.Vector}} _ _ (derivative (u i))))
+    }
+    "=" _ "by" { congr!{{Fin.Fin degree -> U.Vector} {S.Real}} (field omega y) _ _
+      (sym!{{Fin.Fin degree -> U.Vector}} _ _ (TupleMap.extendMap n TransferPoint.forward normal
+        (\fun (i: Fin.Fin n) => DOld.apply (DMarkOld.value.apply (u i))))) }
+    "=" _ "by" { TransferPoint.cancels omega (OldTuples.extend n normal (\fun (i: Fin.Fin n) => DOld.apply (DMarkOld.value.apply (u i)))) }
+  };
+\definition outwardEvaluation[omega: Target.VolumeField][normal: T.Vector][u: SourceMark.Arguments]:
+  NewForms.outward (field omega y) (TransferPoint.forward normal) (\fun (i: Fin.Fin n) => DMarkNew.value.apply (u i)) =
+    OldForms.outward (omega z) normal (\fun (i: Fin.Fin n) => DMarkOld.value.apply (u i)) :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { NewForms.oppositeValue (field omega y) (TransferPoint.forward normal) (\fun (i: Fin.Fin n) => DMarkNew.value.apply (u i)) }
+    "=" _ "by" { congr!{{S.Real} {S.Real}} S.neg _ _ (inwardEvaluation omega normal u) }
+    "=" _ "by" { sym!{{S.Real}} _ _ (OldForms.oppositeValue (omega z) normal (\fun (i: Fin.Fin n) => DMarkOld.value.apply (u i))) }
+  };
+\import \root.PositiveRescaling[].On[A := SourceMark.Arguments] \as Scale;
+\definition contracted[omega: Target.Volume][normal: T.Vector][inside: OldRay.Inward normal]:
+  NewRay.Volume :=
+  NewRay.contraction (field omega y) (nonzero omega y) (TransferPoint.forward normal) (forwardInward normal inside);
+\definition matches[omega: Target.Volume][regular: Target.LocallySmooth omega][normal: T.Vector][inside: OldRay.Inward normal]
+  [expected: Scale.Evaluation]
+  [related: Scale.Same expected (SourceMark.evaluation (OldRay.contraction (omega z) ((Target.volumeLaws omega).nonzero z) normal inside))]:
+  TargetMark.Matches expected (NewRays.ofVolume (volume omega regular)) := \block {
+  \let next: NewRay.Volume := contracted omega normal inside \then
+  \let correct: NewRay.ray next = End.at (NewRays.ofVolume (volume omega regular)) :=
+    sym!{{NewRay.Orientation}} _ _ (trans!{{NewRay.Orientation}} _ _ _
+      (End.valueOnVolume (volume omega regular))
+      (NewRay.inducedBy (field omega y) (nonzero omega y) (TransferPoint.forward normal) (forwardInward normal inside))) \then
+  \let same: Scale.Same expected (TargetMark.evaluation next) :=
+    \idelim SourceMark.evaluation (OldRay.contraction (omega z) ((Target.volumeLaws omega).nonzero z) normal inside) = TargetMark.evaluation next
+      \with a: Scale.Evaluation => Scale.Same expected a \by {
+        base: related,
+        equality: \axiom:funext(
+          SourceMark.evaluation (OldRay.contraction (omega z) ((Target.volumeLaws omega).nonzero z) normal inside), TargetMark.evaluation next,
+          \fun (u: SourceMark.Arguments) => sym!{{S.Real}} _ _ (outwardEvaluation omega normal u))
+      } \then
+  \return Logic.existsIntro[NewRay.Volume, { beta: NewRay.Volume \where
+    Logic.And[NewRay.ray beta = End.at (NewRays.ofVolume (volume omega regular)), Scale.Same expected (TargetMark.evaluation beta)] }]
+    next (Logic.And[_, _]::# correct same)
+};
