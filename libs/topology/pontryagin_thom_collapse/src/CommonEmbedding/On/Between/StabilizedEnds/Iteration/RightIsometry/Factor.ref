@@ -1,0 +1,89 @@
+\import Exchange.Normalized[] \as Block;
+\import Exchange.Orientation[] \as Orientation;
+\import linear_algebra.Euclidean[n := Exchange.beforeDimension] \as BlockSpace;
+\import std.Data[].FinSet[] \as Fin;
+\import \root.IndexReindex[a := dimension, b := Exchange.beforeDimension, same := Orientation.dimensionEquality] \as Normalize;
+\definition denormalize: Exchange.beforeDimension = dimension := sym!{N.Nat^} _ _ Orientation.dimensionEquality;
+\import \root.IndexReindex[a := Exchange.beforeDimension, b := dimension, same := denormalize] \as Denormalize;
+\import Raw.Reindex[m := Exchange.beforeDimension, same := Orientation.dimensionEquality] \as Forward;
+\import BlockSpace.Reindex[m := dimension, same := denormalize] \as Backward;
+\definition returns[v: Raw.Vector]: Backward.isomorphism.forward.apply (Forward.isomorphism.forward.apply v) = v :=
+  \axiom:funext(Backward.isomorphism.forward.apply (Forward.isomorphism.forward.apply v), v,
+    \fun (j: Fin.Fin dimension) => trans!{R.Real} _ _ _
+      (Denormalize.coordinate (Forward.isomorphism.forward.apply v) (Normalize.castIndex j) j (Normalize.indexValue j))
+      (Normalize.coordinate v j (Normalize.castIndex j) (sym!{N.Nat^} _ _ (Normalize.indexValue j))));
+\import \root.CoordinateIsometry[a := Exchange.beforeDimension, b := dimension, change := Backward.value]
+  .Then[c := Common.ambientDimension, next := Reindex.value] \as After;
+\import \root.CoordinateTransport[a := Exchange.beforeDimension, b := Common.ambientDimension, k := rank, change := After.composed] \as Tail;
+\import \root.CoordinateTransport[a := RightStage.dimension, b := Exchange.beforeDimension, k := rank, change := RightSteps.coordinates] \as Head;
+\import \root.CoordinateTransport[a := Exchange.beforeDimension, b := Exchange.beforeDimension, k := rank, change := Block.orthogonal] \as ExchangeTransport;
+\import \root.CoordinateTransport[a := RightStage.dimension, b := Common.ambientDimension, k := rank, change := ambient] \as Actual;
+\import Head.Then[c := Exchange.beforeDimension, next := Block.orthogonal] \as FirstCompose;
+\import \root.CoordinateTransport[a := RightStage.dimension, b := Exchange.beforeDimension, k := rank, change := FirstCompose.orthogonal] \as First;
+\import First.Then[c := Common.ambientDimension, next := After.composed] \as Whole;
+\import \root.CoordinateTransport[a := RightStage.dimension, b := Common.ambientDimension, k := rank, change := Whole.orthogonal] \as Match;
+\definition compares[v: E.Vector]: ambient.linear.forward.apply v = Whole.orthogonal.linear.forward.apply v :=
+  congr!{Raw.Vector E.Vector} Reindex.isomorphism.forward.apply _ _
+    (sym!{Raw.Vector} _ _ (returns (Exchange.forward (RightSteps.coordinates.linear.forward.apply v))));
+\import Actual.Same[other := Whole.orthogonal, agrees := compares] \as Same;
+\definition ordered[f: Actual.Original]: Actual.Result := Tail.apply (Head.apply f);
+\definition actual[f: Actual.Original]: Actual.Result := Actual.apply f;
+\definition factor[f: Actual.Original]: actual f = Tail.apply (ExchangeTransport.apply (Head.apply f)) :=
+  eq_reason_in!{Actual.Result _
+    "=" _ "by" { Same.map f }
+    "=" _ "by" { Whole.map f }
+    "=" _ "by" { congr!{First.Result Actual.Result} Tail.apply _ _ (FirstCompose.map f) }
+  };
+\import puppe_sequences.Puppe[].Maps[A := Target.Carrier, B := stable_thom_spaces.Stable[].Grassmannian[n := Common.ambientDimension, k := rank].Carrier,
+  source := Target.pointed, target := stable_thom_spaces.Stable[].Grassmannian[n := Common.ambientDimension, k := rank].pointed] \as Maps;
+\import \root.OrthogonalPath[n := Exchange.beforeDimension] \as Paths;
+\import algebraic_topology.Interval[] \as Time;
+\definition Vanishes[reference: Fin.Fin Exchange.beforeDimension]: \Prop := \forall (x: M.Point) -> RightSteps.raw x reference = R.zero;
+\module Reference(reference: Fin.Fin Exchange.beforeDimension) {
+  \import Block.Path[reference := reference] \as BlockPath;
+  \import Paths.Axis[reference := reference] \as Axis;
+  \import \root.CoordinateTransport[a := Exchange.beforeDimension, b := Exchange.beforeDimension, k := rank, change := Axis.flip] \as Flip;
+  \definition reflected[f: Actual.Original]: Actual.Result := Tail.apply (Flip.apply (Head.apply f));
+  \module Along(witness: BlockPath.Realization) {
+    \import BlockPath.At[witness := witness] \as At;
+    \import Paths.Simultaneous[k := rank, path := witness.family] \as Motion;
+    \module Positive(sign: Orientation.scalar = R.one) {
+      \import Motion.Compare[first := Block.orthogonal, last := Paths.identity, starts := witness.starts, ends := At.fixesAll sign] \as Step;
+      \definition after[f: Actual.Original]: Actual.Result := Tail.apply (Motion.Identity[].ordered (Head.apply f));
+      \definition homotopy[f: Actual.Original]: Maps.Homotopy[actual f, ordered f] :=
+        \idelim Tail.apply (ExchangeTransport.apply (Head.apply f)) = actual f \with g: Maps.Map => Maps.Homotopy[g, ordered f] \by {
+          base: \idelim after f = ordered f \with h: Maps.Map => Maps.Homotopy[Tail.apply (ExchangeTransport.apply (Head.apply f)), h] \by {
+            base: Tail.homotopy _ _ (Step.homotopy (Head.apply f)),
+            equality: congr!{Head.Result Actual.Result} Tail.apply _ _ (Motion.Identity[].onMap (Head.apply f))
+          },
+          equality: sym!{Maps.Map} _ _ (factor f)
+        };
+    }
+    \module Negative(sign: Orientation.scalar = R.neg R.one) {
+      \import Motion.Compare[first := Block.orthogonal, last := Axis.flip, starts := witness.starts, ends := At.axisReflection sign] \as Step;
+      \definition homotopy[f: Actual.Original]: Maps.Homotopy[actual f, reflected f] :=
+        \idelim Tail.apply (ExchangeTransport.apply (Head.apply f)) = actual f \with g: Maps.Map => Maps.Homotopy[g, reflected f] \by {
+          base: Tail.homotopy _ _ (Step.homotopy (Head.apply f)),
+          equality: sym!{Maps.Map} _ _ (factor f)
+        };
+    }
+  }
+  \definition positive[sign: Orientation.scalar = R.one][f: Actual.Original]: \exists Maps.Homotopy[actual f, ordered f] := \block {
+    \takefrom witness: BlockPath.Realization \by BlockPath.exists \then
+    \return \exact(Along[witness := witness].Positive[sign := sign].homotopy f, Maps.Homotopy[actual f, ordered f])
+  };
+  \definition negative[sign: Orientation.scalar = R.neg R.one][f: Actual.Original]: \exists Maps.Homotopy[actual f, reflected f] := \block {
+    \takefrom witness: BlockPath.Realization \by BlockPath.exists \then
+    \return \exact(Along[witness := witness].Negative[sign := sign].homotopy f, Maps.Homotopy[actual f, reflected f])
+  };
+  \module Fixed(vanishes: \forall (x: M.Point) -> RightSteps.raw x reference = R.zero);
+}
+\definition sign: R.Real := Orientation.scalar;
+
+\import Fin.Sum[m := d1, n := d0] \as BlockIndex;
+\definition addedAxis[j: Fin.Fin d0]: Fin.Fin Exchange.beforeDimension := BlockIndex.right j;
+\definition addedAxisZero[j: Fin.Fin d0][x: M.Point]: RightSteps.raw x (addedAxis j) = R.zero :=
+  trans!{R.Real} _ _ _
+    (congr!{BlockSpace.Vector R.Real} (\fun (v: BlockSpace.Vector) => v (addedAxis j)) _ _ (RightSteps.equal x))
+    (congr!{LeftE.Vector R.Real} (\fun (v: LeftE.Vector) => v j)
+      _ _ (RightPadding.rightJoin (RightMaps.apply e1 x) LeftE.space.zero));
