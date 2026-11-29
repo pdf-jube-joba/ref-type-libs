@@ -487,6 +487,34 @@ represents its original collapse class in its own physical ladder.
 [Left endpoint](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/LeftCollapse.ref)
 [Right endpoint](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/RightCollapse.ref)
 
+## Comparison with the canonical stabilization tower
+
+The source alignment begins with the identity on the initial sphere.
+At each step it uses the canonical successor sphere, suspends the
+preceding alignment, then uses the actual trailing-line sphere
+identification for the physical embedding. Suspension functoriality
+on cylinder representatives gives the source square, including the
+collapsed basepoint. On the target, rank and ambient reindexing
+commute with the actual T02 rank maps, by naturality of transport and
+composition of the corresponding Thom quotient maps. These pointwise
+identities give the adjacent square for pointed maps and for pointed
+homotopy classes. The square iterates at any finite stage and descends
+to the stable quotient. The initial class maps to the original collapse
+representative in T02.
+The inverse stage maps use the inverse sphere alignment and inverse
+Thom quotient homeomorphism. Their adjacent laws give inverse
+maps on the stable quotients.
+[Adjacent square](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Collapse/CanonicalLadder/Step.ref)
+[Stable quotient comparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Collapse/CanonicalLadder/Descend.ref)
+[Inverse on the stable quotient](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Collapse/CanonicalLadder/Descend/Equivalence.ref)
+
+A jointly continuous family of ambient isometries induces a pointed
+homotopy on source spheres. The disk maps preserve their boundaries,
+and the endpoint equalities descend on disk representatives and at
+the basepoint. Precomposing an actual finite Thom map along this
+homotopy preserves its stable class.
+[Isometry path on collapse classes](../libs/topology/pontryagin_thom_collapse/src/CoordinateIsometry/Along/Endpoints.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -496,11 +524,11 @@ represents its original collapse class in its own physical ladder.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Compare the iterated physical ladders with the canonical stable
-  presentation. Identify the induced action of the source block
-  exchange on stable collapse classes using its determinant and the
-  accompanying target comparison. This is needed for general embedding
-  independence.
+- Construct the ambient path from the actual normalized block exchange
+  to the identity in the positive case, or to a specified reflection in
+  the negative case. Relate the resulting based action to the canonical
+  source alignments and target comparison. This is needed to compare
+  the two original collapse classes in a single stable presentation.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
