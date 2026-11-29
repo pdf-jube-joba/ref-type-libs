@@ -62,4 +62,8 @@ For each symbol entry of arbitrary real order and real A08 test input \(u\), the
 
 At each compact frequency truncation, Fubini equates the forward kernel pairing with the actual truncated test transpose pairing. Dominated convergence identifies the forward pairing limit with the previously checked distribution action. The untruncated forward output vanishes outside the compact strip image of the input support. A test cutoff equal to one there gives an integrable representative for each component, and its regular A08 distribution equals the localized distribution action. Where \(b(x-y)=1\) for all \(y\) in the input support, the forward value equals the ordinary unlocalized left quantization.
 
+At each frequency, the phased localized input is a convolution with the modulated displacement cutoff. A spatial derivative either differentiates the symbol or passes to the input test through this convolution. The corresponding two frequency densities have common integrable bounds on compact output neighborhoods. Dominated differentiation gives the normalized integral identity for the first derivative, and iteration gives the integral of the finite differentiated sum for every output jet.
+
+The same forward representative is smooth and gives an A08 test function. Its support and the supports of all its derivatives lie in the compact strip image of the input support. The regular distribution of this test function equals the existing localized distribution action on the regular input.
+
 General oscillatory amplitudes, symbol-order construction for general polynomial representations, principal-symbol uniqueness, and realization of asymptotic series remain open.
