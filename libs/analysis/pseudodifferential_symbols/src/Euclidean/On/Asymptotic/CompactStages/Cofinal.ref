@@ -1,0 +1,65 @@
+\import std.Set[].FiniteSubset[A := \Pow Point] \as FiniteFamilies;
+\import N.Order[].Prop[] \as NatOrder;
+\definition Family: \Pow (\Pow Point) := { V: \Pow Point \where \exists (j: N.Nat^ \where V = interior j) };
+\definition neighborhoodOpen[V: \Pow Point]: Sets.FamilyMember Family V -> Sets.IsOpenIn Ambient.topology V :=
+  \fun (member: _) => \block {
+    \takefrom j: \Cast[N.Nat^] ({ l: N.Nat^ \where V = interior l }) \by member \then
+    \return \idelim interior j = V \with W: \Pow Point => Sets.IsOpenIn Ambient.topology W \by {
+      base: Interior.open Ambient.topology (stage j),
+      equality: sym!{\Pow Point} _ _ (\bysub(N.Nat^, { l: N.Nat^ \where V = interior l }, j))
+    }
+  };
+\definition covers[K: \Pow Point][contained: Sets.Subset K U.points]: Sets.IsOpenCover[Ambient.topology, Family, K] :=
+  Sets.IsOpenCover[Ambient.topology, Family, K] {
+    open := neighborhoodOpen,
+    covers := \fun (x: Point)(member: _) => \block {
+      \takefrom j: \Cast[N.Nat^] ({ l: N.Nat^ \where \In[Point] (interior l) x })
+        \by \parent.Neighborhood[x := x, belongs := contained x member].exists \then
+      \return Sets.unionMemberOf Family (interior j) x
+        (Logic.existsIntro[N.Nat^, { l: N.Nat^ \where interior j = interior l }] j (\refl(interior j)))
+        (\bysub(N.Nat^, { l: N.Nat^ \where \In[Point] (interior l) x }, j))
+    }
+  };
+\definition Upper[F: \Pow (\Pow Point)][j: N.Nat^]: \Prop :=
+  \forall (V: \Pow Point) -> Sets.FamilyMember F V -> Sets.Subset V (stage j);
+\definition FiniteSelection[F: \Pow (\Pow Point)]: \Prop :=
+  (\forall (V: \Pow Point) -> Sets.FamilyMember F V -> Sets.FamilyMember Family V) ->
+  \exists (j: N.Nat^ \where Upper F j);
+\definition empty: FiniteSelection FiniteFamilies.Empty :=
+  \fun (included: _) => Logic.existsIntro[N.Nat^, { j: N.Nat^ \where Upper FiniteFamilies.Empty j }] N.Nat^::zero
+    (\fun (V: \Pow Point)(empty: Logic.False) => Logic.falseElim (Sets.Subset V (stage N.Nat^::zero)) empty);
+\definition insert[F: \Pow (\Pow Point)][V: \Pow Point]: FiniteSelection F -> FiniteSelection (FiniteFamilies.Insert V F) :=
+  \fun (prior: _)(included: _) => \block {
+    \takefrom j: \Cast[N.Nat^] ({ l: N.Nat^ \where Upper F l })
+      \by prior (\fun (W: \Pow Point)(member: _) => included W (FiniteFamilies.inInsertOld V F W member)) \then
+    \takefrom k: \Cast[N.Nat^] ({ l: N.Nat^ \where V = interior l }) \by included V (FiniteFamilies.inInsertNew V F) \then
+    \let before: Upper F j := \bysub(N.Nat^, { l: N.Nat^ \where Upper F l }, j) \then
+    \let l: N.Nat^ := NatOrder.commonBound j k \then
+    \let current: Sets.Subset V (stage l) :=
+      \idelim interior k = V \with W: \Pow Point => Sets.Subset W (stage l) \by {
+        base: Sets.subsetTrans (interior k) (stage k) (stage l) (insideStage k) (stageGrowing k l (NatOrder.rightLeCommonBound j k)),
+        equality: sym!{\Pow Point} _ _ (\bysub(N.Nat^, { i: N.Nat^ \where V = interior i }, k))
+      } \then
+    \return Logic.existsIntro[N.Nat^, { i: N.Nat^ \where Upper (FiniteFamilies.Insert V F) i }] l
+      (\fun (W: \Pow Point)(member: _) => Logic.orElim _ _ _ member
+        (\fun (same: _) => \idelim V = W \with Y: \Pow Point => Sets.Subset Y (stage l) \by {
+          base: current, equality: sym!{\Pow Point} _ _ same
+        })
+        (\fun (old: _) => Sets.subsetTrans W (stage j) (stage l) (before W old) (stageGrowing j l (NatOrder.leftLeCommonBound j k))))
+  };
+\definition finite[F: FiniteFamilies.FiniteSubset]: FiniteSelection F :=
+  FiniteFamilies.induction ({ A: \Pow (\Pow Point) \where FiniteSelection A }) empty
+    (\fun (A: \Pow (\Pow Point))(prior: _)(V: \Pow Point) => insert A V prior) F;
+\definition coversCompact[K: \Pow Point][inside: CompactIn K]:
+  \exists (j: N.Nat^ \where Sets.Subset K (stage j)) := \block {
+  \takefrom F: \Cast[FiniteFamilies.FiniteSubset] ({ F: FiniteFamilies.FiniteSubset \where Sets.FiniteSubcover[Family, K, F] })
+    \by inside.left Family (covers K inside.right) \then
+  \let subcover: Sets.FiniteSubcover[Family, K, F] :=
+    \bysub(FiniteFamilies.FiniteSubset, { F: FiniteFamilies.FiniteSubset \where Sets.FiniteSubcover[Family, K, F] }, F) \then
+  \takefrom j: \Cast[N.Nat^] ({ l: N.Nat^ \where Upper F l }) \by finite F subcover.included \then
+  \let upper: Upper F j := \bysub(N.Nat^, { l: N.Nat^ \where Upper F l }, j) \then
+  \return Logic.existsIntro[N.Nat^, { l: N.Nat^ \where Sets.Subset K (stage l) }] j
+    (\fun (x: Point)(member: _) => Sets.unionMemberElim F x (\In[Point] (stage j) x)
+      (\fun (V: \Pow Point)(chosen: _)(insideV: _) => upper V chosen x insideV)
+      (subcover.covers x member))
+};

@@ -1,0 +1,68 @@
+\import \parent.\parent.Smoothing[] \as Smoothing;
+\import Smoothing.FrequencyCutoff[] \as Cutoff;
+\import Smoothing.Separated[].Bounds[] \as Scalars;
+\import Fourier.Operations[] \as FourierOps;
+\import Open.Smooth[].Derivative[].Linear[U := Open.whole] \as Differential;
+\import lp_spaces.Powers[].Algebra[] \as Nonnegative;
+\definition Scales: \Set := Log.Positive -> Amplitude;
+\definition controlled[s: Real.Real][f: Scales][dx,dxi: Directions][B: Tests.Nonnegative]: \Prop :=
+  \forall (q: Log.Positive) -> R.Le Real.one q -> JetEstimate s (f q) K dx dxi r c B;
+\definition bounded[s: Real.Real][f: Scales][dx,dxi: Directions]: \Prop :=
+  \exists (B: Tests.Nonnegative \where controlled s f dx dxi B);
+\definition cutoffJet[q: Log.Positive]: Directions -> Fourier.Schwartz :=
+  \induction (d: Directions) \return Fourier.Schwartz \with {
+    | nil: \parent.Rescaled[q := q].negative
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: Fourier.Schwartz) => FourierOps.partial prior i
+  };
+\definition jetLaw[q: Log.Positive]: \forall (d: Directions) ->
+  cutoffJet q d = Fourier.jet \parent.Rescaled[q := q].negative d :=
+  \induction (d: Directions) \return cutoffJet q d = Fourier.jet \parent.Rescaled[q := q].negative d \with {
+    | nil: \refl(cutoffJet q Directions::nil)
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: _) => congr!{Fourier.Function Fourier.Function} (Differential.apply i) _ _ prior
+  };
+\definition family[a: Amplitude][d: Directions]: Scales :=
+  \fun (q: Log.Positive) => Cutoff.multiply (cutoffJet q d) a;
+\definition degree[d: Directions]: Real.Real := Natural.natural (Tests.order d);
+\definition interchange[s: Real.Real][a,b: Real.Real]: Real.sub (Real.sub s a) b = Real.sub (Real.sub s b) a :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Laws.addAssoc s (Real.neg a) (Real.neg b) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add s) _ _ (Laws.addComm (Real.neg a) (Real.neg b)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (Laws.addAssoc s (Real.neg b) (Real.neg a)) }
+  };
+\definition changed[s,t: Real.Real][f,g: Scales][dx,fx,dxi,fxi: Directions]:
+  (\forall (q: Log.Positive) -> jet domain (f q) dx dxi = jet domain (g q) fx fxi) ->
+  decrease s dxi = decrease t fxi -> bounded s f dx dxi -> bounded t g fx fxi :=
+  \fun (same: _)(order: _)(prior: _) => \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where controlled s f dx dxi b }) \by prior \then
+    \let bound: controlled s f dx dxi B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where controlled s f dx dxi b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where controlled t g fx fxi b }] B
+      (\fun (q: Log.Positive)(large: _)(x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) =>
+        R.leReplace _ _ _ _
+          (congr!{Amplitude Real.Real} (\fun (j: Amplitude) => Absolute.abs (value domain j (ProductDomain.joinPoint x xi) r c)) _ _ (same q))
+          (congr!{Real.Real Real.Real} (\fun (p: Real.Real) => Real.mul B (weight p xi)) _ _ order)
+          (bound q large x member xi))
+  };
+\definition plus[f,g: Scales]: Scales := \fun (q: Log.Positive) => MatrixOps.add (f q) (g q);
+\definition add[s: Real.Real][f,g: Scales][dx,dxi: Directions]:
+  bounded s f dx dxi -> bounded s g dx dxi -> bounded s (plus f g) dx dxi :=
+  \fun (left: _)(right: _) => \block {
+    \takefrom A: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where controlled s f dx dxi b }) \by left \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where controlled s g dx dxi b }) \by right \then
+    \let fb: controlled s f dx dxi A := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where controlled s f dx dxi b }, A) \then
+    \let gb: controlled s g dx dxi B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where controlled s g dx dxi b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where controlled s (plus f g) dx dxi b }]
+      (Nonnegative.sum A B)
+      (\fun (q: Log.Positive)(large: _)(x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => \block {
+        \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+        \let u: Complex.Complex := value domain (jet domain (f q) dx dxi) p r c \then
+        \let v: Complex.Complex := value domain (jet domain (g q) dx dxi) p r c \then
+        \return R.leReplace _ _ _ _
+          (congr!{Amplitude Real.Real} (\fun (j: Amplitude) => Absolute.abs (value domain j p r c)) _ _
+            (sym!{Amplitude} _ _ (MatrixOps.jetAdd (f q) (g q) dx dxi)))
+          (sym!{Real.Real} _ _ (Algebra.mulAddRight A B (weight (decrease s dxi) xi)))
+          (R.leTrans _ _ _ (Absolute.triangle u v)
+            (Estimates.addLe _ _ _ _ (fb q large x member xi) (gb q large x member xi)))
+      })
+  };
+\module AtScale(q: Log.Positive, large: R.Le Real.one q);
+\module Leibniz;
