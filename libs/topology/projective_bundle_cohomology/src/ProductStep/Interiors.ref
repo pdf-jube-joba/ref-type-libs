@@ -1,0 +1,75 @@
+\import \parent.Maps[] \as Maps;
+\import CW.DiskProduct[n := n, m := m] \as Box;
+\import real.Analysis[] \as R;
+\import dedekind_reals.DedekindReal[] \as D;
+\import std.Logic[].Classical[] \as Classical;
+\definition Inside[p: DiskProduct.CarrierSet]: \Prop := Logic.Not (\In[DiskProduct.CarrierSet] Box.Boundary p);
+\definition left[p: DiskProduct.CarrierSet][inside: Inside p]: \In[BaseDisk.Coordinate] BaseDisk.Interior (Maps.baseCoordinate p) :=
+  D.Order[].ltOfLeNotEq _ R.one (\bysub(BaseDisk.Coordinate, BaseDisk.ClosedBall, Maps.baseCoordinate p))
+    (\fun (bound: BaseDisk.normSquared (Maps.baseCoordinate p) = R.one) => inside (Logic.Or[_, _]::left bound));
+\definition right[p: DiskProduct.CarrierSet][inside: Inside p]: \In[FiberDisk.Coordinate] FiberDisk.Interior (Maps.fiberCoordinate p) :=
+  D.Order[].ltOfLeNotEq _ R.one (\bysub(FiberDisk.Coordinate, FiberDisk.ClosedBall, Maps.fiberCoordinate p))
+    (\fun (bound: FiberDisk.normSquared (Maps.fiberCoordinate p) = R.one) => inside (Logic.Or[_, _]::right bound));
+\definition projected[p: Family.CarrierSet]: projection (lift p) = baseStep.characteristic (Pair.first BaseDisk.Disk F p) :=
+  trans!{Y} _ _ _
+    (congr!{Family.CarrierSet Y} (\fun (z: Family.CarrierSet) => projection (lift z)) _ _
+      (sym!{Family.CarrierSet} _ _ (Pair.Prop[A := BaseDisk.Disk, B := F].eta p)))
+    (over (Pair.first BaseDisk.Disk F p) (Pair.second BaseDisk.Disk F p));
+\definition projectEquality[p, q: Family.CarrierSet][same: lift p = lift q]:
+  baseStep.characteristic (Pair.first BaseDisk.Disk F p) = baseStep.characteristic (Pair.first BaseDisk.Disk F q) :=
+  eq_reason_in!{Y _
+    "=" _ "by" { sym!{Y} _ _ (projected p) }
+    "=" _ "by" { congr!{E Y} projection _ _ same }
+    "=" _ "by" { projected q }
+  };
+\definition matchFiber[a, b: BaseDisk.Disk][u, v: F][same: a = b]
+  [sameLift: lift (Pair.pair BaseDisk.Disk F a u) = lift (Pair.pair BaseDisk.Disk F b v)]: u = v :=
+  injectiveFiber b u v (trans!{E} _ _ _
+    (sym!{E} _ _ (congr!{BaseDisk.Disk E} (\fun (d: BaseDisk.Disk) => lift (Pair.pair BaseDisk.Disk F d u)) _ _ same)) sameLift);
+\definition injective: \forall (p, q: DiskProduct.CarrierSet) -> Inside p -> Inside q -> Maps.characteristic p = Maps.characteristic q -> p = q := \block {
+  \fun (p, q: DiskProduct.CarrierSet)(ip: Inside p)(iq: Inside q)(same: Maps.characteristic p = Maps.characteristic q) \then
+  \let d: Maps.baseCoordinate p = Maps.baseCoordinate q := baseStep.interiorInjective (Maps.baseCoordinate p) (Maps.baseCoordinate q) (left p ip) (left q iq)
+    (projectEquality (Maps.fromDisk p) (Maps.fromDisk q) same) \then
+  \return Pair.Prop[A := BaseDisk.Disk, B := FiberDisk.Disk].ext p q d
+    (fiberStep.interiorInjective (Maps.fiberCoordinate p) (Maps.fiberCoordinate q) (right p ip) (right q iq)
+      (matchFiber (Maps.baseCoordinate p) (Maps.baseCoordinate q) (fiberStep.characteristic (Maps.fiberCoordinate p))
+        (fiberStep.characteristic (Maps.fiberCoordinate q)) d same))
+};
+\definition noOldBase[p: DiskProduct.CarrierSet][ip: Inside p]: Logic.Not (OverOld (Maps.image p)) := \block {
+  \fun (old: OverOld (Maps.image p)) \then
+  \takefrom a: \Cast[A] ({ a: A \where baseStep.original a = projection (Maps.image p) }) \by old \then
+  \return baseStep.separated a (Maps.baseCoordinate p) (left p ip)
+    (trans!{Y} _ _ _ (\bysub(A, { a: A \where baseStep.original a = projection (Maps.image p) }, a))
+      (over (Maps.baseCoordinate p) (fiberStep.characteristic (Maps.fiberCoordinate p))))
+};
+\definition noPreviouslyLifted[p: DiskProduct.CarrierSet][ip: Inside p][q: OldFamily.CarrierSet]:
+  Logic.Not (oldImage q = Maps.image p) := \block {
+  \fun (same: oldImage q = Maps.image p) \then
+  \let u: BaseDisk.Disk := Pair.first BaseDisk.Disk B q \then
+  \let v: B := Pair.second BaseDisk.Disk B q \then
+  \let sameBase: baseStep.characteristic u = baseStep.characteristic (Maps.baseCoordinate p) :=
+    projectEquality (Pair.pair BaseDisk.Disk F u (fiberStep.original v)) (Maps.fromDisk p) same \then
+  \let notBoundary: Logic.Not (BaseDisk.normSquared u = R.one) := \fun (bound: BaseDisk.normSquared u = R.one) => \block {
+    \let w: BaseDisk.Sphere := \into[BaseDisk.Coordinate](u, BaseDisk.Boundary) \by { bound } \then
+    \return baseStep.separated (baseStep.boundary w) (Maps.baseCoordinate p) (left p ip)
+      (trans!{Y} _ _ _ (baseStep.seam w) sameBase)
+  } \then
+  \let inside: \In[BaseDisk.Coordinate] BaseDisk.Interior u :=
+    D.Order[].ltOfLeNotEq _ R.one (\bysub(BaseDisk.Coordinate, BaseDisk.ClosedBall, u)) notBoundary \then
+  \let equalDisk: u = Maps.baseCoordinate p := baseStep.interiorInjective u (Maps.baseCoordinate p) inside (left p ip) sameBase \then
+  \return fiberStep.separated v (Maps.fiberCoordinate p) (right p ip)
+    (matchFiber u (Maps.baseCoordinate p) (fiberStep.original v) (fiberStep.characteristic (Maps.fiberCoordinate p)) equalDisk same)
+};
+\definition noOldImage[p: DiskProduct.CarrierSet][ip: Inside p]
+  [exists: \exists (q: OldFamily.CarrierSet \where oldImage q = Maps.image p)]: Logic.False := \block {
+  \takefrom q: \Cast[OldFamily.CarrierSet] ({ q: OldFamily.CarrierSet \where oldImage q = Maps.image p }) \by exists \then
+  \return noPreviouslyLifted p ip q (\bysub(OldFamily.CarrierSet, { q: OldFamily.CarrierSet \where oldImage q = Maps.image p }, q))
+};
+\definition separated: \forall (a: OldCarrier)(p: DiskProduct.CarrierSet) -> Inside p ->
+  Logic.Not (Maps.original a = Maps.characteristic p) :=
+  \fun (a: OldCarrier)(p: DiskProduct.CarrierSet)(ip: Inside p)(same: Maps.original a = Maps.characteristic p) => \block {
+    \let old: Old (Maps.image p) := \idelim a = Maps.image p \with e: E => Old e \by {
+      base: \bysub(E, oldSubset, a), equality: same
+    } \then
+    \return either!{old {Logic.False} {noOldBase p ip} {noOldImage p ip}}
+  };
