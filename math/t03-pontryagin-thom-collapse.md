@@ -88,6 +88,22 @@ descended map is continuous and preserves the Thom basepoint.
 [RankDisk](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/RankDisk.ref)
 and [ThomComparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/RankDisk/ThomComparison.ref)
 
+## Product and round ambient collapses
+
+For the embedding with one appended zero coordinate, G06 compares the
+product of the original tubular collapse and the line collapse with the
+round tubular collapse by a homotopy of compact support. T03
+postcomposes this comparison with the higher normal Thom map into the
+universal Thom space. A common round enclosing disk covers the support
+strictly and can contain the chosen round enclosure. Rescaling to the
+unit disk makes the whole disk-cylinder side map to the basepoint at
+every time. The homotopy descends through T02 `Sphere.Disk`, fixes the
+adjoined basepoint, and has the product and round collapses at its
+endpoints on disk classes. Enclosing-radius independence recovers the
+original round representative.
+[AmbientComparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison.ref)
+and [InBall](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Stabilization/AmbientComparison/InBall.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -97,11 +113,14 @@ and [ThomComparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- For the standard ambient stabilization of the collapse itself, align
-  the T02 source-sphere coordinates with the G06 appended line,
-  compare the radial product-to-round identification with the
-  rank-step cylinder formula, and descend the G06 compactly supported
-  comparison to a based homotopy of the ambient sphere maps.
+- Identify the product endpoint of `AmbientComparison` with the
+  suspended old sphere map followed by the T02 rank step, up to based
+  homotopy. Align the T02 source cylinder's leading interval
+  coordinate with the G06 appended line and relate the round enclosure
+  to the old enclosure times the line interval. Compare G06's radial
+  product disk map with the rank-step vector
+  `(√(1−h²)v, h)` on the normal cylinder, preserving the side and ends
+  in the sphere boundary so the comparison descends.
 - To compare different embeddings of the same manifold, place them in a
   common stabilized ambient space, compare the normal classifiers and
   tubular collapses along an embedding family, and identify the stabilized
