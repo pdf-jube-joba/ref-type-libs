@@ -102,4 +102,12 @@ For finite polynomial frequency symbols, a displacement cutoff equal to one on a
 
 A smooth compact cutoff supported inside that ball around the output point gives two real A08 probes from the real and imaginary parts of a plane wave. The cutoff equals one near the output point, so the probes have the plane wave's local derivatives there. Combining the two complex channel responses and cancelling the wave phase recovers the polynomial symbol entry at the specified point and frequency from the regular output tests.
 
-Amplitudes with unrestricted spatial support, principal-symbol recovery from the localized A08 action for general classical symbols, and realization of asymptotic series remain open.
+For a displacement cutoff equal to one near zero, choose a real smooth compact window \(\psi\) equal to one near \(x\), with support inside the cutoff plateau as seen from \(x\). For any real symbol order, the phase-cancelled combination of the actual localized regular outputs on \(\psi\cos(y\cdot\eta)\) and \(\psi\sin(y\cdot\eta)\) has the exact integral formula
+\[
+(2\pi)^{-n}\int_{\mathbb R^n}a(x,\eta+\xi)e^{ix\cdot\xi}\widehat\psi(\xi)\,d\xi.
+\]
+The plateau gives equality on the full input support at \(x\). Fourier translation gives the shifted integral and inversion gives unit mass for the normalized weight. The real and imaginary output tests represent the existing localized distribution action on each regular probe input.
+
+For classical order zero, take \(\eta=t_k\theta\) with \(\theta\ne 0\) and \(t_k>0\) such that \(s_k=1/t_k\to0\), for example \(t_k=2^k\). At each fixed spectral offset \(\xi\), the direction \(\theta+s_k\xi\) tends to \(\theta\) and eventually stays away from zero. Homogeneity and continuity control the leading term there, and the exterior remainder is bounded by a constant times \(s_k\). The order-zero bound and integrable Fourier weight dominate the shifted integrands on all frequencies. The phase-cancelled output therefore tends to the leading homogeneous entry at \((x,\theta)\).
+
+Localized recovery for general nonzero real orders still needs an integrable bound for the order-normalized shifted symbol. Uniqueness from distribution equality alone still needs a pointwise identification of the smooth regular representatives. Amplitudes with unrestricted spatial support and realization of asymptotic series remain open.

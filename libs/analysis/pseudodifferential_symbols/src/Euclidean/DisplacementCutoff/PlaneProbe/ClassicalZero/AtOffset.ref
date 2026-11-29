@@ -1,0 +1,153 @@
+\import Smoothness.Nonvanishing[U := Open.whole, f := Classical.radiusSquared] \as Puncture;
+\import Blocks.On[U := Open.whole, V := Puncture.domain] \as Cone;
+\definition direction[k: N.Nat^]: Point := Coordinates.addPoint theta (Coordinates.scale (steps k) xi);
+\definition delta[k: N.Nat^]: Real.Real := Coordinates.pointDistance (direction k) theta;
+\definition deltaValue[k: N.Nat^]: delta k = Real.mul (Coordinates.norm xi) (steps k) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Point Real.Real} Coordinates.norm _ _
+      (PointLaws.pointEqual (Coordinates.subPoint (direction k) theta) (Coordinates.scale (steps k) xi)
+        (\fun (i: Coordinate) => trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.add s (Real.neg (theta i))) _ _ (Laws.addComm (theta i) (Real.mul (steps k) (xi i)))) (Laws.addNegCancelRight (theta i) (Real.mul (steps k) (xi i))))) }
+    "=" _ "by" { Geometry.homogeneous (steps k) xi }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (Coordinates.norm xi)) _ _
+      (Product.absOfNonnegative (steps k) (Order.leOfLt _ _ (Log.positive (steps k)))) }
+    "=" _ "by" { Laws.fieldMulComm (steps k) (Coordinates.norm xi) }
+  };
+\definition deltaZero: Sequence.Converges delta Real.zero :=
+  \idelim Real.mul (Coordinates.norm xi) Real.zero = Real.zero
+  \with y: Real.Real => Sequence.Converges delta y \by {
+    base: Sequences.congruent _ delta _ (\fun (k: N.Nat^) => sym!{Real.Real} _ _ (deltaValue k))
+      (Sequences.scaleConverges (Coordinates.norm xi) _ _ approachesZero),
+    equality: Laws.fieldMulZeroRight (Coordinates.norm xi)
+  };
+\definition translated[k: N.Nat^]: Coordinates.scale (size k) (direction k) = frequency (probe k) xi :=
+  PointLaws.pointEqual (Coordinates.scale (size k) (direction k)) (frequency (probe k) xi) (\fun (i: Coordinate) =>
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { Laws.fieldMulAdd (size k) (theta i) (Real.mul (steps k) (xi i)) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (Real.mul (size k) (theta i))) _ _
+        (sym!{Real.Real} _ _ (Laws.fieldMulAssoc (size k) (steps k) (xi i))) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.add (Real.mul (size k) (theta i)) (Real.mul v (xi i))) _ _
+        (inverseStep k) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (Real.mul (size k) (theta i))) _ _
+        (Laws.fieldMulOneLeft (xi i)) }
+    });
+\definition radiusSmooth: Smoothness.SmoothOn Open.whole Classical.radiusSquared := Reconstruction.smoothLaw Classical.radiusSquared;
+\definition radiusContinuous: Analysis.ContinuousOn Open.whole Classical.radiusSquared :=
+  Smoothness.Properties[].continuous Open.whole Classical.radiusSquared radiusSmooth;
+\definition radiusLower[k: N.Nat^]:
+  R.Lt (Real.distance (Fourier.radiusSquared (direction k)) (Ray.radius theta)) radiusFloor ->
+  R.Le radiusFloor (Fourier.radiusSquared (direction k)) :=
+  \fun (close: _) => R.leReplaceLeft _ _ _ (Inverse.halfComplement (Ray.radius theta))
+    (Estimates.distanceLeLower (Ray.radius theta) (Fourier.radiusSquared (direction k)) radiusFloor
+      (Order.leOfLt _ _ (R.ltReplaceLeft _ _ _
+        (Distance.distanceSymmetric (Fourier.radiusSquared (direction k)) (Ray.radius theta)) close)));
+\definition punctured[k: N.Nat^][large: R.Le radiusFloor (Fourier.radiusSquared (direction k))]: Classical.PuncturedFrequency :=
+  \into[Point](direction k, Puncture.domain.points) \by {
+    Puncture.intro (Whole.point (direction k)) (Inverse.positiveNonzero _
+      (R.ltLeTrans _ _ _ (Log.positive radiusFloor) large))
+  };
+\import Blocks.FixedLeft[U := Puncture.domain, V := Cone.domain, c := x] \as Slice;
+\definition included: Slice.Included := \fun (nu: Classical.PuncturedFrequency) =>
+  \bysub(JointPoint, Cone.domain.points, Cone.joinPoint (Whole.point x) nu);
+\import calculus.Maps[n := n, m := Blocks.dimension].Composition[U := Puncture.domain, V := Cone.domain,
+  f := Slice.map included] \as Pullback;
+\definition realLeading: Open.ScalarFunction Puncture.domain := Pullback.function (principal r c).realPart;
+\definition imaginaryLeading: Open.ScalarFunction Puncture.domain := Pullback.function (principal r c).imaginaryPart;
+\definition realContinuous: Analysis.ContinuousOn Puncture.domain realLeading :=
+  Smoothness.Properties[].continuous Puncture.domain realLeading (Pullback.smooth (principal r c).realPart);
+\definition imaginaryContinuous: Analysis.ContinuousOn Puncture.domain imaginaryLeading :=
+  Smoothness.Properties[].continuous Puncture.domain imaginaryLeading (Pullback.smooth (principal r c).imaginaryPart);
+\definition homogeneousZero[k: N.Nat^][nu: Classical.PuncturedFrequency]: leading (Classical.dilate (size k) nu) = leading nu :=
+  trans!{Complex.Complex} _ _ _ (Classical.leadingDegree Real.zero a expansion (Whole.point x) nu (size k) r c)
+    (trans!{Complex.Complex} _ _ _
+      (congr!{Real.Real Complex.Complex} (\fun (s: Real.Real) => C.scale s (leading nu)) _ _ (Powers.zero (size k)))
+      (Scalars.scaleOne (leading nu)));
+\definition leaderContinuous: \forall (p: Spatial.Component) ->
+  Analysis.ContinuousOn Puncture.domain (scalar p) :=
+  \induction (p: Spatial.Component) \return Analysis.ContinuousOn Puncture.domain (scalar p) \with {
+    | real: realContinuous
+    | imaginary: imaginaryContinuous
+  };
+\definition entryOn[k: N.Nat^][nu: Classical.PuncturedFrequency][equal: (\fun (y: Point) => y) nu = direction k]:
+  Leading.at a (Whole.point x) (Classical.dilate (size k) nu) r c = entry Real.zero a r c (frequency (probe k) xi) :=
+  congr!{Point Complex.Complex} (entry Real.zero a r c) _ _
+    (trans!{Point} _ _ _ (congr!{Point Point} (Coordinates.scale (size k)) _ _ equal) (translated k));
+\definition error[k: N.Nat^][p: Spatial.Component][B: Tests.Nonnegative]
+  [bound: Leading.LeadingBound Real.zero a principal K r c B]
+  [small: R.Le (steps k) Real.one][smaller: R.Le (steps k) radiusFloor]
+  [large: R.Le radiusFloor (Fourier.radiusSquared (direction k))]:
+  R.Le (Real.distance (Spatial.project p (entry Real.zero a r c (frequency (probe k) xi))) (scalar p (punctured k large)))
+    (scaledSteps B k) := \block {
+    \let nu: Classical.PuncturedFrequency := punctured k large \then
+    \let off: Classical.PuncturedFrequency := Classical.dilate (size k) nu \then
+    \let symbol: Complex.Complex := Leading.at a (Whole.point x) off r c \then
+    \let estimate: R.Le (Absolute.abs (C.sub symbol (leading off))) (Real.mul B (weight (Leading.lower Real.zero) off)) :=
+      bound (Whole.point x) (\refl(x)) off (exterior k nu small smaller large) \then
+    \return R.leReplace _ _ _ _
+      (congr!{Complex.Complex Complex.Complex Real.Real}
+        (\fun (z,w: Complex.Complex) => Real.distance (Spatial.project p z) (Spatial.project p w)) _ _ _ _
+        (entryOn k nu (\refl(direction k))) (homogeneousZero k nu))
+      (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul B) _ _ (Laws.fieldMulComm (steps k) powerFloor))
+        (sym!{Real.Real} _ _ (Laws.fieldMulAssoc B powerFloor (steps k))))
+      (R.leTrans _ _ _ (componentDistance p symbol (leading off))
+        (R.leTrans _ _ _ estimate
+          (Estimates.mulMonotone B _ _ (\bysub(Real.Real, { D: Real.Real \where R.Le Real.zero D }, B))
+            (R.leReplaceLeft _ _ _
+              (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} (\fun (m: Real.Real) => weight m off) _ _ lowerOrder))
+              (weightEstimate k nu large)))))
+  };
+\definition shiftedValues[p: Spatial.Component]: N.Nat^ -> Real.Real :=
+  \fun (k: N.Nat^) => Spatial.project p (entry Real.zero a r c (frequency (probe k) xi));
+\definition converges[p: Spatial.Component]: Sequence.Converges (shiftedValues p) (scalar p theta) :=
+  \fun (eps: Real.Real)(positive: _) => \block {
+    \let half: Real.Real := Real.mul Real.half eps \then
+    \let halfPositive: R.Lt Real.zero half := Estimates.halfOfPositive eps positive \then
+    \let squared: Open.Carrier Open.whole := Whole.point theta \then
+    \takefrom rad: \Cast[Real.Real] ({ s: Real.Real \where Analysis.ContinuityControl[Open.whole, Classical.radiusSquared, squared, radiusFloor, s] })
+      \by radiusContinuous squared radiusFloor (Log.positive radiusFloor) \then
+    \let radiusControl: Analysis.ContinuityControl[Open.whole, Classical.radiusSquared, squared, radiusFloor, rad] :=
+      \bysub(Real.Real, { s: Real.Real \where Analysis.ContinuityControl[Open.whole, Classical.radiusSquared, squared, radiusFloor, s] }, rad) \then
+    \takefrom near: \Cast[Real.Real] ({ s: Real.Real \where Analysis.ContinuityControl[Puncture.domain, scalar p, theta, half, s] })
+      \by leaderContinuous p theta half halfPositive \then
+    \let close: Analysis.ContinuityControl[Puncture.domain, scalar p, theta, half, near] :=
+      \bysub(Real.Real, { s: Real.Real \where Analysis.ContinuityControl[Puncture.domain, scalar p, theta, half, s] }, near) \then
+    \let d: Real.Real := Distance.min rad near \then
+    \takefrom j: \Cast[N.Nat^] ({ j: N.Nat^ \where Tail delta d j }) \by tail delta d
+      (\fun (k: N.Nat^) => Geometry.metric.nonnegative (direction k) theta) deltaZero
+      (Product.minPositive rad near radiusControl.positive close.positive) \then
+    \let jTail: Tail delta d j := \bysub(N.Nat^, { j: N.Nat^ \where Tail delta d j }, j) \then
+    \let floor: Real.Real := Distance.min Real.one radiusFloor \then
+    \let inverseSizes: N.Nat^ -> Real.Real := \fun (k: N.Nat^) => steps k \then
+    \takefrom l: \Cast[N.Nat^] ({ l: N.Nat^ \where Tail inverseSizes floor l }) \by tail inverseSizes floor
+      (\fun (k: N.Nat^) => Order.leOfLt _ _ (Log.positive (steps k))) approachesZero
+      (Product.minPositive Real.one radiusFloor Product.onePositive (Log.positive radiusFloor)) \then
+    \let lTail: Tail inverseSizes floor l := \bysub(N.Nat^, { l: N.Nat^ \where Tail inverseSizes floor l }, l) \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Leading.LeadingBound Real.zero a principal K r c B })
+      \by Leading.leadingBound Real.zero a expansion K compact r c \then
+    \let bound: Leading.LeadingBound Real.zero a principal K r c B :=
+      \bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where Leading.LeadingBound Real.zero a principal K r c B }, B) \then
+    \takefrom q: \Cast[N.Nat^] ({ q: N.Nat^ \where Tail (scaledSteps B) half q }) \by tail (scaledSteps B) half (scaledPositive B)
+      (scaledZero B) halfPositive \then
+    \let qTail: Tail (scaledSteps B) half q := \bysub(N.Nat^, { q: N.Nat^ \where Tail (scaledSteps B) half q }, q) \then
+    \let jl: N.Nat^ := NatOrder.commonBound j l \then
+    \let first: N.Nat^ := NatOrder.commonBound jl q \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Sequence.LimitControl (shiftedValues p) (scalar p theta) eps k }] first
+      (\fun (k: N.Nat^)(after: NatLe.Le first k) => \block {
+        \let afterJL: NatLe.Le jl k := NatLe.leTrans jl first k (NatOrder.leftLeCommonBound jl q) after \then
+        \let deltaSmall: R.Lt (delta k) d := jTail k (NatLe.leTrans j jl k (NatOrder.leftLeCommonBound j l) afterJL) \then
+        \let stepSmall: R.Lt (steps k) floor := lTail k (NatLe.leTrans l jl k (NatOrder.rightLeCommonBound j l) afterJL) \then
+        \let errorSmall: R.Lt (scaledSteps B k) half := qTail k (NatLe.leTrans q first k (NatOrder.rightLeCommonBound jl q) after) \then
+        \let large: R.Le radiusFloor (Fourier.radiusSquared (direction k)) := radiusLower k
+          (radiusControl.estimate (Whole.point (direction k)) (R.ltLeTrans _ _ _ deltaSmall (Distance.minLeft rad near))) \then
+        \let nu: Classical.PuncturedFrequency := punctured k large \then
+        \let angleError: R.Lt (Real.distance (scalar p nu) (scalar p theta)) half :=
+          close.estimate nu (R.ltLeTrans _ _ _ deltaSmall (Distance.minRight rad near)) \then
+        \let rem: R.Lt (Real.distance (shiftedValues p k) (scalar p nu)) half := R.leLtTrans _ _ _
+          (error k p B bound
+            (Order.leOfLt _ _ (R.ltLeTrans _ _ _ stepSmall (Distance.minLeft Real.one radiusFloor)))
+            (Order.leOfLt _ _ (R.ltLeTrans _ _ _ stepSmall (Distance.minRight Real.one radiusFloor))) large)
+          errorSmall \then
+        \return R.leLtTrans _ _ _ (Distance.distanceTriangle (shiftedValues p k) (scalar p nu) (scalar p theta))
+          (R.ltReplaceRight _ _ _ (Estimates.halfTwice eps)
+            (Estimates.addLt _ _ _ _ rem angleError))
+      })
+  };
