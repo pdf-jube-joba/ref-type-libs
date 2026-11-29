@@ -1,0 +1,94 @@
+\import Continuous.Uniform[] \as Uniform;
+\import FamilySets.Closure[] \as Closure;
+\import std.Data[].Pair[] \as Pair;
+\import topological_constructions.Product[A := Continuous.Function, B := Continuous.Function] \as PairSpace;
+\import PairSpace.Universal[X := PairSpace.CarrierSet] \as Rectangles;
+\import topology.Topology[Carrier := PairSpace.CarrierSet] \as PairSets;
+\import std.Set[].FiniteSubset[A := \Pow PairSpace.CarrierSet] \as Boxes;
+\import Boxes.Selection[B := Inputs] \as Pick;
+\import std.Set[].FiniteSubset[A := Inputs] \as Points;
+
+\definition topologyPair: PairSets.Topology := PairSpace.topology Uniform.topology Uniform.topology;
+\definition envelope: \Pow Continuous.Function := Closure.closure Uniform.topology family;
+\definition pair[f: Inputs]: PairSpace.CarrierSet := Pair.pair Continuous.Function Continuous.Function (realPart f) (imaginaryPart f);
+\definition box[g: PairSpace.CarrierSet]: \Pow PairSpace.CarrierSet :=
+  PairSpace.Rectangle
+    (Uniform.Ball (Pair.first Continuous.Function Continuous.Function g) delta)
+    (Uniform.Ball (Pair.second Continuous.Function Continuous.Function g) delta);
+\definition boxes: \Pow (\Pow PairSpace.CarrierSet) :=
+  { U: \Pow PairSpace.CarrierSet \where \exists (g: PairSpace.CarrierSet \where U = box g) };
+\definition container: \Pow PairSpace.CarrierSet := PairSpace.Rectangle envelope envelope;
+\definition containerCompact: PairSets.IsCompactIn topologyPair container :=
+  PairSpace.Compactness[].productCompactIn Uniform.topology Uniform.topology envelope envelope relativelyCompact relativelyCompact;
+\definition contained[f: Inputs]: PairSets.Member container (pair f) :=
+  Logic.And[_, _]::# (Closure.contains Uniform.topology family _ (realMember f))
+    (Closure.contains Uniform.topology family _ (imaginaryMember f));
+
+\definition cover: PairSets.IsOpenCover[topologyPair, boxes, container] :=
+  PairSets.IsOpenCover[topologyPair, boxes, container] {
+    open := \block {
+      \fun (U: \Pow PairSpace.CarrierSet)(member: _) \then
+      \takefrom g: \Cast[PairSpace.CarrierSet] ({ g: PairSpace.CarrierSet \where U = box g }) \by member \then
+      \return \idelim box g = U \with V: \Pow PairSpace.CarrierSet => PairSets.IsOpenIn topologyPair V \by {
+        base: PairSets.generatedBasisOpen _ _ (Rectangles.rectangleBasisMember Uniform.topology Uniform.topology _ _
+          (Uniform.ballOpen (Pair.first Continuous.Function Continuous.Function g) delta)
+          (Uniform.ballOpen (Pair.second Continuous.Function Continuous.Function g) delta)),
+        equality: sym!{\Pow PairSpace.CarrierSet} _ _
+          (\bysub(PairSpace.CarrierSet, { g: PairSpace.CarrierSet \where U = box g }, g))
+      }
+    },
+    covers := \fun (g: PairSpace.CarrierSet)(member: _) => PairSets.unionMemberOf boxes (box g) g
+      (Logic.existsIntro[PairSpace.CarrierSet, { h: PairSpace.CarrierSet \where box g = box h }] g (\refl(box g)))
+      (Logic.And[_, _]::# (Uniform.ballCenter _ delta positive) (Uniform.ballCenter _ delta positive)),
+  };
+
+\definition Hits[U: \Pow PairSpace.CarrierSet][f: Inputs]: \Prop := PairSets.Member U (pair f);
+\definition occupied: \Pow (\Pow PairSpace.CarrierSet) :=
+  { U: \Pow PairSpace.CarrierSet \where \exists ( f: Inputs \where Hits U f ) };
+\definition near[f, g: Inputs]: \Prop := \forall (x: Domain) ->
+  Logic.And[R.Lt (Real.distance (C.re (transform f x)) (C.re (transform g x))) (Real.add delta delta),
+    R.Lt (Real.distance (C.im (transform f x)) (C.im (transform g x))) (Real.add delta delta)];
+
+\definition across[a, b, c: Continuous.Function][x: Domain]:
+  Uniform.Near c a delta -> Uniform.Near c b delta ->
+  R.Lt (Real.distance (a x) (b x)) (Real.add delta delta) :=
+  \fun (first: _)(second: _) => R.leLtTrans _ _ _ (Distance.distanceTriangle (a x) (c x) (b x))
+    (Estimates.addLt _ _ delta delta (R.ltReplaceLeft _ _ _ (Distance.distanceSymmetric (c x) (a x)) (first x)) (second x));
+
+\definition nearIn[U: \Pow PairSpace.CarrierSet][f, h: Inputs]:
+  PairSets.FamilyMember boxes U -> Hits U f -> Hits U h -> near f h := \block {
+  \fun (member: _)(first: _)(second: _)(x: Domain) \then
+  \takefrom g: \Cast[PairSpace.CarrierSet] ({ g: PairSpace.CarrierSet \where U = box g }) \by member \then
+  \let equal: U = box g := \bysub(PairSpace.CarrierSet, { g: PairSpace.CarrierSet \where U = box g }, g) \then
+  \let hitF: Hits (box g) f := \idelim U = box g \with V: \Pow PairSpace.CarrierSet => Hits V f \by { base: first, equality: equal } \then
+  \let hitH: Hits (box g) h := \idelim U = box g \with V: \Pow PairSpace.CarrierSet => Hits V h \by { base: second, equality: equal } \then
+  \return Logic.And[_, _]::#
+    (across (realPart f) (realPart h) (Pair.first Continuous.Function Continuous.Function g) x
+      (Uniform.ballNear _ _ delta hitF.left) (Uniform.ballNear _ _ delta hitH.left))
+    (across (imaginaryPart f) (imaginaryPart h) (Pair.second Continuous.Function Continuous.Function g) x
+      (Uniform.ballNear _ _ delta hitF.right) (Uniform.ballNear _ _ delta hitH.right))
+};
+
+\definition existsNet: \exists ( G: Points.FiniteSubset \where \forall (f: Inputs) ->
+  \exists ( g: Inputs \where Logic.And[Points.Member G g, near g f] ) ) := \block {
+  \takefrom finite: \Cast[Boxes.FiniteSubset] ({ V: Boxes.FiniteSubset \where PairSets.FiniteSubcover[boxes, container, V] })
+    \by containerCompact boxes cover \then
+  \let subcover: PairSets.FiniteSubcover[boxes, container, finite] :=
+    \bysub(Boxes.FiniteSubset, { V: Boxes.FiniteSubset \where PairSets.FiniteSubcover[boxes, container, V] }, finite) \then
+  \let usable: Boxes.FiniteSubset := Boxes.filter finite occupied \then
+  \takefrom selected: Pick.Selection[Hits, usable] \by Pick.existsSelection Hits usable
+    (\fun (U: \Pow PairSpace.CarrierSet)(member: Boxes.Member usable U) => member.right) \then
+  \return Logic.existsIntro[Points.FiniteSubset, { G: Points.FiniteSubset \where \forall (f: Inputs) ->
+    \exists ( g: Inputs \where Logic.And[Points.Member G g, near g f] ) }] selected.finite
+    (\fun (f: Inputs) => \block {
+      \takefrom U: \Cast[\Pow PairSpace.CarrierSet] ({ U: \Pow PairSpace.CarrierSet \where Logic.And[Boxes.Member finite U, Hits U f] })
+        \by subcover.covers (pair f) (contained f) \then
+      \let hit: Logic.And[Boxes.Member finite U, Hits U f] :=
+        \bysub(\Pow PairSpace.CarrierSet, { U: \Pow PairSpace.CarrierSet \where Logic.And[Boxes.Member finite U, Hits U f] }, U) \then
+      \return Pick.coversElim Hits usable selected U _
+        (\fun (g: Inputs)(member: _)(chosen: _) =>
+          Logic.existsIntro[Inputs, { g: Inputs \where Logic.And[Points.Member selected.finite g, near g f] }] g
+            (Logic.And[_, _]::# member (nearIn U g f (subcover.included U hit.left) chosen hit.right)))
+        (Logic.And[_, _]::# hit.left (Logic.existsIntro[Inputs, { g: Inputs \where Hits U g }] f hit.right))
+    })
+};

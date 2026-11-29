@@ -13,6 +13,10 @@
 
 ## Status
 
-The Fourier model has a uniform high-frequency tail estimate for nonnegative integer orders, with compact retained frequency regions for a positive order gap. For a bounded family in \(L^2\) with common compact support, the real and imaginary parts of the Fourier integrals restricted to any compact frequency region are relatively compact in the uniform topology.
+For nonnegative integer orders \(k\) and \(k+q\) with \(q>0\), the Euclidean order-lowering map sends each Sobolev-bounded family with common compact physical support to a relatively compact subset of \(H^k\). The conclusion is compactness of the closure in the lower-order Sobolev norm.
 
-The identification with the normalized weighted \(L^2\) blocks and the passage to relative compactness in the lower-order Sobolev norm remain open. General smooth-kernel operators and compatibility with direct sums, restrictions, and cutoffs also remain open.
+A fixed smooth compact cutoff preserves the supported physical class and localizes Schwartz approximants. The modulus-one Fourier kernel and Cauchy–Schwarz then give uniform convergence of Fourier integrals. Plancherel identifies the normalized integrals with the retained \(L^2\) blocks. Paired real and imaginary Arzelà–Ascoli nets control the retained blocks after multiplication by the bounded lower-order weight. The uniform high-frequency estimate gives finite nets for the full lower-order image, whose closure is compact by completeness.
+
+The compactness conclusion is preserved by lower-order smooth compact cutoffs and by compactly supported chart transport in the A09 model. Binary direct sums have compact closure in the product of the lower-order norm topologies.
+
+General smooth-kernel compactness, restriction on local Sobolev spaces, and the assembly over a finite chart cover remain open.
