@@ -96,4 +96,6 @@ A finite polynomial representation defines a symbol directly. Smooth spatial mat
 
 For a classical expansion, the first exterior remainder is of order one below the symbol order. Along each nonzero frequency ray, the weight of real order is bounded by the corresponding power of the ray parameter times a fixed constant. Comparing two expansions of the same order whose symbols differ by one lower order forces their leading homogeneous terms to agree at every nonzero frequency. Taking the same symbol in both expansions gives independence of the expansion.
 
-Amplitudes with unrestricted spatial support, uniqueness results for principal symbols of quantized operators, and realization of asymptotic series remain open.
+The ordinary Euclidean left quantizer on Schwartz inputs determines every symbol entry. For a fixed output point and input column, a modulated compact frequency window gives a family of Schwartz inputs via inverse Fourier transform. The output values in any selected row form the inverse transform of the windowed symbol entry. Fourier inversion recovers that entry at each frequency where the window equals one. For classical expansions of the same real order, equality of the ordinary left quantizers on Schwartz inputs therefore gives equality of the leading homogeneous terms.
+
+Amplitudes with unrestricted spatial support, principal-symbol recovery from the localized A08 test action, and realization of asymptotic series remain open.
