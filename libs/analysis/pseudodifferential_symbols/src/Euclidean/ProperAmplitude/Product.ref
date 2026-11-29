@@ -1,0 +1,51 @@
+\import \root.Euclidean[n := n, rows := rows, columns := columns].TwoPointAmplitude[m := m, K := K, compact := compact] \as Compact;
+\import Compact.MultiplicationBounds[] \as Coefficients;
+\import Products.Bounds[K := K, compact := compact, within := \fun (z: JointPoint)(member: JointSets.Member K z) => \refl(z)] \as ProductsOn;
+\definition local[h: JointTests.Test]: JointLocal.Test := Compact.local h;
+\definition times[f: JointFunctions.Function][h: JointTests.Test]: JointTests.Test := Products.multiply f (local h);
+\definition supported[h: JointTests.Test]: \Prop := JointSets.Subset (JointBumps.support h) K;
+\definition lower[f: JointFunctions.Function][q: N.Nat^][A: Tests.Nonnegative]:
+  LocalJetBound f K (N.Nat^::succ q) A -> LocalJetBound f K q A :=
+  \fun (given: _)(d: JointTests.Directions)(size: _) => given d (Nat.leStep q (JointTests.order d) size);
+\definition partialBound[f: JointFunctions.Function][q: N.Nat^][A: Tests.Nonnegative][i: JointCoordinate]:
+  LocalJetBound f K (N.Nat^::succ q) A -> LocalJetBound (JointDerivatives.apply i f) K q A :=
+  \fun (given: _)(d: JointTests.Directions)(size: _) =>
+    given (JointTests.Directions::cons i d) (Nat.leSuccSucc (JointTests.order d) q size);
+\definition testPartial[h: JointTests.Test][q: N.Nat^][b: Tests.Nonnegative][i: JointCoordinate]:
+  JointTests.JetBound h (N.Nat^::succ q) b -> JointTests.JetBound (TestOps.partial h i) q b :=
+  \fun (given: _)(d: JointTests.Directions)(size: _)(x: JointPoint) =>
+    R.leReplaceLeft _ _ _
+      (congr!{JointTests.Test Real.Real} (\fun (v: JointTests.Test) => Product.abs (v x)) _ _ (TestJets.jetPartialCommute d h i))
+      (given (JointTests.Directions::cons i d) (Nat.leSuccSucc (JointTests.order d) q size) x);
+\definition Estimate[d: JointTests.Directions]: \Prop :=
+  \forall (f: JointFunctions.Function)(h: JointTests.Test)(A, b: Tests.Nonnegative) ->
+    LocalJetBound f K (JointTests.order d) A -> JointTests.JetBound h (JointTests.order d) b -> supported h ->
+    \forall (z: JointPoint) -> R.Le (Product.abs (TestOps.jet d (times f h) z)) (Real.mul A (Coefficients.coefficient b (JointTests.order d)));
+\module Next(i: JointCoordinate, d: JointTests.Directions, prior: Estimate d, f: JointFunctions.Function, h: JointTests.Test,
+  A, b: Tests.Nonnegative, bounded: LocalJetBound f K (N.Nat^::succ (JointTests.order d)) A,
+  control: JointTests.JetBound h (N.Nat^::succ (JointTests.order d)) b, held: supported h);
+\definition estimate: \forall (d: JointTests.Directions) -> Estimate d :=
+  \induction (d: JointTests.Directions) \return Estimate d \with {
+    | nil: \fun (f: JointFunctions.Function)(h: JointTests.Test)(A, b: Tests.Nonnegative)
+      (bounded: LocalJetBound f K N.Nat^::zero A)(control: JointTests.JetBound h N.Nat^::zero b)(held: supported h)(z: JointPoint) =>
+      ProductsOn.valueBound f A (local h) b
+        (\fun (x: JointOpen.Carrier JointOpen.whole)(inside: JointSets.Member K x) =>
+          bounded JointTests.Directions::nil (Nat.leRefl N.Nat^::zero) x inside) held
+        (control JointTests.Directions::nil (Nat.leRefl N.Nat^::zero)) z
+    | cons: \fun (i: JointCoordinate)(d: JointTests.Directions)(prior: Estimate d)
+      (f: JointFunctions.Function)(h: JointTests.Test)(A, b: Tests.Nonnegative)
+      (bounded: LocalJetBound f K (N.Nat^::succ (JointTests.order d)) A)
+      (control: JointTests.JetBound h (N.Nat^::succ (JointTests.order d)) b)(held: supported h)(z: JointPoint) =>
+      Next[i := i, d := d, prior := prior, f := f, h := h, A := A, b := b, bounded := bounded, control := control, held := held].bound z
+  };
+\definition bounded[f: JointFunctions.Function][h: JointTests.Test][q: N.Nat^][A, b: Tests.Nonnegative]:
+  LocalJetBound f K q A -> JointTests.JetBound h q b -> supported h ->
+  JointTests.JetBound (times f h) q (Nonnegative.product A (Coefficients.coefficient b q)) :=
+  \fun (given: LocalJetBound f K q A)(control: JointTests.JetBound h q b)(held: supported h)
+    (d: JointTests.Directions)(size: Nat.Le (JointTests.order d) q)(z: JointPoint) => R.leTrans _ _ _
+      (estimate d f h A b
+        (\fun (e: JointTests.Directions)(smaller: Nat.Le (JointTests.order e) (JointTests.order d)) =>
+          given e (Nat.leTrans _ _ _ smaller size))
+        (\fun (e: JointTests.Directions)(smaller: Nat.Le (JointTests.order e) (JointTests.order d)) =>
+          control e (Nat.leTrans _ _ _ smaller size)) held z)
+      (Estimates.mulMonotone A _ _ (Exponents.baseNonnegative A) (Coefficients.coefficientMonotone b q (JointTests.order d) size));
