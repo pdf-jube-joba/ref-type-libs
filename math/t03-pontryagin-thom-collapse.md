@@ -458,6 +458,35 @@ the physical ladder.
 [Physical collapse ladder](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Collapse.ref)
 [Even block placement](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/EvenBlock.ref)
 
+## The chosen collapses in the common tower
+
+For two embeddings related by an ambient isometry, the manifold
+chain rule transports the tangent image. Orthogonality and uniqueness
+of the normal projector then identify the actual normal classifiers.
+The isometry carries the normalized disk and sphere pairs and
+intertwines straight tube placement. At the same width and enclosing
+radius the resulting square of pointed collapse maps commutes, using
+the collapse law on the tube, its complement, and the collapsed sphere.
+Shrinking both chosen tubes to the smaller width and comparing
+enclosures gives equality of pointed homotopy classes for arbitrary
+choices.
+[Classifier transport](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Equivariance.ref)
+[Pointed square](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Equivariance/AtWidth.ref)
+[Arbitrary choices](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Equivariance/Choices.ref)
+
+At each physical one-line step, precomposition by the inverse of the
+trailing-line source identification turns the canonical T02 step into
+the physical step after the explicit target reindexing. This equality
+holds on pointed maps and on their starting-level stable classes.
+The actual left and right endpoint isometries identify the iterated
+chosen collapses with the transported collar classes. With graph
+padding, source exchange, and target reindexing, the two representatives
+give equal classes in the common tower. Each iterated choice also
+represents its original collapse class in its own physical ladder.
+[One-line comparison](../libs/topology/pontryagin_thom_collapse/src/Euclidean/On/Of/Iterated/Collapse/Advance/CanonicalStep.ref)
+[Left endpoint](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/LeftCollapse.ref)
+[Right endpoint](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/RightCollapse.ref)
+
 ## Remaining proofs
 
 - For alternate normal classifying data that change the ambient fiber
@@ -467,12 +496,11 @@ the physical ladder.
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- Identify the transported collar maps with the stabilized chosen
-  collapse maps. This requires equivariance of the normal classifier,
-  tube, and enclosure under the actual ambient coordinate changes, and
-  a comparison between the physical source alignments and the canonical
-  sphere steps in the stable target tower. Relate the determinant
-  calculation to the resulting source action on collapse classes.
+- Compare the iterated physical ladders with the canonical stable
+  presentation. Identify the induced action of the source block
+  exchange on stable collapse classes using its determinant and the
+  accompanying target comparison. This is needed for general embedding
+  independence.
 - For bordism descent, use a neat embedding of the compact bordism with
   its two collared ends. Identify the G06 boundary normal disks and
   classifying maps with those of the endpoint embeddings, then construct
