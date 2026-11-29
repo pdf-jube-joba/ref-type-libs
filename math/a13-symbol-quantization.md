@@ -100,4 +100,6 @@ The ordinary Euclidean left quantizer on Schwartz inputs determines every symbol
 
 For finite polynomial frequency symbols, a displacement cutoff equal to one on a ball about zero gives exactly the ordinary differential output on real A08 test inputs. At each output point, the cutoff-modified input agrees with the original test on a neighborhood. Locality of every finite polynomial differential expression then gives equality in each matrix channel. The regular distribution of each real or imaginary differential output component agrees with the corresponding localized A08 distribution action on the original regular input.
 
+A smooth compact cutoff supported inside that ball around the output point gives two real A08 probes from the real and imaginary parts of a plane wave. The cutoff equals one near the output point, so the probes have the plane wave's local derivatives there. Combining the two complex channel responses and cancelling the wave phase recovers the polynomial symbol entry at the specified point and frequency from the regular output tests.
+
 Amplitudes with unrestricted spatial support, principal-symbol recovery from the localized A08 action for general classical symbols, and realization of asymptotic series remain open.
