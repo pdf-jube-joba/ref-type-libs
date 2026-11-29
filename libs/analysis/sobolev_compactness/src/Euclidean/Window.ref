@@ -1,0 +1,83 @@
+\import Real.Distance[] \as Distance;
+\import L2.Geometry[] \as L2Geometry;
+\import \parent.L2Estimates[] \as L2E;
+\import product_integration.Finiteness[A := Point, mu := LE.measure] \as Finite;
+\import LE.CompactBounds[] \as Bounds;
+\import L.Finite[p := PA.two] \as LTwo;
+\import L2.Characterization[] \as Characterization;
+\definition finite: Finite.FiniteMeasurableSet :=
+  \into[\Pow Point](F, Finite.FiniteMeasurableSet) \by { Bounds.finite F compact };
+\import L.Indicator[p := PA.two, S := finite] \as Indicator;
+\import \parent.Mask[K := F, measurable := (Finite.finiteLaw finite).measurable] \as Mask;
+
+\definition size: Real.Real := LTwo.normRepresentative Indicator.representative;
+\definition sizeNonnegative: R.Le Real.zero size := LTwo.normNonnegative Indicator.representative;
+\definition envelope[b: Real.Real]: LTwo.Representatives := LTwo.scaleRepresentative b Indicator.representative;
+\definition product[f: Point -> C.Complex][x: Point]: C.Complex := D.mul (Mask.symbol.function x) (f x);
+\definition inside[f: Point -> C.Complex][x: Point]: Sets.Member F x -> product f x = f x :=
+  \fun (member: _) => trans!{C.Complex} _ _ _
+    (congr!{Real.Real C.Complex} (\fun (a: Real.Real) => D.mul (D.ofReal a) (f x)) _ _ (Mask.inside x member))
+    (CL.mulOneLeft (f x));
+\definition outside[f: Point -> C.Complex][x: Point]: Logic.Not (Sets.Member F x) -> product f x = D.zero :=
+  \fun (absent: _) => trans!{C.Complex} _ _ _
+    (congr!{Real.Real C.Complex} (\fun (a: Real.Real) => D.mul (D.ofReal a) (f x)) _ _ (Mask.outside x absent))
+    (CL.mulZeroLeft (f x));
+\definition envelopeInside[b: Real.Real][x: Point]: Sets.Member F x -> envelope b x = b :=
+  \fun (member: _) => trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (Real.mul b) _ _ (Indicator.inside x member)) (Algebra.mulOneRight b);
+\definition pointwiseEnvelope[f: Point -> C.Complex][b: Real.Real]
+  [nonnegative: R.Le Real.zero b][vanishes: \forall (x: Point) -> Logic.Not (Sets.Member F x) -> f x = D.zero]
+  [estimate: \forall (x: Point) -> Sets.Member F x -> R.Le (Abs.abs (f x)) b][x: Point]:
+  R.Le (Abs.abs (f x)) (Product.abs (envelope b x)) :=
+  Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member F x))
+    (\fun (member: _) => R.leReplaceRight _ _ _
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Product.absOfNonnegative b nonnegative))
+        (congr!{Real.Real Real.Real} Product.abs _ _ (sym!{Real.Real} _ _ (envelopeInside b x member))))
+      (estimate x member))
+    (\fun (absent: _) => R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{C.Complex Real.Real} Abs.abs _ _ (vanishes x absent))
+        (trans!{Real.Real} _ _ _ (Scalars.realAxisAbs Real.zero) (Distance.distanceSelf Real.zero))))
+      (Product.absNonnegative _));
+
+\definition realMoment[h: Point -> Real.Real][b: Real.Real]
+  [measurable: Measure.IsMeasurable LE.measure h]
+  [bound: \forall (x: Point) -> R.Le (Product.abs (h x)) (Product.abs (envelope b x))]:
+  LTwo.Representatives := \into[Point -> Real.Real](h, LTwo.Representatives) \by {
+    LTwo.hasMoment h measurable (I.finiteMono (LTwo.moment h) (LTwo.moment (envelope b))
+      (LTwo.momentNonnegative h)
+      (\fun (x: Point) => PA.monotone (LTwo.absolute h x) (LTwo.absolute (envelope b) x)
+        (lp_spaces.Powers[].exponent PA.two) (bound x))
+      (LTwo.finiteMoment (envelope b)))
+  };
+\definition representative[f: Point -> C.Complex][measurable: Characterization.Measurable f]
+  [b: Real.Real][nonnegative: R.Le Real.zero b]
+  [estimate: \forall (x: Point) -> Sets.Member F x -> R.Le (Abs.abs (f x)) b]: L2.Representatives := \block {
+  \let measured: Characterization.Measurable (product f) := Mult.productMeasurable Mask.symbol.function f Mask.symbol.measurable measurable \then
+  \let bound: \forall (x: Point) -> R.Le (Abs.abs (product f x)) (Product.abs (envelope b x)) :=
+    pointwiseEnvelope (product f) b nonnegative (outside f)
+      (\fun (x: Point)(member: _) => R.leReplaceLeft _ _ _
+        (congr!{C.Complex Real.Real} Abs.abs _ _ (sym!{C.Complex} _ _ (inside f x member))) (estimate x member)) \then
+  \return L2.join
+    (realMoment (\fun (x: Point) => C.re (product f x)) b measured.left
+      (\fun (x: Point) => R.leTrans _ _ _ (Scalars.realAbsolute _) (bound x)))
+    (realMoment (\fun (x: Point) => C.im (product f x)) b measured.right
+      (\fun (x: Point) => R.leTrans _ _ _ (Scalars.imaginaryAbsolute _) (bound x)))
+};
+
+\definition distanceBound[f, g: L2.Representatives][b: Real.Real][nonnegative: R.Le Real.zero b]
+  [offF: \forall (x: Point) -> Logic.Not (Sets.Member F x) -> f x = g x]
+  [onF: \forall (x: Point) -> Sets.Member F x -> R.Le (Abs.abs (D.sub (f x) (g x))) b]:
+  R.Le (L2Geometry.metric.distance (L2.ofFunction f) (L2.ofFunction g)) (Real.mul b size) :=
+  R.leReplaceRight _ _ _ (eq_reason_in!{Real.Real _
+    "=" _ "by" { LTwo.normScalar b Indicator.representative }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a size) _ _
+      (Product.absOfNonnegative b nonnegative) }
+  }) (L2E.distanceDominated f g (envelope b)
+    (pointwiseEnvelope (\fun (x: Point) => D.sub (f x) (g x)) b nonnegative
+      (\fun (x: Point)(absent: _) => trans!{C.Complex} _ _ _
+        (congr!{C.Complex C.Complex} (D.sub (f x)) _ _ (sym!{C.Complex} _ _ (offF x absent)))
+        (CL.subSelf (f x))) onF));
+
+\module Weighted(w: Point -> Real.Real, measurable: Measure.IsMeasurable LE.measure w,
+  coefficient: Scaling.NonnegativeScalar, bound: \forall (x: Point) -> Sets.Member F x -> R.Le (Product.abs (w x)) coefficient);
