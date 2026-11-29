@@ -1,0 +1,74 @@
+\import calculus.Maps[n := n, m := dimension] \as SliceMaps;
+\import calculus.LinearMap[n := n, m := dimension].On[U := Face.image, L := ProductLinear.horizontal] \as Horizontal;
+\definition overlap: Open.OpenSet := Open.intersection Jacobian.domain frame.neighborhood;
+\import SliceMaps.Preimage[U := Face.image, W := Open.whole, V := overlap, f := Horizontal.map] \as Slice;
+\definition domain: BaseOpen.OpenSet := Slice.domain;
+\definition Point: \Set := BaseOpen.Carrier domain;
+\definition inJacobian[u: Point]: \In[Vectors.Vector] Jacobian.domain.points (Blocks.join u Jets.zero) :=
+  (Slice.inTarget u).left;
+\definition inFrame[u: Point]: \In[Vectors.Vector] frame.neighborhood.points (Blocks.join u Jets.zero) :=
+  (Slice.inTarget u).right;
+\import Blocks.FixedRight[U := domain, V := Jacobian.domain, c := Jets.zero] \as IntoJacobian;
+\import Blocks.FixedRight[U := domain, V := frame.neighborhood, c := Jets.zero] \as IntoFrame;
+\definition jacPoint[u: Point]: Open.Carrier Jacobian.domain := IntoJacobian.apply inJacobian u;
+\definition framePoint[u: Point]: Open.Carrier frame.neighborhood := IntoFrame.apply inFrame u;
+\import SliceMaps.Composition[U := domain, V := Jacobian.domain, f := IntoJacobian.map inJacobian] \as AlongCollar;
+\import SliceMaps.Composition[U := domain, V := frame.neighborhood, f := IntoFrame.map inFrame] \as AlongFrame;
+\import Open.Smooth[] \as SmoothOpen;
+\import SmoothOpen.Derivative[] \as Partials;
+\import BaseOpen.Smooth[] \as SmoothBase;
+\import SmoothBase.Operations[] \as Operations;
+\import calculus.MatrixFamily[d := dimension, p := dimension, q := dimension] \as Matrix;
+\definition atCollar[u: Point]: calculus.Vector[n := dimension, m := dimension].LinearMap :=
+  Jacobian.differential (Jacobian.input (jacPoint u));
+\definition atInverse[u: Point]: calculus.Vector[n := dimension, m := dimension].LinearMap := Jacobian.inverse (jacPoint u);
+\definition atFrame[u: Point]: FrameMaps.Map := frame.forward (framePoint u);
+\definition atFrameInverse[u: Point]: FrameMaps.Map := frame.backward (framePoint u);
+\import \root.FramedCollar[n := n, k := k].Reflection[] \as SmoothDirection;
+\module Coefficients;
+\module BlocksAlong;
+\import Coefficients[] \as Families;
+\import BlocksAlong[] \as BlockRegularity;
+\definition signedInput[t: Line.Vector][v: BaseVectors.Vector]: Vectors.Vector := Blocks.join v (Line.negative t);
+\definition forward[u: Point][t: Line.Vector][v: BaseVectors.Vector][z: Trivial.Vector]: CoordinateFrame.Vector :=
+  (atFrame u).apply (Stable.join ((atCollar u).apply (signedInput t v)) z);
+\definition backward[u: Point][v: CoordinateFrame.Vector]: CoordinateFrame.Vector :=
+  Stable.join (SmoothDirection.map.apply ((atInverse u).apply (Stable.left ((atFrameInverse u).apply v))))
+    (Stable.right ((atFrameInverse u).apply v));
+\definition forwardRegular[t: Line.Vector][v: BaseVectors.Vector][z: Trivial.Vector][i: Fin.Fin rank]:
+  SmoothBase.SmoothOn domain (\fun (u: Point) => forward u t v z i) :=
+  FaceRegularity.action domain atFrame Families.forwardFrame
+    (\fun (u: Point) => Stable.join ((atCollar u).apply (signedInput t v)) z)
+    BlockRegularity.Join[
+      a := \fun (u: Point) => (atCollar u).apply (signedInput t v),
+      z := \fun (u: Point) => z,
+      aSmooth := JacobianRegularity.evaluate domain atCollar Families.forwardJacobian (signedInput t v),
+      zSmooth := \fun (j: Fin.Fin k) => Operations.constantSmooth domain (z j)].smooth i;
+\module Inverting(v: CoordinateFrame.Vector) {
+  \definition a[u: Point]: CoordinateFrame.Vector := (atFrameInverse u).apply v;
+  \definition regular: \forall (i: Fin.Fin rank) -> SmoothBase.SmoothOn domain (\fun (u: Point) => a u i) :=
+    FaceRegularity.evaluate domain atFrameInverse Families.backwardFrame v;
+  \definition first[u: Point]: Vectors.Vector := (atInverse u).apply (Stable.left (a u));
+  \definition firstRegular: \forall (i: Fin.Fin dimension) -> SmoothBase.SmoothOn domain (\fun (u: Point) => first u i) :=
+    JacobianRegularity.action domain atInverse Families.backwardJacobian (\fun (u: Point) => Stable.left (a u))
+      (\fun (i: Fin.Fin dimension) => regular (Fin.Sum[m := dimension, n := k].left i));
+  \definition smooth[i: Fin.Fin rank]: SmoothBase.SmoothOn domain (\fun (u: Point) => backward u v i) :=
+    BlockRegularity.Join[a := \fun (u: Point) => SmoothDirection.map.apply (first u), z := \fun (u: Point) => Stable.right (a u),
+      aSmooth := BlockRegularity.reflection first firstRegular,
+      zSmooth := \fun (j: Fin.Fin k) => regular (Fin.Sum[m := dimension, n := k].right j)].smooth i;
+}
+\definition backwardRegular[v: CoordinateFrame.Vector][i: Fin.Fin rank]:
+  SmoothBase.SmoothOn domain (\fun (u: Point) => backward u v i) :=
+  Inverting[v := v].smooth i;
+\module At(u: Point);
+\definition collarCoordinate: Chosen.a = Blocks.join boundaryParameter Jets.zero := collarParameterLaw;
+\definition includesCenter[inside: \In[Vectors.Vector] frame.neighborhood.points (AmbientChart.coordinate ambientLocal)]:
+  \In[BaseVectors.Vector] domain.points boundaryParameter :=
+  Slice.intro boundaryParameter (Logic.And[_, _]::#
+    (\idelim Chosen.a = Blocks.join boundaryParameter Jets.zero \with p: Vectors.Vector => \In[Vectors.Vector] Jacobian.domain.points p \by {
+      base: regularCenter, equality: collarCoordinate
+    })
+    (\idelim AmbientChart.coordinate ambientLocal = Blocks.join boundaryParameter Jets.zero
+      \with p: Vectors.Vector => \In[Vectors.Vector] frame.neighborhood.points p \by {
+        base: inside, equality: ambientParameterLaw
+      }));
