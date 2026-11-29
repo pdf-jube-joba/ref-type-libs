@@ -1,0 +1,83 @@
+\import Bumps.CompactCutoff[K := K, U := U] \as Bump;
+\definition cutoff[w: Bump.Data]: TestsOn.Test :=
+  \into[Tests.Test](\into[L.Function](w.value, Tests.Test) \by {
+    L.SmoothCompactLaws[w.value] {
+      smooth := \bysub(L.Function, { f: L.Function \where Bumps.IsSmooth f }, w.value),
+      compact := w.supportCompact,
+    }
+  }, TestsOn.Test) \by { w.supportWithin };
+\definition ScalarBound[g: LocalFunctions.Function][C: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> Sets.Member K x -> R.Le (Product.abs (g x)) C;
+\definition scalarBound[g: LocalFunctions.Function]: \exists (C: Tests.Nonnegative \where ScalarBound g C) := \block {
+  \takefrom w: Bump.Data \by Bump.existsCutoff compact within \then
+  \let f: TestsOn.Test := multiply g (cutoff w) \then
+  \takefrom C: \Cast[Tests.Nonnegative] ({ c: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (f x)) c })
+    \by TestJets.scalarBound f \then
+  \let bounded: \forall (x: Point) -> R.Le (Product.abs (f x)) C :=
+    \bysub(Tests.Nonnegative, { c: Tests.Nonnegative \where \forall (x: Point) -> R.Le (Product.abs (f x)) c }, C) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { c: Tests.Nonnegative \where ScalarBound g c }] C
+    (\fun (x: Position)(member: _) => R.leReplaceLeft _ _ _
+      (congr!{Real.Real Real.Real} Product.abs _ _
+        (trans!{Real.Real} _ _ _ (\parent.Product[g := g].value (cutoff w) x)
+          (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (Real.mul (g x)) _ _ (w.oneOn x member)) (Algebra.mulOneRight (g x)))))
+      (bounded x))
+};
+\definition valueBound[g: LocalFunctions.Function][C: Tests.Nonnegative][f: TestsOn.Test][b: Tests.Nonnegative]:
+  ScalarBound g C -> Sets.Subset (Bumps.support f) K ->
+  (\forall (x: Point) -> R.Le (Product.abs (f x)) b) ->
+  \forall (x: Point) -> R.Le (Product.abs (multiply g f x)) (Real.mul C b) :=
+  \fun (bounded: _)(supported: _)(fBound: _)(x: Point) =>
+    Logic.orElim (Sets.Member K x) (Logic.Not (Sets.Member K x)) (R.Le (Product.abs (multiply g f x)) (Real.mul C b))
+      (Classical.excludedMiddle (Sets.Member K x))
+      (\fun (member: _) => \block {
+        \let p: Position := \into[Point](x, U.points) \by { within x member } \then
+        \return R.leReplaceLeft _ _ _
+          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} Product.abs _ _ (\parent.Product[g := g].value f p)) (Product.absProduct (g p) (f p))))
+          (R.leTrans _ _ _
+            (R.leReplace _ _ _ _ (Laws.fieldMulComm (Product.abs (f x)) (Product.abs (g p)))
+              (Laws.fieldMulComm (Product.abs (f x)) C)
+              (Estimates.mulMonotone (Product.abs (f x)) _ _ (Product.absNonnegative (f x)) (bounded p member)))
+            (Estimates.mulMonotone C _ _ (Exponents.baseNonnegative C) (fBound x)))
+      })
+      (\fun (absent: _) => R.leReplaceLeft _ _ _
+        (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} Product.abs _ _
+            (Support.zeroOutsideSupport Ambient.topology (multiply g f) x
+              (\fun (member: _) => absent (supported x (\parent.Product[g := g].support f x member)))))
+          (Real.Distance[].distanceSelf Real.zero)))
+        (Laws.fieldMulNonnegative C b (Exponents.baseNonnegative C) (Exponents.baseNonnegative b)));
+\import Fin.Choice[A := Tests.Nonnegative] \as Choose;
+\definition Coefficients: \Set := Coordinate -> Tests.Nonnegative;
+\definition StepBounds[g: LocalFunctions.Function][m: N.Nat^][D: Coefficients]: \Prop :=
+  \forall (i: Coordinate) -> Bound (Derivatives.apply i g) K m (D i);
+\module Step(g: LocalFunctions.Function, m: N.Nat^, A, C: Tests.Nonnegative, D: Coefficients,
+  scalar: ScalarBound g A, own: Bound g K m C, derivatives: StepBounds g m D);
+\definition estimates: \forall (m: N.Nat^)(g: LocalFunctions.Function) -> \exists (C: Tests.Nonnegative \where Bound g K m C) :=
+  \induction (m: N.Nat^) \return \forall (g: LocalFunctions.Function) -> \exists (C: Tests.Nonnegative \where Bound g K m C) \with {
+    | zero: \fun (g: LocalFunctions.Function) => \block {
+      \takefrom C: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where ScalarBound g t }) \by scalarBound g \then
+      \let bnd: ScalarBound g C := \bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where ScalarBound g t }, C) \then
+      \return Logic.existsIntro[Tests.Nonnegative, { t: Tests.Nonnegative \where Bound g K N.Nat^::zero t }] C
+        (\fun (f: TestsOn.Test)(supported: _)(b: Tests.Nonnegative)(bounded: _) =>
+          \induction (d: Directions) \return Nat.Le (Tests.order d) N.Nat^::zero ->
+            \forall (x: Point) -> R.Le (Product.abs (TestOps.jet d (multiply g f) x)) (Real.mul C b) \with {
+              | nil: \fun (length: _) => valueBound g C f b bnd supported (bounded Directions::nil (Nat.leRefl N.Nat^::zero))
+              | cons: \fun (i: Coordinate)(tail: Directions)(previous: _)(impossible: _) =>
+                BoolLaws.absurd (\forall (x: Point) -> R.Le (Product.abs (TestOps.jet (Directions::cons i tail) (multiply g f) x)) (Real.mul C b)) impossible
+            })
+    }
+    | succ: \fun (m: N.Nat^)(previous: \forall (g: LocalFunctions.Function) -> \exists (C: Tests.Nonnegative \where Bound g K m C))
+      (g: LocalFunctions.Function) => \block {
+        \takefrom A: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where ScalarBound g t }) \by scalarBound g \then
+        \takefrom C: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where Bound g K m t }) \by previous g \then
+        \takefrom D: \Cast[Coefficients] ({ t: Coefficients \where StepBounds g m t }) \by
+          Choose.exists n (\fun (i: Coordinate)(b: Tests.Nonnegative) => Bound (Derivatives.apply i g) K m b)
+            (\fun (i: Coordinate) => previous (Derivatives.apply i g)) \then
+        \return Step[g := g, m := m, A := A, C := C, D := D,
+          scalar := \bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where ScalarBound g t }, A),
+          own := \bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where Bound g K m t }, C),
+          derivatives := \bysub(Coefficients, { t: Coefficients \where StepBounds g m t }, D)].existsBound
+      }
+  };
