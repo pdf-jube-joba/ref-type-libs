@@ -1,0 +1,113 @@
+\import JointOpen.Projection[U := JointOpen.whole] \as Projection;
+\import Real.FiniteSums[] \as Sums;
+\import Fourier.Complex[] \as S;
+\import Transform.Identities[] \as TransformLaws;
+\import fourier_schwartz.Phase[] \as Phase;
+\definition negative[t: Real.Real]: Real.mul (Real.neg Real.one) t = Real.neg t :=
+  calculus.Real[].Derivative[].Operations[].negativeScale t;
+\definition scalarProduct[h: JointTests.Test][i: Coordinate][p: JointPoint]: Real.Real :=
+  Real.mul (p (Indices.right i)) (h p);
+\module CoordinateTest(h: JointTests.Test, i: Coordinate);
+\definition coordinate[h: JointTests.Test][i: Coordinate]: JointTests.Test := CoordinateTest[h := h, i := i].test;
+\definition moment[p: Profile][i: Coordinate]: Profile := Profile {
+  realPart := coordinate p.imaginaryPart i,
+  imaginaryPart := JointOperations.scale (Real.neg Real.one) (coordinate p.realPart i),
+};
+\module MomentValue(p: Profile, i: Coordinate, x, z: Point);
+\definition momentFiber[p: Profile][i: Coordinate][x, z: Point]:
+  S.value (fiber (moment p i) x) z = S.value (S.differentiatedInput (fiber p x) i) z :=
+  MomentValue[p := p, i := i, x := x, z := z].law;
+\definition momentTransform[p: Profile][i: Coordinate][x, xi: Point]:
+  frequency (moment p i) x xi = Transform.function (S.differentiatedInput (fiber p x) i) xi :=
+  TransformLaws.pointwise (fiber (moment p i) x) (S.differentiatedInput (fiber p x) i) (momentFiber p i x) xi;
+\definition derivative[p: Profile][i: Coordinate]: Profile :=
+  Profile { realPart := vertical p.realPart i, imaginaryPart := vertical p.imaginaryPart i };
+\definition scalarPartial[h: JointTests.Test][x: Point][i: Coordinate]:
+  Inputs.schwartz (section (vertical h i) x) = Fourier.Operations[].partial (Inputs.schwartz (section h x)) i :=
+  trans!{Fourier.Function} _ (Inputs.smoothTest (Tests.TestOperations[].partial (section h x) i)) _
+    (congr!{Tests.Test Fourier.Function} Inputs.smoothTest _ _ (sym!{Tests.Test} _ _ (sectionPartial h x i)))
+    (sym!{Fourier.Function} _ _ (Inputs.partialAgreement (section h x) i));
+\definition derivativeFiber[p: Profile][i: Coordinate][x: Point]: fiber (derivative p i) x = S.partial (fiber p x) i :=
+  congr!{Fourier.Schwartz Fourier.Schwartz S.Function} (S.Function::#)
+    (Inputs.schwartz (section (vertical p.realPart i) x)) (Fourier.Operations[].partial (Inputs.schwartz (section p.realPart x)) i)
+    (Inputs.schwartz (section (vertical p.imaginaryPart i) x)) (Fourier.Operations[].partial (Inputs.schwartz (section p.imaginaryPart x)) i)
+    (scalarPartial p.realPart x i) (scalarPartial p.imaginaryPart x i);
+\definition scale[c: Real.Real][p: Profile]: Profile :=
+  Profile { realPart := JointOperations.scale c p.realPart, imaginaryPart := JointOperations.scale c p.imaginaryPart };
+\definition scaleTransform[c: Real.Real][p: Profile][x, xi: Point]:
+  frequency (scale c p) x xi = C.scale c (frequency p x xi) :=
+  trans!{Complex.Complex} _ _ _
+    (TransformLaws.pointwise (fiber (scale c p) x) (S.realScale c (fiber p x))
+      (\fun (z: Point) => \refl(S.value (fiber (scale c p) x) z)) xi)
+    (TransformLaws.realScalar c (fiber p x) xi);
+\definition add[p, q: Profile]: Profile :=
+  Profile { realPart := JointOperations.add p.realPart q.realPart, imaginaryPart := JointOperations.add p.imaginaryPart q.imaginaryPart };
+\definition addTransform[p, q: Profile][x, xi: Point]: frequency (add p q) x xi = C.add (frequency p x xi) (frequency q x xi) :=
+  trans!{Complex.Complex} _ _ _
+    (TransformLaws.pointwise (fiber (add p q) x) (S.add (fiber p x) (fiber q x))
+      (\fun (z: Point) => \refl(S.value (fiber (add p q) x) z)) xi)
+    (TransformLaws.addition (fiber p x) (fiber q x) xi);
+\definition zero: Profile := realProfile JointOperations.zero;
+\definition zeroTransform[x, xi: Point]: frequency zero x xi = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (TransformLaws.pointwise (fiber zero x) S.zero (\fun (z: Point) => \refl(C.zero)) xi)
+    (TransformLaws.zero xi);
+\definition sum: \forall (m: N.Nat^) -> (Fin.Fin m -> Profile) -> Profile :=
+  \induction (m: N.Nat^) \return (Fin.Fin m -> Profile) -> Profile \with {
+    | zero: \fun (p: Fin.Fin N.Nat^::zero -> Profile) => zero
+    | succ: \fun (m: N.Nat^)(previous: (Fin.Fin m -> Profile) -> Profile)(p: Fin.Fin (N.Nat^::succ m) -> Profile) =>
+      add (p (Fin.zero m)) (previous (\fun (j: Fin.Fin m) => p (Fin.succ m j)))
+  };
+\definition sumTransform[x, xi: Point][z: Complex.Complex]:
+  \forall (m: N.Nat^)(p: Fin.Fin m -> Profile)(c: Fin.Fin m -> Real.Real) ->
+    (\forall (j: Fin.Fin m) -> frequency (p j) x xi = C.scale (c j) z) ->
+    frequency (sum m p) x xi = C.scale (Sums.sum m c) z :=
+  \induction (m: N.Nat^) \return \forall (p: Fin.Fin m -> Profile)(c: Fin.Fin m -> Real.Real) ->
+    (\forall (j: Fin.Fin m) -> frequency (p j) x xi = C.scale (c j) z) ->
+    frequency (sum m p) x xi = C.scale (Sums.sum m c) z \with {
+      | zero: \fun (p: _)(c: _)(same: _) =>
+        trans!{Complex.Complex} _ _ _ (zeroTransform x xi) (sym!{Complex.Complex} _ _ (ComplexLaws.ext _ _ (Laws.fieldMulZeroLeft (Complex.re z)) (Laws.fieldMulZeroLeft (Complex.im z))))
+      | succ: \fun (m: N.Nat^)(previous: _)(p: _)(c: _)(same: _) => eq_reason_in!{Complex.Complex _
+        "=" _ "by" { addTransform (p (Fin.zero m)) (sum m (\fun (j: Fin.Fin m) => p (Fin.succ m j))) x xi }
+        "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (same (Fin.zero m))
+          (previous (\fun (j: Fin.Fin m) => p (Fin.succ m j)) (\fun (j: Fin.Fin m) => c (Fin.succ m j)) (\fun (j: Fin.Fin m) => same (Fin.succ m j))) }
+        "=" _ "by" { Scalars.scaleAdd (c (Fin.zero m)) (Sums.sum m (\fun (j: Fin.Fin m) => c (Fin.succ m j))) z }
+      }
+    };
+\definition negativeSecond[p: Profile][i: Coordinate]: Profile := scale (Real.neg Real.one) (derivative (derivative p i) i);
+\definition negativeSecondTransform[p: Profile][i: Coordinate][x, xi: Point]:
+  frequency (negativeSecond p i) x xi = C.scale (Real.mul (xi i) (xi i)) (frequency p x xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { scaleTransform (Real.neg Real.one) (derivative (derivative p i) i) x xi }
+    "=" _ "by" { congr!{Schwartz.Function Complex.Complex}
+      (\fun (f: Schwartz.Function) => C.scale (Real.neg Real.one) (Transform.function f xi)) _ _
+      (trans!{Schwartz.Function} _ _ _ (derivativeFiber (derivative p i) i x)
+        (congr!{Schwartz.Function Schwartz.Function} (\fun (f: Schwartz.Function) => S.partial f i) _ _ (derivativeFiber p i x))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (TransformLaws.realScalar (Real.neg Real.one) (S.partial (S.partial (fiber p x) i) i) xi) }
+    "=" _ "by" { TransformLaws.negativeSecondDerivative (fiber p x) xi i }
+  };
+\definition elliptic[p: Profile]: Profile := add p (sum n (negativeSecond p));
+\definition ellipticTransform[p: Profile][x, xi: Point]: frequency (elliptic p) x xi = C.scale (Fourier.weightBase xi) (frequency p x xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { addTransform p (sum n (negativeSecond p)) x xi }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+      (sym!{Complex.Complex} _ _ (Scalars.scaleOne (frequency p x xi)))
+      (sumTransform x xi (frequency p x xi) n (negativeSecond p) (\fun (i: Coordinate) => Real.mul (xi i) (xi i))
+        (\fun (i: Coordinate) => negativeSecondTransform p i x xi)) }
+    "=" _ "by" { Scalars.scaleAdd Real.one (Fourier.radiusSquared xi) (frequency p x xi) }
+  };
+\definition ellipticPower[p: Profile]: N.Nat^ -> Profile :=
+  \induction (q: N.Nat^) \return Profile \with {
+    | zero: p
+    | succ: \fun (q: N.Nat^)(previous: Profile) => elliptic previous
+  };
+\definition powerTransform[p: Profile][x, xi: Point]: \forall (q: N.Nat^) ->
+  frequency (ellipticPower p q) x xi = C.scale (Fourier.weight q xi) (frequency p x xi) :=
+  \induction (q: N.Nat^) \return frequency (ellipticPower p q) x xi = C.scale (Fourier.weight q xi) (frequency p x xi) \with {
+    | zero: sym!{Complex.Complex} _ _ (Scalars.scaleOne (frequency p x xi))
+    | succ: \fun (q: N.Nat^)(previous: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { ellipticTransform (ellipticPower p q) x xi }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (Fourier.weightBase xi)) _ _ previous }
+      "=" _ "by" { Scalars.scaleCompose (Fourier.weightBase xi) (Fourier.weight q xi) (frequency p x xi) }
+    }
+  };
