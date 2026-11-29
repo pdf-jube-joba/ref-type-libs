@@ -1,0 +1,52 @@
+\import BaseFrames.With[enumeration := enumeration].Coordinates[c := p.source] \as LocalFrame;
+\import LocalFrame.Of[s := s] \as Seed;
+\import linear_algebra.Euclidean[n := BaseFrames.rank] \as StableVectors;
+\import BaseMaps.Composition[U := domain, V := p.source.image, f := Chart.baseProjection] \as Pullback;
+\import calculus.Real[].Multivariable[n := n].Open[].Smooth[].Derivative[] \as BasePartials;
+\import calculus.Real[].Multivariable[n := n].Open[] \as BaseOpen;
+\import Spaces.Linear[V := Coordinates.Vector, W := Coordinates.Vector, source := Coordinates.space, target := Coordinates.space] \as CoefficientMap;
+\definition coefficients[u: Point]: CoefficientMap.Map := (LocalFrame.matrix s (baseParameter u)).backward;
+\definition component[i, j: Fin.Fin BaseFrames.rank]: BasePartials.Function p.source.image :=
+  \into[BaseOpen.ScalarFunction p.source.image](
+    (\fun (a: BaseOpen.Carrier p.source.image) => (LocalFrame.matrix s a).backward.apply (StableVectors.basis j) i),
+    BasePartials.Function p.source.image) \by { Seed.forwardRegular i j };
+\definition coefficientsRegular: StableMatrices.Regular domain coefficients :=
+  \fun (i, j: Fin.Fin BaseFrames.rank) => Pullback.smooth (component i j);
+\definition model[u: Point][v: TangentCoordinates.Vector][z: Euclidean.Vector]: Output.Carrier :=
+  Output.make ((timeDifferential u).apply v) ((coefficients u).apply (stableVector u v z));
+\definition modelTime[v: TangentCoordinates.Vector][i: One.Index]:
+  Smooth.SmoothOn domain (\fun (u: Point) => (Output.first (model u v Euclidean.space.zero)) i) :=
+  TimeJacobians.evaluate domain timeDifferential timeRegular v i;
+\definition modelStable[v: TangentCoordinates.Vector][z: Euclidean.Vector][i: Fin.Fin BaseFrames.rank]:
+  Smooth.SmoothOn domain (\fun (u: Point) => Output.second (model u v z) i) :=
+  StableMatrices.action domain coefficients coefficientsRegular (\fun (u: Point) => stableVector u v z)
+    (stableRegular v z) i;
+\module Backward;
+\module At(y: ModelPoint);
+\definition regularForward: \forall (v: TangentCoordinates.Vector)(z: Euclidean.Vector) ->
+  \exists (f: (Point -> Output.Carrier) \where
+    Logic.And[\forall (i: One.Index) -> Smooth.SmoothOn domain (\fun (u: Point) => Output.first (f u) i),
+      Logic.And[\forall (j: Fin.Fin BaseFrames.rank) -> Smooth.SmoothOn domain (\fun (u: Point) => Output.second (f u) j),
+        \forall (y: ModelPoint) -> At[y := y].actual v z = f (parameter y)]]) :=
+  \fun (v: TangentCoordinates.Vector)(z: Euclidean.Vector) =>
+    Logic.existsIntro[(Point -> Output.Carrier), {f: (Point -> Output.Carrier) \where
+      Logic.And[\forall (i: One.Index) -> Smooth.SmoothOn domain (\fun (u: Point) => Output.first (f u) i),
+        Logic.And[\forall (j: Fin.Fin BaseFrames.rank) -> Smooth.SmoothOn domain (\fun (u: Point) => Output.second (f u) j),
+          \forall (y: ModelPoint) -> At[y := y].actual v z = f (parameter y)]]}]
+      (\fun (u: Point) => model u v z) (Logic.And[_, _]::# (modelTime v)
+        (Logic.And[_, _]::# (modelStable v z) (\fun (y: ModelPoint) => At[y := y].agrees v z)));
+
+\import \root.Cylinder[n := n].Over[M := M].Framing[k := k].ProductChart[p := p, q := q].Split[] \as Differential;
+\import Backward[] \as InverseModel;
+\import Spaces.DirectSum[V := TangentCoordinates.Vector, W := Euclidean.Vector, left := TangentCoordinates.space, right := Euclidean.space] \as ChartFiber;
+\definition InverseDomain: \Set := LocalOpen.Carrier Differential.neighborhood;
+\definition regularInverse[t: Line.Vector][v: Coordinates.Vector]:
+  Logic.And[
+    \forall (i: Fin.Fin Geometry.dimension) -> Smooth.SmoothOn Differential.neighborhood
+      (\fun (x: InverseDomain) => ChartFiber.first (InverseModel.model x t v) i),
+    Logic.And[\forall (j: Fin.Fin k) -> Smooth.SmoothOn Differential.neighborhood
+      (\fun (x: InverseDomain) => ChartFiber.second (InverseModel.model x t v) j),
+      \forall (y: ModelPoint) -> At[y := y].actualInverse t v = InverseModel.model (At[y := y].neighborhoodPoint) t v]
+  ] :=
+  Logic.And[_, _]::# (InverseModel.regularTangent t v)
+    (Logic.And[_, _]::# (InverseModel.regularStabilization t v) (\fun (y: ModelPoint) => At[y := y].agreesInverse t v));
