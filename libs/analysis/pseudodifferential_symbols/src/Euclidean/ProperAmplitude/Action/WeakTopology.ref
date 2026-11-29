@@ -1,0 +1,56 @@
+\import topology.Topology[Carrier := Tests.Distribution] \as Distributions;
+\import topology.Topology[Carrier := Real.Real] \as Reals;
+\import topology.Maps[A := Tests.Distribution, B := Real.Real] \as Evaluations;
+\import topology.Maps[A := Tests.Distribution, B := Tests.Distribution] \as Operators;
+\import topology.Continuity[A := Tests.Distribution, B := Real.Real] \as ScalarTopology;
+\import topology.Continuity[A := Tests.Distribution, B := Tests.Distribution] \as OperatorTopology;
+\definition evaluate[v: Tests.Test][T: Tests.Distribution]: Real.Real := T.eval v;
+\definition TestOpen[W: \Pow Tests.Distribution][v: Tests.Test]: \Prop :=
+  \exists (U: \Pow Real.Real \where Logic.And[Reals.IsOpenIn Line.topology U, W = Evaluations.Preimage (evaluate v) U]);
+\definition Subbasis: \Pow (\Pow Tests.Distribution) :=
+  { W: \Pow Tests.Distribution \where \exists (v: Tests.Test \where TestOpen W v) };
+\definition topology: Distributions.Topology := Distributions.generated Subbasis;
+\definition subbasic[v: Tests.Test][U: \Pow Real.Real][open: Reals.IsOpenIn Line.topology U]:
+  Distributions.FamilyMember Subbasis (Evaluations.Preimage (evaluate v) U) :=
+  Logic.existsIntro[Tests.Test, { w: Tests.Test \where TestOpen (Evaluations.Preimage (evaluate v) U) w }] v
+    (Logic.existsIntro[\Pow Real.Real, { V: \Pow Real.Real \where
+      Logic.And[Reals.IsOpenIn Line.topology V, Evaluations.Preimage (evaluate v) U = Evaluations.Preimage (evaluate v) V] }] U
+      (Logic.And[_, _]::# open (\refl(Evaluations.Preimage (evaluate v) U))));
+\definition evaluationContinuous[v: Tests.Test]: ScalarTopology.Continuous topology Line.topology (evaluate v) :=
+  \fun (U: \Pow Real.Real)(open: Reals.IsOpenIn Line.topology U) =>
+    Distributions.generatedBasisOpen Subbasis (Evaluations.Preimage (evaluate v) U) (subbasic v U open);
+\definition subbasicElim[W: \Pow Tests.Distribution][P: \Prop]:
+  (\forall (v: Tests.Test)(U: \Pow Real.Real) -> Reals.IsOpenIn Line.topology U ->
+    W = Evaluations.Preimage (evaluate v) U -> P) ->
+  Distributions.FamilyMember Subbasis W -> P :=
+  \fun (step: _)(member: _) => \block {
+    \takefrom v: \Cast[Tests.Test] ({ v: Tests.Test \where TestOpen W v }) \by member \then
+    \takefrom U: \Cast[\Pow Real.Real] ({ U: \Pow Real.Real \where
+      Logic.And[Reals.IsOpenIn Line.topology U, W = Evaluations.Preimage (evaluate v) U] })
+      \by \bysub(Tests.Test, { v: Tests.Test \where TestOpen W v }, v) \then
+    \let witness: Logic.And[Reals.IsOpenIn Line.topology U, W = Evaluations.Preimage (evaluate v) U] :=
+      \bysub(\Pow Real.Real, { V: \Pow Real.Real \where
+        Logic.And[Reals.IsOpenIn Line.topology V, W = Evaluations.Preimage (evaluate v) V] }, U) \then
+    \return step v U witness.left witness.right
+  };
+\definition least[candidate: Distributions.Topology]:
+  (\forall (v: Tests.Test) -> ScalarTopology.Continuous candidate Line.topology (evaluate v)) ->
+  \forall (W: \Pow Tests.Distribution) -> Distributions.IsOpenIn topology W -> Distributions.IsOpenIn candidate W :=
+  \fun (continuous: _) => Distributions.generatedLeast Subbasis candidate
+    (\fun (W: \Pow Tests.Distribution)(member: _) =>
+      subbasicElim W (Distributions.IsOpenIn candidate W)
+        (\fun (v: Tests.Test)(U: \Pow Real.Real)(open: _)(same: _) =>
+          \idelim Evaluations.Preimage (evaluate v) U = W \with V: \Pow Tests.Distribution => Distributions.IsOpenIn candidate V \by {
+            base: continuous v U open,
+            equality: sym!{\Pow Tests.Distribution} _ _ same
+          }) member);
+\definition continuous: OperatorTopology.Continuous topology topology value :=
+  Operators.generatedContinuous topology value Subbasis
+    (\fun (W: \Pow Tests.Distribution)(member: _) =>
+      subbasicElim W (Distributions.IsOpenIn topology (Operators.Preimage value W))
+        (\fun (v: Tests.Test)(U: \Pow Real.Real)(open: _)(same: _) =>
+          \idelim Evaluations.Preimage (evaluate v) U = W \with V: \Pow Tests.Distribution =>
+            Distributions.IsOpenIn topology (Operators.Preimage value V) \by {
+              base: evaluationContinuous (test v) U open,
+              equality: sym!{\Pow Tests.Distribution} _ _ same
+            }) member);
