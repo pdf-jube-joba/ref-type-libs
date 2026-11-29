@@ -1,0 +1,66 @@
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+\import lp_spaces.Euclidean[n := n] \as L;
+\import Real.Distance[] \as Distance;
+\import \parent.\parent.\parent.\parent.Smoothing[] \as Smoothing;
+\import Smoothing.FrequencyCutoff[] \as FrequencyCutoff;
+\import Tests.TestOperations[] \as TestOps;
+\import \parent.\parent.\parent.\parent.FourierInput[] \as Inputs;
+\import functional_analysis.Support[A := Point] \as Support;
+\definition q: Bumps.Positive := \into[Real.Real](Distance.max radius stageRadius, Bumps.Positive) \by {
+  R.ltLeTrans _ _ _ (Product.mulPositive scale scale (Log.positive scale) (Log.positive scale)) (Distance.maxLeft radius stageRadius)
+};
+\import Bumps.LocalBump[a := Coordinates.origin, q := q] \as Bump;
+\definition cutoff: Tests.Test := \into[L.Function](Bump.value, Tests.Test) \by {
+  L.SmoothCompactLaws[Bump.value] { smooth := Bump.smooth, compact := Bump.Support[].supportCompact }
+};
+\definition raw: Symbol (order k) := \into[Amplitude](terms k, Symbol (order k)) \by { orderLaw };
+\definition correction: Smoothing.SmoothingSymbol := FrequencyCutoff.truncate (order k) raw (TestOps.scale (Real.neg Real.one) cutoff);
+\definition exteriorSymbol: Symbol (order k) := MatrixOps.sum (order k) raw (Smoothing.atOrder correction (order k));
+\definition corrected[p: JointOpen.Carrier domain][r: Row][c: Column]:
+  value domain exteriorSymbol p r c = C.add (value domain (terms k) p r c) (value domain correction p r c) :=
+  addValue raw correction p r c;
+\definition termValue[x: Position][xi: FrequencyPoint][r: Row][c: Column]: value domain correction (ProductDomain.joinPoint x xi) r c =
+  C.scale (Real.mul (Real.neg Real.one) (cutoff xi)) (value domain (terms k) (ProductDomain.joinPoint x xi) r c) :=
+  FrequencyCutoff.pointwise (Inputs.smoothTest (TestOps.scale (Real.neg Real.one) cutoff)) raw x xi r c;
+\definition cancels[x: Position][xi: FrequencyPoint][r: Row][c: Column]: cutoff xi = Real.one ->
+  value domain exteriorSymbol (ProductDomain.joinPoint x xi) r c = C.zero :=
+  \fun (one: _) => \block {
+    \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+    \let z: Complex.Complex := value domain (terms k) p r c \then
+    \let coeff: Real.mul (Real.neg Real.one) (cutoff xi) = Real.neg Real.one :=
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul (Real.neg Real.one)) _ _ one)
+        (Algebra.mulOneRight (Real.neg Real.one)) \then
+    \let negate: C.scale (Real.neg Real.one) z = C.neg z :=
+      ComplexLaws.ext _ _
+        (trans!{Real.Real} _ _ _ (Laws.fieldMulNegLeft Real.one (Complex.re z)) (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulOneLeft (Complex.re z))))
+        (trans!{Real.Real} _ _ _ (Laws.fieldMulNegLeft Real.one (Complex.im z)) (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulOneLeft (Complex.im z)))) \then
+    \return eq_reason_in!{Complex.Complex _
+      "=" _ "by" { corrected p r c }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add z) _ _ (termValue x xi r c) }
+      "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (v: Real.Real) => C.add z (C.scale v z)) _ _ coeff }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add z) _ _ negate }
+      "=" _ "by" { ComplexLaws.addNegRight z }
+    }
+  };
+\definition unchanged[x: Position][xi: FrequencyPoint][r: Row][c: Column]: cutoff xi = Real.zero ->
+  value domain exteriorSymbol (ProductDomain.joinPoint x xi) r c = value domain (terms k) (ProductDomain.joinPoint x xi) r c :=
+  \fun (off: _) => \block {
+    \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+    \let z: Complex.Complex := value domain (terms k) p r c \then
+    \let coeff: Real.mul (Real.neg Real.one) (cutoff xi) = Real.zero :=
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul (Real.neg Real.one)) _ _ off) (Laws.fieldMulZeroRight (Real.neg Real.one)) \then
+    \let zeroScale: C.scale Real.zero z = C.zero :=
+      ComplexLaws.ext _ _ (Laws.fieldMulZeroLeft (Complex.re z)) (Laws.fieldMulZeroLeft (Complex.im z)) \then
+    \return eq_reason_in!{Complex.Complex _
+      "=" _ "by" { corrected p r c }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add z) _ _ (termValue x xi r c) }
+      "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (v: Real.Real) => C.add z (C.scale v z)) _ _ coeff }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add z) _ _ zeroScale }
+      "=" _ "by" { ComplexLaws.addZeroRight z }
+    }
+  };
+\definition outside: Open.OpenSet := Open.Topology[].ofOpen (Sets.Complement Bump.envelope) Bump.Support[].envelopeClosed;
+\definition inside: Open.OpenSet := Open.Topology[].ofOpen (Metric.Ball Geometry.metric Coordinates.origin q) (MetricTopology.ballOpenIn Geometry.metric Coordinates.origin q);
+\module Lift(V: Open.OpenSet);
+\module Inner;
+\module Outer;
