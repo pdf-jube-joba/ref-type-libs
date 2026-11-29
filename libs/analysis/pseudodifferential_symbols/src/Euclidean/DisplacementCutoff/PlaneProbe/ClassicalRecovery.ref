@@ -1,0 +1,74 @@
+\import \parent.Dyadic[] \as Dyadic;
+\import \parent.ClassicalOrder[m := m, a := a, expansion := expansion, r := r, c := c, theta := theta,
+  steps := Dyadic.steps, approachesZero := Dyadic.converges] \as Ray;
+\import \parent.ScaleWeights[t := Log.one, s := Log.one, reciprocal := Laws.fieldMulOneLeft Real.one] \as Weights;
+\import Real.Distance[] \as Distance;
+\import ProbeIntegral.Absolute[] \as Abs;
+\import ProbeIntegral.Linear[] \as Linear;
+\import ProbeIntegral.Scaling[] \as Scaling;
+\definition leading: Complex.Complex := Ray.leading theta;
+\definition spectrumFunction: Schwartz.Function := Preservation.value base;
+\definition moment[q: N.Nat^]: ProbeIntegral.Representatives :=
+  Linear.addRepresentative
+    (Abs.representative (Integrability.momentRepresentative spectrumFunction.real q Directions::nil))
+    (Abs.representative (Integrability.momentRepresentative spectrumFunction.imaginary q Directions::nil));
+\definition weightNorm[xi: Point]: Absolute.abs (spectralWeight xi) = Absolute.abs (Schwartz.value spectrumFunction xi) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Absolute.multiplicative (Schwartz.value spectrumFunction xi) (Kernel.value xi (Coordinates.negPoint x)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Absolute.abs (Schwartz.value spectrumFunction xi))) _ _
+      (Kernel.modulus xi (Coordinates.negPoint x)) }
+    "=" _ "by" { Algebra.mulOneRight (Absolute.abs (Schwartz.value spectrumFunction xi)) }
+  };
+\definition momentBound[q: N.Nat^][xi: Point]: R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (spectralWeight xi))) (moment q xi) := \block {
+  \let w: Real.Real := Fourier.weight q xi \then
+  \let z: Complex.Complex := Schwartz.value spectrumFunction xi \then
+  \let u: Real.Real := Product.abs (Complex.re z) \then
+  \let v: Real.Real := Product.abs (Complex.im z) \then
+  \let sum: Real.mul w (Real.add u v) = moment q xi :=
+    trans!{Real.Real} (Real.mul w (Real.add u v)) (Real.add (Real.mul w u) (Real.mul w v)) (moment q xi)
+      (Laws.fieldMulAdd w u v)
+      (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (sym!{Real.Real} _ _ (Integrability.weightedAbsolute q xi (Complex.re z)))
+        (sym!{Real.Real} _ _ (Integrability.weightedAbsolute q xi (Complex.im z)))) \then
+  \return R.leReplace (Real.mul w (Absolute.abs z)) (Real.mul w (Absolute.abs (spectralWeight xi))) (Real.mul w (Real.add u v)) (moment q xi)
+    (congr!{Real.Real Real.Real} (Real.mul w) _ _ (sym!{Real.Real} _ _ (weightNorm xi))) sum
+    (Estimates.mulMonotone w _ _ (Fourier.weightNonnegative q xi) (CI.absComponents z))
+};
+\definition SymbolBound[B: Tests.Nonnegative]: \Prop := \forall (xi: Point) ->
+  R.Le (Absolute.abs (entry m a r c xi)) (Real.mul B (weight m xi));
+\definition existsBound: \exists (B: Tests.Nonnegative \where SymbolBound B) := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where
+    WholeDomain.JetEstimate m a K Directions::nil Directions::nil r c B })
+    \by WholeDomain.estimates m a K compact Directions::nil Directions::nil r c \then
+  \let jets: WholeDomain.JetEstimate m a K Directions::nil Directions::nil r c B :=
+    \bysub(Tests.Nonnegative, { D: Tests.Nonnegative \where WholeDomain.JetEstimate m a K Directions::nil Directions::nil r c D }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { D: Tests.Nonnegative \where SymbolBound D }] B
+    (\fun (xi: Point) => R.leReplaceRight _ _ _
+      (congr!{Real.Real Real.Real} (\fun (p: Real.Real) => Real.mul B (weight p xi)) _ _ (decreaseZero m))
+      (jets (Whole.point x) (\refl(x)) (Whole.point xi)))
+};
+\definition probeAt[k: N.Nat^]: Point := Ray.probe k;
+\module At(k: N.Nat^);
+\definition response[k: N.Nat^]: Complex.Complex := At[k := k].response;
+\definition sequence[k: N.Nat^]: Integral.Input := At[k := k].density;
+\definition values[xi: Point][k: N.Nat^]: Complex.Complex := At[k := k].normalizedEntry xi;
+\definition ConvergesTo[z: Complex.Complex]: \Prop := Logic.And[
+  Sequence.Converges (\fun (k: N.Nat^) => Complex.re (response k)) (Complex.re z),
+  Sequence.Converges (\fun (k: N.Nat^) => Complex.im (response k)) (Complex.im z)];
+\module WithEnvelope(q: N.Nat^, up: R.Le (Weights.halfOrder m) (Natural.natural q),
+  down: R.Le (Weights.halfOrder (Real.neg m)) (Natural.natural q), B: Tests.Nonnegative, symbolBound: SymbolBound B);
+\definition convergence: window x = Real.one -> ConvergesTo leading :=
+  \fun (one: _) => \block {
+    \let p: Real.Real := Weights.halfOrder m \then
+    \let neg: Real.Real := Weights.halfOrder (Real.neg m) \then
+    \let maxOrder: Real.Real := Distance.max p neg \then
+    \takefrom q: \Cast[N.Nat^] ({ q: N.Nat^ \where R.Lt maxOrder (Natural.natural q) })
+      \by lp_spaces.Powers[].naturalAbove maxOrder \then
+    \let large: R.Le maxOrder (Natural.natural q) :=
+      Order.leOfLt _ _ (\bysub(N.Nat^, { q: N.Nat^ \where R.Lt maxOrder (Natural.natural q) }, q)) \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where SymbolBound B }) \by existsBound \then
+    \let up: R.Le p (Natural.natural q) := R.leTrans p maxOrder (Natural.natural q) (Distance.maxLeft p neg) large \then
+    \let down: R.Le neg (Natural.natural q) := R.leTrans neg maxOrder (Natural.natural q) (Distance.maxRight p neg) large \then
+    \return WithEnvelope[q := q, up := up, down := down, B := B,
+      symbolBound := \bysub(Tests.Nonnegative, { D: Tests.Nonnegative \where SymbolBound D }, B)].convergence one
+  };
