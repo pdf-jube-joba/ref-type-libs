@@ -1,0 +1,73 @@
+\import Spaces.Sign[] \as Signs;
+\import topological_algebra.Euclidean[].Dimension[n := two].Topology[] \as Ambient;
+\import topology.Topology[Carrier := Index -> R.Real] \as Sets;
+\import metric_spaces.RealLine[] \as Line;
+\import Line.Rays[] \as Rays;
+\import metric_spaces.RealFunctions[A := Index -> R.Real] \as Functions;
+\import Functions.Product[] \as Products;
+\import topology.Continuity[A := Index -> R.Real, B := R.Real] \as Continuity;
+\import dedekind_reals.DedekindReal[] \as Reals;
+\import Reals.Order[] \as Order;
+\import Reals.Arithmetic[].Prop[] \as Laws;
+\import R.Algebra[] \as Algebra;
+\import R.SquareRoot[] \as SquareRoot;
+\definition norm[z: Index -> R.Real]: R.Real := PlaneAlgebra.norm z;
+\definition normContinuous: Functions.Continuous Ambient.topology norm :=
+  \block {
+    \let a: (Index -> R.Real) -> R.Real := \fun (z: Index -> R.Real) => z first \then
+    \let b: (Index -> R.Real) -> R.Real := \fun (z: Index -> R.Real) => z second \then
+    \let ac: Functions.Continuous Ambient.topology a := Ambient.coordinateContinuous first \then
+    \let bc: Functions.Continuous Ambient.topology b := Ambient.coordinateContinuous second \then
+    \return Functions.sumContinuous Ambient.topology _ _
+      (Products.continuous Ambient.topology a a ac ac)
+      (Products.continuous Ambient.topology b b bc bc)
+  };
+\definition disk: \Pow (Index -> R.Real) := { z: Index -> R.Real \where Reals.Le (norm z) R.one };
+\definition closed: Sets.IsClosedIn Ambient.topology disk :=
+  Continuity.closedPreimage Ambient.topology Line.topology norm normContinuous (Rays.AtMost R.one) (Rays.atMostClosed R.one);
+\definition oneSquare: R.mul R.one R.one = R.one := Spaces.mulOneLeft R.one;
+\definition upper[a: R.Real]: Reals.Le (R.mul a a) R.one -> Reals.Le a R.one :=
+  \fun (bounded: _) => Order.leOfNotLtReverse a R.one (\fun (large: Reals.Lt R.one a) =>
+    Reals.ltNotLeReverse R.one (R.mul a a)
+      (Reals.ltReplaceLeft _ _ _ oneSquare (SquareRoot.squareStrict R.one a Laws.oneNonnegative large)) bounded);
+\definition lower[a: R.Real]: Reals.Le (R.mul a a) R.one -> Reals.Le (R.neg R.one) a :=
+  \fun (bounded: _) => Reals.leReplaceRight _ _ _ (Signs.doubleNegative a)
+    (Laws.negAntitone (R.neg a) R.one (upper (R.neg a)
+      (Reals.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (Laws.fieldMulNegBoth a a)) bounded)));
+\definition boundsLeft[z: Index -> R.Real][inside: Sets.Member disk z]:
+    Reals.Le (R.mul (z first) (z first)) R.one :=
+  Reals.leTrans _ _ _ (Algebra.leAddRight _ _ (Algebra.squareNonnegative (z second))) inside;
+\definition boundsRight[z: Index -> R.Real][inside: Sets.Member disk z]:
+    Reals.Le (R.mul (z second) (z second)) R.one :=
+  Reals.leTrans _ _ _
+    (Reals.leReplaceRight _ _ _ (Spaces.addComm _ _) (Algebra.leAddRight _ _ (Algebra.squareNonnegative (z first)))) inside;
+\definition contained[z: Index -> R.Real]: Sets.Member disk z -> Sets.Member Square.points z :=
+  \fun (inside: _) => Logic.And[_, _]::#
+    (AxisBox.ofBounds (AxisBlocks.left z) (Logic.And[_, _]::# (lower _ (boundsLeft z inside)) (upper _ (boundsLeft z inside))))
+    (AxisBox.ofBounds (AxisBlocks.right z) (Logic.And[_, _]::# (lower _ (boundsRight z inside)) (upper _ (boundsRight z inside))));
+\definition compact: Sets.IsCompactIn Ambient.topology disk :=
+  Sets.Compactness[].closedSubset Ambient.topology Square.points disk SquareCylinder.compactDomain closed contained;
+\import manifold_integration.Region[n := two] \as Integration;
+\import Integration.On[K := disk, compact := compact] \as Disk;
+\import Plane.Topology[].Of[U := Plane.whole] \as PlaneSpace;
+\definition diskCoordinate[z: Disk.Carrier]: Plane.Carrier Plane.whole :=
+  \into[Index -> R.Real](z, Plane.whole.points) \by { \refl(z) };
+\definition diskMembership[z: Plane.Carrier Plane.whole]:
+    Logic.PropEquiv[Sets.Member disk z, Reals.Le (Radius.squared (point z)) R.one] :=
+  Logic.PropEquiv[_, _] {
+    ltr := \fun (inside: Sets.Member disk z) =>
+      Reals.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (squaredRadius z)) inside,
+    rtl := \fun (inside: Reals.Le (Radius.squared (point z)) R.one) =>
+      Reals.leReplaceLeft _ _ _ (squaredRadius z) inside,
+  };
+\definition diskCoordinateContinuous: topology.Continuity[A := Disk.Carrier, B := Plane.Carrier Plane.whole].Continuous Disk.topology PlaneSpace.topology diskCoordinate :=
+  topology.Continuity[A := Disk.Carrier, B := Index -> R.Real].Corestriction[S := Plane.whole.points].corestrictContinuous
+    Disk.topology Ambient.topology diskCoordinate
+    (topology.Continuity[A := Disk.Carrier, B := Index -> R.Real].Corestriction[S := disk].inclusionContinuous Ambient.topology);
+\definition coefficient: Disk.Coefficient :=
+  Disk.coefficient (\fun (z: Disk.Carrier) => Top.coefficient thom (diskCoordinate z))
+    (topology.Composition[A := Disk.Carrier, B := Plane.Carrier Plane.whole, C := R.Real].composeContinuous
+      Disk.topology PlaneSpace.topology Line.topology diskCoordinate (Top.coefficient thom)
+      diskCoordinateContinuous (SquareOpen.smoothContinuous (Top.coefficient thom)));
+\import Disk.Of[f := coefficient] \as Integral;
+\definition value: R.Real := Integral.integral;
