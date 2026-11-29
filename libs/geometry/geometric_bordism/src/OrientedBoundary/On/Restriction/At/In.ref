@@ -1,0 +1,63 @@
+\import Models.Chart[M := Region.Point, space := Region.topology] \as RegionCharts;
+\import Region.For[patch := patch] \as Patch;
+\import calculus.Real[].Multivariable[n := dimension].Open[] \as Open;
+\import Region.Inclusion[].At[x := x, patch := patch, contains := contains] \as From;
+\definition left: A.Chart := \into[RegionCharts.Chart](Patch.chart, A.Chart) \by {
+  A.ChartLaws[Patch.chart] {
+    member := Logic.existsIntro[Region.Patch, { p: Region.Patch \where Patch.chart = Region.chart p }] patch (\refl(Patch.chart)),
+    contains := contains,
+  }
+};
+\definition right: B.Chart := \into[Charts.Chart](patch.source, B.Chart) \by {
+  B.ChartLaws[patch.source] { member := \bysub(Charts.Chart, W.atlas.charts, patch.source), contains := contains }
+};
+\import boundary_manifolds.SmoothMap[n := dimension, m := dimension].Between[M := manifold, N := W].At[
+  function := Region.Inclusion[].apply, left := left, right := right, x := x, contains := A.contains left] \as AtMap;
+\import boundary_manifolds.Model[n := dimension] \as Model;
+\definition extension: AtMap.Extension := AtMap.Extension {
+  neighborhood := Patch.image, included := \fun (u: Vectors.Vector)(inside: _) => inside,
+  contains := \bysub(Vectors.Vector, Patch.image.points, AtMap.source), map := From.identity,
+  inside := From.inside, agrees := From.extension.agrees,
+};
+\import calculus.Identity[n := dimension] \as Identity;
+\import calculus.Vector[n := dimension, m := dimension] \as Matrix;
+\import calculus.Maps[n := dimension, m := dimension] \as Calculus;
+\definition center: Open.Carrier Patch.image := AtMap.Using[e := extension].center;
+\import Calculus.Differential[U := Patch.image, V := Open.whole, f := From.identity, a := center] \as Derivative;
+\definition matrix: D.InCharts[left := left, right := right].jacobian = Identity.linear :=
+  eq_reason_in!{{Matrix.LinearMap} _
+    "=" _ "by" { AtMap.ofExtension D.InCharts[left := left, right := right].smooth extension }
+    "=" _ "by" { Derivative.Compare[W := Patch.image, g := Identity.map Patch.image].equal
+      (\axiom:funext((\fun (u: Open.Carrier Patch.image) => Calculus.apply Patch.image Open.whole From.identity u \of Vectors.Vector),
+        (\fun (u: Open.Carrier Patch.image) => Calculus.apply Patch.image Patch.image (Identity.map Patch.image) u \of Vectors.Vector),
+        \fun (u: Open.Carrier Patch.image) => \refl(u \of Vectors.Vector))) }
+    "=" _ "by" { Identity.At[U := Patch.image, a := center].differential }
+  };
+\import A.Coordinate[chart := left] \as SourceCoordinates;
+\import B.Coordinate[chart := right] \as TargetCoordinates;
+\definition coordinates[v: A.Vector]: TargetCoordinates.decode (D.value.apply v) = SourceCoordinates.decode v :=
+  trans!{{Vectors.Vector}} _ _ _ (D.coordinates left right v)
+    (congr!{{Matrix.LinearMap} {Vectors.Vector}} (\fun (L: Matrix.LinearMap) => L.apply (SourceCoordinates.decode v)) _ _ matrix);
+\definition inverse[v: B.Vector]: A.Vector := SourceCoordinates.encode (TargetCoordinates.decode v);
+\definition recovers[v: B.Vector]: D.value.apply (inverse v) = v :=
+  TargetCoordinates.injective _ _ (trans!{{Vectors.Vector}} _ _ _ (coordinates (inverse v)) (SourceCoordinates.decodeEncode (TargetCoordinates.decode v)));
+\definition nonzero[omega: Volume]: Restricted.Nonzero x (Pull.field omega x) := \block {
+  \takefrom args: \Cast[Fin.Fin degree -> B.Vector] ({ u: Fin.Fin degree -> B.Vector \where Logic.Not (omega x u = S.zero) })
+    \by (volumeLaws omega).nonzero x \then
+  \let witness: Logic.Not (omega x args = S.zero) :=
+    \bysub(Fin.Fin degree -> B.Vector, { u: Fin.Fin degree -> B.Vector \where Logic.Not (omega x u = S.zero) }, args) \then
+  \let lifted: Fin.Fin degree -> A.Vector := \fun (i: Fin.Fin degree) => inverse (args i) \then
+  \let agrees: Pull.field omega x lifted = omega x args := congr!{{Fin.Fin degree -> B.Vector} {S.Real}} (omega x) _ _
+    (\axiom:funext((\fun (i: Fin.Fin degree) => D.value.apply (lifted i)), args, \fun (i: Fin.Fin degree) => recovers (args i))) \then
+  \return Logic.existsIntro[Fin.Fin degree -> A.Vector, { u: Fin.Fin degree -> A.Vector \where Logic.Not (Pull.field omega x u = S.zero) }]
+    lifted (\fun (zero: Pull.field omega x lifted = S.zero) =>
+      witness (trans!{{S.Real}} _ _ _ (sym!{{S.Real}} _ _ agrees) zero))
+};
+
+\import A.Cones[] \as SourceCones;
+\import B.Cones[] \as TargetCones;
+\definition reflectsTangential[v: A.Vector][tangent: TargetCones.Tangential (D.value.apply v)]: SourceCones.Tangential v :=
+  SourceCones.Lineality[c := left, v := v].toIntrinsic
+    (\fun (i: Fin.Fin dimension)(active: _) => trans!{{S.Real}} _ _ _
+      (congr!{{Vectors.Vector} {S.Real}} (\fun (u: Vectors.Vector) => u i) _ _ (sym!{{Vectors.Vector}} _ _ (coordinates v)))
+      (TargetCones.Lineality[c := right, v := D.value.apply v].fromIntrinsic tangent i active));
