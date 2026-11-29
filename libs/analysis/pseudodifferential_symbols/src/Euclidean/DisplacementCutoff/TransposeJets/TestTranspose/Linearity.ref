@@ -1,0 +1,102 @@
+\definition integrandAdd[f, g: Tests.Test][x, y, xi: Point]:
+  Formula.integrand (TestOps.add f g) x y xi = C.add (Formula.integrand f x y xi) (Formula.integrand g x y xi) :=
+  \block {
+    \let h: Real.Real := b (Coordinates.subPoint x y) \then
+    \let z: Complex.Complex := Formula.symbol x xi \then
+    \let p: Complex.Complex := Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi) \then
+    \return eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (t: Real.Real) => C.mul (C.scale t z) p) _ _
+        (Laws.fieldMulAdd h (f x) (g x)) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (w: Complex.Complex) => C.mul w p) _ _
+        (sym!{Complex.Complex} _ _ (Scalars.scaleAdd (Real.mul h (f x)) (Real.mul h (g x)) z)) }
+      "=" _ "by" { ComplexLaws.mulAddRight (C.scale (Real.mul h (f x)) z) (C.scale (Real.mul h (g x)) z) p }
+    }
+  };
+\definition integrandScale[t: Real.Real][f: Tests.Test][x, y, xi: Point]:
+  Formula.integrand (TestOps.scale t f) x y xi = C.scale t (Formula.integrand f x y xi) :=
+  \block {
+    \let h: Real.Real := b (Coordinates.subPoint x y) \then
+    \let z: Complex.Complex := Formula.symbol x xi \then
+    \let p: Complex.Complex := Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi) \then
+    \return eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (r: Real.Real) => C.mul (C.scale r z) p) _ _
+        (Algebra.mulSwap h t (f x)) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (w: Complex.Complex) => C.mul w p) _ _
+        (sym!{Complex.Complex} _ _ (Scalars.scaleCompose t (Real.mul h (f x)) z)) }
+      "=" _ "by" { ComplexLaws.scaleMulLeft t (C.scale (Real.mul h (f x)) z) p }
+    }
+  };
+\definition addSpectrum[f, g: Tests.Test][y, xi: Point]:
+  Decay.spectralTerm (TestOps.add f g) y xi = C.add (Decay.spectralTerm f y xi) (Decay.spectralTerm g y xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Formula.integral (TestOps.add f g) y xi) }
+    "=" { Integral.mass (Integral.addInput (Formula.section f y xi) (Formula.section g y xi)) } "by" {
+      IntegralLaws.integralPointwise (Formula.section (TestOps.add f g) y xi)
+        (Integral.addInput (Formula.section f y xi) (Formula.section g y xi))
+        (\fun (x: Point) => eq_reason_in!{Complex.Complex _
+          "=" _ "by" { Formula.sectionValue (TestOps.add f g) x y xi }
+          "=" _ "by" { integrandAdd f g x y xi }
+          "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+            (sym!{Complex.Complex} _ _ (Formula.sectionValue f x y xi)) (sym!{Complex.Complex} _ _ (Formula.sectionValue g x y xi)) }
+        })
+    }
+    "=" _ "by" { CI.integralAdd (Formula.section f y xi) (Formula.section g y xi) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+      (Formula.integral f y xi) (Formula.integral g y xi) }
+  };
+\definition scaleSpectrum[t: Real.Real][f: Tests.Test][y, xi: Point]:
+  Decay.spectralTerm (TestOps.scale t f) y xi = C.scale t (Decay.spectralTerm f y xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Formula.integral (TestOps.scale t f) y xi) }
+    "=" { Integral.mass (CI.scalarRepresentative t (Formula.section f y xi)) } "by" {
+      IntegralLaws.integralPointwise (Formula.section (TestOps.scale t f) y xi)
+        (CI.scalarRepresentative t (Formula.section f y xi))
+        (\fun (x: Point) => eq_reason_in!{Complex.Complex _
+          "=" _ "by" { Formula.sectionValue (TestOps.scale t f) x y xi }
+          "=" _ "by" { integrandScale t f x y xi }
+          "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale t) _ _
+            (sym!{Complex.Complex} _ _ (Formula.sectionValue f x y xi)) }
+        })
+    }
+    "=" _ "by" { CI.integralScalar t (Formula.section f y xi) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale t) _ _ (Formula.integral f y xi) }
+  };
+\definition profile[f: Tests.Test][y: Point]: Integral.Input :=
+  \parent.\parent.Leaf[a := a, f := f].input Stage::limit y;
+\definition addMass[f, g: Tests.Test][y: Point]:
+  Integral.mass (profile (TestOps.add f g) y) = C.add (Integral.mass (profile f y)) (Integral.mass (profile g y)) :=
+  trans!{Complex.Complex} _ _ _
+    (IntegralLaws.integralPointwise (profile (TestOps.add f g) y) (Integral.addInput (profile f y) (profile g y))
+      (\fun (xi: Point) => addSpectrum f g y xi))
+    (CI.integralAdd (profile f y) (profile g y));
+\definition scaleMass[t: Real.Real][f: Tests.Test][y: Point]:
+  Integral.mass (profile (TestOps.scale t f) y) = C.scale t (Integral.mass (profile f y)) :=
+  trans!{Complex.Complex} _ _ _
+    (IntegralLaws.integralPointwise (profile (TestOps.scale t f) y) (CI.scalarRepresentative t (profile f y))
+      (\fun (xi: Point) => scaleSpectrum t f y xi))
+    (CI.integralScalar t (profile f y));
+\definition componentAdd[t: Real.Real][u, v: Complex.Complex]: \forall (part: Spatial.Component) ->
+  Spatial.project part (C.scale t (C.add u v)) =
+  Real.add (Spatial.project part (C.scale t u)) (Spatial.project part (C.scale t v)) :=
+  \induction (part: Spatial.Component) \return Spatial.project part (C.scale t (C.add u v)) =
+    Real.add (Spatial.project part (C.scale t u)) (Spatial.project part (C.scale t v)) \with {
+      | real: Laws.fieldMulAdd t (Complex.re u) (Complex.re v)
+      | imaginary: Laws.fieldMulAdd t (Complex.im u) (Complex.im v)
+    };
+\definition componentScale[s, t: Real.Real][z: Complex.Complex]: \forall (part: Spatial.Component) ->
+  Spatial.project part (C.scale s (C.scale t z)) = Real.mul t (Spatial.project part (C.scale s z)) :=
+  \induction (part: Spatial.Component) \return Spatial.project part (C.scale s (C.scale t z)) =
+    Real.mul t (Spatial.project part (C.scale s z)) \with {
+      | real: Algebra.mulSwap s t (Complex.re z)
+      | imaginary: Algebra.mulSwap s t (Complex.im z)
+    };
+\definition addScalar[part: Spatial.Component][f, g: Tests.Test][y: Point]:
+  transpose part (TestOps.add f g) y = Real.add (transpose part f y) (transpose part g y) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Complex.Complex Real.Real} (\fun (z: Complex.Complex) => Spatial.project part (C.scale normalizer z)) _ _ (addMass f g y))
+    (componentAdd normalizer (Integral.mass (profile f y)) (Integral.mass (profile g y)) part);
+\definition scaleScalar[part: Spatial.Component][t: Real.Real][f: Tests.Test][y: Point]:
+  transpose part (TestOps.scale t f) y = Real.mul t (transpose part f y) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Complex.Complex Real.Real} (\fun (z: Complex.Complex) => Spatial.project part (C.scale normalizer z)) _ _ (scaleMass t f y))
+    (componentScale normalizer t (Integral.mass (profile f y)) part);
