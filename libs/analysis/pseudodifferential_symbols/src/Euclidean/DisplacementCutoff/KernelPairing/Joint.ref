@@ -1,0 +1,55 @@
+\import lp_spaces.Euclidean[n := n].Joint[] \as MeasureProduct;
+\import lp_spaces.Euclidean[n := Blocks.dimension].Compact[p := Exponents.one] \as JointCompact;
+\import euclidean_measure.EuclideanBorel[n := n] \as Borel;
+\import Indices.Tuples[A := Real.Real] \as Tuples;
+\import functional_analysis.Measure[A := Fubini.PairPoint] \as JMeasure;
+\import JMeasure.Integral[mu := Fubini.measure] \as J;
+\import Tests.Regular[] \as Regular;
+\import Real.Distance[] \as Distance;
+\import measure_convergence.On[A := Fubini.PairPoint, mu := Fubini.measure].Complex[] \as JointIntegral;
+\definition joined[p: Fubini.PairPoint]: JointPoint := Blocks.join (Fubini.first p) (Fubini.second p);
+\definition coordinate[j: JointCoordinate]: JMeasure.IsMeasurable Fubini.measure (\fun (p: Fubini.PairPoint) => joined p j) :=
+  (\induction (i: Indices.Index) \return JMeasure.IsMeasurable Fubini.measure
+    (\fun (p: Fubini.PairPoint) => Tuples.evaluate (Fubini.first p) (Fubini.second p) i) \with {
+      | inl: \fun (k: Coordinate) => MeasureProduct.leftMeasurable (\fun (x: Point) => x k) (Borel.aboveMeasurable k)
+      | inr: \fun (k: Coordinate) => MeasureProduct.rightMeasurable (\fun (x: Point) => x k) (Borel.aboveMeasurable k)
+    }) (Indices.split j);
+\import lp_spaces.Euclidean[n := Blocks.dimension].MeasurableMap[A := Fubini.PairPoint, source := Fubini.measure, map := joined, coordinates := coordinate] \as JoinMeasure;
+\definition function[p: Fubini.PairPoint]: Complex.Complex := C.ofReal (scalar (joined p));
+\definition measurable: JMeasure.IsMeasurable Fubini.measure (\fun (p: Fubini.PairPoint) => Complex.re (function p)) :=
+  JoinMeasure.scalar scalar (JointCompact.continuousBorel scalar (JointCompact.smoothContinuous scalar scalarSmooth));
+\definition marker[K: \Pow Point][compact: Sets.IsCompactIn Ambient.topology K]: I.Representatives :=
+  Regular.indicator (\into[\Pow Point](K, Regular.CompactSet) \by { compact });
+\definition markerInside[K: \Pow Point][compact: Sets.IsCompactIn Ambient.topology K][x: Point]:
+  Sets.Member K x -> marker K compact x = Real.one :=
+  \fun (member: _) => trans!{Real.Real} _ _ _
+    (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (marker K compact x)))
+    (Regular.inside (\into[\Pow Point](K, Regular.CompactSet) \by { compact }) (\fun (z: Point) => Real.one) x member);
+\definition markerNonnegative[K: \Pow Point][compact: Sets.IsCompactIn Ambient.topology K][x: Point]:
+  R.Le Real.zero (marker K compact x) :=
+  Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member K x))
+    (\fun (inside: _) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (markerInside K compact x inside)) Laws.oneNonnegative)
+    (\fun (outside: _) => R.leReplaceRight _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (marker K compact x)))
+        (Regular.outside (\into[\Pow Point](K, Regular.CompactSet) \by { compact }) (\fun (z: Point) => Real.one) x outside)))
+      (R.leRefl Real.zero));
+\definition CompactBound[B: Tests.Nonnegative]: \Prop :=
+  \forall (p: JointPoint) -> R.Le (Product.abs (scalar p)) B;
+\module Bound(B: Tests.Nonnegative, bounded: CompactBound B);
+\definition integrable: JointIntegral.Integrable function := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where CompactBound t }) \by
+    JointCompact.absoluteBound scalar (JointCompact.smoothContinuous scalar scalarSmooth) (JointL.smoothCompactLaws test).compact \then
+  \return Bound[B := B, bounded := \bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where CompactBound t }, B)].integrable
+};
+\definition value: Fubini.complexJoint := \into[JointIntegral.Function](function, Fubini.complexJoint) \by { integrable };
+\definition realInput[g: I.Representatives]: Integral.Input :=
+  \into[CI.Function]((\fun (x: Point) => C.ofReal (g x)), Integral.Input) \by {
+    Logic.And[_, _]::# (I.integralLaw g).integrable (I.integralLaw I.Zero[].representative).integrable
+  };
+\definition family: Fubini.Family[value] := Fubini.Family[value] {
+  sections := \fun (x: Point) => realInput (Projection.section x),
+  sectionValues := \fun (x, y: Point) => \refl(C.ofReal (scalar (Blocks.join x y))),
+  outer := realInput Projection.outer,
+  outerValues := \fun (x: Point) => ComplexLaws.ext _ _ (Projection.outerValue x)
+    (sym!{Real.Real} _ _ I.Zero[].integralZero),
+};
