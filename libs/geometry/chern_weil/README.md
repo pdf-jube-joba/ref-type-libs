@@ -25,6 +25,8 @@ Curvature and trace forms for smooth real vector bundles with connection.
 | `Global.On.Family.Of.Transgression.Pontryagin` | Scaled trace-of-curvature-square primitive and connection independence of the first Pontryagin class |
 | `RankTwo.Angular.On.Cartesian` | Closed Cartesian angular one-form on a smooth nonvanishing pair |
 | `RankTwo.OnManifold.Family.Of.Euler.Angular` | Normalized angular form on punctured product charts, with the curvature differential and equality in actual overlap coordinates |
+| `RankTwo.OnManifold.Family.Of.Euler.Section` | Global angular one-form for a nowhere-zero smooth section and its exterior derivative |
+| `RankTwo.OnManifold.Family.Of.Euler.Angular.PuncturedTotal` | Smooth punctured bundle, smooth projection, and the global form in `Tautological` |
 | `RankTwo.On.Orthogonal.Euler` | Closed normalized curvature entry and its local square formula for a rank-two orthonormal metric connection |
 | `RankTwo.OnManifold.Family.Of.Euler` | Euler form on an oriented orthonormal bundle atlas and its global square formula |
 | `RankTwo.OnManifold.Family.Of.Transgression` | The global Euler primitive for two connections compatible with the same metric and equality of their de Rham classes |
@@ -54,6 +56,6 @@ Identification with the real image of the topological Euler class still requires
 
 On a punctured fiber chart, write `r² = u² + v²` for the squared fiber radius. The normalized angular form is `((u dv − v du)/r² − π* A₁₂)/(2π)`, where `π*` means pullback along the bundle projection. The sign follows from the action of the actual rotation matrix on the covariant derivative of the fiber coordinate vector. The chartwise differential is `−π* e(F)`. On each bundle overlap the two coordinate expressions agree after transporting the connections to the overlap and rotating the fiber coordinates.
 
-A smooth total-space atlas with a globally assembled angular form, the fiber period, and a cutoff relative Thom form remain open.
+For a nowhere-zero smooth section, the fiber coordinates in the oriented orthonormal frames give a global one-form with exterior derivative `−e(F)`. On the punctured smooth total space, the tautological section of the pullback bundle sends `(x, v)` to `v`. Its angular form has exterior derivative `−p*e(F)`, where `p` is the bundle projection. The fiber period still requires relating positive circle integration to the Gaussian normalization of `π`. The cutoff relative Thom form remains open.
 
 [D02 requirements](../../../math/d02-chern-weil.md) · [Dependencies](ref.toml) · [Checking](../../USAGE.md)
