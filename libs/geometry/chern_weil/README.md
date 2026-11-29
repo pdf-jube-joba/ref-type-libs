@@ -8,17 +8,22 @@ Curvature and trace forms for smooth real vector bundles with connection.
 | `Local.On.Curvature.Coordinates` | Comparison with the expansion in the Euclidean coordinate basis |
 | `Local.On.Curvature.MixedTrace` | Local Bianchi formula for the differential of `tr(B ∧ F)` for any matrix-valued one-form `B` |
 | `Local.On.QuadraticTransgression` | Endpoint curvature comparison, cubic correction, and the local transgression identity |
+| `DirectSum.On.Connections.SecondChern` | Local Whitney sum formula for block-diagonal connections on a common coordinate domain |
 | `Global.On.Family.Of.Curvature` | Bundle curvature assembled from the local matrices and their overlap laws, with the Bianchi identity in every bundle chart |
 | `Global.On.Family.Of.Curvature.TraceForm` | The global closed form `tr(F)` and its de Rham class |
 | `Global.On.Family.Of.Curvature.QuadraticTrace` | The global closed form `tr(F ∧ F)`, its de Rham class, and closed evaluations of quadratic trace polynomials |
+| `Global.On.Family.Of.Curvature.QuadraticTrace.SecondChern` | Closed unnormalized second Chern polynomial and its de Rham class |
 | `Global.On.Family.Of.Transgression` | The trace of the connection difference as a primitive of the difference of the degree-two trace forms, and connection independence of their classes |
 | `Global.On.Family.Of.Transgression.TraceSquare` | Global primitive for the difference of `tr(F) ∧ tr(F)` and equality of its de Rham classes |
 | `Global.On.Family.Of.Transgression.QuadraticTrace` | Global primitive for the difference of `tr(F ∧ F)` and equality of its de Rham classes |
-| `Pullback.Between.Family.Of.Naturality` | Pullback of the trace forms and their de Rham classes along smooth maps |
-| `Pullback.Between.Family.Of.Transgression` | Pullback of the global degree-one and degree-three primitives along smooth maps |
+| `Global.On.Family.Of.Transgression.SecondChern` | Global primitive for the second Chern polynomial difference and connection independence of its class |
+| `Pullback.Between.Family.Of.Naturality` | Pullback of the trace forms, the second Chern polynomial, and their de Rham classes along smooth maps |
+| `Pullback.Between.Family.Of.Transgression` | Pullback of the trace and second Chern polynomial primitives along smooth maps |
 
 The local curvature and covariant derivative use the convention (D_A F = dF + A \wedge F - F \wedge A).
 
 For `B = A1 − A0`, the primitive for the difference of `tr(F ∧ F)` is `tr(B ∧ F1) + tr(B ∧ F0) − (1/3) tr(B ∧ B ∧ B)`. The chart overlap laws glue the mixed terms and the cubic term.
+
+The unnormalized second Chern polynomial is `e₂(F) = 1/2 (tr(F) ∧ tr(F) − tr(F ∧ F))`. On a common coordinate domain, the block-diagonal connection has `e₂(F₁ ⊕ F₂) = e₂(F₁) + e₂(F₂) + tr(F₁) ∧ tr(F₂)`.
 
 [D02 requirements](../../../math/d02-chern-weil.md) · [Dependencies](ref.toml) · [Checking](../../USAGE.md)
