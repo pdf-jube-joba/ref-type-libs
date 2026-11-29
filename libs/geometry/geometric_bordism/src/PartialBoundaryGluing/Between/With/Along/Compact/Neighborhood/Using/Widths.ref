@@ -1,0 +1,79 @@
+\use std.Logic[].Equality[].congr;
+\import real.Analysis[] \as S;
+\import dedekind_reals.DedekindReal[] \as R;
+\import R.Order[] \as Order;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import metric_spaces.RealLine[] \as Line;
+\import std.Data[].Pair[] \as Pair;
+\import manifold_gluing.Parameter[] \as Time;
+\import S.Distance[] \as Metric;
+
+\definition epsilon: S.Real := Metric.min left.radius right.radius;
+\definition positive: R.Lt S.zero epsilon :=
+  S.Estimates[].Product[].minPositive left.radius right.radius left.positive right.positive;
+\definition bounded: R.Le epsilon S.one := R.leTrans epsilon left.radius S.one (Metric.minLeft left.radius right.radius) left.bounded;
+\definition leftWithin[t: Time.Point][small: R.Lt (Time.value t) epsilon]:
+  \In[Time.Point] c.left.regular.uniform.neighborhood t :=
+  left.within t (R.ltLeTrans (Time.value t) epsilon left.radius small (Metric.minLeft left.radius right.radius));
+\definition rightWithin[t: Time.Point][small: R.Lt (Time.value t) epsilon]:
+  \In[Time.Point] c.right.regular.uniform.neighborhood t :=
+  right.within t (R.ltLeTrans (Time.value t) epsilon right.radius small (Metric.minRight left.radius right.radius));
+
+\import Left.Window[epsilon := epsilon, positive := positive, bounded := bounded, within := leftWithin] \as LeftWindow;
+\import Right.Window[epsilon := epsilon, positive := positive, bounded := bounded, within := rightWithin] \as RightWindow;
+\import manifold_gluing.SignedParameter[].At[epsilon := epsilon, positive := positive, bounded := bounded] \as Signed;
+\import boundary_manifolds.Product[n := n, m := One.dimension].Of[M := Middle.manifold, N := Signed.manifold] \as Source;
+\import topology.Topology[Carrier := Source.Point] \as SourceSpace;
+\import topological_constructions.Product[A := Middle.manifold.Point, B := Signed.Point] \as Product;
+\import manifold_gluing.OpenManifold[n := n].On[M := LeftInclusion.manifold].Within[
+  U := first.outgoing.region.points, open := first.outgoing.region.open] \as LeftFace;
+\import manifold_gluing.OpenManifold[n := n].On[M := RightInclusion.manifold].Within[
+  U := second.incoming.region.points, open := second.incoming.region.open] \as RightFace;
+\import manifold_gluing.Diffeomorphism[n := n, m := n].Between[M := Middle.manifold, N := LeftFace.manifold] \as LeftFaceMaps;
+\import manifold_gluing.Diffeomorphism[n := n, m := n].Between[M := Middle.manifold, N := RightFace.manifold] \as RightFaceMaps;
+\import topology.Homeomorphism[A := LeftWindow.source.Point, B := LeftWindow.target.Point] \as LeftHomeo;
+\import topology.Homeomorphism[A := RightWindow.source.Point, B := RightWindow.target.Point] \as RightHomeo;
+
+\definition scalar[p: Source.Point]: S.Real := Signed.value (Source.second p);
+\definition Positive: \Pow Source.Point := { p: Source.Point \where R.Le S.zero (scalar p) };
+\definition Negative: \Pow Source.Point := { p: Source.Point \where R.Le (scalar p) S.zero };
+\definition plus[p: Source.Point]: Time.Point := Signed.plus (Source.second p);
+\definition minus[p: Source.Point]: Time.Point := Signed.minus (Source.second p);
+\definition center[b: Middle.manifold.Point]: Source.Point := Pair.pair Middle.manifold.Point Signed.Point b Signed.zero;
+\definition positiveCenter[b: Middle.manifold.Point]: SourceSpace.Member Positive (center b) := R.leRefl S.zero;
+\definition negativeCenter[b: Middle.manifold.Point]: SourceSpace.Member Negative (center b) := R.leRefl S.zero;
+\definition leftValue[p: Source.Point]: Point := inl (LeftWindow.apply (LeftSeam.boundaryValue (Source.first p)) (plus p));
+\definition rightValue[p: Source.Point]: Point := inr (RightWindow.apply (RightSeam.boundaryValue (Source.first p)) (minus p));
+\definition covered[p: Source.Point]: Logic.Or[SourceSpace.Member Positive p, SourceSpace.Member Negative p] :=
+  Logic.orElim (R.Le S.zero (scalar p)) (R.Lt (scalar p) S.zero)
+    (Logic.Or[SourceSpace.Member Positive p, SourceSpace.Member Negative p]) (Laws.nonnegativeOrNegativeReal (scalar p))
+    (\fun (nonnegative: _) => Logic.Or[_, _]::left nonnegative)
+    (\fun (negative: _) => Logic.Or[_, _]::right (Order.leOfLt (scalar p) S.zero negative));
+\import topological_constructions.Gluing[A := Source.Point, B := Point].Pasting[F := Positive, G := Negative] \as Pasting;
+\module Compatibility;
+\module Continuity;
+\definition apply: Source.Point -> Point := Pasting.apply
+  (\fun (p: Pasting.Left) => leftValue p) (\fun (p: Pasting.Right) => rightValue p) covered Compatibility[].law;
+\definition onLeft[p: Source.Point][member: SourceSpace.Member Positive p]: apply p = leftValue p :=
+  Pasting.onLeft (\fun (p: Pasting.Left) => leftValue p) (\fun (p: Pasting.Right) => rightValue p) covered Compatibility[].law
+    (\into[Source.Point](p, Positive) \by { member });
+\definition onRight[p: Source.Point][member: SourceSpace.Member Negative p]: apply p = rightValue p :=
+  Pasting.onRight (\fun (p: Pasting.Left) => leftValue p) (\fun (p: Pasting.Right) => rightValue p) covered Compatibility[].law
+    (\into[Source.Point](p, Negative) \by { member });
+\definition continuous: topology.Continuity[A := Source.Point, B := Point].Continuous Source.topology topology apply :=
+  Pasting.continuous Source.topology topology (\fun (p: Pasting.Left) => leftValue p) (\fun (p: Pasting.Right) => rightValue p) covered Compatibility[].law
+    Continuity[].positiveClosed Continuity[].negativeClosed
+    (topology.Continuity[A := Source.Point, B := Point].Restriction[S := Positive].restrictContinuous Source.topology topology leftValue Continuity[].leftContinuous)
+    (topology.Continuity[A := Source.Point, B := Point].Restriction[S := Negative].restrictContinuous Source.topology topology rightValue Continuity[].rightContinuous);
+
+\module LeftSide;
+\module RightSide;
+\module Injective(p, q: Source.Point, same: apply p = apply q);
+\definition injective[p, q: Source.Point][same: apply p = apply q]: p = q := Injective[p := p, q := q, same := same].law;
+
+\module Image;
+\module LeftForward;
+\module RightForward;
+\module LeftBackward;
+\module RightBackward;
+\module Atlas;

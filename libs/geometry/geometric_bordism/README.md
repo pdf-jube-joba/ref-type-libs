@@ -10,9 +10,10 @@
 | Cylinder.Over.Ends | Both clopen ends of the normalized cylinder are diffeomorphic to the closed base. Their marking gives a neat reflexivity witness. |
 | PartialBoundaryGluing.Between.With.Along.Compact | Gluing the two marked faces along their common parameter manifold gives a compact Hausdorff, second-countable pushout. The untouched incoming and outgoing faces remain disjoint. |
 | PartialBoundaryGluing.Between.With.Along.Compact.Regions, PartialBoundaryGluing.Between.With.Along.Compact.Neighborhood | The two open regions away from the seam inherit smooth atlases from the original pieces. Together with the open neighborhood formed by the selected collars, they cover the pushout. |
+| PartialBoundaryGluing.Between.With.Along.Compact.Smooth | The signed collar charts and the two off-seam atlases form an atlas on the compact pushout. Both transition directions on each overlap are smooth. The retained faces give a smooth marking of the entire boundary. |
 | Representatives.From, DegreeZero | The G05 embedding yields a representative in the set for a fixed degree by transporting the maximal atlas to the image subtype. The resulting manifold is diffeomorphic to the source. The point is an explicit degree-zero representative. |
 | CobordismModels.From, Unoriented.Transport | The G05 neat embedding yields a Euclidean cobordism model and a diffeomorphism. The induced boundary diffeomorphism transports the two marked faces. |
-| Unoriented.Relation | The direct relation on fixed-degree representatives is reflexive by the transported cylinder and symmetric by reversing the marking. |
+| Unoriented.Relation, Unoriented.Relation.Quotient | The direct relation is reflexive by the cylinder, symmetric by reversal, and transitive by smooth partial gluing. The quotient identifies two representatives exactly when they are bordant. Diffeomorphic representatives determine the same class. |
 | ClosedSum.Between.Compact.Atlas | Transporting charts to the two open summands gives a closed smooth manifold on the compact topological coproduct. G05 presents it in Euclidean space. |
 | ClosedProduct.Between | The product of closed compact manifolds is closed and has a Euclidean presentation in the sum degree. |
 | Oriented.Fixed, Oriented.Between.Along | A closed Euclidean representative carries a nowhere-vanishing smooth top form. Pullback along a diffeomorphism preserves nonvanishing and commutes with orientation reversal. |
@@ -20,6 +21,6 @@
 
 The closed representative type stores an ambient dimension, a subset, a maximal atlas on its subtype, and compactness. Cobordism models carry an atlas with boundary and a cover by half-space charts at boundary points. Each marked cobordism model admits a neat presentation.
 
-Transitivity requires a smooth atlas across the partial seam, compatible with the two existing atlases and preserving the remaining markings. The bordism quotient, induced boundary orientations and framings, and descent of the operations remain open.
+Descent of disjoint sums and products to the unoriented quotient remains open. Oriented and framed bordism still require induced boundary structures, stable tangent and normal comparison, and their own equivalence and descent proofs.
 
 [Source](src/root.ref) · [Dependencies](ref.toml) · [Checking](../../USAGE.md) · [T01 plan](../../../math/t01-geometric-bordism.md)
