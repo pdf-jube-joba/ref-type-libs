@@ -40,4 +40,8 @@ The fixed-degree oriented quotient identifies exactly the directly bordant repre
 
 For disjoint unions, the smooth top form on the closed Euclidean presentation pulls back to the two original top forms. The compact cobordism sum carries a continuous volume obtained from the two disjoint open charts. The actual incoming and outgoing markings preserve the prescribed rays through the component differentials and transport to the neat Euclidean witness. Disjoint union therefore defines addition on oriented bordism classes, independently of the Euclidean presentation.
 
-The oriented addition laws, products, and graded operations remain open. The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
+Exchange, reassociation, and insertion of the empty manifold are smooth diffeomorphisms of the chosen sum presentations. Pullback to each component verifies that these diffeomorphisms preserve the given top forms. The marked cylinder comparisons give commutativity, associativity, and the empty-unit laws on classes.
+
+The cylinder with both ends marked incoming bounds the sum of a manifold and its opposite orientation. The lower end has the negative ray of the original orientation. The upper end has the positive ray of the original orientation, which is the negative ray of its opposite. The nullbordism and uniqueness of inverses give a well-defined orientation reversal on classes and an abelian group in every degree.
+
+Oriented products and graded operations remain open. The framed representatives carry stable tangent framings. Induced framed boundary structures, stable tangent and normal comparison, and the framed relation and quotient remain open.
