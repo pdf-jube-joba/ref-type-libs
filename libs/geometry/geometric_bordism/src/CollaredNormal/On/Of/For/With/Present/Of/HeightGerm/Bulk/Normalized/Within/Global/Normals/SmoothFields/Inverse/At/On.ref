@@ -1,0 +1,81 @@
+\import JointOpen.Smooth[].Properties[] \as Properties;
+\import JointOpen.Topology[].Of[U := patch.domain] \as PatchTopology;
+\import PatchTopology.Continuity[] \as Continuity;
+\import matrix_invariants.Ring[K := R.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing R.Real R.Algebra[].field].At[n := Half.dimension] \as Matrix;
+\import Matrix.Representation[] \as Representation;
+\import Matrix.Operations[] \as Entries;
+\import matrix_invariants.Real[].At[n := Half.dimension].Smooth[d := dimension] \as Comparison;
+\import matrix_invariants.Field[K := R.Real,field := R.Algebra[].field].At[n := Half.dimension] \as Matrices;
+\import matrix_invariants.Topological[K := R.Real,ring := topological_algebra.Real[].topologicalRing].At[n := Half.dimension].Families[
+  X := JointOpen.Carrier patch.domain] \as Families;
+\definition entries[u: JointOpen.Carrier patch.domain]: Matrix.Matrix := Representation.entries (patch.field u);
+\definition scalar[i,j: Fin.Fin Half.dimension][u: JointOpen.Carrier patch.domain]: R.Real := (patch.field u).apply (Ambient.basis j) i;
+\definition entry[i,j: Fin.Fin Half.dimension][u: JointOpen.Carrier patch.domain]: scalar i j u = entries u i j :=
+  Entries.entry _ _ (Comparison.entriesComparison (patch.field u)) i j;
+\definition entriesContinuous: Families.Regular PatchTopology.topology entries :=
+  \fun (i,j: Fin.Fin Half.dimension) => Families.transport PatchTopology.topology (scalar i j)
+    (\fun (u: JointOpen.Carrier patch.domain) => entries u i j) (entry i j)
+    (Continuity.topological (scalar i j) (Properties.continuous patch.domain (scalar i j) (patch.regular i j)));
+\definition determinantContinuous: Families.Continuous PatchTopology.topology (\fun (u: JointOpen.Carrier patch.domain) => Matrix.determinant (entries u)) :=
+  Families.determinantContinuous PatchTopology.topology entries entriesContinuous;
+\import topology.Topology[Carrier := JointVectors.Vector] \as Euclidean;
+\import Euclidean.Subspace[S := patch.domain.points].Open[] \as OpenImage;
+\import topology.Topology[Carrier := JointOpen.Carrier patch.domain] \as PatchSpace;
+\import topology.Topology[Carrier := R.Real] \as ScalarSpace;
+\definition invertible: \Pow (JointOpen.Carrier patch.domain) := { u: JointOpen.Carrier patch.domain \where Matrices.Nonzero (entries u) };
+\definition open: PatchSpace.IsOpenIn PatchTopology.topology invertible :=
+  determinantContinuous (ScalarSpace.Complement (ScalarSpace.Singleton R.zero))
+    (metric_spaces.MetricSpace[Carrier := R.Real].Topology[].singletonClosed metric_spaces.RealMetric[].metric R.zero);
+\definition domain: JointOpen.OpenSet := JointOpen.Topology[].ofOpen (OpenImage.image invertible)
+  (OpenImage.imageOpen topological_algebra.Euclidean[].Dimension[n := dimension].Topology[].topology
+    (JointOpen.Topology[].open patch.domain) invertible open);
+\definition inPatch: JointOpen.Included domain patch.domain := OpenImage.imageIncluded invertible;
+\definition included: JointOpen.Included domain c.image := \fun (u: JointVectors.Vector)(member: _) => patch.included u (inPatch u member);
+\definition lift[u: JointOpen.Carrier domain]: JointOpen.Carrier patch.domain := JointOpen.inclusion domain patch.domain inPatch u;
+\definition nonzero[u: JointOpen.Carrier domain]: Matrices.Nonzero (entries (lift u)) :=
+  OpenImage.imageElim invertible u (Matrices.Nonzero (entries (lift u)))
+    (\fun (v: JointOpen.Carrier patch.domain)(member: PatchSpace.Member invertible v)(same: v = u) =>
+      \idelim v = lift u \with w: JointOpen.Carrier patch.domain => Matrices.Nonzero (entries w) \by { base: member,equality: same })
+    (\bysub(JointVectors.Vector,domain.points,u));
+\definition center: JointModel.Carrier c.constraints patch.domain :=
+  \into[JointOpen.Carrier patch.domain](\into[JointVectors.Vector](T.coordinate c,patch.domain.points) \by { patch.contains },
+    JointModel.region c.constraints patch.domain) \by {
+      \bysub(JointOpen.Carrier c.image,JointModel.region c.constraints c.image,T.coordinate c)
+    };
+\definition atCenter: patch.field center = F z :=
+  trans!{{End.Map}} _ _ _ (patch.agrees center)
+    (congr!{{JointCharts.LocalPoint c} {End.Map}} (\fun (u: JointCharts.LocalPoint c) => F u) _ _ (JointCharts.pointCoordinate c (T.localPoint c)));
+\import inverse_implicit.Euclidean[n := Half.dimension] \as Square;
+\definition centerNonzero: Matrices.Nonzero (entries center) :=
+  Square.OneSided[d := patch.field center,e := G z].nonzero
+    (\fun (v: Ambient.Vector) => trans!{{Ambient.Vector}} _ _ _
+      (congr!{{End.Map} {Ambient.Vector}} (\fun (A: End.Map) => A.apply ((G z).apply v)) _ _ atCenter) (right z v));
+\definition contains: \In[JointVectors.Vector] domain.points (T.coordinate c) := OpenImage.imageMember invertible center centerNonzero;
+\definition matrix[u: JointOpen.Carrier domain]: Matrices.Nonsingular :=
+  \into[Matrix.Matrix](entries (lift u),Matrices.Nonsingular) \by { nonzero u };
+\definition restricted[u: JointOpen.Carrier domain]: End.Map := patch.field (lift u);
+\definition inverse[u: JointOpen.Carrier domain]: End.Map :=
+  Square.LinearInverse[d := restricted u].inverse (Matrices.inverse (matrix u));
+\definition left[u: JointOpen.Carrier domain][v: Ambient.Vector]: (inverse u).apply ((restricted u).apply v) = v :=
+  Square.LinearInverse[d := restricted u].left (Matrices.inverse (matrix u)) v;
+\definition rightLaw[u: JointOpen.Carrier domain][v: Ambient.Vector]: (restricted u).apply ((inverse u).apply v) = v :=
+  Square.LinearInverse[d := restricted u].right (Matrices.inverse (matrix u)) v;
+\definition localRegular: AmbientMatrix.Regular domain inverse :=
+  calculus.InverseFamily[d := dimension,r := Half.dimension].regular domain restricted inverse left rightLaw
+    (AmbientMatrix.restrict domain patch.domain inPatch patch.field patch.regular);
+\definition corner[u: JointModel.Carrier c.constraints domain]: JointModel.Carrier c.constraints patch.domain :=
+  \into[JointOpen.Carrier patch.domain](lift u,JointModel.region c.constraints patch.domain) \by {
+    \bysub(JointOpen.Carrier domain,JointModel.region c.constraints domain,u)
+  };
+\definition point[u: JointModel.Carrier c.constraints domain]: Joint.Point := JointCharts.point c (widen c domain included u);
+\definition agrees[u: JointModel.Carrier c.constraints domain]: inverse u = G (point u) :=
+  End.ext (inverse u) (G (point u)) (\axiom:funext((inverse u).apply,(G (point u)).apply,\fun (v: Ambient.Vector) =>
+    eq_reason_in!{{Ambient.Vector} _
+      "=" _ "by" { congr!{{Ambient.Vector} {Ambient.Vector}} (inverse u).apply _ _ (sym!{{Ambient.Vector}} _ _ (right (point u) v)) }
+      "=" _ "by" { congr!{{End.Map} {Ambient.Vector}} (\fun (A: End.Map) => (inverse u).apply (A.apply ((G (point u)).apply v))) _ _
+        (sym!{{End.Map}} _ _ (patch.agrees (corner u))) }
+      "=" _ "by" { left u ((G (point u)).apply v) }
+    }));
+\definition local: Local[G,c,T.coordinate c] := Local[G,c,T.coordinate c] {
+  domain := domain,included := included,contains := contains,field := inverse,regular := localRegular,agrees := agrees,
+};
