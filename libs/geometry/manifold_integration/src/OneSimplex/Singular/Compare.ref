@@ -1,0 +1,81 @@
+\import \parent.Interior[] \as Interior;
+\import \parent.Integral[tau := tau, extension := first, omega := omega] \as Left;
+\import \parent.Integral[tau := tau, extension := second, omega := omega] \as Right;
+\definition intoFirst: Open.Included Interior.domain first.domain :=
+  \fun (x: E.Point)(inside: _) => first.within x (Interior.member x inside);
+\definition intoSecond: Open.Included Interior.domain second.domain :=
+  \fun (x: E.Point)(inside: _) => second.within x (Interior.member x inside);
+\import Maps.Restriction[U := Interior.domain, V := first.domain, W := V] \as RestrictLeft;
+\import Maps.Restriction[U := Interior.domain, V := second.domain, W := V] \as RestrictRight;
+\definition leftMap: Maps.Map Interior.domain V := RestrictLeft.input intoFirst first.map;
+\definition rightMap: Maps.Map Interior.domain V := RestrictRight.input intoSecond second.map;
+\import boundary_manifolds.Refinement[A := E.Point] \as Refined;
+\definition interiorBounds[x: Open.Carrier Interior.domain]: Logic.And[R.Lt Real.zero (Line.scalar x), R.Lt (Line.scalar x) Real.one] :=
+  \bysub(E.Point, Interior.domain.points, x);
+\definition time[x: Open.Carrier Interior.domain]: Continuous.Point :=
+  \into[Real.Real](Line.scalar x, RealLine.ClosedInterval Real.zero Real.one) \by {
+    Logic.And[_, _]::# (R.Order[].leOfLt _ _ ((interiorBounds x).left)) (R.Order[].leOfLt _ _ ((interiorBounds x).right))
+  };
+\definition projects[x: Open.Carrier Interior.domain]: Projected.project (Segment.embedding (time x)) = x :=
+  eq_reason_in!{E.Point _
+    "=" {Line.point (Line.scalar (Projected.project (Segment.embedding (time x))))} "by" {
+      sym!{E.Point} _ _ (Line.pointScalar (Projected.project (Segment.embedding (time x)))) }
+    "=" {Line.point (Line.scalar x)} "by" { congr!{Real.Real E.Point} Line.point _ _ (Segment.lastCoordinate (time x)) }
+    "=" _ "by" { Line.pointScalar x }
+  };
+\definition agrees[x: Open.Carrier Interior.domain]: leftMap.apply x = rightMap.apply x :=
+  \block {
+    \let t: Barycentric.Carrier One.dimension := Segment.embedding (time x) \then
+    \let raw: Region.Carrier := point t \then
+    \let a: Open.Carrier first.domain := \into[E.Point](raw, first.domain.points) \by {
+      first.within raw (\bysub(E.Point, Projected.points, raw)) } \then
+    \let b: Open.Carrier second.domain := \into[E.Point](raw, second.domain.points) \by {
+      second.within raw (\bysub(E.Point, Projected.points, raw)) } \then
+    \let leftInput: Open.Carrier first.domain := Open.inclusion Interior.domain first.domain intoFirst x \then
+    \let rightInput: Open.Carrier second.domain := Open.inclusion Interior.domain second.domain intoSecond x \then
+    \return eq_reason_in!{{TargetOpen.Carrier V} {first.map.apply leftInput}
+      "=" {first.map.apply a} "by" {
+        congr!{{Open.Carrier first.domain} {TargetOpen.Carrier V}} first.map.apply leftInput a
+          (Refined.equality first.domain.points leftInput a (sym!{E.Point} _ _ (projects x))) }
+      "=" {tau t} "by" { sym!{{TargetOpen.Carrier V}} _ _ (first.agrees t) }
+      "=" {second.map.apply b} "by" { second.agrees t }
+      "=" {second.map.apply rightInput} "by" {
+        congr!{{Open.Carrier second.domain} {TargetOpen.Carrier V}} second.map.apply b rightInput
+          (Refined.equality second.domain.points b rightInput (projects x)) }
+    }
+  };
+\definition sameMap: leftMap = rightMap :=
+  Maps.ext Interior.domain V leftMap rightMap (\axiom:funext(leftMap.apply, rightMap.apply, agrees));
+\import calculus.Vector[n := One.dimension, m := m] \as Vectors;
+\definition differential[x: Open.Carrier Interior.domain]:
+    Maps.Differential[U := first.domain, V := V, f := first.map, a := Open.inclusion Interior.domain first.domain intoFirst x].value =
+      Maps.Differential[U := second.domain, V := V, f := second.map, a := Open.inclusion Interior.domain second.domain intoSecond x].value :=
+  eq_reason_in!{{Vectors.LinearMap} _
+    "=" _ "by" { sym!{{Vectors.LinearMap}} _ _ (RestrictLeft.differential intoFirst first.map x) }
+    "=" {Maps.Differential[U := Interior.domain, V := V, f := rightMap, a := x].value} "by" {
+      congr!{{Maps.Map Interior.domain V} {Vectors.LinearMap}}
+        (\fun (sigma: Maps.Map Interior.domain V) => Maps.Differential[U := Interior.domain, V := V, f := sigma, a := x].value)
+        _ _ sameMap }
+    "=" _ "by" { RestrictRight.differential intoSecond second.map x }
+  };
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Real.Algebra[].field]
+  .FiniteCoordinates[n := One.dimension].Top[] \as AxisBasis;
+\definition integrands[t: Real.Real][positive: R.Lt Real.zero t][below: R.Lt t Real.one]:
+    Left.integrand t = Right.integrand t :=
+  \block {
+    \let s: Continuous.Point := \into[Real.Real](t, RealLine.ClosedInterval Real.zero Real.one) \by {
+      Logic.And[_, _]::# (R.Order[].leOfLt _ _ positive) (R.Order[].leOfLt _ _ below) } \then
+    \let x: Open.Carrier Interior.domain := \into[E.Point](Parameter.point t, Interior.domain.points) \by {
+      Logic.And[_, _]::# positive below } \then
+    \return trans!{Real.Real} _ _ _ (Left.evaluated s)
+      (trans!{Real.Real} _ _ _
+        (congr!{{TargetOpen.Carrier V} {Vectors.LinearMap} Real.Real}
+          (\fun (z: TargetOpen.Carrier V)(d: Vectors.LinearMap) => omega z (\fun (i: One.Index) => d.apply (AxisBasis.basisArguments i)))
+          _ _ _ _ (agrees x) (differential x))
+        (sym!{Real.Real} _ _ (Right.evaluated s)))
+  };
+\definition law: Left.value = Right.value :=
+  trans!{Real.Real} _ _ _ Left.intervalLaw
+    (trans!{Real.Real} _ _ _
+      (Interior.Compare[f := Left.integrand, g := Right.integrand, agrees := integrands].law)
+      (sym!{Real.Real} _ _ Right.intervalLaw));
