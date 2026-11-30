@@ -1,0 +1,86 @@
+\import \parent.SupportedClock[] \as ClockOnAxis;
+\import \parent.\parent.\parent.\parent.\parent.\parent.\parent.\parent.\parent.\parent.Band[radius := radius] \as Short;
+\import manifold_gluing.Parameter[] \as HeightTime;
+\import boundary_manifolds.MapComposition[n := Collared.dimension,m := Collared.dimension,l := One.dimension].Between[
+  M := Charts.lowManifold,N := Charts.parameterManifold,P := HeightTime.manifold].Of[f := Charts.diffeomorphism.backward,g := Short.timeMap] \as ReadHeight;
+\import boundary_manifolds.MapComposition[n := Collared.dimension,m := One.dimension,l := One.dimension].Between[
+  M := Charts.lowManifold,N := HeightTime.manifold,P := Interval.manifold].Of[f := ReadHeight.map,g := ClockOnAxis.axis] \as CutClock;
+\import \parent.Collar[clock := CutClock.map] \as CorrectionOnLow;
+\import manifold_gluing.OpenManifold[n := Collared.dimension].On[M := W].Within[U := low,open := lowOpen] \as LowRegion;
+\definition supportRegion: \Pow W.Point := closedSublevel ClockOnAxis.stop;
+\definition exteriorOpen: BulkTopology.IsOpenIn W.space ({ x: W.Point \where Reals.Lt ClockOnAxis.stop (value x) }) :=
+  continuous (RealLine.Rays[].Above ClockOnAxis.stop) (RealLine.Rays[].aboveOpen ClockOnAxis.stop);
+\definition supportClosed: BulkTopology.IsClosedIn W.space supportRegion :=
+  BulkTopology.Finite[].openComplementClosed W.space ({ x: W.Point \where Reals.Lt ClockOnAxis.stop (value x) }) exteriorOpen;
+\definition supportInsideProduct[x: W.Point][member: BulkTopology.Member supportRegion x]: Reals.Lt (value x) Cutoff.start :=
+  Reals.leLtTrans _ _ _ (closedHeight ClockOnAxis.stop x member) ClockOnAxis.insideProduct;
+\definition supportInside: BulkTopology.Subset supportRegion low :=
+  \fun (x: W.Point)(member: BulkTopology.Member supportRegion x) => Order.ltTrans _ _ _ (supportInsideProduct x member) Cutoff.startInside;
+\definition beyond[x: W.Point][outside: Logic.Not (BulkTopology.Member supportRegion x)]: Reals.Lt ClockOnAxis.stop (value x) :=
+  BulkTopology.Finite[].doubleNegElim (Reals.Lt ClockOnAxis.stop (value x)) outside;
+\definition clockAtMark[b: Converted.manifold.Point]: CutClock.map.apply (CorrectionOnLow.reference b) = Interval.left :=
+  ClockOnAxis.inner (ReadHeight.map.apply (CorrectionOnLow.reference b))
+    (Reals.leReplaceLeft R.zero _ ClockOnAxis.start
+      (sym!{{R.Real}} _ _ (congr!{{Charts.parameterManifold.Point} {R.Real}}
+        (\fun (q: Charts.parameterManifold.Point) => HeightTime.value (Short.timeMap.apply q)) _ _ (Charts.left (Charts.zero b))))
+      (Order.leOfLt _ _ ClockOnAxis.startPositive));
+\definition clockBeyond[x: Charts.lowManifold.Point][large: Reals.Le ClockOnAxis.stop (value x)]: CutClock.map.apply x = Interval.right :=
+  ClockOnAxis.outer (ReadHeight.map.apply x)
+    (Reals.leReplaceRight _ _ _ (sym!{{R.Real}} _ _ (Charts.backHeight x)) large);
+\import Spaces.Isomorphism[V := Values.Vector,W := Values.Vector,source := Values.space,target := Values.space] \as CoordinateIsos;
+\import calculus.Identity[n := rank] \as Identity;
+\definition unchanged: CoordinateIsos.Isomorphism := CoordinateIsos.Isomorphism {
+  forward := Identity.linear,backward := Identity.linear,
+  leftInverse := \fun (v: Values.Vector) => \refl(v),rightInverse := \fun (v: Values.Vector) => \refl(v),
+};
+\module InLow(x: Charts.lowManifold.Point);
+\definition localIsomorphism[x: Charts.lowManifold.Point]: CoordinateIsos.Isomorphism := InLow[x := x].isomorphism;
+\import std.Set[].Extension[A := W.Point,B := CoordinateIsos.Isomorphism,domain := low] \as Extend;
+\definition correction[x: W.Point]: CoordinateIsos.Isomorphism := Extend.extend localIsomorphism unchanged x;
+\definition within[x: Charts.lowManifold.Point]: correction x = localIsomorphism x := Extend.inside localIsomorphism unchanged x;
+\definition outside[x: W.Point][away: Logic.Not (BulkTopology.Member low x)]: correction x = unchanged :=
+  Extend.outside localIsomorphism unchanged x away;
+\definition localExterior[x: Charts.lowManifold.Point][large: Reals.Le ClockOnAxis.stop (value x)][v: Values.Vector]:
+  (localIsomorphism x).forward.apply v = v :=
+  CorrectionOnLow.offSupport x (clockBeyond x large) v;
+\definition exterior[x: W.Point][large: Reals.Lt ClockOnAxis.stop (value x)][v: Values.Vector]: (correction x).forward.apply v = v :=
+  Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x)) ((correction x).forward.apply v = v)
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (inside: BulkTopology.Member low x) => \block {
+      \let q: Charts.lowManifold.Point := \into[W.Point](x,low) \by { inside } \then
+      \return trans!{{Values.Vector}} _ _ _
+        (congr!{{CoordinateIsos.Isomorphism} {Values.Vector}} (\fun (A: CoordinateIsos.Isomorphism) => A.forward.apply v) _ _ (within q))
+        (localExterior q (Order.leOfLt _ _ large) v)
+    })
+    (\fun (away: Logic.Not (BulkTopology.Member low x)) =>
+      congr!{{CoordinateIsos.Isomorphism} {Values.Vector}} (\fun (A: CoordinateIsos.Isomorphism) => A.forward.apply v) _ _ (outside x away));
+
+\import \root.ConstantMap[n := Collared.dimension,m := One.dimension].Between[M := W,N := Interval.manifold,value := Interval.left] \as FinalTime;
+\import boundary_manifolds.MapIdentity[n := Collared.dimension].On[M := W] \as IdentityOnW;
+\import manifold_gluing.PairDifferential[p := Collared.dimension,n := One.dimension,m := Collared.dimension].Between[
+  P := W,M := Interval.manifold,N := W].Of[f := FinalTime.map,g := IdentityOnW.map] \as SliceMap;
+\definition at[x: W.Point]: Joint.Point := SliceMap.map.apply x;
+\import boundary_manifolds.Dimension[n := Half.dimension] \as OutModels;
+\import boundary_manifolds.Model[n := Half.dimension] \as OutModel;
+\import calculus.Real[].Multivariable[n := Half.dimension].Open[] \as OutOpen;
+\import OutModels.Quadrant[C := OutModel.unconstrained,U := OutOpen.whole] \as Free;
+\definition equal[u,v: Free.Point][same: (u \of Ambient.Vector) = (v \of Ambient.Vector)]: u = v :=
+  OutModel.equality OutModel.unconstrained OutOpen.whole u v same;
+\module At(x: W.Point);
+\definition FrameAt[x: W.Point]: \Set := At[x := x].Frame;
+\definition frame[x: W.Point]: FrameAt x := At[x := x].frame;
+\module Swept(i: Fin.Fin rank);
+\module Column(i: Fin.Fin rank);
+\definition nativeColumn[i: Fin.Fin rank]: boundary_manifolds.SmoothMap[n := Collared.dimension,m := Half.dimension].Between[M := W,N := Free.manifold].Map :=
+  Column[i := i].map;
+\definition agrees[x: W.Point][i: Fin.Fin rank]: ((nativeColumn i).apply x \of Ambient.Vector) = (At[x := x].frame.forward.apply (Values.basis i) \of Ambient.Vector) :=
+  Column[i := i].agrees x;
+
+\structure SmoothFrame: \Set := {
+  atPoint: \forall (x: W.Point) -> FrameAt x,
+  column: Fin.Fin rank -> boundary_manifolds.SmoothMap[n := Collared.dimension,m := Half.dimension].Between[M := W,N := Free.manifold].Map,
+  agrees: \forall (x: W.Point)(i: Fin.Fin rank) ->
+    ((column i).apply x \of Ambient.Vector) = ((atPoint x).forward.apply (Values.basis i) \of Ambient.Vector),
+};
+\definition correctedFrame: SmoothFrame := SmoothFrame { atPoint := frame,column := nativeColumn,agrees := agrees };
+\module MarkedValue(b: Converted.manifold.Point);

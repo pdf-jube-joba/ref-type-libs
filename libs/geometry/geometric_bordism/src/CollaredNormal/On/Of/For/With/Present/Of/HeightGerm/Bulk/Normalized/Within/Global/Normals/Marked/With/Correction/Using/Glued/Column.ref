@@ -1,0 +1,68 @@
+\import transversality.CornerScalars[n := Collared.dimension].On[M := LowRegion.manifold] \as Scalars;
+\import Scalars.Euclidean[m := Half.dimension] \as Euclidean;
+\import boundary_manifolds.Tangent[n := Collared.dimension].On[M := LowRegion.manifold] \as LowTangent;
+\import boundary_manifolds.Dimension[n := Collared.dimension].Chart[M := LowRegion.Point,space := LowRegion.topology] \as LowCharts;
+\import boundary_manifolds.Model[n := Collared.dimension] \as LowModel;
+\import calculus.Real[].Multivariable[n := Collared.dimension].Open[] \as LowOpen;
+\import R.FiniteSums[] \as Sums;
+\import Sums.Linear[] \as Linear;
+\definition component[j: Fin.Fin rank][x: LowRegion.Point]: R.Real := (localIsomorphism x).forward.apply (Values.basis i) j;
+\module Coefficient(j: Fin.Fin rank,c: Scalars.Chart,x: LowCharts.LocalPoint c);
+\definition coefficientSmooth[j: Fin.Fin rank]: Scalars.IsSmooth (component j) :=
+  \fun (c: Scalars.Chart)(x: LowCharts.LocalPoint c)(whole: _) => Coefficient[j := j,c := c,x := x].exists;
+\definition term[j: Fin.Fin rank][l: Fin.Fin Half.dimension][x: LowRegion.Point]: R.Real :=
+  R.mul (component j x) (\parent.Swept[i := j].lowMap.apply x l);
+\definition termSmooth[j: Fin.Fin rank][l: Fin.Fin Half.dimension]: Scalars.IsSmooth (term j l) :=
+  Scalars.calculus.times (component j) (\fun (x: LowRegion.Point) => \parent.Swept[i := j].lowMap.apply x l)
+    (coefficientSmooth j) (Euclidean.Components[f := \parent.Swept[i := j].lowMap].smooth l);
+\definition smoothSum: \forall (m: Nat.Nat^)(f: Fin.Fin m -> Scalars.Function) ->
+  (\forall (j: Fin.Fin m) -> Scalars.IsSmooth (f j)) -> Scalars.IsSmooth (\fun (x: LowRegion.Point) => Sums.sum m (\fun (j: Fin.Fin m) => f j x)) :=
+  \induction (m: Nat.Nat^) \return \forall (f: Fin.Fin m -> Scalars.Function) ->
+    (\forall (j: Fin.Fin m) -> Scalars.IsSmooth (f j)) -> Scalars.IsSmooth (\fun (x: LowRegion.Point) => Sums.sum m (\fun (j: Fin.Fin m) => f j x)) \with {
+      | zero: \fun (f: Fin.Fin Nat.Nat^::zero -> Scalars.Function)(regular: _) => Scalars.calculus.constant R.zero
+      | succ: \fun (m: Nat.Nat^)(previous: _)(f: Fin.Fin (Nat.Nat^::succ m) -> Scalars.Function)(regular: _) =>
+        Scalars.calculus.plus (f (Fin.zero m)) (\fun (p: LowRegion.Point) => Sums.sum m (\fun (j: Fin.Fin m) => f (Fin.succ m j) p))
+          (regular (Fin.zero m)) (previous (\fun (j: Fin.Fin m) => f (Fin.succ m j)) (\fun (j: Fin.Fin m) => regular (Fin.succ m j)))
+    };
+\definition localColumn[x: LowRegion.Point][l: Fin.Fin Half.dimension]: R.Real := Sums.sum rank (\fun (j: Fin.Fin rank) => term j l x);
+\definition smooth: Euclidean.SmoothEverywhere localColumn :=
+  \fun (l: Fin.Fin Half.dimension) => smoothSum rank (\fun (j: Fin.Fin rank) => term j l) (\fun (j: Fin.Fin rank) => termSmooth j l);
+\import Euclidean.Build[g := localColumn,regular := smooth] \as LocalColumn;
+\module Value(x: LowRegion.Point);
+\definition localValue[x: LowRegion.Point]: (LocalColumn.map.apply x \of Ambient.Vector) =
+  (\parent.At[x := x].swept.forward.apply ((localIsomorphism x).forward.apply (Values.basis i)) \of Ambient.Vector) :=
+  Value[x := x].law;
+\import \parent.Swept[i := i] \as Original;
+\definition agreesOutside[x: LowRegion.Point][off: Logic.Not (BulkTopology.Member supportRegion x)]: LocalColumn.map.apply x = Original.map.apply x :=
+  equal (LocalColumn.map.apply x) (Original.map.apply x)
+    (eq_reason_in!{{Ambient.Vector} _
+      "=" _ "by" { localValue x }
+      "=" _ "by" { congr!{{Values.Vector} {Ambient.Vector}} (\fun (v: Values.Vector) => \parent.At[x := x].swept.forward.apply v) _ _
+        (localExterior x (Order.leOfLt _ _ (beyond x off)) (Values.basis i)) }
+      "=" _ "by" { sym!{{Ambient.Vector}} _ _ (Original.value x) }
+    });
+\import manifold_gluing.OpenSmoothExtension[n := Collared.dimension,m := Half.dimension].Between[M := W,N := Free.manifold].Within[
+  U := low,K := supportRegion,open := lowOpen,closed := supportClosed,included := supportInside].Of[
+  f := LocalColumn.map,g := Original.map,agrees := agreesOutside] \as Paste;
+\definition map: boundary_manifolds.SmoothMap[n := Collared.dimension,m := Half.dimension].Between[M := W,N := Free.manifold].Map := Paste.map;
+\definition agrees[x: W.Point]:
+  (map.apply x \of Ambient.Vector) = (\parent.At[x := x].frame.forward.apply (Values.basis i) \of Ambient.Vector) :=
+  Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x))
+    ((map.apply x \of Ambient.Vector) = (\parent.At[x := x].frame.forward.apply (Values.basis i) \of Ambient.Vector))
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (member: BulkTopology.Member low x) => \block {
+      \let y: LowRegion.Point := \into[W.Point](x,low) \by { member } \then
+      \return eq_reason_in!{{Ambient.Vector} _
+        "=" _ "by" { congr!{{Free.Point} {Ambient.Vector}} (\fun (v: Free.Point) => v) _ _ (Paste.inside y) }
+        "=" _ "by" { localValue y }
+        "=" _ "by" { congr!{{\parent.At[x := x].NormalFiber} {Ambient.Vector}} (\fun (v: \parent.At[x := x].NormalFiber) => v) _ _
+          (sym!{{\parent.At[x := x].NormalFiber}} _ _ (\parent.At[x := x].agreesIn y (\refl(x)) (Values.basis i))) }
+      }
+    })
+    (\fun (away: Logic.Not (BulkTopology.Member low x)) => eq_reason_in!{{Ambient.Vector} _
+      "=" _ "by" { congr!{{Free.Point} {Ambient.Vector}} (\fun (v: Free.Point) => v) _ _ (Paste.outside x away) }
+      "=" _ "by" { Original.value x }
+      "=" _ "by" { congr!{{CoordinateIsos.Isomorphism} {Ambient.Vector}}
+        (\fun (A: CoordinateIsos.Isomorphism) => \parent.At[x := x].swept.forward.apply (A.forward.apply (Values.basis i))) _ _
+        (sym!{{CoordinateIsos.Isomorphism}} _ _ (outside x away)) }
+    });
