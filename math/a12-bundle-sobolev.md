@@ -126,4 +126,19 @@ The [Fourier graph comparison](../libs/analysis/bundle_sobolev/src/Complex/Secon
 \]
 on smooth functions. Expanding the first-order identity gives coefficient \(1\) on the value, \(2\) on each first partial, and \(1\) on each ordered second partial. The first-order graph theorem gives \(H^1\) convergence for the approximants and their first partials. The displayed identity applied to differences makes the same sequence Cauchy in \(H^2\). Its limit is the unique Fourier \(H^2\) point with physical class \(u\), and its canonical derivative classes are the prescribed \(v_i\) and \(w_{ij}\).
 
+## Second-order weighted chart transport
+
+For a smooth chart diffeomorphism \(\psi:U\to V\) and a smooth compactly supported complex coefficient \(A\) on \(U\), [second-order transport](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/SecondOrder/With.ref) is bounded on the existing Fourier \(H^2\) space. Its physical \(L^2\) class is represented by \(A(f\circ\psi)\) on \(U\), extended by zero. The [overlap bounds](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/SecondOrder/Overlap/On.ref) give finite bounds for the first and second derivatives of \(\psi\) and the absolute inverse Jacobian on a common neighborhood of the coefficient support inside \(U\). Every differentiated coefficient used below is supported in the original compact support. Its \(L^2\) transport bound comes from change of variables with the inverse Jacobian.
+
+Write \(v_j=\partial_j f\) and \(w_{jk}=\partial_k\partial_j f\) for representatives of the canonical derivative classes. The [second derivative representative](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/SecondOrder/With/Derivative/Actual.ref) vanishes off \(U\) and on \(U\) is given by
+\[
+\begin{aligned}
+ &(\partial_l\partial_i A)(f\circ\psi)
+ +\sum_k(\partial_i A)(\partial_l\psi_k)(v_k\circ\psi)\\
+ &\quad+\sum_j\bigl((\partial_l A)(\partial_i\psi_j)+A\,\partial_l\partial_i\psi_j\bigr)(v_j\circ\psi)
+ +\sum_{j,k}A(\partial_i\psi_j)(\partial_l\psi_k)(w_{jk}\circ\psi).
+\end{aligned}
+\]
+Applying the smooth product and chain rules twice gives the formula on smooth inputs. Each term passes to the limit by bounded \(L^2\) transport and finite summation, so the result satisfies the twice-integrated test identity and is the weak \(l\)-th partial of the transported first derivative. For [compactly supported local weak data](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/SecondOrder/With/Derivative/FromLocal/On.ref), this proof uses the same compactly supported smooth sequence as the local Fourier realization.
+
 Higher-order weak identification and comparison with a separately specified bundle metric remain open.
