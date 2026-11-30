@@ -1,0 +1,85 @@
+\import \parent.Time[] \as Time;
+\import Reals.Arithmetic[].Prop[] \as Laws;
+\import R.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Positive;
+\import R.Distance[] \as Distance;
+\import R.Algebra[] \as Arithmetic;
+\definition coefficients: \Pow R.Real := { a: R.Real \where Logic.And[Reals.Le R.zero a, Reals.Le a R.one] };
+\definition Coefficient: \Set := \Cast[R.Real] coefficients;
+\definition bounds[a: Coefficient]: Logic.And[Reals.Le R.zero a, Reals.Le a R.one] := \bysub(R.Real,coefficients,a);
+\definition zero: Coefficient := \into[R.Real](R.zero,coefficients) \by {
+  Logic.And[_, _]::# (Reals.leRefl R.zero) (Order.leOfLt _ _ Positive.onePositive)
+};
+\definition one: Coefficient := \into[R.Real](R.one,coefficients) \by {
+  Logic.And[_, _]::# (Order.leOfLt _ _ Positive.onePositive) (Reals.leRefl R.one)
+};
+\definition extent: R.Real := R.sub R.one (R.neg R.one);
+\definition extentNonnegative: Reals.Le R.zero extent := Distance.subNonnegative _ _ Interval.endpointOrder;
+\definition lag[s: R.Real]: R.Real := R.sub R.one s;
+\definition sample[a: Coefficient][s: R.Real]: R.Real := R.sub R.one (R.mul a (lag s));
+\definition reverses[c,u,v: R.Real][ordered: Reals.Le u v]: Reals.Le (R.sub c v) (R.sub c u) :=
+  Laws.addMonotoneLeft _ _ c (Laws.negAntitone u v ordered);
+\definition lagBounds[s: Time.Point]: Logic.And[Reals.Le R.zero (lag (Time.value s)), Reals.Le (lag (Time.value s)) extent] :=
+  Logic.And[_, _]::# (Distance.subNonnegative _ _ (Time.bounds s).right)
+    (reverses R.one (R.neg R.one) (Time.value s) (Time.bounds s).left);
+\definition nonnegative[a: Coefficient][s: Time.Point]: Reals.Le R.zero (R.mul a (lag (Time.value s))) :=
+  Laws.fieldMulNonnegative a (lag (Time.value s)) (bounds a).left (lagBounds s).left;
+\definition upperProduct[a: Coefficient][s: Time.Point]: Reals.Le (R.mul a (lag (Time.value s))) (lag (Time.value s)) :=
+  Reals.leReplace _ _ _ _ (Laws.fieldMulComm (lag (Time.value s)) a) (Arithmetic.mulOneRight (lag (Time.value s)))
+    (Estimates.mulMonotone (lag (Time.value s)) a R.one (lagBounds s).left (bounds a).right);
+\definition lowerSample[a: Coefficient][s: Time.Point]: Reals.Le (Time.value s) (sample a (Time.value s)) :=
+  Reals.leReplaceLeft _ _ _ (Arithmetic.subSub R.one (Time.value s))
+    (reverses R.one (R.mul a (lag (Time.value s))) (lag (Time.value s)) (upperProduct a s));
+\definition upperSample[a: Coefficient][s: Time.Point]: Reals.Le (sample a (Time.value s)) R.one :=
+  Reals.leReplaceRight _ _ _ (Laws.subZeroRight R.one)
+    (reverses R.one R.zero (R.mul a (lag (Time.value s))) (nonnegative a s));
+\definition inside[a: Coefficient][s: Time.Point]: Interval.Bounds (sample a (Time.value s)) :=
+  Logic.And[_, _]::# (Reals.leTrans _ _ _ (Time.bounds s).left (lowerSample a s)) (upperSample a s);
+\definition point[a: Coefficient][s: Time.Point]: Time.Point := Interval.point (sample a (Time.value s)) (inside a s);
+\definition initial[a: Coefficient]: point a Interval.right = Interval.right :=
+  Interval.equalCoordinate (point a Interval.right) Interval.right
+    (eq_reason_in!{{R.Real} _
+      "=" _ "by" { congr!{{R.Real} {R.Real}} (\fun (r: R.Real) => R.sub R.one (R.mul a r)) _ _ (Laws.subSelf R.one) }
+      "=" _ "by" { congr!{{R.Real} {R.Real}} (R.sub R.one) _ _ (Laws.fieldMulZeroRight a) }
+      "=" R.one "by" { Laws.subZeroRight R.one }
+    });
+\definition start[s: Time.Point]: point zero s = Interval.right :=
+  Interval.equalCoordinate (point zero s) Interval.right
+    (trans!{{R.Real}} _ _ _ (congr!{{R.Real} {R.Real}} (R.sub R.one) _ _ (Laws.fieldMulZeroLeft (lag (Time.value s)))) (Laws.subZeroRight R.one));
+\definition finish[s: Time.Point]: point one s = s :=
+  Interval.equalCoordinate (point one s) s
+    (trans!{{R.Real}} _ _ _ (congr!{{R.Real} {R.Real}} (R.sub R.one) _ _ (Laws.fieldMulOneLeft (lag (Time.value s))))
+      (Arithmetic.subSub R.one (Time.value s)));
+\definition coefficientOrder[a,b: Coefficient][s: Time.Point][ordered: Reals.Le a b]:
+  Reals.Le (Time.value (point b s)) (Time.value (point a s)) :=
+  reverses R.one _ _ (Reals.leReplace _ _ _ _
+    (Laws.fieldMulComm (lag (Time.value s)) a) (Laws.fieldMulComm (lag (Time.value s)) b)
+    (Estimates.mulMonotone (lag (Time.value s)) a b (lagBounds s).left ordered));
+\definition subtractFrom[c,u,v: R.Real]: R.sub (R.sub c u) (R.sub c v) = R.sub v u :=
+  eq_reason_in!{{R.Real} _
+    "=" _ "by" { Estimates.subAdd c (R.neg u) c (R.neg v) }
+    "=" _ "by" { congr!{{R.Real} {R.Real} {R.Real}} R.add _ _ _ _
+      (Laws.subSelf c) (Positive.subNegBoth u v) }
+    "=" _ "by" { Laws.addZeroLeft (R.sub v u) }
+  };
+\import topological_algebra.Euclidean[].Dimension[n := One.dimension].Norm[] \as Norm;
+\definition distanceFormula[a,b: Coefficient][s: Time.Point][ordered: Reals.Le a b]:
+  R.distance (Time.value (point a s)) (Time.value (point b s)) = R.mul (lag (Time.value s)) (R.sub b a) :=
+  eq_reason_in!{{R.Real} _
+    "=" _ "by" { sym!{{R.Real}} _ _ (Norm.distanceDifference (Time.value (point a s)) (Time.value (point b s))) }
+    "=" _ "by" { Distance.distanceSymmetric (R.sub (Time.value (point a s)) (Time.value (point b s))) R.zero }
+    "=" _ "by" { Positive.absOfNonnegative
+      (R.sub (Time.value (point a s)) (Time.value (point b s))) (Distance.subNonnegative _ _ (coefficientOrder a b s ordered)) }
+    "=" _ "by" { subtractFrom R.one (R.mul a (lag (Time.value s))) (R.mul b (lag (Time.value s))) }
+    "=" _ "by" { congr!{{R.Real} {R.Real} {R.Real}} R.sub _ _ _ _
+      (Laws.fieldMulComm b (lag (Time.value s))) (Laws.fieldMulComm a (lag (Time.value s))) }
+    "=" _ "by" { sym!{{R.Real}} _ _ (Estimates.mulSub (lag (Time.value s)) b a) }
+  };
+\definition distanceBound[a,b: Coefficient][s: Time.Point][ordered: Reals.Le a b]:
+  Reals.Le (R.distance (Time.value (point a s)) (Time.value (point b s))) (R.mul extent (R.sub b a)) :=
+  Reals.leReplace _ _ _ _
+    (trans!{{R.Real}} _ _ _ (Laws.fieldMulComm (R.sub b a) (lag (Time.value s)))
+      (sym!{{R.Real}} _ _ (distanceFormula a b s ordered)))
+    (Laws.fieldMulComm (R.sub b a) extent)
+    (Estimates.mulMonotone (R.sub b a) (lag (Time.value s)) extent (Distance.subNonnegative b a ordered) (lagBounds s).right);
+\module Smooth(a: Coefficient);
