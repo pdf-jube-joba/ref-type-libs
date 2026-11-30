@@ -28,3 +28,16 @@ provides a uniform positive radius when the support is compact in the
 patch. Coordinate changes within that radius on the support keep the
 replacement graph in the window. The estimate applies within the chart
 model, including constrained coordinates at a corner.
+
+`Window.Approximate.exists` constructs the candidate when the source
+patch is compact and the target chart is unconstrained. The original coordinates must be smooth on an open
+neighborhood of a closed protected set in the patch. That set contains
+the part of the patch outside the allowed support.
+
+The construction takes the minimum of the graph-window radius and a
+uniform radius for staying inside the chart image. It applies the
+existing relative Euclidean approximation at that tolerance and
+corestricts the resulting smooth map to the chart model. The replacement
+agrees with the original on an open neighborhood of the protected set
+in the patch and off the allowed support in the ambient source. Its
+full graph belongs to the prescribed window.
