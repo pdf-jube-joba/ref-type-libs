@@ -1,0 +1,126 @@
+\import E.MeasureConstruction[] \as Measure;
+\import functional_analysis.Measure[A := E.Point] \as M;
+\import M.ValueLaws[] \as Values;
+\import product_integration.Euclidean[n := two] \as EuclideanMeasure;
+\import product_integration.MeasureMap[A := E.Point, B := E.Point, source := Measure.measure, target := Measure.measure] \as Maps;
+\import change_of_variables.Linear[n := two] \as Linear;
+\import Linear.Rules[] \as Rules;
+\import change_of_variables.Elementary[n := two] \as Elementary;
+\import Elementary.Shear[i := second, j := first, t := Real.one] \as Shear;
+\import Elementary.Shear[i := second, j := first, t := Real.neg Real.one] \as Inverse;
+\import change_of_variables.LinearShear[n := One.dimension].Arbitrary[i := second, j := first, t := Real.neg Real.one] \as ShearMeasure;
+\import Fin.Sum[m := One.dimension, n := One.dimension] \as Index;
+\definition different: Logic.Not (second = first) :=
+  \fun (same: second = first) => Index.different One.index One.index (sym!{{Fin.Fin two}} _ _ same);
+\definition undo[x: E.Point]: Inverse.map.apply (Shear.map.apply x) = x :=
+  Shear.cancellation (Real.neg Real.one) x different (Laws.addNegRight Real.one);
+\definition redo[x: E.Point]: Shear.map.apply (Inverse.map.apply x) = x :=
+  Inverse.cancellation Real.one x different (Laws.addNegLeft Real.one);
+\definition preimage[S: \Pow E.Point]: \Pow E.Point := { x: E.Point \where Sets.Member S (Shear.map.apply x) };
+\definition preimageImage[S: \Pow E.Point]: preimage S = Linear.image Inverse.map S :=
+  \axiom:setext(preimage S, Linear.image Inverse.map S,
+    \fun (x: E.Point)(member: Sets.Member (preimage S) x) =>
+      Logic.existsIntro[E.Point, { y: E.Point \where Logic.And[Sets.Member S y, Inverse.map.apply y = x] }]
+        (Shear.map.apply x) (Logic.And[_, _]::# member (undo x)),
+    \fun (x: E.Point)(member: Sets.Member (Linear.image Inverse.map S) x) => \block {
+      \takefrom y: \Cast[E.Point] ({ y: E.Point \where Logic.And[Sets.Member S y, Inverse.map.apply y = x] }) \by member \then
+      \let fact: Logic.And[Sets.Member S y, Inverse.map.apply y = x] :=
+        \bysub(E.Point, { y: E.Point \where Logic.And[Sets.Member S y, Inverse.map.apply y = x] }, y) \then
+      \return \idelim y = Shear.map.apply x \with z: E.Point => Sets.Member S z \by {
+        base: fact.left,
+        equality: trans!{E.Point} _ _ _ (sym!{E.Point} _ _ (redo y))
+          (congr!{E.Point E.Point} Shear.map.apply _ _ fact.right)
+      }
+    });
+\definition inverseRule: Rules.Rule[Inverse.map] := ShearMeasure.rule different;
+\import Real.Estimates[].Product[] \as Absolute;
+\definition unitCoefficient: Rules.coefficient Inverse.map = Real.one :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} Absolute.abs _ _ (Inverse.linearDeterminant different))
+    (Absolute.absOfNonnegative Real.one Laws.oneNonnegative);
+\definition shearMap: Maps.Data := Maps.Data {
+  function := Shear.map.apply,
+  measurable := \fun (S: \Pow E.Point)(valid: M.Measurable Measure.measure.sigma S) =>
+    \idelim Linear.image Inverse.map S = preimage S \with T: \Pow E.Point => M.Measurable Measure.measure.sigma T \by {
+      base: inverseRule.measurable S valid, equality: sym!{{\Pow E.Point}} _ _ (preimageImage S)
+    },
+  value := \fun (S: \Pow E.Point)(_: M.Measurable Measure.measure.sigma S) =>
+    eq_reason_in!{M.Value _
+      "=" _ "by" { congr!{{\Pow E.Point} M.Value} Measure.measure.value _ _ (preimageImage S) }
+      "=" _ "by" { inverseRule.measure S }
+      "=" {M.scale Real.one (Measure.measure.value S)} "by" {
+        congr!{Real.Real M.Value} (\fun (a: Real.Real) => M.scale a (Measure.measure.value S)) _ _ unitCoefficient }
+      "=" _ "by" { Values.oneScale (Measure.measure.value S) (E.outerNonnegative S) }
+    },
+};
+\import std.Data[].Bool[] \as Bool;
+\definition sign[i: Fin.Fin two]: Bool.Bool^ := std.Data[].Nat[].Basic[].Def[].eqb i second;
+\import E.SignedReflection[sign := sign] \as Reflection;
+\definition reflectMap: Maps.Data := Maps.Data {
+  function := Reflection.point,
+  measurable := Reflection.measureMeasurable,
+  value := \fun (S: \Pow E.Point)(_: M.Measurable Measure.measure.sigma S) => Reflection.measureInvariant S,
+};
+\definition translation: Maps.Data := EuclideanMeasure.translation (pair Real.zero Real.one);
+\definition point[x: E.Point]: E.Point := reflectMap.function (translation.function (shearMap.function x));
+\definition measureMap: Maps.Data := Maps.Data {
+  function := point,
+  measurable := \fun (S: \Pow E.Point)(valid: M.Measurable Measure.measure.sigma S) => \block {
+    \let R: \Pow E.Point := { z: E.Point \where Sets.Member S (reflectMap.function z) } \then
+    \let T: \Pow E.Point := { z: E.Point \where Sets.Member R (translation.function z) } \then
+    \return shearMap.measurable T (translation.measurable R (reflectMap.measurable S valid))
+  },
+  value := \fun (S: \Pow E.Point)(valid: M.Measurable Measure.measure.sigma S) => \block {
+    \let R: \Pow E.Point := { z: E.Point \where Sets.Member S (reflectMap.function z) } \then
+    \let T: \Pow E.Point := { z: E.Point \where Sets.Member R (translation.function z) } \then
+    \return trans!{M.Value} _ _ _ (shearMap.value T (translation.measurable R (reflectMap.measurable S valid)))
+      (trans!{M.Value} _ _ _ (translation.value R (reflectMap.measurable S valid)) (reflectMap.value S valid))
+  },
+};
+\definition firstLaw[x: E.Point]: point x first = x first :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.sub (Shear.map.apply x first) Real.zero} "by" {
+      congr!{Real.Real Real.Real} (Real.sub (Shear.map.apply x first)) _ _ (pairFirst Real.zero Real.one) }
+    "=" _ "by" { Laws.subZeroRight (Shear.map.apply x first) }
+    "=" _ "by" { Shear.other first x different }
+  };
+\definition secondLaw[x: E.Point]: point x second = Real.sub (cap (x first)) (x second) :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.neg (Real.sub (Shear.map.apply x second) Real.one)} "by" {
+      congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.neg (Real.sub (Shear.map.apply x second) r)) _ _ (pairSecond Real.zero Real.one) }
+    "=" {Real.sub Real.one (Shear.map.apply x second)} "by" { Algebra.negSub (Shear.map.apply x second) Real.one }
+    "=" {Real.sub Real.one (Real.add (x second) (x first))} "by" {
+      congr!{Real.Real Real.Real} (Real.sub Real.one) _ _
+        (trans!{Real.Real} _ _ _ (Shear.atTarget x)
+          (congr!{Real.Real Real.Real} (Real.add (x second)) _ _ (Laws.fieldMulOneLeft (x first)))) }
+    "=" _ "by" {
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add Real.one) _ _
+        (trans!{Real.Real} _ _ _ (Laws.negAdd (x second) (x first)) (Laws.addComm (Real.neg (x second)) (Real.neg (x first)))))
+        (sym!{Real.Real} _ _ (Laws.addAssoc Real.one (Real.neg (x first)) (Real.neg (x second)))) }
+  };
+\definition involution[x: E.Point]: point (point x) = x :=
+  ext _ _ (trans!{Real.Real} _ _ _ (firstLaw (point x)) (firstLaw x))
+    (trans!{Real.Real} _ _ _ (secondLaw (point x))
+      (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+          (congr!{Real.Real Real.Real} cap _ _ (firstLaw x)) (secondLaw x)) (Algebra.subSub (cap (x first)) (x second))));
+\definition stays[x: E.Point][member: Sets.Member Triangle.points x]: Sets.Member Triangle.points (point x) :=
+  \block {
+    \let b: Bounds x := bounds x member \then
+    \let t: Real.Real := Real.sub (cap (x first)) (x second) \then
+    \let hi: R.Le t (cap (x first)) := R.leReplaceRight _ _ _ (Distance.subAddCancel (cap (x first)) (x second))
+      (Algebra.leAddRight t (x second) b.right.left) \then
+    \return withinBounds (point x)
+      (Logic.And[_, _]::# (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (firstLaw x)) b.left)
+        (Logic.And[_, _]::#
+          (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (secondLaw x)) (Distance.subNonnegative (cap (x first)) (x second) b.right.right))
+          (R.leReplace _ _ _ _ (sym!{Real.Real} _ _ (secondLaw x))
+            (congr!{Real.Real Real.Real} cap _ _ (sym!{Real.Real} _ _ (firstLaw x))) hi)))
+  };
+\definition membership[x: E.Point]: Logic.PropEquiv[Sets.Member Triangle.points x, Sets.Member Triangle.points (point x)] :=
+  Logic.PropEquiv[_, _] { ltr := stays x, rtl := \fun (inside: Sets.Member Triangle.points (point x)) =>
+    \idelim point (point x) = x \with y: E.Point => Sets.Member Triangle.points y \by {
+      base: stays (point x) inside, equality: involution x
+    } };
+\definition onTriangle[x: Region.Carrier]: Region.Carrier :=
+  \into[E.Point](point x, Triangle.points) \by { stays x (\bysub(E.Point, Triangle.points, x)) };
+\module Of(f, g: Region.Coefficient);
