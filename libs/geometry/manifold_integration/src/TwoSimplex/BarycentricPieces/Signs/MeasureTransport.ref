@@ -1,0 +1,135 @@
+\import \parent.\parent.Jacobian[i := i, j := j] \as AffinePiece;
+\import change_of_variables.Linear[n := two] \as Change;
+\import Change.Rules[] \as Rules;
+\import Change.Generated[] \as Generated;
+\import change_of_variables.Elementary[n := two] \as Elementary;
+\import Spaces.Coordinates[I := Fin.Fin two] \as Coordinates;
+\import Spaces.FiniteCoordinates[n := two] \as Basis;
+\import Spaces.Linear[V := E.Point, W := E.Point, source := Coordinates.space, target := Coordinates.space] \as Linear;
+\import Linear.Composition[U := E.Point, domain := Coordinates.space] \as Composition;
+\import matrix_invariants.Ring[K := Real.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field].At[n := two] \as Matrix;
+\import matrix_invariants.Field[K := Real.Real, field := Algebra.field].At[n := two] \as Inversion;
+\import Matrix.Representation[] \as Representation;
+\import Matrix.Operations[] \as MatrixLaws;
+\import E.MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := E.Point] \as Measure;
+\definition nonzero: Logic.Not (det i j = Real.zero) :=
+  \fun (vanishes: _) => Order.ltNotEq Real.zero content contentPositive
+    (trans!{Real.Real} _ _ _
+      (sym!{Real.Real} _ _ (Absolute.absOfNonnegative Real.zero (R.leRefl Real.zero)))
+      (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} Absolute.abs _ _ (sym!{Real.Real} _ _ vanishes)) (absolute i j)));
+\definition entries: Matrix.Matrix := Representation.entries AffinePiece.linear;
+\definition nonsingular: Inversion.Nonsingular :=
+  \into[Matrix.Matrix](entries, Inversion.Nonsingular) \by {
+    \fun (zeroDet: Matrix.determinant entries = Real.zero) => nonzero
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Representation.determinantComparison AffinePiece.linear)) zeroDet)
+  };
+\definition inverseMatrix: MatrixLaws.Inverse entries := Inversion.inverse nonsingular;
+\definition inverseLinear: Linear.Map := Matrix.linear inverseMatrix;
+\definition matrixCancellation[f,g: Linear.Map][same: Matrix.product (Representation.entries f) (Representation.entries g) = Matrix.identity]:
+    Composition.compose f g = Basis.identity :=
+  \block {
+    \let combined: Linear.Map := Composition.compose f g \then
+    \let entriesSame: Representation.entries combined = Representation.entries Basis.identity :=
+      trans!{Matrix.Matrix} _ _ _ (Representation.composition f g) same \then
+    \return trans!{Linear.Map} _ _ _ (sym!{Linear.Map} _ _ (Representation.linearEntries combined))
+      (trans!{Linear.Map} _ _ _ (congr!{Matrix.Matrix Linear.Map} Matrix.linear _ _ entriesSame)
+        (Representation.linearEntries Basis.identity))
+  };
+\definition inverse: Elementary.Inverse[AffinePiece.linear] :=
+  Elementary.Inverse[AffinePiece.linear] {
+    backward := inverseLinear,
+    left := \fun (x: E.Point) => congr!{Linear.Map E.Point} (\fun (f: Linear.Map) => f.apply x) _ _
+      (matrixCancellation inverseLinear AffinePiece.linear
+        (trans!{Matrix.Matrix} _ _ _
+          (congr!{Matrix.Matrix Matrix.Matrix} (\fun (a: Matrix.Matrix) => Matrix.product a entries) _ _
+            (Representation.entriesLinear inverseMatrix)) (MatrixLaws.inverseLaws entries inverseMatrix).left)),
+    right := \fun (x: E.Point) => congr!{Linear.Map E.Point} (\fun (f: Linear.Map) => f.apply x) _ _
+      (matrixCancellation AffinePiece.linear inverseLinear
+        (trans!{Matrix.Matrix} _ _ _
+          (congr!{Matrix.Matrix Matrix.Matrix} (Matrix.product entries) _ _
+            (Representation.entriesLinear inverseMatrix)) (MatrixLaws.inverseLaws entries inverseMatrix).right)),
+  };
+\definition rule: Rules.Rule[AffinePiece.linear] := Generated.theorem AffinePiece.linear inverse;
+\definition image[S: \Pow E.Point]: \Pow E.Point := E.shifted (Change.image AffinePiece.linear S) AffinePiece.shift;
+\definition measurable[S: \Pow E.Point][valid: Measure.Measurable Lebesgue.measure.sigma S]:
+    Measure.Measurable Lebesgue.measure.sigma (image S) :=
+  Lebesgue.translateMeasurable (Change.image AffinePiece.linear S) AffinePiece.shift (rule.measurable S valid);
+\definition measure[S: \Pow E.Point]:
+    Lebesgue.measure.value (image S) = Measure.scale content (Lebesgue.measure.value S) :=
+  eq_reason_in!{Measure.Value _
+    "=" {Lebesgue.measure.value (Change.image AffinePiece.linear S)} "by" {
+      Lebesgue.translateMeasure (Change.image AffinePiece.linear S) AffinePiece.shift }
+    "=" _ "by" { rule.measure S }
+    "=" _ "by" { congr!{Real.Real Measure.Value} (\fun (a: Real.Real) => Measure.scale a (Lebesgue.measure.value S))
+      _ _ (absolute i j) }
+  };
+\import \parent.\parent.Coincidences[] \as Coincidences;
+\import \parent.\parent.Piece[i := i, j := j] \as Piece;
+\definition forward[x: E.Point]: E.Point := AffinePiece.map.apply (Whole.point x);
+\definition backward[z: E.Point]: E.Point := inverse.backward.apply (E.subPoint z AffinePiece.shift);
+\definition subShift[x: E.Point]: E.subPoint (forward x) AffinePiece.shift = AffinePiece.linear.apply x :=
+  \axiom:funext(E.subPoint (forward x) AffinePiece.shift, AffinePiece.linear.apply x,
+    \fun (k: Fin.Fin two) => Coincidences.subtractAfterAdd (AffinePiece.shift k) (AffinePiece.linear.apply x k));
+\definition restoreShift[z: E.Point]: E.addPoint AffinePiece.shift (E.subPoint z AffinePiece.shift) = z :=
+  \axiom:funext(E.addPoint AffinePiece.shift (E.subPoint z AffinePiece.shift), z,
+    \fun (k: Fin.Fin two) => Estimates.addSubCancel (z k) (AffinePiece.shift k));
+\definition left[x: E.Point]: backward (forward x) = x :=
+  trans!{E.Point} _ _ _ (congr!{E.Point E.Point} inverse.backward.apply _ _ (subShift x)) (inverse.left x);
+\definition right[z: E.Point]: forward (backward z) = z :=
+  trans!{E.Point} _ _ _
+    (congr!{E.Point E.Point} (E.addPoint AffinePiece.shift) _ _ (inverse.right (E.subPoint z AffinePiece.shift)))
+    (restoreShift z);
+\definition imagePreimage[S: \Pow E.Point]:
+    { z: E.Point \where Sets.Member S (backward z) } = image S :=
+  \axiom:setext({ z: E.Point \where Sets.Member S (backward z) }, image S,
+    \fun (z: E.Point)(inside: Sets.Member S (backward z)) =>
+      Logic.existsIntro[E.Point, { x: E.Point \where Logic.And[Sets.Member S x, AffinePiece.linear.apply x = E.subPoint z AffinePiece.shift] }]
+        (backward z) (Logic.And[_, _]::# inside (inverse.right (E.subPoint z AffinePiece.shift))),
+    \fun (z: E.Point)(inside: Sets.Member (image S) z) => \block {
+      \takefrom x: \Cast[E.Point] ({ x: E.Point \where Logic.And[Sets.Member S x, AffinePiece.linear.apply x = E.subPoint z AffinePiece.shift] }) \by inside \then
+      \let data: Logic.And[Sets.Member S x, AffinePiece.linear.apply x = E.subPoint z AffinePiece.shift] :=
+        \bysub(E.Point, { x: E.Point \where Logic.And[Sets.Member S x, AffinePiece.linear.apply x = E.subPoint z AffinePiece.shift] }, x) \then
+      \return \idelim x = backward z \with y: E.Point => Sets.Member S y \by {
+        base: data.left,
+        equality: trans!{E.Point} _ _ _ (sym!{E.Point} _ _ (inverse.left x))
+          (congr!{E.Point E.Point} inverse.backward.apply _ _ data.right)
+      }
+    });
+\definition backwardInside[z: E.Point][here: Sets.Member Piece.image z]: Sets.Member Triangle.points (backward z) :=
+  \block {
+    \takefrom t: \Cast[Barycentric.Carrier two] ({ t: Barycentric.Carrier two \where Triangle.project (point i j t) = z }) \by here \then
+    \let forwards: forward (Triangle.project t) = z :=
+      trans!{E.Point} _ _ _ (AffinePiece.extends t)
+        (\bysub(Barycentric.Carrier two, { u: Barycentric.Carrier two \where Triangle.project (point i j u) = z }, t)) \then
+    \return \idelim Triangle.project t = backward z \with y: E.Point => Sets.Member Triangle.points y \by {
+      base: Triangle.member (Triangle.project t) (Triangle.projectNonnegative t) (Triangle.projectBound t),
+      equality: trans!{E.Point} _ _ _ (sym!{E.Point} _ _ (left (Triangle.project t)))
+        (congr!{E.Point E.Point} backward _ _ forwards)
+    }
+  };
+\definition forwardInside[x: E.Point][here: Sets.Member Triangle.points x]: Sets.Member Piece.image (forward x) :=
+  \block {
+    \let b: Logic.And[Triangle.Nonnegative x, R.Le (Sums.sum two x) Real.one] := Triangle.inequalities x here \then
+    \let t: Barycentric.Carrier two := Triangle.lift x b.left b.right \then
+    \return Logic.existsIntro[Barycentric.Carrier two, { t: Barycentric.Carrier two \where Triangle.project (point i j t) = forward x }] t
+      (trans!{E.Point} _ _ _ (sym!{E.Point} _ _ (AffinePiece.extends t))
+        (congr!{E.Point E.Point} forward _ _ (Triangle.projectLift x b.left b.right)))
+  };
+\definition pieceInside[z: E.Point][here: Sets.Member Triangle.points (backward z)]: Sets.Member Piece.image z :=
+  \idelim forward (backward z) = z \with y: E.Point => Sets.Member Piece.image y \by {
+    base: forwardInside (backward z) here, equality: right z
+  };
+\import \root.Region[n := two].MeasureScaling[mu := Lebesgue.measure, factor := content, positive := contentPositive] \as Scaling;
+\import product_integration.MeasureMap[A := E.Point, B := E.Point, source := Lebesgue.measure, target := Scaling.measure] \as PullMeasure;
+\definition measureMap: PullMeasure.Data := PullMeasure.Data {
+  function := backward,
+  measurable := \fun (S: \Pow E.Point)(valid: Measure.Measurable Scaling.measure.sigma S) =>
+    \idelim image S = { z: E.Point \where Sets.Member S (backward z) } \with T: \Pow E.Point => Measure.Measurable Lebesgue.measure.sigma T \by {
+      base: measurable S valid, equality: sym!{{\Pow E.Point}} _ _ (imagePreimage S)
+    },
+  value := \fun (S: \Pow E.Point)(_: Measure.Measurable Scaling.measure.sigma S) =>
+    trans!{Measure.Value} _ _ _
+      (congr!{{\Pow E.Point} Measure.Value} Lebesgue.measure.value _ _ (imagePreimage S)) (measure S),
+};
