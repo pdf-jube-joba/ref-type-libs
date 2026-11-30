@@ -108,4 +108,10 @@ For the same localization and the library's Fourier normalization, the [squared 
 \]
 Here (u_{j,a}) includes the partition weight, the square root of the local density, the local bundle frame and zero extension. The Euclidean Fourier energy identity extends from smooth functions by convergence of the value and all first derivatives in the finite (L^2) product, and summing these identities gives the bundle formula.
 
+## Second weak derivatives
+
+For the fixed finite localization, every element of the [second-order completion](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/SecondWeak.ref) has a measurable degree-zero representative with square-integrable first and second weak partials of each zero-extended local component. Each component includes the partition weight, the square root of the positive chart density, and the chosen bundle frame.
+
+Along [any smooth bundle approximation in the second-order norm](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/SecondWeak/Approximation.ref), every localized value, first partial and ordered second partial converges in Euclidean \(L^2\). The limits use the bounded Fourier derivative extensions. Applying the smooth integration-by-parts identity to the value and then to the first partial, and passing to the limits in the test pairings, gives \(\int v_i\phi=-\int u\,\partial_i\phi\) and \(\int w_{ij}\phi=\int u\,\partial_i\partial_j\phi\) for every compactly supported smooth real test function, in both real and imaginary components. The class \(w_{ij}\) is also the weak \(j\)-th partial of \(v_i\). The two orders of mixed differentiation give the same \(L^2\) class by the smooth mixed-partial identity and uniqueness of the \(L^2\) limit.
+
 Higher-order weak identification and comparison with a separately specified bundle metric remain open.
