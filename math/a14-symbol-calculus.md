@@ -62,4 +62,10 @@ $$
 $$
 on smooth coordinate vectors and on compact complex A08 test vectors. Each scalar entry of the transformed operator has a certified order bounded by the original word-length bound. The transported frame correction of a term of length $k+1$ has order at most $k$.
 
-The combined highest-symbol law in cotangent variables, general asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and manifold symbol gluing remain open in A14.
+The principal symbol at an order bound $m$ is the homogeneous part of degree $m$ of the actual finite expansion. On the old chart this collects precisely the derivative words of length $m$. In the coordinate recurrence, differentiating a coefficient contributes zero to the next highest degree. Each remaining factor replaces the old coordinate symbol by a Jacobian-weighted sum of new covector coordinates. The frame corrections from shorter words also contribute zero. For an old-to-new coordinate map $\Phi$ and a new covector $\zeta$, the resulting identity is
+$$
+\sigma_{\mathrm{new}}(\Phi(x),\zeta)=G(x)^{-1}\sigma_{\mathrm{old}}(x,D\Phi_x^{\mathsf T}\zeta)G(x).
+$$
+The coordinate symbol is $\zeta_j$ for $D_j=-i\partial_j$. At $m=0$ the empty derivative word contributes the constant multiplier.
+
+General asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and manifold symbol gluing remain open in A14.
