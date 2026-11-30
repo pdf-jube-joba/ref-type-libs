@@ -47,7 +47,25 @@ construction with each summand in the external direct sum. Its lift to
 the original projectivization pulls the tautological class back to the
 summand Euler class. The original projective relation can therefore be
 evaluated at each flag summand, with its coefficients pulled back along
-the flag projection. The next step for split coefficient identification
-is to prove the cup product of the linear factors vanishes on the split
-projectivization and compare its expansion with the unique projective
-coefficients.
+the flag projection.
+
+## Split real projective bundles
+
+For a real projector bundle with an ordered orthogonal decomposition
+into lines \(E=L_1\oplus\cdots\oplus L_r\),
+`SplitProjective.Over.With.Product.law` proves
+\[
+  \prod_{i=1}^{r} \bigl(x+\pi^*e_2(L_i)\bigr)
+    = 0 \quad\text{in }H^r(\mathbb P(E);\mathbb F_2).
+\]
+The open set for \(L_i\) is defined by the nonzero trace of the compression
+of its projector to the tautological line. On that set the projection
+gives a line bundle isomorphism. A homotopy of the stabilized projective
+classifiers identifies their mod-two Euler classes there. The opens
+cover the projectivization by the projector sum law. Relative lifts of
+the linear factors multiply to a class supported on the union, so the
+ordinary product vanishes.
+
+The coefficient comparison still requires expanding this product and
+matching the elementary symmetric products with the unique coefficients
+of the projective relation.
