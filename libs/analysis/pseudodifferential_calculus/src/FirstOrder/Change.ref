@@ -1,0 +1,100 @@
+\import \root.Euclidean[n := dimension] \as E;
+\import E.On[U := U].Functions[] \as SourceAlgebra;
+\import E.On[U := V].Functions[] \as TargetAlgebra;
+\import E.On[U := U] \as Source;
+\import E.On[U := V] \as Target;
+\import E.On[U := U].NormalForm[] \as SourceNormal;
+\import E.On[U := V].NormalForm[] \as TargetNormal;
+\import E.Pullback[U := U, V := V, e := e] \as Pullback;
+\import pseudodifferential_symbols.Euclidean[n := dimension, rows := dimension, columns := dimension] \as A13;
+\import A13.On[U := U].Quantization[].Left[].Polynomial[].LocalComplex[] \as SourceFunctions;
+\import A13.On[U := V].Quantization[].Left[].Polynomial[].LocalComplex[] \as TargetFunctions;
+\import calculus.Maps[n := dimension, m := dimension] \as Maps;
+\import Maps.Composition[U := U, V := V, f := e.forward] \as Forward;
+\import Maps.Composition[U := V, V := U, f := e.backward] \as Backward;
+\import Open.Smooth[].Derivative[] \as Partials;
+\import Open.Smooth[].Algebra[U := U] \as Smooth;
+\import std.Data[].FinSet[] \as Fin;
+\import std.Logic[].Equality[] \as Equality;
+\use Equality.congr;
+\use Equality.sym;
+\use Equality.trans;
+\use Equality.eq_reason_in;
+\import real.Analysis[] \as Real;
+\import dedekind_reals.DedekindReal[].Arithmetic[].Prop[] \as RealLaws;
+\import complex.Complex[] \as Complex;
+\import Complex.Def[] \as C;
+\import Complex.Prop[] \as ComplexLaws;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\definition coordinate: E.Coordinate := Fin.zero N.Nat^::zero;
+\definition jacobian: Partials.Function U := Forward.innerPartial coordinate coordinate;
+\definition realJacobian: SourceFunctions.Function :=
+  SourceFunctions.Function { realPart := jacobian, imaginaryPart := Smooth.constant Real.zero };
+\definition move[f: SourceFunctions.Function]: TargetFunctions.Function :=
+  TargetFunctions.Function { realPart := Backward.function f.realPart, imaginaryPart := Backward.function f.imaginaryPart };
+\definition moveValue[f: SourceFunctions.Function][x: Open.Carrier U]:
+  TargetFunctions.value (move f) (Pullback.point x) = SourceFunctions.value f x :=
+  congr!{{Open.Carrier U} Complex.Complex} (SourceFunctions.value f) _ _ (e.leftInverse x);
+\definition realDerivative[h: Partials.Function V][x: Open.Carrier U]:
+  Partials.derivative U (Forward.function h) coordinate x =
+    Real.mul (jacobian x) (Partials.derivative V h coordinate (Pullback.point x)) :=
+  trans!{Real.Real} _ _ _ (Forward.derivative h coordinate x)
+    (trans!{Real.Real} _ _ _
+      (RealLaws.addZeroRight (Real.mul (Partials.derivative V h coordinate (Pullback.point x)) (jacobian x)))
+      (RealLaws.fieldMulComm (Partials.derivative V h coordinate (Pullback.point x)) (jacobian x)));
+\definition partial[f: TargetFunctions.Function][x: Open.Carrier U]:
+  SourceFunctions.value (SourceFunctions.partial coordinate (Pullback.smooth f)) x =
+    C.scale (jacobian x) (TargetFunctions.value (TargetFunctions.partial coordinate f) (Pullback.point x)) :=
+  ComplexLaws.ext _ _ (realDerivative f.realPart x) (realDerivative f.imaginaryPart x);
+\definition differential[f: TargetFunctions.Function][x: Open.Carrier U]:
+  SourceFunctions.value (SourceAlgebra.differential coordinate (Pullback.smooth f)) x =
+    C.scale (jacobian x) (TargetFunctions.value (TargetAlgebra.differential coordinate f) (Pullback.point x)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { SourceAlgebra.differentialValue coordinate (Pullback.smooth f) x }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _ (partial f x) }
+    "=" _ "by" { Scalars.scaleRight (jacobian x) (C.neg C.i)
+      (TargetFunctions.value (TargetFunctions.partial coordinate f) (Pullback.point x)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (jacobian x)) _ _
+      (sym!{Complex.Complex} _ _ (TargetAlgebra.differentialValue coordinate f (Pullback.point x))) }
+  };
+\definition transformedDerivativeCoefficient[b: SourceFunctions.Function]: TargetFunctions.Function :=
+  move (SourceFunctions.product realJacobian b);
+\definition transformedDerivativeValue[b: SourceFunctions.Function][x: Open.Carrier U]:
+  TargetFunctions.value (transformedDerivativeCoefficient b) (Pullback.point x) =
+    C.scale (jacobian x) (SourceFunctions.value b x) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { moveValue (SourceFunctions.product realJacobian b) x }
+    "=" _ "by" { SourceFunctions.productValue realJacobian b x }
+    "=" _ "by" { Scalars.realProduct (jacobian x) (SourceFunctions.value b x) }
+  };
+\definition sourceExpansion[a,b: SourceFunctions.Function]: Source.Expansion := SourceNormal.firstOrder coordinate a b;
+\definition targetExpansion[a,b: SourceFunctions.Function]: Target.Expansion :=
+  TargetNormal.firstOrder coordinate (move a) (transformedDerivativeCoefficient b);
+\definition derivativeTerm[b: SourceFunctions.Function][f: TargetFunctions.Function][x: Open.Carrier U]:
+  C.mul (SourceFunctions.value b x) (SourceFunctions.value (SourceAlgebra.differential coordinate (Pullback.smooth f)) x) =
+    C.mul (TargetFunctions.value (transformedDerivativeCoefficient b) (Pullback.point x))
+      (TargetFunctions.value (TargetAlgebra.differential coordinate f) (Pullback.point x)) := \block {
+  \let z: Complex.Complex := SourceFunctions.value b x \then
+  \let w: Complex.Complex := TargetFunctions.value (TargetAlgebra.differential coordinate f) (Pullback.point x) \then
+  \return eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul z) _ _ (differential f x) }
+    "=" _ "by" { Scalars.scaleRight (jacobian x) z w }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.scaleMulLeft (jacobian x) z w) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (c: Complex.Complex) => C.mul c w) _ _
+      (sym!{Complex.Complex} _ _ (transformedDerivativeValue b x)) }
+  }
+};
+\definition smoothAction[a,b: SourceFunctions.Function][f: TargetFunctions.Function]:
+  SourceNormal.apply (Pullback.smooth f) (sourceExpansion a b) =
+    Pullback.smooth (TargetNormal.apply f (targetExpansion a b)) :=
+  SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { SourceNormal.firstOrderValue coordinate a b (Pullback.smooth f) x }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+      (congr!{Complex.Complex Complex.Complex}
+        (\fun (c: Complex.Complex) => C.mul c (TargetFunctions.value f (Pullback.point x))) _ _
+        (sym!{Complex.Complex} _ _ (moveValue a x)))
+      (derivativeTerm b f x) }
+    "=" _ "by" { sym!{Complex.Complex} _ _
+      (TargetNormal.firstOrderValue coordinate (move a) (transformedDerivativeCoefficient b) f (Pullback.point x)) }
+  });
+\module CompactTests;
