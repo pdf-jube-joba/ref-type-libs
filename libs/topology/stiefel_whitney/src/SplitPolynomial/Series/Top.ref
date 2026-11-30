@@ -1,0 +1,83 @@
+\import \parent.\parent.Expansion[] \as Poly;
+\import \parent.Polynomial[] \as Match;
+\import N.Order[].Prop[] \as Order;
+\definition LineClass: \Set := H.Carrier Degrees.one;
+\module Swap(k: N.Nat^) {
+  \definition lower: N.Nat^ := N.Nat^::succ k;
+  \definition higher: N.Nat^ := N.Nat^::succ lower;
+  \definition multiply[x: H.Carrier lower][a: LineClass]: H.Carrier higher := H.multiply lower Degrees.one x a;
+  \definition expanded[s: Coefficients][a, b: LineClass]:
+    line a (line b s) higher = H.add higher (H.add higher (s higher) (multiply (s lower) b))
+      (H.add higher (multiply (s lower) a) (multiply (H.multiply k Degrees.one (s k) b) a)) :=
+    congr!{{H.Carrier higher} {H.Carrier higher}}
+      (H.add higher (H.add higher (s higher) (multiply (s lower) b))) _ _
+      (H.At[p := lower, q := Degrees.one].leftAdd (s lower) (H.multiply k Degrees.one (s k) b) a);
+  \definition law[s: Coefficients][a, b: LineClass]: line a (line b s) higher = line b (line a s) higher :=
+    eq_reason_in!{{H.Carrier higher} _
+      "=" _ "by" { expanded s a b }
+      "=" _ "by" { Poly.InDegree[n := higher].regroup (s higher) (multiply (s lower) b) (multiply (s lower) a)
+        (multiply (H.multiply k Degrees.one (s k) b) a) }
+      "=" _ "by" { congr!{{H.Carrier higher} {H.Carrier higher}}
+        (\fun (x: H.Carrier higher) => H.add higher (H.add higher (s higher) (multiply (s lower) a))
+          (H.add higher (multiply (s lower) b) x)) _ _ (Poly.swapLineFactors k (s k) b a) }
+      "=" _ "by" { sym!{{H.Carrier higher}} _ _ (expanded s b a) }
+    };
+}
+\definition commute[a, b: LineClass][s: Coefficients]: line a (line b s) = line b (line a s) :=
+  \axiom:funext(line a (line b s), line b (line a s),
+    \induction (n: N.Nat^) \return line a (line b s) n = line b (line a s) n \with {
+      | zero: \refl(s N.Nat^::zero)
+      | succ: \fun (n: N.Nat^)(previous: _) =>
+        (\induction (j: N.Nat^) \return line a (line b s) (N.Nat^::succ j) = line b (line a s) (N.Nat^::succ j) \with {
+          | zero: At[n := Degrees.one].swapLast (s Degrees.one)
+              (H.multiply N.Nat^::zero Degrees.one (s N.Nat^::zero) b)
+              (H.multiply N.Nat^::zero Degrees.one (s N.Nat^::zero) a)
+          | succ: \fun (k: N.Nat^)(lower: _) => Swap[k := k].law s a b
+        }) n
+    });
+\definition moveToEnd[a: LineClass]: \forall (xs: Lists.List[LineClass])(s: Coefficients) ->
+  fold (line a s) xs = line a (fold s xs) :=
+  \induction (xs: Lists.List[LineClass]) \return \forall (s: Coefficients) ->
+    fold (line a s) xs = line a (fold s xs) \with {
+      | nil: \fun (s: Coefficients) => \refl(line a s)
+      | cons: \fun (b: LineClass)(xs: Lists.List[LineClass])(previous: _)(s: Coefficients) =>
+        trans!{Coefficients} _ _ _
+          (congr!{Coefficients Coefficients} (\fun (v: Coefficients) => fold v xs) _ _ (commute b a s))
+          (previous (line b s))
+    };
+\definition listTop[n: N.Nat^][xs: Lists.List[LineClass]][length: Lists.length LineClass xs = n][a: LineClass]:
+  elementary (Lists.List[LineClass]::cons a xs) (N.Nat^::succ n) =
+    H.multiply n Degrees.one (elementary xs n) a :=
+  eq_reason_in!{{H.Carrier (N.Nat^::succ n)} _
+    "=" _ "by" { congr!{Coefficients {H.Carrier (N.Nat^::succ n)}}
+      (\fun (s: Coefficients) => s (N.Nat^::succ n)) _ _ (moveToEnd a xs unit) }
+    "=" _ "by" { congr!{{H.Carrier (N.Nat^::succ n)} {H.Carrier (N.Nat^::succ n)}}
+      (\fun (z: H.Carrier (N.Nat^::succ n)) => H.add (N.Nat^::succ n) z (H.multiply n Degrees.one (elementary xs n) a)) _ _
+      ((Match.agreement xs).high (N.Nat^::succ n)
+        (\idelim n = (Poly.elementary xs).degree \with k: N.Nat^ => Bounds.Lt k (N.Nat^::succ n) \by {
+          base: Order.ltSelfSucc n,
+          equality: sym!{N.Nat^} _ _ (trans!{N.Nat^} _ _ _ (Poly.degreeLaw xs) length)
+        })) }
+    "=" _ "by" { At[n := N.Nat^::succ n].zeroLeft (H.multiply n Degrees.one (elementary xs n) a) }
+  };
+\definition one[a: LineClass]: elementary (Lists.List[LineClass]::cons a Lists.List[LineClass]::nil) Degrees.one = a :=
+  trans!{LineClass} _ _ _
+    (listTop N.Nat^::zero Lists.List[LineClass]::nil (\refl(N.Nat^::zero)) a)
+    (trans!{LineClass} _ _ _ (Raw.Unit[].Left[p := Degrees.one].law a) (Grade.castRefl H.Carrier Degrees.one a));
+\module CupOrder(n: N.Nat^) {
+  \definition degree: N.Nat^ := N.Nat^::succ n;
+  \definition originalDegree: N.Nat^ := Nat.add Degrees.one n;
+  \definition same: originalDegree = degree := Bounds.addComm Degrees.one n;
+  \import singular_symmetry.Cochains[A := A, source := source, R := Two.Carrier, ring := Two.commutativeRing]
+    .GradedCommutativity[p := n, q := Degrees.one] \as Symmetry;
+  \definition signTrivial: \forall (t: N.Nat^)(x: H.Carrier degree) -> Symmetry.sign t x = x :=
+    \induction (t: N.Nat^) \return \forall (x: H.Carrier degree) -> Symmetry.sign t x = x \with {
+      | zero: \fun (x: H.Carrier degree) => \refl(x)
+      | succ: \fun (t: N.Nat^)(previous: _)(x: H.Carrier degree) =>
+        trans!{{H.Carrier degree}} _ _ _ (H.negativeIsIdentity degree (Symmetry.sign t x)) (previous x)
+    };
+  \definition law[a: LineClass][x: H.Carrier n]:
+    Grade.cast H.Carrier originalDegree degree same (H.multiply Degrees.one n a x) = H.multiply n Degrees.one x a :=
+    sym!{{H.Carrier degree}} _ _ (trans!{{H.Carrier degree}} _ _ _
+      (Symmetry.law x a) (signTrivial (Nat.mul n Degrees.one) (Symmetry.reversed x a)));
+}
