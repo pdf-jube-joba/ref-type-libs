@@ -1,0 +1,139 @@
+\import \parent.Coincidences[] \as Coincidences;
+\import \parent.Partition[] \as Partition;
+\import functional_analysis.Measure[A := E.Point] \as Measure;
+\import E.MeasureConstruction[] \as Lebesgue;
+\import Measure.Integral[mu := Lebesgue.measure] \as Integral;
+\import Integral.Linear[] \as Add;
+\import Integral.Zero[] \as Zero;
+\import Integral.Null[] \as Null;
+\import Measure.AlmostEverywhere[mu := Lebesgue.measure] \as AE;
+\import N.Basic[].Prop[] \as Nat;
+\import Region.Of[f := Area.coefficient omega] \as Standard;
+\module On(i: Faces.Face, j: Fin.Fin two);
+\definition cells[i: Faces.Face][j: Fin.Fin two]: Integral.Representatives :=
+  On[i := i, j := j].representative;
+\definition regions[i: Faces.Face][j: Fin.Fin two]: Real.Real :=
+  On[i := i, j := j].integral;
+\definition sum: \forall (n: N.Nat^) -> (Fin.Fin n -> Integral.Representatives) -> Integral.Representatives :=
+  \induction (n: N.Nat^) \return (Fin.Fin n -> Integral.Representatives) -> Integral.Representatives \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Integral.Representatives) => Zero.representative
+    | succ: \fun (n: N.Nat^)(tail: (Fin.Fin n -> Integral.Representatives) -> Integral.Representatives)
+        (f: Fin.Fin (N.Nat^::succ n) -> Integral.Representatives) =>
+      Add.addRepresentative (f (Fin.zero n)) (tail (\fun (i: Fin.Fin n) => f (Fin.succ n i)))
+  };
+\definition evaluation: \forall (n: N.Nat^)(f: Fin.Fin n -> Integral.Representatives)(x: E.Point) ->
+    sum n f x = Sums.sum n (\fun (i: Fin.Fin n) => f i x) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Integral.Representatives)(x: E.Point) ->
+    sum n f x = Sums.sum n (\fun (i: Fin.Fin n) => f i x) \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Integral.Representatives)(_: E.Point) => \refl(Real.zero)
+    | succ: \fun (n: N.Nat^)(tail: _)(f: Fin.Fin (N.Nat^::succ n) -> Integral.Representatives)(x: E.Point) =>
+      congr!{Real.Real Real.Real} (Real.add (f (Fin.zero n) x)) _ _ (tail (\fun (i: Fin.Fin n) => f (Fin.succ n i)) x)
+  };
+\definition integration: \forall (n: N.Nat^)(f: Fin.Fin n -> Integral.Representatives) ->
+    Integral.integral (sum n f) = Sums.sum n (\fun (i: Fin.Fin n) => Integral.integral (f i)) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Integral.Representatives) ->
+    Integral.integral (sum n f) = Sums.sum n (\fun (i: Fin.Fin n) => Integral.integral (f i)) \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Integral.Representatives) => Zero.integralZero
+    | succ: \fun (n: N.Nat^)(tail: _)(f: Fin.Fin (N.Nat^::succ n) -> Integral.Representatives) =>
+      trans!{Real.Real} _ _ _ (Add.integralAdd (f (Fin.zero n)) (sum n (\fun (i: Fin.Fin n) => f (Fin.succ n i))))
+        (congr!{Real.Real Real.Real} (Real.add (Integral.integral (f (Fin.zero n)))) _ _ (tail (\fun (i: Fin.Fin n) => f (Fin.succ n i))))
+  };
+\definition identicallyZero[n: N.Nat^][f: Fin.Fin n -> Real.Real][zeroes: \forall (i: Fin.Fin n) -> f i = Real.zero]:
+    Sums.sum n f = Real.zero :=
+  trans!{Real.Real} _ _ _ (Sums.congruent n f (\fun (_: Fin.Fin n) => Real.zero) zeroes) (Sums.zeroSum n);
+\definition oneTerm: \forall (n: N.Nat^)(f: Fin.Fin n -> Real.Real)(i: Fin.Fin n) ->
+    (\forall (j: Fin.Fin n) -> Logic.Not (i = j) -> f j = Real.zero) -> Sums.sum n f = f i :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Real.Real)(i: Fin.Fin n) ->
+    (\forall (j: Fin.Fin n) -> Logic.Not (i = j) -> f j = Real.zero) -> Sums.sum n f = f i \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Real.Real)(i: Fin.Fin N.Nat^::zero)(_: _) =>
+      Logic.falseElim _ (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))
+    | succ: \fun (n: N.Nat^)(tail: _)(f: Fin.Fin (N.Nat^::succ n) -> Real.Real) =>
+      Fin.cases n (\fun (i: Fin.Fin (N.Nat^::succ n)) =>
+        (\forall (j: Fin.Fin (N.Nat^::succ n)) -> Logic.Not (i = j) -> f j = Real.zero) -> Sums.sum (N.Nat^::succ n) f = f i)
+        (\fun (other: _) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (Real.add (f (Fin.zero n))) _ _
+            (identicallyZero n (\fun (j: Fin.Fin n) => f (Fin.succ n j))
+              (\fun (j: Fin.Fin n) => other (Fin.succ n j) (Nat.zeroNeSucc j))))
+          (Laws.addZeroRight (f (Fin.zero n))))
+        (\fun (i: Fin.Fin n)(other: _) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+            (other (Fin.zero n) (\fun (same: Fin.succ n i = Fin.zero n) => Nat.zeroNeSucc i (sym!{{Fin.Fin (N.Nat^::succ n)}} _ _ same)))
+            (tail (\fun (j: Fin.Fin n) => f (Fin.succ n j)) i
+              (\fun (j: Fin.Fin n)(different: Logic.Not (i = j)) => other (Fin.succ n j)
+                (\fun (same: Fin.succ n i = Fin.succ n j) => different (Nat.succInjective i j same)))))
+          (Laws.addZeroLeft (f (Fin.succ n i))))
+  };
+\definition total: Integral.Representatives :=
+  sum three (\fun (i: Faces.Face) => sum two (cells i));
+\definition rawTotal[x: E.Point]: Real.Real :=
+  Sums.sum three (\fun (i: Faces.Face) => Sums.sum two (\fun (j: Fin.Fin two) => cells i j x));
+\definition totalValue[x: E.Point]: total x = rawTotal x :=
+  trans!{Real.Real} _ _ _
+    (evaluation three (\fun (i: Faces.Face) => sum two (cells i)) x)
+    (Sums.congruent three _ _ (\fun (i: Faces.Face) => evaluation two (cells i) x));
+\definition withoutCell[x: E.Point][i,k: Faces.Face][j,l: Fin.Fin two]
+    [here: Sets.Member \parent.Piece[i := i, j := j].image x]
+    [outside: Logic.Not (Sets.Member Coincidences.exceptional x)]
+    [different: Logic.Not (Logic.And[i = k, j = l])]: cells k l x = Real.zero :=
+  On[i := k, j := l].outside x (\fun (there: _) => different (Coincidences.overlap x i k j l here there outside));
+\definition atCell[x: E.Point][i: Faces.Face][j: Fin.Fin two]
+    [here: Sets.Member \parent.Piece[i := i, j := j].image x]
+    [outside: Logic.Not (Sets.Member Coincidences.exceptional x)]: rawTotal x = Standard.representative x :=
+  eq_reason_in!{Real.Real _
+    "=" {Sums.sum two (\fun (l: Fin.Fin two) => cells i l x)} "by" {
+      oneTerm three (\fun (k: Faces.Face) => Sums.sum two (\fun (l: Fin.Fin two) => cells k l x)) i
+        (\fun (k: Faces.Face)(different: Logic.Not (i = k)) =>
+          identicallyZero two (\fun (l: Fin.Fin two) => cells k l x)
+            (\fun (l: Fin.Fin two) => withoutCell x i k j l here outside
+              (\fun (same: Logic.And[i = k, j = l]) => different same.left))) }
+    "=" {cells i j x} "by" {
+      oneTerm two (\fun (l: Fin.Fin two) => cells i l x) j
+        (\fun (l: Fin.Fin two)(different: Logic.Not (j = l)) => withoutCell x i i j l here outside
+          (\fun (same: Logic.And[i = i, j = l]) => different same.right)) }
+    "=" _ "by" { On[i := i, j := j].inside x here }
+  };
+\definition agreeInside[x: E.Point][here: Sets.Member Triangle.points x]
+    [outside: Logic.Not (Sets.Member Coincidences.exceptional x)]: rawTotal x = Standard.representative x :=
+  \block {
+    \takefrom i: \Cast[Faces.Face] ({ i: Faces.Face \where
+        \exists (j: Fin.Fin two \where Sets.Member \parent.Piece[i := i, j := j].image x) }) \by Partition.ambientCover x here \then
+    \takefrom j: \Cast[Fin.Fin two] ({ j: Fin.Fin two \where Sets.Member \parent.Piece[i := i, j := j].image x })
+      \by \bysub(Faces.Face, { i: Faces.Face \where \exists (j: Fin.Fin two \where Sets.Member \parent.Piece[i := i, j := j].image x) }, i) \then
+    \return atCell x i j
+      (\bysub(Fin.Fin two, { j: Fin.Fin two \where Sets.Member \parent.Piece[i := i, j := j].image x }, j)) outside
+  };
+\definition agreeOutside[x: E.Point][outside: Logic.Not (Sets.Member Triangle.points x)]: rawTotal x = Standard.representative x :=
+  trans!{Real.Real} _ _ _
+    (identicallyZero three (\fun (i: Faces.Face) => Sums.sum two (\fun (j: Fin.Fin two) => cells i j x))
+      (\fun (i: Faces.Face) => identicallyZero two (\fun (j: Fin.Fin two) => cells i j x)
+        (\fun (j: Fin.Fin two) => On[i := i, j := j].outside x
+          (\fun (here: _) => outside (\parent.Piece[i := i, j := j].within x here)))))
+    (sym!{Real.Real} _ _ (Standard.outside x outside));
+\definition agree[x: E.Point][outside: Logic.Not (Sets.Member Coincidences.exceptional x)]: total x = Standard.representative x :=
+  trans!{Real.Real} _ _ _ (totalValue x)
+    (Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member Triangle.points x))
+      (\fun (here: _) => agreeInside x here outside) (agreeOutside x));
+\definition almost: Measure.AlmostEqual Lebesgue.measure total Standard.representative :=
+  AE.nullSubset ({ x: E.Point \where Logic.Not (total x = Standard.representative x) }) Coincidences.exceptional
+    (\fun (x: E.Point)(different: Logic.Not (total x = Standard.representative x)) =>
+      Order.byContradiction (Sets.Member Coincidences.exceptional x) (\fun (outside: _) => different (agree x outside)))
+    Coincidences.null;
+\definition law: Area.integral omega = Sums.sum three (\fun (i: Faces.Face) => Sums.sum two (regions i)) :=
+  eq_reason_in!{Real.Real _
+    "=" {Integral.integral total} "by" { sym!{Real.Real} _ _ (Null.integralAlmost total Standard.representative almost) }
+    "=" {Sums.sum three (\fun (i: Faces.Face) => Integral.integral (sum two (cells i)))} "by" {
+      integration three (\fun (i: Faces.Face) => sum two (cells i)) }
+    "=" _ "by" { Sums.congruent three _ _ (\fun (i: Faces.Face) => integration two (cells i)) }
+  };
+\import \parent.Signs[] \as Signs;
+\definition orientedPiece[i: Faces.Face][j: Fin.Fin two]: Real.Real := Signs.signed i j On[i := i, j := j].pullbackIntegral;
+\definition signedComparison[i: Faces.Face][j: Fin.Fin two]: orientedPiece i j = regions i j :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Signs.signed i j) _ _ On[i := i, j := j].comparison)
+    (Signs.signedTwice i j (regions i j));
+\definition additivity: Area.integral omega = Sums.sum three (\fun (i: Faces.Face) => Sums.sum two (orientedPiece i)) :=
+  trans!{Real.Real} _ _ _ law
+    (Sums.congruent three (\fun (i: Faces.Face) => Sums.sum two (regions i))
+      (\fun (i: Faces.Face) => Sums.sum two (orientedPiece i))
+      (\fun (i: Faces.Face) => Sums.congruent two (regions i) (orientedPiece i)
+        (\fun (j: Fin.Fin two) => sym!{Real.Real} _ _ (signedComparison i j))));
+\module NativeChain;
