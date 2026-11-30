@@ -1,0 +1,98 @@
+\import sobolev_compactness.Euclidean[n := n] \as Rellich;
+\import fourier_l2.Euclidean[n := n] \as Fourier;
+\import Fourier.Embedding[] \as Embedding;
+\import Fourier.CompactEmbedding[f := w] \as CoreWeight;
+\import Fourier.Multiplication[] \as Multiplication;
+\import Fourier.Sequences[] \as Limits;
+\import L2.Vector[] \as Vector;
+\import L2.Geometry[] \as Geometry;
+\import L2.Complete[] \as Complete;
+\import functional_analysis.Metric[Carrier := L2.Space] \as Sequences;
+\import metric_spaces.RealFunctions[A := Point] \as Functions;
+\import Functions.Lattice[] \as Lattice;
+\import Functions.Reciprocal[] \as Reciprocal;
+\import Measure.AlmostEverywhere[mu := Euclidean.measure] \as AE;
+\import std.Set[].Quotient[A := L2.Representatives, Equivalent := L2.Equivalent] \as Quotient;
+\import R.Distance[] \as Distance;
+\import R.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Product;
+\import Integral.Scaling[] \as Scaling;
+\import R.Inverse[] \as Inverse;
+\import metric_spaces.RealLine[].Rays[] \as Rays;
+\import calculus.Real[].Multivariable[n := n].Open[].Topology[] \as OpenTopology;
+\import functional_analysis.Support[A := Point] \as EuclideanSupport;
+\import fourier_schwartz.Scalars[] \as ScalarLaws;
+\import complex_hilbert.Space[V := L2.Space, space := Vector.space] \as Space;
+\import Spaces.Linear[V := L2.Space, W := L2.Space, source := Vector.space, target := Vector.space] \as Linear;
+\import Space.Operators[W := L2.Space, target := Vector.space, norm := Geometry.norm, targetNorm := Geometry.norm] \as Operators;
+\import functional_analysis.Normed[V := L2.Space, space := Space.realSpace].Operators
+  [W := L2.Space, target := Space.realSpace, norm := Geometry.norm.realNorm, targetNorm := Geometry.norm.realNorm] \as RealOperators;
+
+\definition continuous: Functions.Continuous Ambient.topology w :=
+  CompactL2.smoothContinuous w (Euclidean.smoothCompactLaws w).smooth;
+\definition measurable: Measure.IsMeasurable Euclidean.measure w :=
+  CompactL2.continuousMeasurable w continuous;
+\definition locus: \Pow Point := { x: Point \where RealOrder.Lt R.zero (w x) };
+\definition zeroOff[x: Point][away: Logic.Not (PointSets.Member locus x)]: w x = R.zero :=
+  RealOrder.leAntisym _ _ (Order.leOfNotLtReverse _ _ away) (nonnegative x);
+\import Rellich.Mask[K := locus, measurable := measurable R.zero] \as Cut;
+\definition regionOpen: PointSets.IsOpenIn Ambient.topology locus :=
+  continuous (Rays.Above R.zero) (Rays.aboveOpen R.zero);
+\definition region: Open.OpenSet := OpenTopology.ofOpen locus regionOpen;
+\definition symbol: Multiplication.Symbol :=
+  Cut.realSymbol w measurable (Embedding.coefficient CoreWeight.value) (Embedding.bound CoreWeight.value);
+\import Multiplication.By[symbol := symbol] \as Multiply;
+\import Multiplication.By[symbol := Cut.symbol] \as Masked;
+\definition maskedLinear: Linear.Map := Linear.Map { apply := Cut.value, preservesAdd := Masked.additive, preservesScale := Masked.scalar };
+\definition weightedLinear: Linear.Map := Linear.Map { apply := Multiply.value, preservesAdd := Multiply.additive, preservesScale := Multiply.scalar };
+\definition bounded[f: Linear.Map][c: Scaling.NonnegativeScalar]
+  [estimate: \forall (x: L2.Space) -> RealOrder.Le (L2.normValue (f.apply x)) (R.mul c (L2.normValue x))]: Operators.Map :=
+  \into[Linear.Map](f, Operators.Map) \by {
+    Logic.existsIntro[R.Real, { b: R.Real \where Operators.Bound[f, b] }] c
+      (Operators.Bound[f, c] { nonnegative := Scaling.nonnegative c, estimate := estimate })
+  };
+\definition masked: Operators.Map := bounded maskedLinear Cut.symbol.coefficient Masked.bound;
+\definition weighted: Operators.Map := bounded weightedLinear symbol.coefficient Multiply.bound;
+\definition Supported[x: L2.Space]: \Prop := Cut.value x = x;
+\definition keepsLimit[s: N.Nat^ -> L2.Space][x: L2.Space]
+  [each: \forall (k: N.Nat^) -> Supported (s k)][limit: Sequences.Converges Geometry.metric s x]: Supported x :=
+  Sequences.limitUnique Geometry.metric s (Cut.value x) x
+    (Limits.pointwise (\fun (k: N.Nat^) => Cut.value (s k)) s (Cut.value x) each
+      (RealOperators.mapsConvergent (Operators.asReal masked) s x limit)) limit;
+\definition multiplyLimit[s: N.Nat^ -> L2.Space][x: L2.Space]:
+  Sequences.Converges Geometry.metric s x -> Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => weighted.apply (s k)) (weighted.apply x) :=
+  RealOperators.mapsConvergent (Operators.asReal weighted) s x;
+\definition Vanishes[f: L2.Representatives]: \Prop :=
+  Measure.Null Euclidean.measure ({ x: Point \where Logic.And[w x = R.zero, Logic.Not (f x = Op.zero)] });
+\definition badPoint[f: L2.Representatives][x: Point][part: C.Complex -> R.Real]
+  [different: Logic.Not (part (Cut.representative f x) = part (f x))]:
+  Logic.And[w x = R.zero, Logic.Not (f x = Op.zero)] := \block {
+  \let selected: C.Complex := Cut.representative f x \then
+  \let z: C.Complex := f x \then
+  \let away: Logic.Not (PointSets.Member locus x) := \fun (member: PointSets.Member locus x) =>
+    different (congr!{C.Complex R.Real} part selected z (Cut.onMember f x member)) \then
+  \let zNonzero: Logic.Not (z = Op.zero) := \fun (zero: z = Op.zero) =>
+    different (congr!{C.Complex R.Real} part selected z
+      (trans!{C.Complex} selected Op.zero z (Cut.offMember f x away) (sym!{C.Complex} z Op.zero zero))) \then
+  \return Logic.And[w x = R.zero, Logic.Not (z = Op.zero)]::# (zeroOff x away) zNonzero
+};
+\definition maskedClass[f: L2.Representatives][vanishes: Vanishes f]: L2.ofFunction (Cut.representative f) = L2.ofFunction f :=
+  Quotient.classOfEq L2.equivalence (Cut.representative f) f (Logic.And[_, _]::#
+      (AE.nullSubset _ _ (\fun (x: Point)(different: _) => badPoint f x C.re different) vanishes)
+      (AE.nullSubset _ _ (\fun (x: Point)(different: _) => badPoint f x C.im different) vanishes));
+\definition fromVanishes[f: L2.Representatives][vanishes: Vanishes f]: Supported (L2.ofFunction f) :=
+  trans!{L2.Space} _ _ _ (Cut.onClass f) (maskedClass f vanishes);
+\definition toVanishes[f: L2.Representatives][supported: Supported (L2.ofFunction f)]: Vanishes f :=
+  AE.nullSubset ({ x: Point \where Logic.And[w x = R.zero, Logic.Not (f x = Op.zero)] })
+    ({ x: Point \where Logic.Not (Cut.representative f x = f x) })
+    (\fun (x: Point)(bad: Logic.And[w x = R.zero, Logic.Not (f x = Op.zero)])(same: Cut.representative f x = f x) =>
+      bad.right (trans!{C.Complex} _ _ _ (sym!{C.Complex} _ _ same)
+      (Cut.offMember f x (\fun (member: _) => Order.ltNotEq R.zero (w x) member (sym!{R.Real} _ _ bad.left)))))
+    (L2.almost (Cut.representative f) f (Quotient.equivalentOfClassEq L2.equivalence _ _
+      (trans!{L2.Space} _ _ _ (sym!{L2.Space} _ _ (Cut.onClass f)) supported)));
+
+\import R.Geometric[q := R.half] \as Dyadic;
+\import functional_analysis.ScalarLimits[] \as ScalarLimits;
+\import N.Basic[].Prop[] \as Nat;
+\module Level(k: N.Nat^);
+\module Truncated(f: L2.Representatives);
