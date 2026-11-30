@@ -1,0 +1,54 @@
+\import \parent.\parent.\parent.\parent.Coordinates[c := patch.chart] \as Read;
+\import Read.Of[s := s] \as Given;
+\import Normal.InChart[c := patch.chart] \as Derivative;
+\import linear_algebra.Euclidean[n := n] \as Base;
+\import Spaces.CoordinateSum[n := n, m := k] \as TangentBlocks;
+\import Fin.Sum[m := n, n := k] \as TangentIndices;
+\import Open.Smooth[] \as Smoothness;
+\import Smoothness.Operations[] \as Operations;
+\definition Point: \Set := Open.Carrier patch.chart.image;
+\definition split[u: Point][v: Coordinates.Vector]: Values.Vector :=
+  (Read.matrix s u).forward.apply (SourceBlocks.left v);
+\definition modelAmbient[u: Point][v: Coordinates.Vector]: Ambient.Vector :=
+  Ambient.space.add ((Derivative.fullMatrix u).apply (TangentBlocks.left (split u v)))
+    ((patch.decode (Read.point u)).apply (SourceBlocks.right v));
+\definition modelTrivial[u: Point][v: Coordinates.Vector]: Euclidean.Vector := TangentBlocks.right (split u v);
+\definition model[u: Point][v: Coordinates.Vector]: Coordinates.Vector :=
+  Reindex.isomorphism.forward.apply (OutputBlocks.join (modelAmbient u v) (modelTrivial u v));
+\module At(u: Point);
+\import calculus.MatrixFamily[d := n, p := rank, q := rank] \as FrameMatrix;
+\import calculus.MatrixFamily[d := n, p := n, q := ambientDimension] \as EmbeddingMatrix;
+\import calculus.MatrixFamily[d := n, p := p, q := ambientDimension] \as NormalMatrix;
+\import calculus.MatrixFamily[d := n, p := OutputBlocks.dimension, q := SourceBlocks.dimension] \as ReindexMatrix;
+\definition stableRegular[v: Coordinates.Vector]:
+  FrameMatrix.VectorSmooth patch.chart.image (\fun (u: Point) => split u v) :=
+  FrameMatrix.evaluate patch.chart.image (\fun (u: Point) => (Read.matrix s u).forward)
+    Given.inverseRegular (SourceBlocks.left v);
+\definition ambientRegular[v: Coordinates.Vector][i: Fin.Fin ambientDimension]:
+  Smoothness.SmoothOn patch.chart.image (\fun (u: Point) => modelAmbient u v i) :=
+  Operations.addSmooth patch.chart.image
+    (\fun (u: Point) => (Derivative.fullMatrix u).apply (TangentBlocks.left (split u v)) i)
+    (\fun (u: Point) => (patch.decode (Read.point u)).apply (SourceBlocks.right v) i)
+    (EmbeddingMatrix.action patch.chart.image Derivative.fullMatrix Derivative.fullRegular
+      (\fun (u: Point) => TangentBlocks.left (split u v))
+      (\fun (j: Fin.Fin n) => stableRegular v (TangentIndices.left j)) i)
+    (NormalMatrix.evaluate patch.chart.image (\fun (u: Point) => patch.decode (Read.point u))
+      patch.decodeSmooth (SourceBlocks.right v) i);
+\import Fin.Sum[m := ambientDimension, n := k] \as OutputIndices;
+\import OutputIndices.Tuples[A := R.Real] \as OutputTuples;
+\module Joint(v: Coordinates.Vector);
+\definition regular: calculus.MatrixFamily[d := n, p := SourceBlocks.dimension, q := SourceBlocks.dimension].Regular patch.chart.image (Morphism.matrix patch) :=
+  \fun (i,j: Fin.Fin SourceBlocks.dimension) =>
+    \idelim (\fun (u: Point) => model u (Coordinates.basis j) i) =
+      (\fun (u: Point) => (Morphism.matrix patch u).apply (Coordinates.basis j) i)
+    \with f: (Point -> R.Real) => Smoothness.SmoothOn patch.chart.image f \by {
+      base: ReindexMatrix.action patch.chart.image (\fun (u: Point) => Reindex.isomorphism.forward)
+        (\fun (a: Fin.Fin SourceBlocks.dimension)(b: Fin.Fin OutputBlocks.dimension) =>
+          Operations.constantSmooth patch.chart.image (Reindex.isomorphism.forward.apply (Raw.basis b) a))
+        (\fun (u: Point) => OutputBlocks.join (modelAmbient u (Coordinates.basis j)) (modelTrivial u (Coordinates.basis j)))
+        Joint[v := Coordinates.basis j].smooth i,
+      equality: \axiom:funext((\fun (u: Point) => model u (Coordinates.basis j) i),
+        (\fun (u: Point) => (Morphism.matrix patch u).apply (Coordinates.basis j) i),
+        \fun (u: Point) => congr!{{Coordinates.Vector} {R.Real}} (\fun (v: Coordinates.Vector) => v i) _ _
+          (sym!{{Coordinates.Vector}} _ _ (At[u := u].agrees (Coordinates.basis j))))
+    };
