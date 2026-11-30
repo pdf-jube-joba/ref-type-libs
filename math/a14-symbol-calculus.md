@@ -54,4 +54,6 @@ B_j=HA_jG,\qquad B_0=HA_0G+\sum_j HA_j(D_jG).
 $$
 The entrywise Leibniz rule proves $P_{\mathrm{new}}u=H P(Gu)$ on smooth coordinate vectors and on finite vectors of compact complex A08 tests. The degree-one coefficients transform by matrix conjugation. Derivatives of $G$ occur in the zeroth-order coefficient.
 
-General asymptotic composition and adjoint expansions, coordinate changes for nonpolynomial symbols, frame changes for higher-order operators, and manifold symbol gluing remain open in A14.
+The same fixed-chart frame change holds for arbitrary finite matrix polynomial differential operators. A term consists of a smooth matrix coefficient and an ordered word of coordinate derivatives. At each letter, the Leibniz expansion differentiates the coefficient or extends the input word. For an old term $A D_w$, the transformed term with unchanged input word is $HAG D_w$. Each other term has coefficient $HA(D_vG)$ for a nonempty ordered word $v$ and an input word strictly shorter than $w$. The finite expansion preserves any given word-length bound and satisfies $P_{\mathrm{new}}u=H P(Gu)$ on smooth coordinate vectors and on vectors of compact complex A08 tests.
+
+General asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and manifold symbol gluing remain open in A14.
