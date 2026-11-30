@@ -1,0 +1,83 @@
+\import \parent.\parent.Chart[chart := right, U := W, within := inW, sigma := other] \as Other;
+\import \root.Region[n := three].On[K := Tetrahedron.points, compact := Tetrahedron.compact] \as Region;
+\import real.Analysis[].FiniteSums[] \as Sums;
+\import Charts.Transition[left := chart, right := right] \as Transition;
+\import Forms.Pair[left := chart, right := right] \as FormPair;
+\import ParameterMaps.Preimage[U := U, W := chart.image, V := Transition.domain, f := sigma] \as Preimage;
+\import \root.ThreeSimplex[].On[U := U, within := within].Along[m := m, V := chart.image, sigma := sigma] \as First;
+\import \root.ThreeSimplex[].On[U := W, within := inW].Along[m := m, V := right.image, sigma := other] \as Second;
+\definition Agreement: \Prop := \forall (t: Barycentric.Carrier three) -> simplex t = Other.simplex t;
+\module On(agrees: Agreement) {
+  \definition simplexEquality: simplex = Other.simplex := Simplices.ext three simplex Other.simplex agrees;
+  \definition inRight[t: Barycentric.Carrier three]: Charts.Contains right (simplex t) :=
+    \idelim Other.simplex t = simplex t \with p: M.Point => Charts.Contains right p \by {
+      base: \bysub(M.Point, right.domain, Charts.point right (Second.realized t)),
+      equality: sym!{M.Point} _ _ (agrees t)
+    };
+  \definition overlapAt[t: Barycentric.Carrier three]: \In[E.Point] Preimage.domain.points (First.point t) :=
+    Preimage.intro (First.point t) (Transition.intro (First.realized t) (inRight t));
+  \definition withinOverlap[x: E.Point][inside: Sets.Member Tetrahedron.points x]: Sets.Member Preimage.domain.points x :=
+    \block {
+      \let bounds: Logic.And[Tetrahedron.Nonnegative x, R.Le (Sums.sum three x) Real.one] := Tetrahedron.inequalities x inside \then
+      \let t: Barycentric.Carrier three := Tetrahedron.lift x bounds.left bounds.right \then
+      \return \idelim Tetrahedron.project t = x \with p: E.Point => Sets.Member Preimage.domain.points p \by {
+        base: overlapAt t, equality: Tetrahedron.projectLift x bounds.left bounds.right
+      }
+    };
+  \import \root.ThreeSimplex[].On[U := Preimage.domain, within := withinOverlap] \as Overlap;
+  \import Tetrahedron.On[U := U, within := within] \as FirstBulk;
+  \import Tetrahedron.On[U := Preimage.domain, within := withinOverlap] \as OverlapBulk;
+  \import OverlapBulk.Along[m := m, V := Transition.domain, sigma := Preimage.map] \as RestrictedIntegral;
+  \import ParameterMaps.Composition[U := Preimage.domain, V := Transition.domain, f := Preimage.map]
+    .After[l := m, W := right.image, g := FormPair.transition] \as TransitionMap;
+  \import Overlap.Along[m := m, V := right.image, sigma := TransitionMap.compose] \as InRightChart;
+  \import InRightChart.ExtensionComparison[W := W, inW := inW, other := other] \as Extensions;
+  \import Charts.Of[chart := right] \as RightChart;
+  \import boundary_manifolds.Refinement[A := M.Point] \as Refined;
+  \definition inRightCoordinates[t: Barycentric.Carrier three]: InRightChart.realized t = Second.realized t :=
+    \block {
+      \let a: Charts.LocalPoint right := Charts.point right (InRightChart.realized t) \then
+      \let b: Charts.LocalPoint right := Charts.point right (Second.realized t) \then
+      \return RightChart.pointInjective (InRightChart.realized t) (Second.realized t)
+        (Refined.equality right.domain a b (trans!{M.Point} (a \of M.Point) (simplex t) (b \of M.Point)
+          (Transition.returnsPoint (Preimage.map.apply (InRightChart.point t))) (agrees t)))
+    };
+  \import euclidean_forms.Euclidean[n := three].Pullback[m := m, U := U, V := chart.image, f := sigma] \as FirstPull;
+  \import euclidean_forms.Euclidean[n := three].Pullback[m := m, U := Preimage.domain, V := Transition.domain, f := Preimage.map] \as RestrictedPull;
+  \import euclidean_forms.Euclidean[n := three].Pullback[m := m, U := Preimage.domain, V := right.image, f := TransitionMap.compose] \as CompositePull;
+  \import RestrictedPull.After[l := m, W := right.image, g := FormPair.transition] \as PullComposition;
+  \import Tetrahedron.ExtensionIndependence[U := U, V := Preimage.domain, inU := within, inV := withinOverlap] \as Integrals;
+  \import calculus.Vector[n := three, m := m] \as Vectors;
+  \import euclidean_forms.Euclidean[n := three].On[U := Preimage.domain] \as OverlapForms;
+  \definition evaluation[omega: Forms.Form three][x: Region.Carrier][arguments: Fin.Fin three -> E.Point]:
+      FirstPull.apply three (omega chart) (FirstBulk.coordinate x) arguments =
+        RestrictedPull.apply three (FormPair.restrict three omega) (OverlapBulk.coordinate x) arguments :=
+    \block {
+      \let p: Open.Carrier Preimage.domain := OverlapBulk.coordinate x \then
+      \return congr!{{Vectors.LinearMap} Real.Real}
+        (\fun (d: Vectors.LinearMap) => omega chart (sigma.apply (Preimage.input p))
+          (\fun (j: Fin.Fin three) => d.apply (arguments j)))
+        (FirstPull.jacobian (Preimage.input p)) (RestrictedPull.jacobian p)
+        (sym!{{Vectors.LinearMap}} _ _ (Preimage.differential p))
+    };
+  \definition restrictIntegral[omega: Forms.Form three]:
+      formIntegral omega = RestrictedIntegral.cochain (FormPair.restrict three omega) :=
+    Integrals.agrees (FirstPull.apply three (omega chart)) (RestrictedPull.apply three (FormPair.restrict three omega)) (evaluation omega);
+  \definition transportIntegral[omega: Forms.Form three]:
+      RestrictedIntegral.cochain (FormPair.restrict three omega) =
+        OverlapBulk.integral (CompositePull.apply three (omega right)) :=
+    eq_reason_in!{Real.Real _
+      "=" {RestrictedIntegral.cochain (FormPair.transport three omega)} "by" {
+        congr!{{euclidean_forms.Euclidean[n := m].LocalForm Transition.domain three} Real.Real} RestrictedIntegral.cochain _ _
+          ((\bysub(Forms.Family three, { f: Forms.Family three \where Forms.Compatible three f }, omega)) chart right) }
+      "=" _ "by" {
+        congr!{{OverlapForms.Form three} Real.Real} OverlapBulk.integral _ _
+          (sym!{{OverlapForms.Form three}} _ _ (PullComposition.law three (omega right))) }
+    };
+  \definition formLaw[omega: Forms.Form three]: formIntegral omega = Other.formIntegral omega :=
+    eq_reason_in!{Real.Real _
+      "=" {RestrictedIntegral.cochain (FormPair.restrict three omega)} "by" { restrictIntegral omega }
+      "=" {OverlapBulk.integral (CompositePull.apply three (omega right))} "by" { transportIntegral omega }
+      "=" _ "by" { Extensions.formLaw (omega right) inRightCoordinates }
+    };
+}

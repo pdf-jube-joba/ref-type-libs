@@ -1,0 +1,62 @@
+\import Real.Algebra[] \as Algebra;
+\import real.Analysis[].FiniteSums[] \as Sums;
+\import \root.ThreeSimplex[].On[U := W, within := inW].Along[m := m, V := V, sigma := other] \as Other;
+\import \parent.\parent.\parent.Interior[] \as Interior;
+\import boundary_manifolds.Refinement[A := E.Point] \as Refined;
+\definition intoLeft: Open.Included Interior.domain U :=
+  \fun (x: E.Point)(inside: _) => within x (Interior.member x inside);
+\definition intoRight: Open.Included Interior.domain W :=
+  \fun (x: E.Point)(inside: _) => inW x (Interior.member x inside);
+\import Maps.Restriction[U := Interior.domain, V := U, W := V] \as RestrictLeft;
+\import Maps.Restriction[U := Interior.domain, V := W, W := V] \as RestrictRight;
+\definition leftMap: Maps.Map Interior.domain V := RestrictLeft.input intoLeft sigma;
+\definition rightMap: Maps.Map Interior.domain V := RestrictRight.input intoRight other;
+\definition leftPoint[x: Open.Carrier Interior.domain]: Open.Carrier U := Open.inclusion Interior.domain U intoLeft x;
+\definition rightPoint[x: Open.Carrier Interior.domain]: Open.Carrier W := Open.inclusion Interior.domain W intoRight x;
+\definition commonMap[agrees: \forall (x: SourcePoint) -> realized x = Other.realized x]
+    [x: Open.Carrier Interior.domain]: leftMap.apply x = rightMap.apply x :=
+  \block {
+    \let inside: Sets.Member Tetrahedron.points x := Interior.member x (\bysub(E.Point, Interior.domain.points, x)) \then
+    \let b: Logic.And[Tetrahedron.Nonnegative x, R.Le (Sums.sum three x) Real.one] := Tetrahedron.inequalities x inside \then
+    \let t: SourcePoint := Tetrahedron.lift x b.left b.right \then
+    \let at: Tetrahedron.project t = (x \of E.Point) := Tetrahedron.projectLift x b.left b.right \then
+    \return eq_reason_in!{{TargetPoint} _
+      "=" {realized t} "by" { congr!{{Open.Carrier U} TargetPoint} sigma.apply _ _
+        (Refined.equality U.points (leftPoint x) (point t) (sym!{E.Point} _ _ at)) }
+      "=" {Other.realized t} "by" { agrees t }
+      "=" _ "by" { congr!{{Open.Carrier W} TargetPoint} other.apply _ _
+        (Refined.equality W.points (Other.point t) (rightPoint x) at) }
+    }
+  };
+\definition sameMap[agrees: \forall (x: SourcePoint) -> realized x = Other.realized x]: leftMap = rightMap :=
+  Maps.ext Interior.domain V leftMap rightMap (\axiom:funext(leftMap.apply, rightMap.apply, commonMap agrees));
+\import calculus.Vector[n := three, m := m] \as Vectors;
+\definition differential[agrees: \forall (x: SourcePoint) -> realized x = Other.realized x][x: Open.Carrier Interior.domain]:
+    Maps.Differential[U := U, V := V, f := sigma, a := leftPoint x].value =
+      Maps.Differential[U := W, V := V, f := other, a := rightPoint x].value :=
+  eq_reason_in!{{Vectors.LinearMap} _
+    "=" _ "by" { sym!{{Vectors.LinearMap}} _ _ (RestrictLeft.differential intoLeft sigma x) }
+    "=" {Maps.Differential[U := Interior.domain, V := V, f := rightMap, a := x].value} "by" {
+      congr!{{Maps.Map Interior.domain V} {Vectors.LinearMap}}
+        (\fun (f: Maps.Map Interior.domain V) => Maps.Differential[U := Interior.domain, V := V, f := f, a := x].value)
+        _ _ (sameMap agrees) }
+    "=" _ "by" { RestrictRight.differential intoRight other x }
+  };
+\import Tetrahedron.On[U := W, within := inW] \as OtherBulk;
+\import euclidean_forms.Euclidean[n := three].Pullback[m := m, U := W, V := V, f := other] \as OtherPull;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field]
+  .FiniteCoordinates[n := three].Top[] \as Volume;
+\definition coefficients[omega: TargetForms.Form three][agrees: \forall (x: SourcePoint) -> realized x = Other.realized x]
+    [x: Region.Carrier][inside: Sets.Member Interior.points x]:
+    Bulk.coefficient (Pull.apply three omega) x = OtherBulk.coefficient (OtherPull.apply three omega) x :=
+  \block {
+    \let p: Open.Carrier Interior.domain := \into[E.Point](x, Interior.domain.points) \by { inside } \then
+    \return congr!{TargetPoint {Vectors.LinearMap} Real.Real}
+      (\fun (z: TargetPoint)(d: Vectors.LinearMap) =>
+        omega z (\fun (i: Fin.Fin three) => d.apply (Volume.basisArguments i)))
+      _ _ _ _ (commonMap agrees p) (differential agrees p)
+  };
+\definition formLaw[omega: TargetForms.Form three][agrees: \forall (x: SourcePoint) -> realized x = Other.realized x]:
+    formIntegral omega = Other.formIntegral omega :=
+  Interior.Compare[f := Bulk.coefficient (Pull.apply three omega), g := OtherBulk.coefficient (OtherPull.apply three omega),
+    agrees := coefficients omega agrees].law;

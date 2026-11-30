@@ -1,0 +1,77 @@
+\module AtPresentation(sigma: SmoothTetrahedron, p: Presentation[sigma]) {
+  \import \parent.\parent.\parent.Subdivision[sigma := sigma].AtDepth[r := p.depth, presentations := p.charts] \as Local;
+  \import \parent.\parent.\parent.Subdivision[sigma := sigma].Smooth[extension := p.extension].At[r := p.depth, presentations := p.charts] \as Exact;
+  \import \parent.\parent.\parent.TopFormIntegration[] \as Top;
+  \definition integral[eta: Forms.Form three]: Real.Real := Local.integral eta;
+  \definition compare[eta: Forms.Form three][q: Presentation[sigma]]:
+      integral eta = \parent.\parent.\parent.Subdivision[sigma := sigma].AtDepth[r := q.depth, presentations := q.charts].integral eta :=
+    Local.TopForm[].compare eta q.depth q.charts;
+  \definition recover[eta: Forms.Form three][chart: Top.Presentation sigma]: integral eta = Top.integral eta sigma chart :=
+    Local.TopForm[].recover eta chart;
+  \definition stokes[omega: Forms.Form two]:
+      integral (D.apply omega) = (coboundary (TriangleChains.triangleCochain omega)).apply (Tetrahedra.generator sigma) :=
+    trans!{Real.Real} _ _ _ (Exact.stokes omega)
+      (sym!{Real.Real} _ _ (\parent.\parent.At[sigma := sigma, extension := p.extension].boundaryEvaluation omega));
+}
+\import boundary_manifolds.Refinement[A := Real.Real] \as Refined;
+\import \parent.\parent.TopFormIntegration[] \as Top;
+\definition local[eta: Forms.Form three][sigma: SmoothTetrahedron][p: Presentation[sigma]]: Real.Real :=
+  AtPresentation[sigma := sigma, p := p].integral eta;
+\definition ChoiceSet[eta: Forms.Form three][sigma: SmoothTetrahedron]: \Pow Real.Real :=
+  { r: Real.Real \where \exists (p: Presentation[sigma] \where local eta sigma p = r) };
+\definition Selected[eta: Forms.Form three][sigma: SmoothTetrahedron]: \Set := \Cast[Real.Real] (ChoiceSet eta sigma);
+\definition witness[eta: Forms.Form three][sigma: SmoothTetrahedron][p: Presentation[sigma]]: Selected eta sigma :=
+  \into[Real.Real](local eta sigma p, ChoiceSet eta sigma) \by {
+    Logic.existsIntro[Presentation[sigma], { q: Presentation[sigma] \where local eta sigma q = local eta sigma p }] p (\refl(local eta sigma p))
+  };
+\definition exists[eta: Forms.Form three][sigma: SmoothTetrahedron]: \exists Selected eta sigma :=
+  \block {
+    \takefrom p: Presentation[sigma] \by hasPresentation sigma \then
+    \return \exact(witness eta sigma p, Selected eta sigma)
+  };
+\definition unique[eta: Forms.Form three][sigma: SmoothTetrahedron][a,b: Selected eta sigma]: a = b :=
+  \block {
+    \takefrom p: \Cast[Presentation[sigma]] ({ p: Presentation[sigma] \where local eta sigma p = a })
+      \by \bysub(Real.Real, ChoiceSet eta sigma, a) \then
+    \takefrom q: \Cast[Presentation[sigma]] ({ q: Presentation[sigma] \where local eta sigma q = b })
+      \by \bysub(Real.Real, ChoiceSet eta sigma, b) \then
+    \return Refined.equality (ChoiceSet eta sigma) a b (eq_reason_in!{Real.Real {a \of Real.Real}
+      "=" {local eta sigma p} "by" { sym!{Real.Real} _ _ (\bysub(Presentation[sigma], { u: Presentation[sigma] \where local eta sigma u = a }, p)) }
+      "=" {local eta sigma q} "by" { AtPresentation[sigma := sigma, p := p].compare eta q }
+      "=" _ "by" { \bysub(Presentation[sigma], { u: Presentation[sigma] \where local eta sigma u = b }, q) }
+    })
+  };
+\definition value[eta: Forms.Form three][sigma: SmoothTetrahedron]: Real.Real :=
+  \choice Selected eta sigma \by { existence: exists eta sigma, uniqueness: unique eta sigma };
+\definition onPresentation[eta: Forms.Form three][sigma: SmoothTetrahedron][p: Presentation[sigma]]:
+    value eta sigma = local eta sigma p :=
+  sym!{Real.Real} _ _ (\choiceeq (witness eta sigma p) \of Selected eta sigma \by {
+    existence: exists eta sigma, uniqueness: unique eta sigma
+  });
+\definition onChart[eta: Forms.Form three][sigma: SmoothTetrahedron][p: Top.Presentation sigma]:
+    value eta sigma = Top.integral eta sigma p :=
+  \block {
+    \takefrom q: Presentation[sigma] \by hasPresentation sigma \then
+    \return trans!{Real.Real} _ _ _ (onPresentation eta sigma q) (AtPresentation[sigma := sigma, p := q].recover eta p)
+  };
+\definition cochain[eta: Forms.Form three]: Cochain.Map := Values.extension (value eta);
+\module Existing(presentations: \forall (sigma: SmoothTetrahedron) -> Presentation[sigma]) {
+  \import \parent.\parent.Integration[presentations := presentations] \as Chosen;
+  \definition generatorLaw[eta: Forms.Form three][sigma: SmoothTetrahedron]:
+      (cochain eta).apply (Tetrahedra.generator sigma) = (Chosen.cochain eta).apply (Tetrahedra.generator sigma) :=
+    trans!{Real.Real} _ _ _ (Values.onGenerator (value eta) sigma)
+      (trans!{Real.Real} _ _ _ (onPresentation eta sigma (presentations sigma))
+        (sym!{Real.Real} _ _ (Values.onGenerator (Chosen.value eta) sigma)));
+  \definition law[eta: Forms.Form three]: cochain eta = Chosen.cochain eta :=
+    Values.ext _ _ (generatorLaw eta);
+}
+\definition stokesOnGenerator[omega: Forms.Form two][sigma: SmoothTetrahedron]:
+    (cochain (D.apply omega)).apply (Tetrahedra.generator sigma) =
+      (coboundary (TriangleChains.triangleCochain omega)).apply (Tetrahedra.generator sigma) :=
+  \block {
+    \takefrom p: Presentation[sigma] \by hasPresentation sigma \then
+    \return trans!{Real.Real} _ _ _ (Values.onGenerator (value (D.apply omega)) sigma)
+      (trans!{Real.Real} _ _ _ (onPresentation (D.apply omega) sigma p) (AtPresentation[sigma := sigma, p := p].stokes omega))
+  };
+\definition stokes[omega: Forms.Form two]: cochain (D.apply omega) = coboundary (TriangleChains.triangleCochain omega) :=
+  Values.ext _ _ (stokesOnGenerator omega);
