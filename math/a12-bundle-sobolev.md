@@ -169,4 +169,17 @@ If the physical representative vanishes almost everywhere outside a compact (K) 
 
 For a [weighted bundle coordinate](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/Sobolev/WeakJets/Coordinate.ref), a smooth sequence converging in the bundle completion induces the required Fourier approximation on the chart. The weighted representative of a measurable section realizing the degree-zero image vanishes outside the coordinate image of the compact partition support. The local construction therefore applies to the actual weighted coordinate and inherits that support for all its partials.
 
+## Weighted chart transport at every integer order
+
+For a smooth chart diffeomorphism \(\psi:U\to V\) and a compactly supported smooth complex coefficient \(A=a+ib\) on \(U\), the [finite-order expansion](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder.ref) starts with one term for the empty word. An atom is a compactly supported coefficient \(B\) and a source derivative word \(w\). Differentiating in direction \(i\) replaces that atom by
+\[
+  (\partial_i B)(D_w f\circ\psi)
+  +\sum_j (B\,\partial_i\psi_j)(\partial_j D_w f\circ\psi).
+\]
+The sum retains its grouping as the rule is iterated. At each step the derivatives of the coefficients and their products with the Jacobian entries keep the original support inclusions. The source words have length at most that of the output word.
+
+The [Fourier extension](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With.ref) uses the existing smooth \(H^k\) bound and preserves limits of Schwartz approximations. Each atom has the existing bounded \(L^2\) change-of-variables operator with the real and imaginary coefficient parts. Passing the finite sum to the limit gives the [formula for the canonical derivative classes](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With/Formula/Along.ref).
+
+On \(U\), the [actual representatives](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With/Formula/Actual.ref) are the same finite sums of weighted pullbacks of source representatives. Each summand is zero outside \(U\). The output representations satisfy the one-step weak test identities from the Fourier forward theorem. The [compact mollification case](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With/Formula/FromMollification/WithLimit.ref) uses the common smooth approximation and its simultaneously converging source derivatives.
+
 Higher-order global weak identification and comparison with a separately specified bundle metric remain open.
