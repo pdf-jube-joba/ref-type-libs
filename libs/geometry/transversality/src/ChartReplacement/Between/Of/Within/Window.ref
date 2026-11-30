@@ -1,0 +1,94 @@
+\import real.Analysis[] \as Real;
+\import dedekind_reals.DedekindReal[] \as R;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import Real.Estimates[] \as Estimates;
+\import Coordinates.Norm[] \as Norm;
+\import std.Data[].FinSet[] \as Fin;
+\import topology.Topology[Carrier := Coordinates.Point] \as AmbientSets;
+\import metric_spaces.MetricSpace[Carrier := Coordinates.Point] \as Metric;
+\import topological_constructions.Product[A := ChartModel.Point, B := Source.Point] \as ModelGraph;
+\import topology.Topology[Carrier := ModelGraph.CarrierSet] \as ModelGraphSets;
+\import topological_constructions.Product[A := Coordinates.Point, B := Source.Point] \as Offsets;
+\import topology.Topology[Carrier := Offsets.CarrierSet] \as OffsetSets;
+\import OffsetSets.Interior[] \as Interior;
+\definition modelTopology: ModelGraphSets.Topology := ModelGraph.topology ChartModel.topology Source.topology;
+\definition offsetTopology: OffsetSets.Topology := Offsets.topology Euclidean.topology Source.topology;
+\definition chartGraph[z: ModelGraph.CarrierSet]: Graph.CarrierSet := graph (Pair.second ChartModel.Point Source.Point z)
+  (Chart.apply (Pair.first ChartModel.Point Source.Point z));
+\definition chartGraphContinuous: topology.Continuity[A := ModelGraph.CarrierSet, B := Graph.CarrierSet].Continuous modelTopology graphTopology chartGraph :=
+  Graph.Universal[X := ModelGraph.CarrierSet].pairContinuous modelTopology M.space N.space
+    (\fun (z: ModelGraph.CarrierSet) => Pair.second ChartModel.Point Source.Point z)
+    (\fun (z: ModelGraph.CarrierSet) => Chart.apply (Pair.first ChartModel.Point Source.Point z))
+    (\fun (V: \Pow M.Point)(opened: _) => ModelGraph.Maps[].secondContinuous ChartModel.topology Source.topology
+      _ (Source.Inclusion[].continuous V opened))
+    (\fun (V: \Pow N.Point)(opened: _) => ModelGraph.Maps[].firstContinuous ChartModel.topology Source.topology
+      _ (Chart.continuous V opened));
+\definition safe: \Pow ModelGraph.CarrierSet := { z: ModelGraph.CarrierSet \where GraphSets.Member W (chartGraph z) };
+\definition safeOpen: ModelGraphSets.IsOpenIn modelTopology safe := chartGraphContinuous W openWindow;
+\definition originalInWindow[x: Source.Point]: ModelGraphSets.Member safe (Pair.pair ChartModel.Point Source.Point (coordinate x) x) :=
+  \idelim f x = Chart.apply (coordinate x) \with y: N.Point => GraphSets.Member W (graph x y) \by {
+    base: around x, equality: sym!{N.Point} _ _ (decode x)
+  };
+\definition point[z: Offsets.CarrierSet]: Source.Point := Pair.second Coordinates.Point Source.Point z;
+\definition vector[z: Offsets.CarrierSet]: Coordinates.Point := Pair.first Coordinates.Point Source.Point z;
+\definition shifted[z: Offsets.CarrierSet]: Coordinates.Point := Def.addPoint (coordinate (point z)) (vector z);
+\import metric_spaces.RealFunctions[A := Offsets.CarrierSet] \as Scalars;
+\import topology.Continuity[A := Source.Point, B := Coordinates.Point] \as ToAmbient;
+\import topology.Continuity[A := Offsets.CarrierSet, B := Coordinates.Point] \as ShiftMap;
+\import topological_algebra.Coordinates[K := Real.Real, I := Fin.Fin m].Universal[A := Offsets.CarrierSet] \as Tuples;
+\definition coordinateAmbient: ToAmbient.Continuous Source.topology Euclidean.topology (\fun (x: Source.Point) => coordinate x) :=
+  \fun (V: \Pow Coordinates.Point)(opened: _) => coordinateContinuous _
+    (Model.Topology[C := c.constraints, U := c.image].ambient V opened);
+\definition shiftContinuous: ShiftMap.Continuous offsetTopology Euclidean.topology shifted :=
+  \fun (V: \Pow Coordinates.Point)(opened: _) =>
+    Tuples.continuous offsetTopology metric_spaces.RealLine[].topology shifted
+      (\fun (i: Fin.Fin m) => Scalars.sumContinuous offsetTopology
+        (\fun (z: Offsets.CarrierSet) => coordinate (point z) i) (\fun (z: Offsets.CarrierSet) => vector z i)
+        (\fun (T: \Pow Real.Real)(openT: _) => Offsets.Maps[].secondContinuous Euclidean.topology Source.topology
+          _ (coordinateAmbient _ (Euclidean.coordinateContinuous i T openT)))
+        (\fun (T: \Pow Real.Real)(openT: _) => Offsets.Maps[].firstContinuous Euclidean.topology Source.topology
+          _ (Euclidean.coordinateContinuous i T openT)))
+      V (Euclidean.metricOpen V opened);
+\definition guard: \Pow Offsets.CarrierSet := { z: Offsets.CarrierSet \where
+  \forall (y: ChartModel.Point) -> (y \of Coordinates.Point) = shifted z ->
+    ModelGraphSets.Member safe (Pair.pair ChartModel.Point Source.Point y (point z)) };
+\definition controls: \Pow Offsets.CarrierSet := Interior.interior offsetTopology guard;
+\definition zeroShift[x: Source.Point]: shifted (Pair.pair Coordinates.Point Source.Point Def.origin x) = (coordinate x \of Coordinates.Point) :=
+  \axiom:funext(shifted (Pair.pair Coordinates.Point Source.Point Def.origin x), coordinate x,
+    \fun (i: Fin.Fin m) => Laws.addZeroRight (coordinate x i));
+\module Around(x: Source.Point);
+\definition offset[x: Source.Point][y: ChartModel.Point]: Coordinates.Point := Def.subPoint y (coordinate x);
+\definition reaches[x: Source.Point][y: ChartModel.Point]:
+  shifted (Pair.pair Coordinates.Point Source.Point (offset x y) x) = (y \of Coordinates.Point) :=
+  \axiom:funext(shifted (Pair.pair Coordinates.Point Source.Point (offset x y) x), y,
+    \fun (i: Fin.Fin m) => Estimates.addSubCancel (y i) (coordinate x i));
+\definition offsetDistance[x: Source.Point][y: ChartModel.Point]:
+  Def.pointDistance Def.origin (offset x y) = Def.pointDistance (coordinate x) y :=
+  trans!{Real.Real} _ _ _
+    (Norm.distanceSymmetric Def.origin (offset x y))
+    (trans!{Real.Real} _ _ _ (Norm.difference y (coordinate x)) (Norm.distanceSymmetric y (coordinate x)));
+\structure Radius: \Set := {
+  size: Real.Real,
+  positive: R.Lt Real.zero size,
+  within: \forall (x: Source.Point)(y: ChartModel.Point) -> LocalSets.Member support x ->
+    R.Lt (Def.pointDistance (coordinate x) y) size -> GraphSets.Member W (graph x (Chart.apply y)),
+};
+\definition radius[compact: LocalSets.IsCompactIn Source.topology support]: \exists Radius := \block {
+  \takefrom tube: Offsets.Compactness[].Tube[Euclidean.topology, Def.origin, controls, support]
+    \by Offsets.Compactness[].tubeLemma Euclidean.topology Source.topology support compact Def.origin controls
+      (Interior.open offsetTopology guard) (\fun (x: Source.Point)(member: _) => Around[x := x].central) \then
+  \takefrom r: \Cast[Real.Real] (Metric.NeighborhoodRadius Norm.metric tube.neighborhood Def.origin)
+    \by tube.open Def.origin tube.contains \then
+  \let bounds: Logic.And[R.Lt Real.zero r,
+    AmbientSets.Subset (Metric.Ball Norm.metric Def.origin r) tube.neighborhood] :=
+    \bysub(Real.Real, Metric.NeighborhoodRadius Norm.metric tube.neighborhood Def.origin, r) \then
+  \return \exact(Radius {
+    size := r,
+    positive := bounds.left,
+    within := \fun (x: Source.Point)(y: ChartModel.Point)(member: _)(close: _) =>
+      (Interior.inside offsetTopology guard (Pair.pair Coordinates.Point Source.Point (offset x y) x)
+        (tube.within (offset x y) (bounds.right (offset x y)
+          (R.ltReplaceLeft _ _ _ (sym!{Real.Real} _ _ (offsetDistance x y)) close)) x member))
+        y (sym!{Coordinates.Point} _ _ (reaches x y)),
+  }, Radius)
+};
