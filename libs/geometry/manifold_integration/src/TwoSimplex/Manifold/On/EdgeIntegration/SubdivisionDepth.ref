@@ -1,0 +1,114 @@
+\import singular_subdivision.Subdivision[A := M.Point, source := M.space] \as Native;
+\import Native.At[n := One.dimension] \as Step;
+\import Native.Iterated[].At[n := One.dimension] \as Power;
+\import Modules.Free[Generators := SingularEdge].Subset[S := Represented] \as Subset;
+\definition Supported: Chains.Carrier One.dimension -> \Prop := Subset.Member;
+\import Modules.Of[V := Chains.Carrier One.dimension, space := Chains.space One.dimension].Submodule[] \as Submodules;
+\import Modules.Free[Generators := \Cast[SingularEdge] Represented] \as RepresentedEdges;
+\import Submodules.Image[U := RepresentedEdges.Carrier, source := RepresentedEdges.space] \as Image;
+\import Modules.Laws[V := Chains.Carrier One.dimension, space := Chains.space One.dimension] \as ChainValues;
+\import Subset.Into[W := Chains.Carrier One.dimension, target := Chains.space One.dimension] \as Into;
+
+\definition generator[edge: SingularEdge][p: Presentation[edge]]: Supported (Chains.generator One.dimension edge) :=
+  Subset.generatorMember edge (\exact(p, Presentation[edge]));
+\definition stepOnGenerator[edge: \Cast[SingularEdge] Represented]: Supported ((Step.map).apply (Chains.generator One.dimension edge)) := \block {
+  \takefrom p: Presentation[edge] \by \bysub(SingularEdge, Represented, edge) \then
+  \let h: Chains.Carrier One.dimension := Chains.generator One.dimension \parent.Bisection[tau := edge].forward \then
+  \let l: Chains.Carrier One.dimension := Chains.generator One.dimension \parent.Bisection[tau := edge].backward \then
+  \let top: Supported h := generator \parent.Bisection[tau := edge].forward \parent.Bisection[tau := edge].PresentedEdge[p := p].forwardPresentation \then
+  \let bottom: Supported l := generator \parent.Bisection[tau := edge].backward \parent.Bisection[tau := edge].PresentedEdge[p := p].backwardPresentation \then
+  \return \idelim ChainValues.add h (ChainValues.neg l) = (Step.map).apply (Chains.generator One.dimension edge)
+    \with x: Chains.Carrier One.dimension => Supported x \by {
+      base: (Subset.submodule).addition h (ChainValues.neg l) top (Submodules.negativeClosed Subset.submodule l bottom),
+      equality: sym!{{Chains.Carrier One.dimension}} _ _ \parent.Bisection[tau := edge].chainLaw
+    }
+};
+\definition stepPreserves[x: Chains.Carrier One.dimension][supported: Supported x]:
+    Supported ((Step.map).apply x) := Into.law Step.map Subset.submodule stepOnGenerator x supported;
+
+\import Modules.Hom[V := Chains.Carrier One.dimension, W := Real.Real, source := Chains.space One.dimension, target := coefficients.space]
+  .Composition[U := Chains.Carrier One.dimension, domain := Chains.space One.dimension] \as AfterStep;
+\import Modules.Hom[V := Chains.Carrier One.dimension, W := Real.Real, source := Chains.space One.dimension, target := coefficients.space]
+  .Composition[U := RepresentedEdges.Carrier, domain := RepresentedEdges.space] \as Restrict;
+\import RepresentedEdges.To[W := Real.Real, target := coefficients.space] \as Free;
+\definition evaluate[omega: TargetForms.Form One.dimension]: Chains.Carrier One.dimension -> Real.Real := (cochain omega).apply;
+\definition stepGeneratorLaw[omega: TargetForms.Form One.dimension][edge: \Cast[SingularEdge] Represented]:
+    evaluate omega ((Step.map).apply (Chains.generator One.dimension edge)) = evaluate omega (Chains.generator One.dimension edge) := \block {
+  \takefrom p: Presentation[edge] \by \bysub(SingularEdge, Represented, edge) \then
+  \return \parent.Bisection[tau := edge].PresentedEdge[p := p].law omega
+};
+\definition restrictedLaw[omega: TargetForms.Form One.dimension]:
+    Restrict.compose (AfterStep.compose (cochain omega) Step.map) Subset.inclusion = Restrict.compose (cochain omega) Subset.inclusion :=
+  Free.ext _ _ (\fun (edge: \Cast[SingularEdge] Represented) => eq_reason_in!{Real.Real _
+    "=" {evaluate omega ((Step.map).apply (Chains.generator One.dimension edge))} "by" {
+      congr!{{Chains.Carrier One.dimension} Real.Real} (\fun (x: Chains.Carrier One.dimension) => evaluate omega ((Step.map).apply x))
+        _ _ (Subset.onGenerator edge) }
+    "=" {evaluate omega (Chains.generator One.dimension edge)} "by" { stepGeneratorLaw omega edge }
+    "=" _ "by" { congr!{{Chains.Carrier One.dimension} Real.Real} (evaluate omega) _ _ (sym!{{Chains.Carrier One.dimension}} _ _ (Subset.onGenerator edge)) }
+  });
+\import Modules.Hom[V := RepresentedEdges.Carrier, W := Real.Real, source := RepresentedEdges.space, target := coefficients.space] \as Map;
+\definition stepLaw[omega: TargetForms.Form One.dimension][x: Chains.Carrier One.dimension][supported: Supported x]:
+    evaluate omega ((Step.map).apply x) = evaluate omega x :=
+  Image.eliminate Subset.inclusion x (evaluate omega ((Step.map).apply x) = evaluate omega x)
+    (\fun (y: RepresentedEdges.Carrier)(same: (Subset.inclusion).apply y = x) =>
+      \idelim (Subset.inclusion).apply y = x \with z: Chains.Carrier One.dimension => evaluate omega ((Step.map).apply z) = evaluate omega z \by {
+        base: congr!{Map.Map Real.Real} (\fun (f: Map.Map) => f.apply y) _ _ (restrictedLaw omega), equality: same
+      }) supported;
+\definition powerPreserves: \forall (r: N.Nat^)(x: Chains.Carrier One.dimension) -> Supported x -> Supported (Power.apply r x) :=
+  \induction (r: N.Nat^) \return \forall (x: Chains.Carrier One.dimension) -> Supported x -> Supported (Power.apply r x) \with {
+    | zero: \fun (x: Chains.Carrier One.dimension)(supported: Supported x) => supported
+    | succ: \fun (r: N.Nat^)(previous: _)(x: Chains.Carrier One.dimension)(supported: Supported x) =>
+      stepPreserves (Power.apply r x) (previous x supported)
+  };
+\definition powerLaw[omega: TargetForms.Form One.dimension][x: Chains.Carrier One.dimension][supported: Supported x]:
+    \forall (r: N.Nat^) -> evaluate omega (Power.apply r x) = evaluate omega x :=
+  \induction (r: N.Nat^) \return evaluate omega (Power.apply r x) = evaluate omega x \with {
+    | zero: \refl(evaluate omega x)
+    | succ: \fun (r: N.Nat^)(previous: _) => trans!{Real.Real} _ _ _
+      (stepLaw omega (Power.apply r x) (powerPreserves r x supported)) previous
+  };
+\import N.Basic[].Def[] \as Nat;
+\import N.Basic[].Prop[] \as NatLaws;
+\definition addPower[r: N.Nat^][x: Chains.Carrier One.dimension]:
+    \forall (s: N.Nat^) -> Power.apply (Nat.add r s) x = Power.apply s (Power.apply r x) :=
+  \induction (s: N.Nat^) \return Power.apply (Nat.add r s) x = Power.apply s (Power.apply r x) \with {
+    | zero: \refl(Power.apply r x)
+    | succ: \fun (s: N.Nat^)(previous: _) =>
+      congr!{{Chains.Carrier One.dimension} {Chains.Carrier One.dimension}} (Step.map).apply _ _ previous
+  };
+\definition compare[omega: TargetForms.Form One.dimension][x: Chains.Carrier One.dimension][r, s: N.Nat^]
+    [first: Supported (Power.apply r x)][second: Supported (Power.apply s x)]:
+    evaluate omega (Power.apply r x) = evaluate omega (Power.apply s x) :=
+  eq_reason_in!{Real.Real _
+    "=" {evaluate omega (Power.apply s (Power.apply r x))} "by" { sym!{Real.Real} _ _ (powerLaw omega (Power.apply r x) first s) }
+    "=" {evaluate omega (Power.apply (Nat.add r s) x)} "by" {
+      congr!{{Chains.Carrier One.dimension} Real.Real} (evaluate omega) _ _ (sym!{{Chains.Carrier One.dimension}} _ _ (addPower r x s)) }
+    "=" {evaluate omega (Power.apply (Nat.add s r) x)} "by" {
+      congr!{N.Nat^ Real.Real} (\fun (n: N.Nat^) => evaluate omega (Power.apply n x)) _ _ (NatLaws.addComm r s) }
+    "=" {evaluate omega (Power.apply r (Power.apply s x))} "by" {
+      congr!{{Chains.Carrier One.dimension} Real.Real} (evaluate omega) _ _ (addPower s x r) }
+    "=" _ "by" { powerLaw omega (Power.apply s x) second r }
+  };
+
+\import Modules.Alternating[V := RepresentedEdges.Carrier, space := RepresentedEdges.space] \as SmallSum;
+\import Modules.Alternating[V := RepresentedEdges.Carrier, space := RepresentedEdges.space]
+  .Mapping[W := Chains.Carrier One.dimension, target := Chains.space One.dimension] \as IncludeSum;
+\import Modules.Alternating[V := Chains.Carrier One.dimension, space := Chains.space One.dimension] \as Sum;
+\definition boundary[tau: Simplices.Carrier two]
+    [faces: \forall (i: Faces.Face) -> Presentation[Simplices.face One.dimension i tau]]:
+    Supported ((Chains.boundary One.dimension).apply (Chains.generator two tau)) := \block {
+  \let selected: Faces.Face -> \Cast[SingularEdge] Represented :=
+    \fun (i: Faces.Face) => \into[SingularEdge](Simplices.face One.dimension i tau, Represented) \by {
+      \exact(faces i, Presentation[Simplices.face One.dimension i tau])
+    } \then
+  \let terms: Faces.Face -> RepresentedEdges.Carrier := \fun (i: Faces.Face) => RepresentedEdges.generator (selected i) \then
+  \let filled: RepresentedEdges.Carrier := SmallSum.sum (N.Nat^::succ two) terms \then
+  \return Image.introduce Subset.inclusion ((Chains.boundary One.dimension).apply (Chains.generator two tau)) filled
+    (eq_reason_in!{{Chains.Carrier One.dimension} _
+      "=" {Sum.sum (N.Nat^::succ two) (\fun (i: Faces.Face) => (Subset.inclusion).apply (terms i))} "by" {
+        IncludeSum.law Subset.inclusion (N.Nat^::succ two) terms }
+      "=" {Sum.sum (N.Nat^::succ two) (\fun (i: Faces.Face) => Chains.generator One.dimension (Simplices.face One.dimension i tau))} "by" {
+        Sum.congruent (N.Nat^::succ two) _ _ (\fun (i: Faces.Face) => Subset.onGenerator (selected i)) }
+      "=" _ "by" { sym!{{Chains.Carrier One.dimension}} _ _ (Chains.Boundary[n := One.dimension].onGenerator tau) }
+    })
+};
