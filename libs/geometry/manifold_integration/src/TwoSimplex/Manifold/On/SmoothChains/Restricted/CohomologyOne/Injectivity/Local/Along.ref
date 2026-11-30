@@ -1,0 +1,91 @@
+\definition increment: Real.Real := Real.sub t (a i);
+\definition velocity: Coordinates.Point := Vector.scale increment (Vector.basis i);
+\import \parent.\parent.Affine[a := a, v := velocity] \as Affine;
+\definition scalarPosition[s: Real.Real]: Real.Real := Real.add (a i) (Real.mul s increment);
+\definition position[s: Real.Real]: Coordinates.Point := Vector.addPoint a (Vector.scale s velocity);
+\definition recover[s: Real.Real]: Real.sub (scalarPosition s) (a i) = Real.mul s increment :=
+  Laws.addCancelRight _ _ (a i)
+    (trans!{Real.Real} _ _ _ (Distance.subAddCancel (scalarPosition s) (a i)) (Laws.addComm (a i) (Real.mul s increment)));
+\definition arithmetical[s: Real.Real]: Vector.subPoint (Vector.replace a i (scalarPosition s)) a = Vector.scale s velocity :=
+  trans!{{Coordinates.Point}} _ _ _ (VectorLaws.replaceDifference a i (scalarPosition s))
+    (\axiom:funext(Vector.scale (Real.sub (scalarPosition s) (a i)) (Vector.basis i), Vector.scale s velocity,
+      \fun (j: Fin.Fin m) => trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.mul x (Vector.basis i j)) _ _ (recover s))
+        (Laws.fieldMulAssoc s increment (Vector.basis i j))));
+\definition replacement[s: Real.Real]: position s = Vector.replace a i (scalarPosition s) :=
+  \axiom:funext(position s, Vector.replace a i (scalarPosition s), \fun (j: Fin.Fin m) =>
+    eq_reason_in!{Real.Real _
+      "=" {Real.add (a j) (Real.sub (Vector.replace a i (scalarPosition s) j) (a j))} "by" {
+        congr!{Real.Real Real.Real} (Real.add (a j)) _ _
+          (congr!{{Coordinates.Point} Real.Real} (\fun (x: Coordinates.Point) => x j) _ _
+            (sym!{{Coordinates.Point}} _ _ (arithmetical s))) }
+      "=" _ "by" { Laws.addComm _ _ }
+      "=" _ "by" { Distance.subAddCancel (Vector.replace a i (scalarPosition s) j) (a j) }
+    });
+\definition distanceBound[s: Real.Real][nonnegative: R.Le Real.zero s][atMostOne: R.Le s Real.one]:
+    R.Le (Vector.pointDistance (position s) a) (Real.distance t (a i)) :=
+  \block {
+    \let h: Real.Real := Real.distance t (a i) \then
+    \let toLine: Vector.pointDistance (position s) a = Real.distance (scalarPosition s) (a i) :=
+      trans!{Real.Real} _ _ _ (congr!{{Coordinates.Point} Real.Real}
+        (\fun (x: Coordinates.Point) => Vector.pointDistance x a) _ _ (replacement s))
+        (VectorLaws.replaceDistance a i (scalarPosition s)) \then
+    \let toOrigin: Real.distance (scalarPosition s) (a i) = Real.distance (Real.mul s increment) Real.zero :=
+      trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Estimates.distanceDifference (scalarPosition s) (a i)))
+        (congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.distance x Real.zero) _ _ (recover s)) \then
+    \let scaled: R.Le (Real.distance (Real.mul s increment) Real.zero) (Real.mul s h) :=
+      R.leReplace (Real.distance (Real.mul s increment) (Real.mul s Real.zero)) _ (Real.mul s (Real.distance increment Real.zero)) _
+        (congr!{Real.Real Real.Real} (Real.distance (Real.mul s increment)) _ _ (Laws.fieldMulZeroRight s))
+        (congr!{Real.Real Real.Real} (Real.mul s) _ _ (Estimates.distanceDifference t (a i)))
+        (Estimates.distanceMul s increment Real.zero nonnegative) \then
+    \return R.leReplaceLeft (Real.distance (Real.mul s increment) Real.zero) _ h
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ toLine toOrigin))
+      (R.leTrans _ (Real.mul s h) _ scaled
+        (R.leReplace (Real.mul h s) _ (Real.mul h Real.one) _
+          (Laws.fieldMulComm h s) (Algebra.mulOneRight h)
+          (Estimates.mulMonotone h s Real.one (Distance.distanceNonnegative t (a i)) atMostOne)))
+  };
+\definition inside[x: Axis.Point][member: AxisSets.Member Edge.points x]:
+    \In[Coordinates.Point] chart.image.points (Affine.point (LineWhole.point x)) :=
+  \block {
+    \let bounds: Logic.And[Edge.Nonnegative x, R.Le (Sums.sum One.dimension x) Real.one] := Edge.inequalities x member \then
+    \let leOne: R.Le (x One.index) Real.one := R.leReplaceLeft (Sums.sum One.dimension x) _ _
+      (Unit.sum x) bounds.right \then
+    \return ball.included (position (x One.index))
+      (R.leLtTrans _ _ _ (distanceBound (x One.index) (bounds.left One.index) leOne) near)
+  };
+\import Affine.InChart[chart := chart, inside := inside] \as Segment;
+\definition parameterPoint[s: Continuous.Point]: TargetOpen.Carrier chart.image := Segment.at s;
+\import boundary_manifolds.Refinement[A := Coordinates.Point] \as Refined;
+\definition firstPoint: Segment.atStart = a :=
+  Refined.equality chart.image.points Segment.atStart a
+    (\axiom:funext(position Real.zero, (a \of Coordinates.Point), \fun (j: Fin.Fin m) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.add (a j)) _ _ (Laws.fieldMulZeroLeft (velocity j)))
+        (Laws.addZeroRight (a j))));
+\definition lastPoint[x: TargetOpen.Carrier chart.image][replaced: (x \of Coordinates.Point) = Vector.replace a i t]:
+    Segment.atEnd = x :=
+  Refined.equality chart.image.points Segment.atEnd x
+    (trans!{{Coordinates.Point}} _ _ _ (replacement Real.one)
+      (trans!{{Coordinates.Point}} _ _ _
+        (congr!{Real.Real {Coordinates.Point}} (Vector.replace a i) _ _
+          (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (Real.add (a i)) _ _ (Laws.fieldMulOneLeft increment))
+            (trans!{Real.Real} _ _ _ (Laws.addComm (a i) increment) (Distance.subAddCancel t (a i)))))
+        (sym!{{Coordinates.Point}} _ _ replaced)));
+\import Segment.Integrand[omega := omega] \as Integral;
+\definition integrand: Continuous.Function := Integral.value;
+\definition coefficient[s: Continuous.Point]: Integral.value s = Real.mul increment (g i (parameterPoint s)) :=
+  trans!{Real.Real} _ _ _ (Integral.evaluates s) ((covector (parameterPoint s)).homogeneous increment (Vector.basis i));
+\definition distanceOnInterval[s: Continuous.Point]:
+    R.Le (Vector.pointDistance (parameterPoint s) a) (Real.distance t (a i)) :=
+  \block {
+    \let bounds: Logic.And[R.Le Real.zero s, R.Le s Real.one] := \bysub(Real.Real, RealLine.ClosedInterval Real.zero Real.one, s) \then
+    \return distanceBound s bounds.left bounds.right
+  };
+\definition difference[x: TargetOpen.Carrier chart.image][replaced: (x \of Coordinates.Point) = Vector.replace a i t]:
+    Continuous.Of[f := Integral.value].value = Real.sub (f x) (f a) :=
+  trans!{Real.Real} _ _ _ (Integral.difference h exact)
+    (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (congr!{{TargetOpen.Carrier chart.image} Real.Real} f _ _ (lastPoint x replaced))
+      (congr!{{TargetOpen.Carrier chart.image} Real.Real} f _ _ firstPoint));
