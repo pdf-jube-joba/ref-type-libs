@@ -1,0 +1,40 @@
+\import dedekind_reals.DedekindReal[] \as R;
+\import Real.Distance[] \as Distance;
+\import Source.Orders[] \as SourceOrders;
+\import Target.Orders[] \as TargetOrders;
+\import Source.Certified[] \as SourceCertificate;
+\import Target.Certified[] \as TargetCertificate;
+\import A13.On[U := U].Quantization[].Left[].Polynomial[].Certified[].FrequencyExpression[] \as Frequency;
+\definition sumBound[p,q: P.Expression]:
+  R.Le (TargetOrders.order (polynomial p)) (Frequency.degree p) ->
+  R.Le (TargetOrders.order (polynomial q)) (Frequency.degree q) ->
+  R.Le (TargetOrders.order (Lists.append Target.Term (polynomial p) (polynomial q)))
+    (Distance.max (Frequency.degree p) (Frequency.degree q)) :=
+  \fun (first: _)(second: _) =>
+    TargetOrders.append (polynomial p) (polynomial q) _
+      (R.leTrans _ _ _ first (Distance.maxLeft (Frequency.degree p) (Frequency.degree q)))
+      (R.leTrans _ _ _ second (Distance.maxRight (Frequency.degree p) (Frequency.degree q)));
+\definition polynomialBound: \forall (p: P.Expression) -> R.Le (TargetOrders.order (polynomial p)) (Frequency.degree p) :=
+  \induction (p: P.Expression) \return R.Le (TargetOrders.order (polynomial p)) (Frequency.degree p) \with {
+    | constant: \fun (c: Real.Real) => Distance.maxLeast Real.zero Real.zero Real.zero (R.leRefl Real.zero) (R.leRefl Real.zero)
+    | add: \fun (p: P.Expression)(left: _)(q: P.Expression)(right: _) => sumBound p q left right
+    | scale: \fun (c: Real.Real)(p: P.Expression)(prior: _) =>
+      R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (TargetOrders.scaled c (polynomial p))) prior
+    | coordinate: \fun (i: Coordinate)(p: P.Expression)(prior: _) => stepBound i (polynomial p) (Frequency.degree p) prior
+  };
+\definition termBound[t: Source.Term]: R.Le (TargetOrders.order (term t)) (SourceOrders.degree t) :=
+  R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (TargetOrders.coefficient (move t.coefficient) (polynomial t.frequency)))
+    (polynomialBound t.frequency);
+\definition expansionBound: \forall (a: Source.Expansion) -> R.Le (TargetOrders.order (expansion a)) (SourceOrders.order a) :=
+  \induction (a: Source.Expansion) \return R.Le (TargetOrders.order (expansion a)) (SourceOrders.order a) \with {
+    | nil: R.leRefl Real.zero
+    | cons: \fun (t: Source.Term)(tail: Source.Expansion)(prior: _) =>
+      TargetOrders.append (term t) (expansion tail) (Distance.max (SourceOrders.degree t) (SourceOrders.order tail))
+        (R.leTrans _ _ _ (termBound t) (Distance.maxLeft (SourceOrders.degree t) (SourceOrders.order tail)))
+        (R.leTrans _ _ _ prior (Distance.maxRight (SourceOrders.degree t) (SourceOrders.order tail)))
+  };
+\definition certified[a: Source.Expansion]: R.Le (TargetCertificate.order (expansion a)) (SourceCertificate.order a) :=
+  R.leReplace _ _ _ _
+    (sym!{Real.Real} _ _ (TargetCertificate.OrderCompatibility[].matches (expansion a)))
+    (sym!{Real.Real} _ _ (SourceCertificate.OrderCompatibility[].matches a))
+    (expansionBound a);
