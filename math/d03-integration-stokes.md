@@ -9,7 +9,9 @@
 
 ## Simplex integration
 
-The integral of a smooth top form over the projected standard simplex depends only on the coefficient in the ordered simplex coordinates at points of that simplex. The two smooth extensions may live on different open neighborhoods. Their restricted coefficients define continuous functions on the same compact integration region, so pointwise agreement gives equal Lebesgue integrals. In particular, pointwise agreement of the extended forms on the simplex gives equal integrals. The signed face Stokes formula for these simplex integrals remains open.
+The integral of a smooth top form over the projected standard simplex depends only on the coefficient in the ordered simplex coordinates at points of that simplex. The two smooth extensions may live on different open neighborhoods. Their restricted coefficients define continuous functions on the same compact integration region, so pointwise agreement gives equal Lebesgue integrals. In particular, pointwise agreement of the extended forms on the simplex gives equal integrals.
+
+For the standard oriented one-simplex, the projected region is the unit interval. Its zero-extended top-form coefficient agrees with the interval representative, so the simplex integral equals the interval integral. The fundamental theorem gives the terminal value minus the initial value for the exterior derivative of a smooth zero-form. The first barycentric face is the terminal vertex and the last face is the initial vertex. Evaluating the zero-cochain of the form on the actual singular boundary gives the same signed difference. The signed face Stokes formula in higher degrees remains open.
 
 ## Dependencies
 
