@@ -1,52 +1,17 @@
 \import fourier_schwartz.Euclidean[n := dimension].Polynomial[] \as P;
-\import std.Data[].List[] \as Lists;
 \definition targetJacobian: TargetFunctions.Function := move realJacobian;
-\definition constant[c: Real.Real]: Target.Expansion :=
-  Lists.List[Target.Term]::cons
-    (Target.Term { coefficient := TargetAlgebra.constant C.one, frequency := P.Expression::constant c })
-    Lists.List[Target.Term]::nil;
 \definition step[a: Target.Expansion]: Target.Expansion :=
   TargetNormal.multiplyCoefficient targetJacobian (TargetNormal.differentiate coordinate a);
-\definition polynomial: P.Expression -> Target.Expansion :=
-  \induction (p: P.Expression) \return Target.Expansion \with {
-    | constant: constant
-    | add: \fun (p: P.Expression)(left: Target.Expansion)(q: P.Expression)(right: Target.Expansion) =>
-      Lists.append Target.Term left right
-    | scale: \fun (c: Real.Real)(p: P.Expression)(prior: Target.Expansion) => TargetNormal.scale c prior
-    | coordinate: \fun (i: E.Coordinate)(p: P.Expression)(prior: Target.Expansion) => step prior
-  };
-\definition term[t: Source.Term]: Target.Expansion :=
-  TargetNormal.multiplyCoefficient (move t.coefficient) (polynomial t.frequency);
-\definition expansion: Source.Expansion -> Target.Expansion :=
-  \induction (a: Source.Expansion) \return Target.Expansion \with {
-    | nil: Lists.List[Target.Term]::nil
-    | cons: \fun (t: Source.Term)(tail: Source.Expansion)(prior: Target.Expansion) =>
-      Lists.append Target.Term (term t) prior
-  };
-\definition pullAdd[f,g: TargetFunctions.Function]:
-  Pullback.smooth (TargetFunctions.add f g) = SourceFunctions.add (Pullback.smooth f) (Pullback.smooth g) :=
-  SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => \refl(C.add
-    (TargetFunctions.value f (Pullback.point x)) (TargetFunctions.value g (Pullback.point x))));
-\definition pullScale[c: Real.Real][f: TargetFunctions.Function]:
-  Pullback.smooth (TargetAlgebra.scale c f) = SourceAlgebra.scale c (Pullback.smooth f) :=
-  SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => \refl(C.scale c (TargetFunctions.value f (Pullback.point x))));
-\definition pullProduct[g: SourceFunctions.Function][f: TargetFunctions.Function]:
-  SourceFunctions.product g (Pullback.smooth f) = Pullback.smooth (TargetFunctions.product (move g) f) :=
-  SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => eq_reason_in!{Complex.Complex _
-    "=" _ "by" { SourceFunctions.productValue g (Pullback.smooth f) x }
-    "=" _ "by" { congr!{Complex.Complex Complex.Complex}
-      (\fun (z: Complex.Complex) => C.mul z (TargetFunctions.value f (Pullback.point x))) _ _
-      (sym!{Complex.Complex} _ _ (moveValue g x)) }
-    "=" _ "by" { sym!{Complex.Complex} _ _ (TargetFunctions.productValue (move g) f (Pullback.point x)) }
-  });
-\definition constantAction[c: Real.Real][f: TargetFunctions.Function]:
-  TargetNormal.apply f (constant c) = TargetAlgebra.scale c f :=
-  trans!{TargetFunctions.Function} _ _ _
-    (TargetAlgebra.addZeroRight (TargetFunctions.product (TargetAlgebra.constant C.one) (TargetAlgebra.scale c f)))
-    (TargetAlgebra.ext _ _ (\fun (y: Open.Carrier V) =>
-      trans!{Complex.Complex} _ _ _
-        (TargetFunctions.productValue (TargetAlgebra.constant C.one) (TargetAlgebra.scale c f) y)
-        (ComplexLaws.mulOneLeft (TargetFunctions.value (TargetAlgebra.scale c f) y))));
+\definition coordinateStep[i: E.Coordinate][a: Target.Expansion]: Target.Expansion := step a;
+\import Pullback.Polynomial[step := coordinateStep] \as Transformation;
+\definition constant[c: Real.Real]: Target.Expansion := Transformation.constant c;
+\definition polynomial[p: P.Expression]: Target.Expansion := Transformation.polynomial p;
+\definition term[t: Source.Term]: Target.Expansion := Transformation.term t;
+\definition expansion[a: Source.Expansion]: Target.Expansion := Transformation.expansion a;
+\definition pullAdd: _ := Transformation.pullAdd;
+\definition pullScale: _ := Transformation.pullScale;
+\definition pullProduct: _ := Transformation.pullProduct;
+\definition constantAction: _ := Transformation.constantAction;
 \definition stepAction[f: TargetFunctions.Function][a: Target.Expansion]:
   TargetNormal.apply f (step a) = TargetFunctions.product targetJacobian (TargetAlgebra.differential coordinate (TargetNormal.apply f a)) :=
   trans!{TargetFunctions.Function} _ _ _
@@ -68,56 +33,17 @@
           (SourceFunctions.productValue realJacobian (Pullback.smooth (TargetAlgebra.differential coordinate f)) x) }
       }))
       (pullProduct realJacobian (TargetAlgebra.differential coordinate f)));
-\definition appendAction[f: TargetFunctions.Function][a,b: Target.Expansion]:
-  SourceFunctions.add (Pullback.smooth (TargetNormal.apply f a)) (Pullback.smooth (TargetNormal.apply f b)) =
-    Pullback.smooth (TargetNormal.apply f (Lists.append Target.Term a b)) :=
-  trans!{SourceFunctions.Function} _ _ _
-    (sym!{SourceFunctions.Function} _ _ (pullAdd (TargetNormal.apply f a) (TargetNormal.apply f b)))
+\definition stepLaw[i: E.Coordinate][f: TargetFunctions.Function][a: Target.Expansion]:
+  SourceAlgebra.differential i (Pullback.smooth (TargetNormal.apply f a)) =
+    Pullback.smooth (TargetNormal.apply f (step a)) :=
+  trans!{SourceFunctions.Function} _ _ _ (chain i (TargetNormal.apply f a))
     (congr!{TargetFunctions.Function SourceFunctions.Function} Pullback.smooth _ _
-      (sym!{TargetFunctions.Function} _ _ (TargetNormal.appendAction f b a)));
-\definition polynomialAction[f: TargetFunctions.Function]: \forall (p: P.Expression) ->
-  SourceAlgebra.polynomial (Pullback.smooth f) p = Pullback.smooth (TargetNormal.apply f (polynomial p)) :=
-  \induction (p: P.Expression) \return SourceAlgebra.polynomial (Pullback.smooth f) p =
-    Pullback.smooth (TargetNormal.apply f (polynomial p)) \with {
-    | constant: \fun (c: Real.Real) => trans!{SourceFunctions.Function} _ _ _
-      (sym!{SourceFunctions.Function} _ _ (pullScale c f))
-      (congr!{TargetFunctions.Function SourceFunctions.Function} Pullback.smooth _ _
-        (sym!{TargetFunctions.Function} _ _ (constantAction c f)))
-    | add: \fun (p: P.Expression)(left: _)(q: P.Expression)(right: _) =>
-      trans!{SourceFunctions.Function} _ _ _
-        (congr!{SourceFunctions.Function SourceFunctions.Function SourceFunctions.Function} SourceFunctions.add _ _ _ _ left right)
-        (appendAction f (polynomial p) (polynomial q))
-    | scale: \fun (c: Real.Real)(p: P.Expression)(prior: _) => eq_reason_in!{SourceFunctions.Function _
-      "=" _ "by" { congr!{SourceFunctions.Function SourceFunctions.Function} (SourceAlgebra.scale c) _ _ prior }
-      "=" _ "by" { sym!{SourceFunctions.Function} _ _ (pullScale c (TargetNormal.apply f (polynomial p))) }
-      "=" _ "by" { congr!{TargetFunctions.Function SourceFunctions.Function} Pullback.smooth _ _
-        (sym!{TargetFunctions.Function} _ _ (TargetNormal.scaleAction c (polynomial p) f)) }
-    }
-    | coordinate: \fun (i: E.Coordinate)(p: P.Expression)(prior: _) => eq_reason_in!{SourceFunctions.Function _
-      "=" _ "by" { congr!{SourceFunctions.Function SourceFunctions.Function} (SourceAlgebra.differential i) _ _ prior }
-      "=" _ "by" { chain i (TargetNormal.apply f (polynomial p)) }
-      "=" _ "by" { congr!{TargetFunctions.Function SourceFunctions.Function} Pullback.smooth _ _
-        (sym!{TargetFunctions.Function} _ _ (stepAction f (polynomial p))) }
-    }
-  };
-\definition termAction[t: Source.Term][f: TargetFunctions.Function]:
-  SourceNormal.applyTerm t (Pullback.smooth f) = Pullback.smooth (TargetNormal.apply f (term t)) :=
-  eq_reason_in!{SourceFunctions.Function _
-    "=" _ "by" { congr!{SourceFunctions.Function SourceFunctions.Function} (SourceFunctions.product t.coefficient) _ _
-      (polynomialAction f t.frequency) }
-    "=" _ "by" { pullProduct t.coefficient (TargetNormal.apply f (polynomial t.frequency)) }
-    "=" _ "by" { congr!{TargetFunctions.Function SourceFunctions.Function} Pullback.smooth _ _
-      (sym!{TargetFunctions.Function} _ _
-        (TargetNormal.multiplyAction (move t.coefficient) f (polynomial t.frequency))) }
-  };
-\definition smoothAction[f: TargetFunctions.Function]: \forall (a: Source.Expansion) ->
-  SourceNormal.apply (Pullback.smooth f) a = Pullback.smooth (TargetNormal.apply f (expansion a)) :=
-  \induction (a: Source.Expansion) \return SourceNormal.apply (Pullback.smooth f) a = Pullback.smooth (TargetNormal.apply f (expansion a)) \with {
-    | nil: SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => \refl(C.zero))
-    | cons: \fun (t: Source.Term)(tail: Source.Expansion)(prior: _) => trans!{SourceFunctions.Function} _ _ _
-      (congr!{SourceFunctions.Function SourceFunctions.Function SourceFunctions.Function} SourceFunctions.add _ _ _ _ (termAction t f) prior)
-      (appendAction f (term t) (expansion tail))
-  };
+      (sym!{TargetFunctions.Function} _ _ (stepAction f a)));
+\import Transformation.Action[law := stepLaw] \as Action;
+\definition appendAction: _ := Transformation.appendAction;
+\definition polynomialAction: _ := Action.polynomialAction;
+\definition termAction: _ := Action.termAction;
+\definition smoothAction: _ := Action.smoothAction;
 \module OrderBound;
 \module CompactTests;
 \module Specializations;

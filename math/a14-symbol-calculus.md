@@ -44,4 +44,8 @@ For any finite one-dimensional polynomial expansion, put $J=\Phi'\circ\Phi^{-1}$
 
 The transformed symbol has a certified order bounded by the original degree bound. Its differential action on compact complex A08 tests intertwines with pullback, and its finite A13 left quantization satisfies the same identity. The first- and second-order specializations act on the same compact tests as the closed formulas above.
 
-General asymptotic composition and adjoint expansions, nonlinear coordinate changes in higher dimensions, bundle frame changes, and manifold symbol gluing remain open in A14.
+For a smooth diffeomorphism between open sets of any finite Euclidean dimension, write $J_{ji}=(\partial_{x_i}\Phi_j)\circ\Phi^{-1}$. The transformed coordinate derivative is $\sum_j J_{ji}D_{y_j}$. Applying it to a term $c(y)D_y^\alpha$ produces the finite list of terms $J_{ji}(D_{y_j}c)D_y^\alpha$ and $J_{ji}cD_y^{\alpha+e_j}$ over target coordinates $j$. The construction represents each monomial by its ordered coordinate factors and keeps terms of equal degree separate. Iteration transforms each polynomial expression and each finite sum with smooth scalar coefficients.
+
+The multidimensional expansion intertwines with pullback on smooth functions and on compact complex A08 tests. Its certified order is bounded by the original order, and its A13 left quantization at that bound satisfies the pointwise intertwining identity.
+
+General asymptotic composition and adjoint expansions, coordinate changes for nonpolynomial symbols, bundle frame changes, and manifold symbol gluing remain open in A14.
