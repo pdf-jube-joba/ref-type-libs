@@ -1,0 +1,77 @@
+\import std.Data[].List[] \as Lists;
+\import Space.Finite[] \as Finite;
+\import manifold_gluing.ChartMap[n := m].On[M := N] \as ChartMaps;
+\import boundary_manifolds.Model[n := m] \as Model;
+\structure Map: \Set := {
+  apply: M.Point -> N.Point,
+  continuous: Continuity.Continuous M.space N.space apply,
+  inWindow: \forall (x: M.Point) -> GraphSets.Member W (graph x (apply x)),
+};
+\structure Patch: \Set := {
+  chart: ChartMaps.Chart,
+  domain: \Pow M.Point,
+  support: \Pow M.Point,
+  protected: \Pow M.Point,
+  smoothRegion: \Pow M.Point,
+  openDomain: Space.IsOpenIn M.space domain,
+  closedSupport: Space.IsClosedIn M.space support,
+  supportInside: Space.Subset support domain,
+  closedProtected: Space.IsClosedIn M.space protected,
+  protectedInside: Space.Subset protected domain,
+  openSmoothRegion: Space.IsOpenIn M.space smoothRegion,
+  protectedSmooth: Space.Subset protected smoothRegion,
+  protectsOutside: \forall (x: \Cast[M.Point] domain) -> Space.Member (Space.Complement support) x -> Space.Member protected x,
+  compact: topology.Topology[Carrier := \Cast[M.Point] domain].IsCompact (Space.Subspace[S := domain].topology M.space),
+  free: Model.unconstrained = chart.constraints,
+};
+\definition Schedule: \Set := Lists.List[Patch];
+\definition supports[steps: Schedule]: \Pow M.Point :=
+  Lists.foldr Patch (\Pow M.Point) (\fun (p: Patch)(tail: \Pow M.Point) => Finite.Join p.support tail) Space.Empty steps;
+\definition patches[steps: Schedule]: \Pow M.Point :=
+  Lists.foldr Patch (\Pow M.Point) (\fun (p: Patch)(tail: \Pow M.Point) => Finite.Join p.domain tail) Space.Empty steps;
+\definition protected[steps: Schedule]: \Pow M.Point :=
+  Lists.foldr Patch (\Pow M.Point) (\fun (p: Patch)(tail: \Pow M.Point) => Space.Intersection p.protected tail) Space.Whole steps;
+\module Step(patch: Patch, before: Map);
+\definition Compatible: Schedule -> Map -> \Prop :=
+  \induction (steps: Schedule) \return Map -> \Prop \with {
+    | nil: \fun (before: Map) => Logic.True
+    | cons: \fun (patch: Patch)(tail: Schedule)(continue: Map -> \Prop)(before: Map) =>
+      Step[patch := patch, before := before].canContinue continue
+  };
+\structure Result[steps: Schedule, before: Map]: \Set := {
+  after: Map,
+  neighborhood: \Pow M.Point,
+  neighborhoodOpen: Space.IsOpenIn M.space neighborhood,
+  containsProtected: Space.Subset (protected steps) neighborhood,
+  agrees: \forall (x: M.Point) -> Space.Member neighborhood x -> after.apply x = before.apply x,
+  offSupport: \forall (x: M.Point) -> Space.Member (Space.Complement (supports steps)) x -> after.apply x = before.apply x,
+  preservesSmooth: \forall (x: M.Point) -> SmoothAt before.apply x -> SmoothAt after.apply x,
+  smoothOnPatches: \forall (x: M.Point) -> Space.Member (patches steps) x -> SmoothAt after.apply x,
+};
+\module Cons(patch: Patch, tail: Schedule, before: Map, ready: Step[patch := patch, before := before].Ready,
+  first: Step[patch := patch, before := before].Run[ready := ready].Output,
+  rest: Result[tail, Step[patch := patch, before := before].Run[ready := ready].next first]);
+\definition exists: \forall (steps: Schedule)(before: Map) -> Compatible steps before -> \exists Result[steps, before] :=
+  \induction (steps: Schedule) \return \forall (before: Map) -> Compatible steps before -> \exists Result[steps, before] \with {
+    | nil: \fun (before: Map)(compatible: Logic.True) =>
+      \exact(Result[Lists.List[Patch]::nil, before] {
+        after := before, neighborhood := Space.Whole, neighborhoodOpen := (Space.topologyLaws M.space).wholeOpen,
+        containsProtected := \fun (x: M.Point)(member: Space.Member Space.Whole x) => member,
+        agrees := \fun (x: M.Point)(member: Space.Member Space.Whole x) => \refl(before.apply x),
+        offSupport := \fun (x: M.Point)(outside: Space.Member (Space.Complement Space.Empty) x) => \refl(before.apply x),
+        preservesSmooth := \fun (x: M.Point)(smooth: SmoothAt before.apply x) => smooth,
+        smoothOnPatches := \fun (x: M.Point)(missing: Space.Member Space.Empty x) => Logic.falseElim (SmoothAt before.apply x) missing,
+      }, Result[Lists.List[Patch]::nil, before])
+    | cons: \block {
+      \fun (patch: Patch)(tail: Schedule)
+        (induction: \forall (before: Map) -> Compatible tail before -> \exists Result[tail, before])
+        (before: Map)(compatible: Compatible (Lists.List[Patch]::cons patch tail) before) \then
+      \let ready: Step[patch := patch, before := before].Ready := compatible.left \then
+      \takefrom first: Step[patch := patch, before := before].Run[ready := ready].Output
+        \by Step[patch := patch, before := before].Run[ready := ready].exists \then
+      \let next: Map := Step[patch := patch, before := before].Run[ready := ready].next first \then
+      \takefrom rest: Result[tail, next] \by induction next (compatible.right ready first) \then
+      \return \exact(Cons[patch := patch, tail := tail, before := before, ready := ready, first := first, rest := rest].result,
+        Result[Lists.List[Patch]::cons patch tail, before])
+    }
+  };
