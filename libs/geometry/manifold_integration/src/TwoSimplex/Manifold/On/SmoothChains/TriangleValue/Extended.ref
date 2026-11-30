@@ -1,0 +1,70 @@
+\import Integral.Smooth[U := extension.domain, within := extension.within]
+  .Extended[f := extension.map, realizes := extension.agrees] \as BulkValue;
+\import \parent.\parent.FacesOf[sigma := sigma, extension := extension] \as FaceExtensions;
+\import \parent.\parent.CommonDepth[] \as Common;
+\import AtlasEdges.SubdivisionDepth[] \as Depth;
+\import singular_subdivision.Subdivision[A := M.Point, source := M.space].Iterated[] \as Iterated;
+\import Iterated.At[n := One.dimension] \as Power;
+\import Modules.Alternating[V := Real.Real, space := coefficients.space] \as RealSum;
+\definition hasDepth: Integral.HasDepth := BulkValue.hasDepth;
+\definition integrate[eta: TargetForms.Form two]: Real.Real := BulkValue.integral eta;
+\definition face[i: Faces.Face]: SmoothEdge :=
+  \into[Simplices.Carrier One.dimension](Simplices.face One.dimension i sigma, EdgeModel.Smooth) \by {
+    \exact(FaceExtensions.At[i := i].smooth, EdgeModel.Extension[Simplices.face One.dimension i sigma])
+  };
+\definition faceChain[i: Faces.Face]: Chains.Carrier One.dimension := Chains.generator One.dimension (face i);
+\definition eachFace[i: Faces.Face]: \exists \Cast[N.Nat^] (Common.Admitted (faceChain i)) :=
+  \parent.\parent.EdgeValue[tau := face i].Extended[extension := FaceExtensions.At[i := i].smooth].hasDepth;
+\definition boundary: Chains.Carrier One.dimension := (Chains.boundary One.dimension).apply (Chains.generator two sigma);
+\definition subdividedBoundary[r: N.Nat^]: (Chains.boundary One.dimension).apply (Subdivision.chain r) = Power.apply r boundary :=
+  (Iterated.power r).commutes One.dimension (Chains.generator two sigma);
+\definition support[r: N.Nat^][supported: Depth.Supported ((Chains.boundary One.dimension).apply (Subdivision.chain r))]:
+    Depth.Supported (Power.apply r boundary) :=
+  \idelim (Chains.boundary One.dimension).apply (Subdivision.chain r) = Power.apply r boundary
+    \with c: Chains.Carrier One.dimension => Depth.Supported c \by { base: supported, equality: subdividedBoundary r };
+\import Modules.Alternating[V := Chains.Carrier One.dimension, space := Chains.space One.dimension] \as EdgeSum;
+\definition supportAtFaces[s: N.Nat^][each: \forall (i: Faces.Face) -> Depth.Supported (Power.apply s (faceChain i))]:
+    Depth.Supported (Power.apply s boundary) :=
+  support s
+    (\idelim EdgeSum.sum (N.Nat^::succ two) (Subdivision.outerFace s) =
+      (Chains.boundary One.dimension).apply (Subdivision.chain s) \with c: Chains.Carrier One.dimension => Depth.Supported c \by {
+        base: Common.signedSum (N.Nat^::succ two) (Subdivision.outerFace s) each,
+        equality: sym!{{Chains.Carrier One.dimension}} _ _ (Subdivision.boundaryLaw s)
+      });
+\definition edgeAtDepth[omega: TargetForms.Form One.dimension][s: N.Nat^][i: Faces.Face]
+    [member: Depth.Supported (Power.apply s (faceChain i))]:
+    edgeIntegral omega (face i) = Depth.evaluate omega (Subdivision.outerFace s i) :=
+  \parent.\parent.EdgeValue[tau := face i].atDepth omega
+    (edgeHasDepth (face i) (\bysub(Simplices.Carrier One.dimension, EdgeModel.Smooth, face i))) s member;
+\definition boundarySum[omega: TargetForms.Form One.dimension][s: N.Nat^]
+    [each: \forall (i: Faces.Face) -> Depth.Supported (Power.apply s (faceChain i))]:
+    Depth.evaluate omega (Power.apply s boundary) =
+      RealSum.sum (N.Nat^::succ two) (\fun (i: Faces.Face) => edgeIntegral omega (face i)) :=
+  eq_reason_in!{Real.Real _
+    "=" {Depth.evaluate omega ((Chains.boundary One.dimension).apply (Subdivision.chain s))} "by" {
+      congr!{{Chains.Carrier One.dimension} Real.Real} (Depth.evaluate omega) _ _
+        (sym!{{Chains.Carrier One.dimension}} _ _ (subdividedBoundary s)) }
+    "=" {Subdivision.boundaryIntegral s omega} "by" { Subdivision.boundaryEvaluation s omega }
+    "=" _ "by" { RealSum.congruent (N.Nat^::succ two)
+      (\fun (i: Faces.Face) => Depth.evaluate omega (Subdivision.outerFace s i))
+      (\fun (i: Faces.Face) => edgeIntegral omega (face i))
+      (\fun (i: Faces.Face) => sym!{Real.Real} _ _ (edgeAtDepth omega s i (each i))) }
+  };
+\module At(r: N.Nat^, charts: Subdivision.ChartsForPiecesAt r);
+\definition stokes[omega: TargetForms.Form One.dimension]:
+    integrate (TargetD.apply omega) = RealSum.sum (N.Nat^::succ two) (\fun (i: Faces.Face) => edgeIntegral omega (face i)) :=
+  \block {
+    \takefrom r: \Cast[N.Nat^] ({ r: N.Nat^ \where \exists Subdivision.ChartsForPiecesAt r }) \by hasDepth \then
+    \takefrom charts: Subdivision.ChartsForPiecesAt r
+      \by \bysub(N.Nat^, { r: N.Nat^ \where \exists Subdivision.ChartsForPiecesAt r }, r) \then
+    \takefrom s: \Cast[N.Nat^] (Common.Together (N.Nat^::succ two) faceChain)
+      \by Common.exists (N.Nat^::succ two) faceChain eachFace \then
+    \let each: \forall (i: Faces.Face) -> Depth.Supported (Power.apply s (faceChain i)) :=
+      \bysub(N.Nat^, Common.Together (N.Nat^::succ two) faceChain, s) \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Depth.evaluate omega (Power.apply r boundary)} "by" { At[r := r, charts := charts].law omega }
+      "=" {Depth.evaluate omega (Power.apply s boundary)} "by" {
+        Depth.compare omega boundary r s At[r := r, charts := charts].supported (supportAtFaces s each) }
+      "=" _ "by" { boundarySum omega s each }
+    }
+  };
