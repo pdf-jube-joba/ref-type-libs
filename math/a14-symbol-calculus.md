@@ -26,4 +26,10 @@ For an invertible affine coordinate map $\Phi(x)=Lx+b$ between Euclidean open se
 
 Scalar composition with $\Phi$ gives the ordinary pullback of a compact complex A08 test. The compact support is controlled by the image of the original support under $\Phi^{-1}$. The affine operator identity holds on these actual tests, and A13's certified differential realization gives $\operatorname{Op}(a)(u\circ\Phi)=(\operatorname{Op}(a_\Phi)u)\circ\Phi$.
 
-General asymptotic composition and adjoint expansions, nonlinear coordinate and bundle frame changes, and manifold symbol gluing remain open in A14.
+For a smooth one-dimensional diffeomorphism $y=\Phi(x)$ between open sets, the symbol $a_0(x)+a_1(x)\xi$ transforms to
+$$
+b(y,\eta)=a_0(\Phi^{-1}(y))+\bigl(a_1\Phi'\bigr)(\Phi^{-1}(y))\eta.
+$$
+The chain rule for $D=-i\partial$ gives the exact conjugacy on smooth functions. The same compact-test pullback as in the affine case gives the operator identity on complex A08 tests, and A13's differential realization gives the pointwise quantization identity.
+
+General asymptotic composition and adjoint expansions, nonlinear coordinate changes beyond the one-dimensional first-order case, bundle frame changes, and manifold symbol gluing remain open in A14.
