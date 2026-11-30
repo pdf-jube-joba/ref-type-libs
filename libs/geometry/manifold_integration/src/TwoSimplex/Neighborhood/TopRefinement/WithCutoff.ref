@@ -1,0 +1,58 @@
+\import Open.Restriction[] \as Restriction;
+\import Smooth.Operations[] \as Operations;
+\import Sets.Closure[] \as Closure;
+\import Sets.Finite[] \as SetLogic;
+\definition weight[x: Open.Carrier U]: Real.Real := chi.value x;
+\definition weightSmooth: Smooth.SmoothOn U weight :=
+  Restriction.localSmooth U Open.whole (\fun (x: E.Point)(_: Sets.Member U.points x) => free x)
+    (Restriction.function Open.whole chi.value)
+    (\bysub(Partitions.Function, { f: Partitions.Function \where Partitions.IsSmooth f }, chi.value));
+\definition weighted[x: Open.Carrier U]: Real.Real := Real.mul (weight x) (LocalTop.coefficient eta x);
+\definition weightedSmooth: Smooth.SmoothOn U weighted :=
+  Operations.mulSmooth U weight (LocalTop.coefficient eta) weightSmooth
+    (\bysub(Open.ScalarFunction U, Smooth.SmoothFunction U, LocalTop.coefficient eta));
+\definition vanishes[x: Open.Carrier U][outside: Logic.Not (Sets.Member (Partitions.support chi.value) x)]: weighted x = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (LocalTop.coefficient eta x)) _ _
+      (SetLogic.doubleNegElim (chi.value x = Real.zero) (\fun (nonzero: Logic.Not (chi.value x = Real.zero)) =>
+        outside (Closure.contains Ambient.topology (Partitions.Nonzero chi.value) x nonzero))))
+    (Laws.fieldMulZeroLeft (LocalTop.coefficient eta x));
+\import Partitions.ZeroExtension[U := U, f := weighted] \as Extend;
+\import Extend.Closed[F := Partitions.support chi.value] \as Closed;
+\definition coefficient: Smooth.SmoothFunction Open.whole :=
+  \into[Open.ScalarFunction Open.whole](Restriction.function Open.whole Extend.value, Smooth.SmoothFunction Open.whole) \by {
+    Closed.smooth (Closure.closed Ambient.topology (Partitions.Nonzero chi.value)) chi.supportWithin vanishes weightedSmooth
+  };
+\definition global: Forms.Form two := Top.form coefficient;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field]
+  .FiniteCoordinates[n := two].Top[] \as Volume;
+\definition coefficientAt[x: Open.Carrier U][inside: Sets.Member Triangle.points x]:
+    coefficient (Whole.point x) = LocalTop.coefficient eta x :=
+  trans!{Real.Real} _ _ _ (Extend.inside x)
+    (trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (LocalTop.coefficient eta x)) _ _ (chi.oneOn x inside))
+      (Laws.fieldMulOneLeft (LocalTop.coefficient eta x)));
+\definition formAt[x: Open.Carrier U][inside: Sets.Member Triangle.points x][arguments: Volume.Arguments]:
+    global (Whole.point x) arguments = eta x arguments :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.mul (coefficient (Whole.point x)) (Volume.volume arguments)} "by" { \refl(global (Whole.point x) arguments) }
+    "=" {Real.mul (LocalTop.coefficient eta x) (Volume.volume arguments)} "by" {
+      congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Volume.volume arguments)) _ _ (coefficientAt x inside) }
+    "=" _ "by" { congr!{{LocalForms.Form two} Real.Real} (\fun (f: LocalForms.Form two) => f x arguments)
+      _ _ (LocalTop.reconstruction eta) }
+  };
+\import Triangle.ExtensionIndependence[U := Open.whole, V := U, inU := withinTriangle, inV := within] \as Original;
+\definition original: Area.integral global = Bulk.integral eta :=
+  Original.agrees global eta (\fun (x: Region.Carrier)(arguments: Volume.Arguments) =>
+    formAt (Bulk.coordinate x) (\bysub(E.Point, Triangle.points, x)) arguments);
+\import Pieces.RegionalSum[omega := global] \as Global;
+\module On(i: Faces.Face, j: Fin.Fin two);
+\definition law: Bulk.integral eta =
+    Sums.sum (N.Nat^::succ two) (\fun (i: Faces.Face) => Sums.sum two (contribution eta i)) :=
+  trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ original)
+    (trans!{Real.Real} _ _ _ Global.additivity
+      (Sums.congruent (N.Nat^::succ two)
+        (\fun (i: Faces.Face) => Sums.sum two (Global.orientedPiece i))
+        (\fun (i: Faces.Face) => Sums.sum two (contribution eta i))
+        (\fun (i: Faces.Face) => Sums.congruent two (Global.orientedPiece i) (contribution eta i)
+          (\fun (j: Fin.Fin two) => On[i := i, j := j].contributionLaw))));
