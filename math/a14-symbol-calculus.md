@@ -40,4 +40,8 @@ b_2=(a_2(\Phi')^2)\circ\Phi^{-1}.
 $$
 Applying the product rule to the first derivative of the pullback gives the lower-order correction in $b_1$. The resulting conjugacy holds on smooth functions, on complex A08 compact tests, and pointwise for the corresponding finite A13 left quantizations.
 
-General asymptotic composition and adjoint expansions, nonlinear coordinate changes beyond the one-dimensional second-order case, bundle frame changes, and manifold symbol gluing remain open in A14.
+For any finite one-dimensional polynomial expansion, put $J=\Phi'\circ\Phi^{-1}$. The chain rule replaces $D_x$ by $J D_y$. Starting from the constant expansion, a derivative step on a term $c(y)D_y^k$ produces $J(D_y c)D_y^k+JcD_y^{k+1}$. Combining constants, sums, scalar multiples, and these steps transforms every frequency polynomial. The original spatial coefficients compose with $\Phi^{-1}$ and multiply the resulting expansions. Terms of equal degree can stay separate in the finite list.
+
+The transformed symbol has a certified order bounded by the original degree bound. Its differential action on compact complex A08 tests intertwines with pullback, and its finite A13 left quantization satisfies the same identity. The first- and second-order specializations act on the same compact tests as the closed formulas above.
+
+General asymptotic composition and adjoint expansions, nonlinear coordinate changes in higher dimensions, bundle frame changes, and manifold symbol gluing remain open in A14.
