@@ -1,0 +1,82 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import Real.Algebra[] \as Algebra;
+\import calculus.Vector[n := n, m := n] \as Vector;
+\import change_of_variables.Euclidean[n := n].Jacobian[U := Open.whole, V := Open.whole, f := map] \as Local;
+\import matrix_invariants.Ring[K := Real.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field].At[n := n] \as Matrix;
+\import Matrix.Representation[] \as Entries;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin n] \as Vectors;
+\import Spaces.Linear[V := E.Point, W := E.Point, source := Vectors.space, target := Vectors.space] \as Linear;
+\import Spaces.FiniteCoordinates[n := n].Top[] \as Volume;
+\definition shift: E.Point := project (vertices (Fin.zero n));
+\definition column[i: Fin.Fin n][j: Fin.Fin n]: Real.Real :=
+  Real.sub (project (vertices (Fin.succ n i)) j) (shift j);
+\definition action[x: E.Point][j: Fin.Fin n]: Real.Real :=
+  Sums.sum n (\fun (i: Fin.Fin n) => Real.mul (x i) (column i j));
+\definition linear: Linear.Map := Linear.Map {
+  apply := action,
+  preservesAdd := \fun (x,y: E.Point) =>
+    \axiom:funext(action (Vectors.plus x y), Vectors.plus (action x) (action y), \fun (j: Fin.Fin n) =>
+      trans!{Real.Real} _ _ _
+        (Sums.congruent n _ _ (\fun (i: Fin.Fin n) => Algebra.mulAddRight (x i) (y i) (column i j)))
+        (Sums.addition n (\fun (i: Fin.Fin n) => Real.mul (x i) (column i j)) (\fun (i: Fin.Fin n) => Real.mul (y i) (column i j)))),
+  preservesScale := \fun (a: Real.Real)(x: E.Point) =>
+    \axiom:funext(action (Vectors.scale a x), Vectors.scale a (action x), \fun (j: Fin.Fin n) =>
+      trans!{Real.Real} _ _ _
+        (Sums.congruent n _ _ (\fun (i: Fin.Fin n) => Laws.fieldMulAssoc a (x i) (column i j)))
+        (Sums.scalar n a (\fun (i: Fin.Fin n) => Real.mul (x i) (column i j)))),
+};
+\definition tail[x: E.Point][j: Fin.Fin n]: Real.Real :=
+  Sums.sum n (\fun (i: Fin.Fin n) => Real.mul (x i) (project (vertices (Fin.succ n i)) j));
+\definition tailLaw[x: E.Point][j: Fin.Fin n]:
+    action x j = Real.sub (tail x j) (Real.mul (Sums.sum n x) (shift j)) :=
+  eq_reason_in!{Real.Real _
+    "=" {Sums.sum n (\fun (i: Fin.Fin n) =>
+      Real.sub (Real.mul (x i) (project (vertices (Fin.succ n i)) j)) (Real.mul (x i) (shift j)))} "by" {
+      Sums.congruent n _ _ (\fun (i: Fin.Fin n) => Algebra.mulSub (x i) (project (vertices (Fin.succ n i)) j) (shift j)) }
+    "=" {Real.sub (tail x j) (Sums.sum n (\fun (i: Fin.Fin n) => Real.mul (x i) (shift j)))} "by" {
+      Sums.difference n (\fun (i: Fin.Fin n) => Real.mul (x i) (project (vertices (Fin.succ n i)) j)) (\fun (i: Fin.Fin n) => Real.mul (x i) (shift j)) }
+    "=" {Real.sub (tail x j) (Real.mul (shift j) (Sums.sum n x))} "by" {
+      congr!{Real.Real Real.Real} (Real.sub (tail x j)) _ _
+        (trans!{Real.Real} _ _ _
+          (Sums.congruent n _ _ (\fun (i: Fin.Fin n) => Laws.fieldMulComm (x i) (shift j)))
+          (Sums.scalar n (shift j) x)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.sub (tail x j)) _ _ (Laws.fieldMulComm (shift j) (Sums.sum n x)) }
+  };
+\definition weighted[x: Open.Carrier Open.whole][j: Fin.Fin n]:
+    coordinates x j = Real.add (Real.mul (slack x) (shift j)) (tail x j) :=
+  congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+    (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (shift j)) _ _ (Tuples.atZero n (slack x) x))
+    (Sums.congruent n _ _ (\fun (i: Fin.Fin n) =>
+      congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (project (vertices (Fin.succ n i)) j))
+        _ _ (Tuples.atSuccessor n (slack x) x i)));
+\definition pointLaw[x: Open.Carrier Open.whole]: (map.apply x \of E.Point) = Vector.affine Open.whole shift linear x :=
+  \axiom:funext(coordinates x, Vector.affine Open.whole shift linear x, \fun (j: Fin.Fin n) =>
+    eq_reason_in!{Real.Real _
+      "=" {Real.add (Real.mul (slack x) (shift j)) (tail x j)} "by" { weighted x j }
+      "=" {Real.add (Real.sub (shift j) (Real.mul (Sums.sum n x) (shift j))) (tail x j)} "by" {
+        congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.add s (tail x j)) _ _
+          (trans!{Real.Real} _ _ _ (Algebra.subMul Real.one (Sums.sum n x) (shift j))
+            (congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.sub s (Real.mul (Sums.sum n x) (shift j)))
+              _ _ (Laws.fieldMulOneLeft (shift j)))) }
+      "=" {Real.add (shift j) (Real.sub (tail x j) (Real.mul (Sums.sum n x) (shift j)))} "by" {
+        trans!{Real.Real} _ _ _
+          (Laws.addAssoc (shift j) (Real.neg (Real.mul (Sums.sum n x) (shift j))) (tail x j))
+          (congr!{Real.Real Real.Real} (Real.add (shift j)) _ _ (Laws.addComm (Real.neg (Real.mul (Sums.sum n x) (shift j))) (tail x j))) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (shift j)) _ _ (sym!{Real.Real} _ _ (tailLaw x j)) }
+    });
+\definition differential[x: Open.Carrier Open.whole]: Local.differential x = linear :=
+  Vector.Differential[U := Open.whole, f := (\fun (y: Open.Carrier Open.whole) => (map.apply y \of E.Point)), a := x,
+    d := Local.differential x].uniqueness linear
+      (Maps.Differential[U := Open.whole, V := Open.whole, f := map, a := x].vectorLaw)
+      (\idelim Vector.affine Open.whole shift linear = (\fun (y: Open.Carrier Open.whole) => (map.apply y \of E.Point))
+        \with f: Vector.Function Open.whole => Vector.HasDifferentialAt Open.whole f x linear \by {
+          base: Vector.affineDifferential Open.whole shift linear x,
+          equality: \axiom:funext(Vector.affine Open.whole shift linear, (\fun (y: Open.Carrier Open.whole) => (map.apply y \of E.Point)),
+            \fun (y: Open.Carrier Open.whole) => sym!{E.Point} _ _ (pointLaw y))
+        });
+\definition signed[x: Open.Carrier Open.whole]: Local.signed x = Volume.determinant linear :=
+  congr!{Linear.Map Real.Real} Volume.determinant _ _ (differential x);
+\definition columns: Matrix.Matrix := \fun (j, i: Fin.Fin n) => column i j;
+\module Transport(nonsingular: Logic.Not (Volume.determinant linear = Real.zero));
+\module VertexMatrix;

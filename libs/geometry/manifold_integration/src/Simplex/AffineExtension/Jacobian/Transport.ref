@@ -1,0 +1,156 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import change_of_variables.Linear[n := n] \as Change;
+\import Change.Rules[] \as Rules;
+\import Change.Generated[] \as Generated;
+\import change_of_variables.Elementary[n := n] \as Elementary;
+\import Spaces.Coordinates[I := Fin.Fin n] \as Coordinates;
+\import Spaces.FiniteCoordinates[n := n] \as Basis;
+\import Linear.Composition[U := E.Point, domain := Coordinates.space] \as Composition;
+\import matrix_invariants.Field[K := Real.Real, field := Algebra.field].At[n := n] \as Inversion;
+\import Matrix.Representation[] \as Representation;
+\import Matrix.Operations[] \as MatrixLaws;
+\import E.MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := E.Point] \as Measure;
+\import Real.Estimates[].Product[] \as Absolute;
+\import Real.Estimates[] \as Estimates;
+\import metric_spaces.RealMetric[] \as Metric;
+\import R.Order[] \as Order;
+\definition factor: Real.Real := Absolute.abs (Volume.determinant linear);
+\definition factorPositive: R.Lt Real.zero factor :=
+  Order.ltOfLeNotEq Real.zero factor (Absolute.absNonnegative (Volume.determinant linear))
+    (\fun (same: Real.zero = factor) => nonsingular
+      (sym!{Real.Real} _ _ (Metric.metric.separated Real.zero (Volume.determinant linear) (sym!{Real.Real} _ _ same))));
+\definition entries: Matrix.Matrix := Representation.entries linear;
+\definition certificate: Inversion.Nonsingular :=
+  \into[Matrix.Matrix](entries, Inversion.Nonsingular) \by {
+    \fun (zeroDet: Matrix.determinant entries = Real.zero) => nonsingular
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Representation.determinantComparison linear)) zeroDet)
+  };
+\definition inverseMatrix: MatrixLaws.Inverse entries := Inversion.inverse certificate;
+\definition inverseLinear: Linear.Map := Matrix.linear inverseMatrix;
+\definition matrixCancellation[f,g: Linear.Map][same: Matrix.product (Representation.entries f) (Representation.entries g) = Matrix.identity]:
+    Composition.compose f g = Basis.identity :=
+  \block {
+    \let combined: Linear.Map := Composition.compose f g \then
+    \let entriesSame: Representation.entries combined = Representation.entries Basis.identity :=
+      trans!{Matrix.Matrix} _ _ _ (Representation.composition f g) same \then
+    \return trans!{Linear.Map} _ _ _ (sym!{Linear.Map} _ _ (Representation.linearEntries combined))
+      (trans!{Linear.Map} _ _ _ (congr!{Matrix.Matrix Linear.Map} Matrix.linear _ _ entriesSame)
+        (Representation.linearEntries Basis.identity))
+  };
+\definition inverse: Elementary.Inverse[linear] :=
+  Elementary.Inverse[linear] {
+    backward := inverseLinear,
+    left := \fun (x: E.Point) => congr!{Linear.Map E.Point} (\fun (f: Linear.Map) => f.apply x) _ _
+      (matrixCancellation inverseLinear linear
+        (trans!{Matrix.Matrix} _ _ _
+          (congr!{Matrix.Matrix Matrix.Matrix} (\fun (a: Matrix.Matrix) => Matrix.product a entries) _ _
+            (Representation.entriesLinear inverseMatrix)) (MatrixLaws.inverseLaws entries inverseMatrix).left)),
+    right := \fun (x: E.Point) => congr!{Linear.Map E.Point} (\fun (f: Linear.Map) => f.apply x) _ _
+      (matrixCancellation linear inverseLinear
+        (trans!{Matrix.Matrix} _ _ _
+          (congr!{Matrix.Matrix Matrix.Matrix} (Matrix.product entries) _ _
+            (Representation.entriesLinear inverseMatrix)) (MatrixLaws.inverseLaws entries inverseMatrix).right)),
+  };
+\definition rule: Rules.Rule[linear] := Generated.theorem linear inverse;
+\definition image[S: \Pow E.Point]: \Pow E.Point := E.shifted (Change.image linear S) shift;
+\definition measurable[S: \Pow E.Point][valid: Measure.Measurable Lebesgue.measure.sigma S]:
+    Measure.Measurable Lebesgue.measure.sigma (image S) :=
+  Lebesgue.translateMeasurable (Change.image linear S) shift (rule.measurable S valid);
+\definition measure[S: \Pow E.Point]:
+    Lebesgue.measure.value (image S) = Measure.scale factor (Lebesgue.measure.value S) :=
+  eq_reason_in!{Measure.Value _
+    "=" {Lebesgue.measure.value (Change.image linear S)} "by" {
+      Lebesgue.translateMeasure (Change.image linear S) shift }
+    "=" _ "by" { rule.measure S }
+  };
+\definition forward[x: E.Point]: E.Point := map.apply (Whole.point x);
+\definition backward[z: E.Point]: E.Point := inverse.backward.apply (E.subPoint z shift);
+\definition subShift[x: E.Point]: E.subPoint (forward x) shift = linear.apply x :=
+  \axiom:funext(E.subPoint (forward x) shift, linear.apply x,
+    \fun (k: Fin.Fin n) => eq_reason_in!{Real.Real _
+      "=" {Real.sub (Real.add (shift k) (linear.apply x k)) (shift k)} "by" {
+        congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.sub r (shift k)) _ _
+          (congr!{E.Point Real.Real} (\fun (y: E.Point) => y k) _ _ (pointLaw (Whole.point x))) }
+      "=" {Real.sub (Real.add (linear.apply x k) (shift k)) (shift k)} "by" {
+        congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.sub r (shift k)) _ _
+          (Laws.addComm (shift k) (linear.apply x k)) }
+      "=" {Real.add (linear.apply x k) (Real.add (shift k) (Real.neg (shift k)))} "by" {
+        Laws.addAssoc (linear.apply x k) (shift k) (Real.neg (shift k)) }
+      "=" {Real.add (linear.apply x k) Real.zero} "by" {
+        congr!{Real.Real Real.Real} (Real.add (linear.apply x k)) _ _ (Laws.addNegRight (shift k)) }
+      "=" _ "by" { Laws.addZeroRight (linear.apply x k) }
+    });
+\definition restoreShift[z: E.Point]: E.addPoint shift (E.subPoint z shift) = z :=
+  \axiom:funext(E.addPoint shift (E.subPoint z shift), z,
+    \fun (k: Fin.Fin n) => Estimates.addSubCancel (z k) (shift k));
+\definition left[x: E.Point]: backward (forward x) = x :=
+  trans!{E.Point} _ _ _ (congr!{E.Point E.Point} inverse.backward.apply _ _ (subShift x)) (inverse.left x);
+\definition right[z: E.Point]: forward (backward z) = z :=
+  trans!{E.Point} _ _ _
+    (trans!{E.Point} _ _ _ (pointLaw (Whole.point (backward z)))
+      (congr!{E.Point E.Point} (E.addPoint shift) _ _ (inverse.right (E.subPoint z shift))))
+    (restoreShift z);
+\definition imagePreimage[S: \Pow E.Point]:
+    { z: E.Point \where Sets.Member S (backward z) } = image S :=
+  \axiom:setext({ z: E.Point \where Sets.Member S (backward z) }, image S,
+    \fun (z: E.Point)(inside: Sets.Member S (backward z)) =>
+      Logic.existsIntro[E.Point, { x: E.Point \where Logic.And[Sets.Member S x, linear.apply x = E.subPoint z shift] }]
+        (backward z) (Logic.And[_, _]::# inside (inverse.right (E.subPoint z shift))),
+    \fun (z: E.Point)(inside: Sets.Member (image S) z) => \block {
+      \takefrom x: \Cast[E.Point] ({ x: E.Point \where Logic.And[Sets.Member S x, linear.apply x = E.subPoint z shift] }) \by inside \then
+      \let data: Logic.And[Sets.Member S x, linear.apply x = E.subPoint z shift] :=
+        \bysub(E.Point, { x: E.Point \where Logic.And[Sets.Member S x, linear.apply x = E.subPoint z shift] }, x) \then
+      \return \idelim x = backward z \with y: E.Point => Sets.Member S y \by {
+        base: data.left,
+        equality: trans!{E.Point} _ _ _ (sym!{E.Point} _ _ (inverse.left x))
+          (congr!{E.Point E.Point} inverse.backward.apply _ _ data.right)
+      }
+    });
+\import topology.Maps[A := Standard.CarrierSet, B := E.Point] \as Images;
+\definition projectPiece[t: Standard.CarrierSet]: E.Point := project (Affine.apply vertices t);
+\definition region: \Pow E.Point := Images.Image projectPiece Source.Whole;
+\definition compactRegion: Sets.IsCompactIn Topology.topology region :=
+  topology.Compactness[A := Standard.CarrierSet, B := E.Point].continuousImage
+    Standard.topology Topology.topology projectPiece
+    (topology.Composition[A := Standard.CarrierSet, B := Standard.CarrierSet, C := E.Point].composeContinuous
+      Standard.topology Standard.topology Topology.topology (Affine.apply vertices) project
+      (Affine.continuous vertices) continuous)
+    Source.Whole Compactness.compact;
+\definition within[z: E.Point][here: Sets.Member region z]: Sets.Member points z :=
+  Images.imageElim projectPiece Source.Whole z (Sets.Member points z)
+    (\fun (t: Standard.CarrierSet)(_: _)(same: projectPiece t = z) =>
+      \idelim projectPiece t = z \with w: E.Point => Sets.Member points w \by { base: Images.imageMember project Source.Whole (Affine.apply vertices t) (\refl(Affine.apply vertices t)), equality: same }) here;
+\definition backwardInside[z: E.Point][here: Sets.Member region z]: Sets.Member points (backward z) :=
+  Images.imageElim projectPiece Source.Whole z (Sets.Member points (backward z))
+    (\fun (t: Standard.CarrierSet)(_: _)(same: projectPiece t = z) =>
+      \idelim project t = backward z \with w: E.Point => Sets.Member points w \by {
+        base: Images.imageMember project Source.Whole t (\refl(t)),
+        equality: trans!{E.Point} _ _ _ (sym!{E.Point} _ _ (left (project t)))
+          (congr!{E.Point E.Point} backward _ _
+            (trans!{E.Point} _ _ _ (law t) same)) }) here;
+\definition forwardInside[x: E.Point][here: Sets.Member points x]: Sets.Member region (forward x) :=
+  Images.imageElim project Source.Whole x (Sets.Member region (forward x))
+    (\fun (t: Standard.CarrierSet)(_: _)(same: project t = x) =>
+      \idelim projectPiece t = forward x \with w: E.Point => Sets.Member region w \by {
+        base: Images.imageMember projectPiece Source.Whole t (\refl(t)),
+        equality: trans!{E.Point} _ _ _ (sym!{E.Point} _ _ (law t)) (congr!{E.Point E.Point} forward _ _ same)
+      }) here;
+\definition pieceInside[z: E.Point][here: Sets.Member points (backward z)]: Sets.Member region z :=
+  \idelim forward (backward z) = z \with y: E.Point => Sets.Member region y \by {
+    base: forwardInside (backward z) here, equality: right z
+  };
+\import \root.Region[n := n].MeasureScaling[mu := Lebesgue.measure, factor := factor, positive := factorPositive] \as Scaling;
+\import product_integration.MeasureMap[A := E.Point, B := E.Point, source := Lebesgue.measure, target := Scaling.measure] \as PullMeasure;
+\definition measureMap: PullMeasure.Data := PullMeasure.Data {
+  function := backward,
+  measurable := \fun (S: \Pow E.Point)(valid: Measure.Measurable Scaling.measure.sigma S) =>
+    \idelim image S = { z: E.Point \where Sets.Member S (backward z) } \with T: \Pow E.Point => Measure.Measurable Lebesgue.measure.sigma T \by {
+      base: measurable S valid, equality: sym!{{\Pow E.Point}} _ _ (imagePreimage S)
+    },
+  value := \fun (S: \Pow E.Point)(_: Measure.Measurable Scaling.measure.sigma S) =>
+    trans!{Measure.Value} _ _ _
+      (congr!{{\Pow E.Point} Measure.Value} Lebesgue.measure.value _ _ (imagePreimage S)) (measure S),
+};
+\module Integrate(U: Open.OpenSet, included: Sets.Subset points U.points,
+  omega: euclidean_forms.Euclidean[n := n].On[U := U].Form n);

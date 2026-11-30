@@ -1,0 +1,103 @@
+\import Maps.Preimage[U := Open.whole, W := Open.whole, V := U, f := map] \as Preimage;
+\definition contains[x: E.Point][inside: Sets.Member points x]: Sets.Member Preimage.domain.points x :=
+  Preimage.intro (Whole.point x) (included (forward x) (within (forward x) (forwardInside x inside)));
+\import \root.Simplex[n := n].On[U := Preimage.domain, within := contains] \as Child;
+\import Child.Along[m := n, V := U, sigma := Preimage.map] \as PullIntegral;
+\import euclidean_forms.Euclidean[n := n].On[U := U] \as TargetForms;
+\import euclidean_forms.Euclidean[n := n].Pullback[m := n, U := Preimage.domain, V := U, f := Preimage.map] \as Pull;
+\import change_of_variables.Euclidean[n := n].TopCoordinates[U := U] \as Top;
+\import change_of_variables.Euclidean[n := n].TopCoordinates[U := Preimage.domain] \as ChildTop;
+\import change_of_variables.Euclidean[n := n].TopForm[U := Preimage.domain, V := U, f := Preimage.map] \as Transform;
+\import change_of_variables.Euclidean[n := n].Jacobian[U := Preimage.domain, V := U, f := Preimage.map] \as J;
+\definition jacobian[x: Open.Carrier Preimage.domain]: J.signed x = Volume.determinant linear :=
+  trans!{Real.Real} _ _ _
+    (congr!{Linear.Map Real.Real} Volume.determinant _ _ (Preimage.differential x))
+    (signed (Preimage.input x));
+\import Maps.Composition[U := Preimage.domain, V := U, f := Preimage.map] \as ComposeForm;
+\definition unweighted: Child.Form := ChildTop.form (ComposeForm.function (Top.coefficient omega));
+\import \root.Region[n := n].On[K := points, compact := compact] \as SourceRegion;
+\import SourceRegion.Of[f := Child.coefficient unweighted] \as Unweighted;
+\import SourceRegion.Of[f := Child.coefficient (Pull.apply n omega)] \as Signed;
+\import boundary_manifolds.Model[n := n] \as Model;
+\import \root.CornerChart[n := n].On[C := Model.unconstrained, U := U] \as Chart;
+\definition regionWithin[x: E.Point][inside: Sets.Member region x]: Sets.Member U.points x := included x (within x inside);
+\import Chart.Within[K := region, compact := compactRegion, included := regionWithin,
+  nonnegative := (\fun (x: E.Point)(_: Sets.Member region x) => Model.unconstrainedNonnegative x)] \as Local;
+\import \root.Region[n := n].On[K := region, compact := compactRegion] \as Regional;
+\import Regional.Of[f := Local.coefficient omega] \as RegionalIntegral;
+\import Measure.Integral[mu := Lebesgue.measure] \as Integral;
+\import Integral.Scaling[] \as Scalar;
+\import Scaling.Function[f := Unweighted.representative] \as Rescaled;
+\import PullMeasure.On[map := measureMap].RealFunction[f := Rescaled.representative] \as Transported;
+\import lp_spaces.On[A := E.Point, mu := Lebesgue.measure].One[].Norm[] \as Equality;
+\import boundary_manifolds.Refinement[A := E.Point] \as Refined;
+\import std.Logic[].Classical[] \as Classical;
+\definition representative: Integral.Representatives := RegionalIntegral.representative;
+\definition integral: Real.Real := RegionalIntegral.integral;
+\definition pullbackIntegral: Real.Real := PullIntegral.cochain omega;
+\definition atSource[x: E.Point][here: Sets.Member points x]: Open.Carrier Preimage.domain :=
+  Child.coordinate (\into[E.Point](x, points) \by { here });
+\definition atTarget[z: E.Point][here: Sets.Member region z]: Open.Carrier U :=
+  Local.coordinate (\into[E.Point](z, region) \by { here });
+\definition scalarValue[x: E.Point][here: Sets.Member points x]:
+    Unweighted.representative x = Top.coefficient omega (Preimage.map.apply (atSource x here)) :=
+  trans!{Real.Real} _ _ _ (Unweighted.inside (\into[E.Point](x, points) \by { here }))
+    (congr!{{Open.Smooth[].SmoothFunction Preimage.domain} Real.Real}
+      (\fun (f: Open.Smooth[].SmoothFunction Preimage.domain) => f (atSource x here)) _ _
+      (ChildTop.coefficientForm (ComposeForm.function (Top.coefficient omega))));
+\definition representativeLaw[z: E.Point]: representative z = Transported.representative z :=
+  Logic.orElim (Sets.Member region z) (Logic.Not (Sets.Member region z))
+    (representative z = Transported.representative z) (Classical.excludedMiddle (Sets.Member region z))
+    (\fun (here: Sets.Member region z) => eq_reason_in!{Real.Real _
+      "=" {Top.coefficient omega (atTarget z here)} "by" { RegionalIntegral.inside (\into[E.Point](z, region) \by { here }) }
+      "=" {Top.coefficient omega (Preimage.map.apply (atSource (backward z) (backwardInside z here)))} "by" {
+        congr!{{Open.Carrier U} Real.Real} (Top.coefficient omega) _ _
+          (Refined.equality U.points (atTarget z here) (Preimage.map.apply (atSource (backward z) (backwardInside z here)))
+            (sym!{E.Point} _ _ (right z))) }
+      "=" _ "by" { sym!{Real.Real} _ _ (scalarValue (backward z) (backwardInside z here)) }
+    })
+    (\fun (outside: Logic.Not (Sets.Member region z)) =>
+      trans!{Real.Real} _ _ _ (RegionalIntegral.outside z outside)
+        (sym!{Real.Real} _ _ (Unweighted.outside (backward z)
+          (\fun (inside: Sets.Member points (backward z)) => outside (pieceInside z inside)))));
+\definition absoluteLaw: integral = Real.mul factor Unweighted.integral :=
+  trans!{Real.Real} _ _ _ (Equality.integralPointwise representative Transported.representative representativeLaw)
+    (trans!{Real.Real} _ _ _ Transported.integral Rescaled.integral);
+\definition signedValue[x: E.Point]:
+    Signed.representative x = Scalar.scalarRepresentative (Volume.determinant linear) Unweighted.representative x :=
+  Logic.orElim (Sets.Member points x) (Logic.Not (Sets.Member points x))
+    (Signed.representative x = Scalar.scalarRepresentative (Volume.determinant linear) Unweighted.representative x)
+    (Classical.excludedMiddle (Sets.Member points x))
+    (\fun (here: Sets.Member points x) => eq_reason_in!{Real.Real _
+      "=" {ChildTop.coefficient (Pull.apply n omega) (atSource x here)} "by" {
+        Signed.inside (\into[E.Point](x, points) \by { here }) }
+      "=" {Real.mul (J.signed (atSource x here)) (Top.coefficient omega (Preimage.map.apply (atSource x here)))} "by" {
+        Transform.coordinate omega (atSource x here) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+        (jacobian (atSource x here)) (sym!{Real.Real} _ _ (scalarValue x here)) }
+    })
+    (\fun (outside: Logic.Not (Sets.Member points x)) => eq_reason_in!{Real.Real _
+      "=" {Real.zero} "by" { Signed.outside x outside }
+      "=" {Real.mul (Volume.determinant linear) Real.zero} "by" {
+        sym!{Real.Real} _ _ (Laws.fieldMulZeroRight (Volume.determinant linear)) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Volume.determinant linear)) _ _
+        (sym!{Real.Real} _ _ (Unweighted.outside x outside)) }
+    });
+\definition signedLaw: pullbackIntegral = Real.mul (Volume.determinant linear) Unweighted.integral :=
+  trans!{Real.Real} _ _ _ (Equality.integralPointwise Signed.representative
+    (Scalar.scalarRepresentative (Volume.determinant linear) Unweighted.representative) signedValue)
+    (Scalar.integralScalar (Volume.determinant linear) Unweighted.representative);
+\definition orientationLaw[s: Real.Real][orientation: Volume.determinant linear = Real.mul s factor]:
+    pullbackIntegral = Real.mul s integral :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { signedLaw }
+    "=" {Real.mul (Real.mul s factor) Unweighted.integral} "by" {
+      congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a Unweighted.integral) _ _ orientation }
+    "=" {Real.mul s (Real.mul factor Unweighted.integral)} "by" { Laws.fieldMulAssoc s factor Unweighted.integral }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul s) _ _ (sym!{Real.Real} _ _ absoluteLaw) }
+  };
+\definition domain: Open.OpenSet := Preimage.domain;
+\definition pulled: Child.Form := Pull.apply n omega;
+\definition onRegion[x: E.Point][here: Sets.Member region x]: representative x = Top.coefficient omega (atTarget x here) :=
+  RegionalIntegral.inside (\into[E.Point](x, region) \by { here });
+\definition outside[x: E.Point]: Logic.Not (Sets.Member region x) -> representative x = Real.zero := RegionalIntegral.outside x;

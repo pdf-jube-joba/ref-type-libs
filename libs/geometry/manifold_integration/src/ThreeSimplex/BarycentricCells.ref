@@ -1,0 +1,245 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import Real.Algebra[] \as Algebra;
+\import Real.Estimates[].Product[] \as Absolute;
+\import R.Order[] \as Order;
+\import Real.FiniteSums[] \as Sums;
+\import Barycentric.BarycentricSubdivision[] \as Cells;
+\import Barycentric.Barycentre[n := three] \as Centre;
+\import Cells.Step[n := two] \as Cone;
+\import Two.BarycentricPieces[] \as TrianglePieces;
+\import TrianglePieces.Signs[] \as TriangleSigns;
+\import Barycentric.InsertionZero[] \as ZeroInsertion;
+\import Fin.Skipping[] \as Skipping;
+\import Fin.Tuples[A := Real.Real] \as Tuples;
+\import N.Basic[].Prop[] \as Nat;
+\definition skip[i: Faces.Face][j: Fin.Fin three]: Faces.Face := Skipping.apply three i j;
+\definition quarter: Real.Real := Centre.weight;
+\definition content: Real.Real := Real.mul quarter TriangleSigns.content;
+\definition contentPositive: R.Lt Real.zero content := Absolute.mulPositive quarter TriangleSigns.content Centre.positive TriangleSigns.contentPositive;
+\definition alternate[k: N.Nat^]: Real.Real -> Real.Real := TriangleSigns.alternate k;
+\definition signed[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two][v: Real.Real]: Real.Real :=
+  alternate (Fin.value four i) (TriangleSigns.signed j k v);
+\definition alternateNeg: \forall (n: N.Nat^)(a: Real.Real) -> alternate n (Real.neg a) = Real.neg (alternate n a) :=
+  \induction (n: N.Nat^) \return \forall (a: Real.Real) -> alternate n (Real.neg a) = Real.neg (alternate n a) \with {
+    | zero: \fun (a: Real.Real) => \refl(Real.neg a)
+    | succ: \fun (n: N.Nat^)(previous: _)(a: Real.Real) => congr!{Real.Real Real.Real} Real.neg _ _ (previous a)
+  };
+\definition alternateTwice: \forall (n: N.Nat^)(a: Real.Real) -> alternate n (alternate n a) = a :=
+  \induction (n: N.Nat^) \return \forall (a: Real.Real) -> alternate n (alternate n a) = a \with {
+    | zero: \fun (a: Real.Real) => \refl(a)
+    | succ: \fun (n: N.Nat^)(previous: _)(a: Real.Real) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} Real.neg _ _ (alternateNeg n (alternate n a)))
+        (trans!{Real.Real} _ _ _ (Laws.negInvolutive (alternate n (alternate n a))) (previous a))
+  };
+\definition alternateAbs: \forall (n: N.Nat^)(a: Real.Real) -> Absolute.abs (alternate n a) = Absolute.abs a :=
+  \induction (n: N.Nat^) \return \forall (a: Real.Real) -> Absolute.abs (alternate n a) = Absolute.abs a \with {
+    | zero: \fun (a: Real.Real) => \refl(Absolute.abs a)
+    | succ: \fun (n: N.Nat^)(previous: _)(a: Real.Real) =>
+      trans!{Real.Real} _ _ _ (Absolute.absNeg (alternate n a)) (previous a)
+  };
+\definition alternateRight[n: N.Nat^][a,b: Real.Real]: Real.mul a (alternate n b) = alternate n (Real.mul a b) :=
+  trans!{Real.Real} _ _ _ (Laws.fieldMulComm a (alternate n b))
+    (trans!{Real.Real} _ _ _ (TriangleSigns.alternateProduct n b a)
+      (congr!{Real.Real Real.Real} (alternate n) _ _ (Laws.fieldMulComm b a)));
+\definition fourCases[P: Faces.Face -> \Prop]: P zeroFace -> P oneFace -> P twoFace -> P threeFace -> \forall (i: Faces.Face) -> P i :=
+  \fun (a: P zeroFace)(b: P oneFace)(c: P twoFace)(d: P threeFace) =>
+    Fin.cases three P a (\fun (i: Fin.Fin three) =>
+      Fin.cases two (\fun (i: Fin.Fin three) => P (Fin.succ three i)) b
+        (\fun (j: Fin.Fin two) => TrianglePieces.twoCases
+          (\fun (j: Fin.Fin two) => P (Fin.succ three (Fin.succ two j))) c d j) i);
+\definition threeCases[P: Fin.Fin three -> \Prop]: P (Fin.zero two) ->
+    P (Fin.succ two (Fin.zero One.dimension)) -> P (Fin.succ two (Fin.succ One.dimension One.index)) ->
+    \forall (i: Fin.Fin three) -> P i :=
+  \fun (a: P (Fin.zero two))(b: P (Fin.succ two (Fin.zero One.dimension)))
+    (c: P (Fin.succ two (Fin.succ One.dimension One.index))) =>
+    Fin.cases two P a (TrianglePieces.twoCases (\fun (j: Fin.Fin two) => P (Fin.succ two j)) b c);
+\import Barycentric.Identities[] \as Insert;
+\definition insertedSkip: \forall (n: N.Nat^)(i: Fin.Fin (N.Nat^::succ n))(x: Barycentric.Coordinate n)(j: Fin.Fin n) ->
+    Barycentric.insertZero n i x (Skipping.apply n i j) = x j :=
+  \induction (n: N.Nat^) \return \forall (i: Fin.Fin (N.Nat^::succ n))(x: Barycentric.Coordinate n)(j: Fin.Fin n) ->
+    Barycentric.insertZero n i x (Skipping.apply n i j) = x j \with {
+    | zero: \fun (i: Fin.Fin One.dimension)(x: Barycentric.Coordinate N.Nat^::zero)(j: Fin.Fin N.Nat^::zero) =>
+      Logic.falseElim _ (Fin.zeroImpossible j (Fin.bound N.Nat^::zero j))
+    | succ: \fun (n: N.Nat^)(previous: _) =>
+      Fin.cases (N.Nat^::succ n) (\fun (i: Fin.Fin (N.Nat^::succ (N.Nat^::succ n))) =>
+        \forall (x: Barycentric.Coordinate (N.Nat^::succ n))(j: Fin.Fin (N.Nat^::succ n)) ->
+        Barycentric.insertZero (N.Nat^::succ n) i x (Skipping.apply (N.Nat^::succ n) i j) = x j)
+        (\fun (x: Barycentric.Coordinate (N.Nat^::succ n))(j: Fin.Fin (N.Nat^::succ n)) =>
+          trans!{Real.Real} _ _ _
+            (congr!{{Fin.Fin (N.Nat^::succ (N.Nat^::succ n))} Real.Real}
+              (Barycentric.insertZero (N.Nat^::succ n) (Fin.zero (N.Nat^::succ n)) x) _ _ (Skipping.Step[n := n].first j))
+            (trans!{Real.Real} _ _ _
+              (congr!{{Barycentric.Coordinate (N.Nat^::succ (N.Nat^::succ n))} Real.Real}
+                (\fun (v: Barycentric.Coordinate (N.Nat^::succ (N.Nat^::succ n))) => v (Fin.succ (N.Nat^::succ n) j))
+                _ _ (Insert.insertionHead (N.Nat^::succ n) x))
+              (Tuples.atSuccessor (N.Nat^::succ n) Real.zero x j)))
+        (\fun (i: Fin.Fin (N.Nat^::succ n))(x: Barycentric.Coordinate (N.Nat^::succ n)) => \block {
+          \let m: N.Nat^ := N.Nat^::succ n \then
+          \let face: Barycentric.Coordinate (N.Nat^::succ m) := Barycentric.insertZero m (Fin.succ m i) x \then
+          \let tail: Barycentric.Coordinate n := \fun (j: Fin.Fin n) => x (Fin.succ n j) \then
+          \let inserted: Barycentric.Coordinate m := Barycentric.insertZero n i tail \then
+          \let expanded: face = Tuples.extend m (x (Fin.zero n)) inserted := Insert.insertionTail n i x \then
+          \return Fin.cases n (\fun (j: Fin.Fin m) => face (Skipping.apply m (Fin.succ m i) j) = x j)
+            (eq_reason_in!{Real.Real _
+              "=" {face (Fin.zero m)} "by" {
+                congr!{{Fin.Fin (N.Nat^::succ m)} Real.Real} face _ _ (Skipping.Step[n := n].successorZero i) }
+              "=" {Tuples.extend m (x (Fin.zero n)) inserted (Fin.zero m)} "by" {
+                congr!{{Barycentric.Coordinate (N.Nat^::succ m)} Real.Real}
+                  (\fun (v: Barycentric.Coordinate (N.Nat^::succ m)) => v (Fin.zero m)) _ _ expanded }
+              "=" _ "by" { Tuples.atZero m (x (Fin.zero n)) inserted }
+            })
+            (\fun (j: Fin.Fin n) => eq_reason_in!{Real.Real _
+              "=" {face (Fin.succ m (Skipping.apply n i j))} "by" {
+                congr!{{Fin.Fin (N.Nat^::succ m)} Real.Real} face _ _ (Skipping.Step[n := n].successorSuccessor i j) }
+              "=" {Tuples.extend m (x (Fin.zero n)) inserted (Fin.succ m (Skipping.apply n i j))} "by" {
+                congr!{{Barycentric.Coordinate (N.Nat^::succ m)} Real.Real}
+                  (\fun (v: Barycentric.Coordinate (N.Nat^::succ m)) => v (Fin.succ m (Skipping.apply n i j))) _ _ expanded }
+              "=" {inserted (Skipping.apply n i j)} "by" {
+                Tuples.atSuccessor m (x (Fin.zero n)) inserted (Skipping.apply n i j) }
+              "=" _ "by" { previous i tail j }
+            })
+        })
+  };
+\definition onSurviving[i: Faces.Face][j: Fin.Fin three][x: Barycentric.Carrier two]:
+    Barycentric.face two i x (skip i j) = x j := insertedSkip three i x j;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.FiniteCoordinates[n := three].Top[] \as Volume;
+\import matrix_invariants.Ring[K := Real.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field].At[n := four] \as Big;
+\import matrix_invariants.Ring[K := Real.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field].At[n := three] \as Small;
+\import Big.Operations[] \as BigLaws;
+\import Small.Operations[] \as SmallLaws;
+\import Big.Rows[] \as Rows;
+\import Spaces.Coordinates[I := Fin.Fin four] \as FourCoordinates;
+\import Spaces.Multilinear[V := Big.Vector, space := FourCoordinates.space].Alternating[].Permutations[k := four] \as RowSigns;
+\import Fin.Tuples[A := Big.Vector] \as RowTuple;
+\import std.Data[].List[] \as Lists;
+\definition swap01: RowSigns.Transposition := RowSigns.Transposition {
+  first := zeroFace, second := oneFace, different := Nat.zeroNeSucc N.Nat^::zero,
+};
+\definition swap12: RowSigns.Transposition := RowSigns.Transposition {
+  first := oneFace, second := twoFace, different := \fun (same: oneFace = twoFace) =>
+    Nat.zeroNeSucc N.Nat^::zero (Nat.succInjective N.Nat^::zero One.dimension same),
+};
+\definition swap23: RowSigns.Transposition := RowSigns.Transposition {
+  first := twoFace, second := threeFace, different := \fun (same: twoFace = threeFace) =>
+    Nat.zeroNeSucc N.Nat^::zero (Nat.succInjective N.Nat^::zero One.dimension
+      (Nat.succInjective One.dimension two same)),
+};
+\definition empty: RowSigns.Word := Lists.List[RowSigns.Transposition]::nil;
+\definition firstMove: RowSigns.Word := Lists.List[RowSigns.Transposition]::cons swap01 empty;
+\definition secondMove: RowSigns.Word := Lists.List[RowSigns.Transposition]::cons swap01
+  (Lists.List[RowSigns.Transposition]::cons swap12 empty);
+\definition thirdMove: RowSigns.Word := Lists.List[RowSigns.Transposition]::cons swap01
+  (Lists.List[RowSigns.Transposition]::cons swap12 (Lists.List[RowSigns.Transposition]::cons swap23 empty));
+\definition wordAt: N.Nat^ -> RowSigns.Word :=
+  \induction (n: N.Nat^) \return RowSigns.Word \with {
+    | zero: empty
+    | succ: \fun (n: N.Nat^)(previous: RowSigns.Word) =>
+      (\induction (k: N.Nat^) \return RowSigns.Word \with {
+        | zero: firstMove
+        | succ: \fun (k: N.Nat^)(previous: RowSigns.Word) =>
+          (\induction (l: N.Nat^) \return RowSigns.Word \with {
+            | zero: secondMove
+            | succ: \fun (l: N.Nat^)(previous: RowSigns.Word) => thirdMove
+          }) k
+      }) n
+  };
+\definition chooseWord[i: Faces.Face]: RowSigns.Word := wordAt (Fin.value four i);
+\definition rearrangedIndex[i: Faces.Face][j: Fin.Fin three][r: Faces.Face]
+    [same: Skipping.Values[].position i j = (r \of N.Nat^)]: skip i j = r :=
+  boundary_manifolds.Refinement[A := N.Nat^].equality ({ k: N.Nat^ \where Nat.Lt k four })
+    (skip i j) r (trans!{N.Nat^} _ _ _ (Skipping.Values[].law three i j) same);
+\definition reorder[i: Faces.Face][A: Big.Matrix]: Big.Matrix :=
+  RowTuple.extend three (A i) (\fun (j: Fin.Fin three) => A (skip i j));
+\definition rowHead[i: Faces.Face][A: Big.Matrix]: reorder i A zeroFace = A i :=
+  RowTuple.atZero three (A i) (\fun (j: Fin.Fin three) => A (skip i j));
+\definition rowTail[i: Faces.Face][A: Big.Matrix][p: Fin.Fin three][r: Faces.Face]
+    [same: Skipping.Values[].position i p = (r \of N.Nat^)]: reorder i A (Fin.succ three p) = A r :=
+  trans!{Big.Vector} _ _ _
+    (RowTuple.atSuccessor three (A i) (\fun (j: Fin.Fin three) => A (skip i j)) p)
+    (congr!{Faces.Face Big.Vector} A _ _ (rearrangedIndex i p r same));
+\definition reorderLaw[i: Faces.Face][A: Big.Matrix]: RowSigns.action (chooseWord i) A = reorder i A :=
+  fourCases (\fun (j: Faces.Face) => RowSigns.action (chooseWord j) A = reorder j A)
+    (\axiom:funext(RowSigns.action (chooseWord zeroFace) A, reorder zeroFace A,
+      fourCases (\fun (k: Faces.Face) => RowSigns.action (chooseWord zeroFace) A k = reorder zeroFace A k)
+        (sym!{Big.Vector} _ _ (rowHead zeroFace A))
+        (sym!{Big.Vector} _ _ (rowTail zeroFace A (Fin.zero two) oneFace (\refl(One.dimension))))
+        (sym!{Big.Vector} _ _ (rowTail zeroFace A (Fin.succ two (Fin.zero One.dimension)) twoFace (\refl(two))))
+        (sym!{Big.Vector} _ _ (rowTail zeroFace A (Fin.succ two (Fin.succ One.dimension One.index)) threeFace (\refl(three))))))
+    (\axiom:funext(RowSigns.action (chooseWord oneFace) A, reorder oneFace A,
+      fourCases (\fun (k: Faces.Face) => RowSigns.action (chooseWord oneFace) A k = reorder oneFace A k)
+        (sym!{Big.Vector} _ _ (rowHead oneFace A))
+        (sym!{Big.Vector} _ _ (rowTail oneFace A (Fin.zero two) zeroFace (\refl(N.Nat^::zero))))
+        (sym!{Big.Vector} _ _ (rowTail oneFace A (Fin.succ two (Fin.zero One.dimension)) twoFace (\refl(two))))
+        (sym!{Big.Vector} _ _ (rowTail oneFace A (Fin.succ two (Fin.succ One.dimension One.index)) threeFace (\refl(three))))))
+    (\axiom:funext(RowSigns.action (chooseWord twoFace) A, reorder twoFace A,
+      fourCases (\fun (k: Faces.Face) => RowSigns.action (chooseWord twoFace) A k = reorder twoFace A k)
+        (sym!{Big.Vector} _ _ (rowHead twoFace A))
+        (sym!{Big.Vector} _ _ (rowTail twoFace A (Fin.zero two) zeroFace (\refl(N.Nat^::zero))))
+        (sym!{Big.Vector} _ _ (rowTail twoFace A (Fin.succ two (Fin.zero One.dimension)) oneFace (\refl(One.dimension))))
+        (sym!{Big.Vector} _ _ (rowTail twoFace A (Fin.succ two (Fin.succ One.dimension One.index)) threeFace (\refl(three))))))
+    (\axiom:funext(RowSigns.action (chooseWord threeFace) A, reorder threeFace A,
+      fourCases (\fun (k: Faces.Face) => RowSigns.action (chooseWord threeFace) A k = reorder threeFace A k)
+        (sym!{Big.Vector} _ _ (rowHead threeFace A))
+        (sym!{Big.Vector} _ _ (rowTail threeFace A (Fin.zero two) zeroFace (\refl(N.Nat^::zero))))
+        (sym!{Big.Vector} _ _ (rowTail threeFace A (Fin.succ two (Fin.zero One.dimension)) oneFace (\refl(One.dimension))))
+        (sym!{Big.Vector} _ _ (rowTail threeFace A (Fin.succ two (Fin.succ One.dimension One.index)) twoFace (\refl(two))))))
+    i;
+\definition signLaw[i: Faces.Face][a: Real.Real]: RowSigns.signed (chooseWord i) a = alternate (Fin.value four i) a :=
+  fourCases (\fun (j: Faces.Face) => RowSigns.signed (chooseWord j) a = alternate (Fin.value four j) a)
+    (\refl(a)) (\refl(Real.neg a)) (\refl(Real.neg (Real.neg a))) (\refl(Real.neg (Real.neg (Real.neg a)))) i;
+\definition reorderDet[i: Faces.Face][A: Big.Matrix]: Big.determinant (reorder i A) = alternate (Fin.value four i) (Big.determinant A) :=
+  eq_reason_in!{Real.Real _
+    "=" {Rows.form (RowSigns.action (chooseWord i) A)} "by" {
+      congr!{Big.Matrix Real.Real} Big.determinant _ _ (sym!{Big.Matrix} _ _ (reorderLaw i A)) }
+    "=" {RowSigns.signed (chooseWord i) (Big.determinant A)} "by" { RowSigns.onWord (chooseWord i) Rows.form A }
+    "=" _ "by" { signLaw i (Big.determinant A) }
+  };
+\definition signedProduct[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two][a,b: Real.Real]:
+    Real.mul (signed i j k a) b = signed i j k (Real.mul a b) :=
+  trans!{Real.Real} _ _ _
+    (TriangleSigns.alternateProduct (Fin.value four i) (TriangleSigns.signed j k a) b)
+    (congr!{Real.Real Real.Real} (alternate (Fin.value four i)) _ _ (TriangleSigns.signedProduct j k a b));
+\definition alternateComm: \forall (n,m: N.Nat^)(x: Real.Real) ->
+    alternate n (alternate m x) = alternate m (alternate n x) :=
+  \induction (n: N.Nat^) \return \forall (m: N.Nat^)(x: Real.Real) ->
+    alternate n (alternate m x) = alternate m (alternate n x) \with {
+    | zero: \fun (m: N.Nat^)(x: Real.Real) => \refl(alternate m x)
+    | succ: \fun (n: N.Nat^)(previous: _)(m: N.Nat^)(x: Real.Real) =>
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} Real.neg _ _ (previous m x))
+        (sym!{Real.Real} _ _ (alternateNeg m (alternate n x)))
+  };
+\definition signedTwice[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two][a: Real.Real]: signed i j k (signed i j k a) = a :=
+  eq_reason_in!{Real.Real _
+    "=" {alternate (Fin.value four i) (TriangleSigns.signed j k (alternate (Fin.value four i) (TriangleSigns.signed j k a)))} "by" {
+      \refl(signed i j k (signed i j k a)) }
+    "=" {alternate (Fin.value four i) (alternate (Fin.value four i) (TriangleSigns.signed j k (TriangleSigns.signed j k a)))} "by" {
+      congr!{Real.Real Real.Real} (alternate (Fin.value four i)) _ _
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (alternate (Fin.value three j)) _ _
+            (alternateComm (Fin.value two k) (Fin.value four i) (TriangleSigns.signed j k a)))
+          (alternateComm (Fin.value three j) (Fin.value four i)
+            (alternate (Fin.value two k) (TriangleSigns.signed j k a)))) }
+    "=" {TriangleSigns.signed j k (TriangleSigns.signed j k a)} "by" {
+      alternateTwice (Fin.value four i) (TriangleSigns.signed j k (TriangleSigns.signed j k a)) }
+    "=" _ "by" { TriangleSigns.signedTwice j k a }
+  };
+\definition sumCells[f: Faces.Face -> Fin.Fin three -> Fin.Fin two -> Real.Real]: Real.Real :=
+  Sums.sum four (\fun (i: Faces.Face) => Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (f i j)));
+\definition sumCellsCongruent[f,g: Faces.Face -> Fin.Fin three -> Fin.Fin two -> Real.Real]
+    [same: \forall (i: Faces.Face)(j: Fin.Fin three)(k: Fin.Fin two) -> f i j k = g i j k]:
+    sumCells f = sumCells g :=
+  Sums.congruent four
+    (\fun (i: Faces.Face) => Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (f i j)))
+    (\fun (i: Faces.Face) => Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (g i j)))
+    (\fun (i: Faces.Face) => Sums.congruent three
+      (\fun (j: Fin.Fin three) => Sums.sum two (f i j)) (\fun (j: Fin.Fin three) => Sums.sum two (g i j))
+      (\fun (j: Fin.Fin three) => Sums.congruent two (f i j) (g i j) (same i j)));
+\module Piece(i: Faces.Face, j: Fin.Fin three, k: Fin.Fin two);
+\module Cover;
+\module Coincidences;
+\module Partition;
+\module RegionalSum(U: Open.OpenSet, within: Sets.Subset Tetrahedron.points U.points,
+  omega: euclidean_forms.Euclidean[n := three].On[U := U].Form three);
+\module Iterated;
