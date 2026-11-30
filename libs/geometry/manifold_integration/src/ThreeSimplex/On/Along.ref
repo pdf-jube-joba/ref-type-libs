@@ -1,0 +1,84 @@
+\import calculus.Real[].Multivariable[n := m].Open[] \as TargetOpen;
+\import TargetOpen.Topology[].Of[U := V] \as TargetTopology;
+\import Topology.Of[U := U] \as SourceTopology;
+\import calculus.Maps[n := three, m := m] \as Maps;
+\import Maps.Topology[U := U, V := V] \as SmoothMap;
+\import Barycentric.At[n := three] \as Standard;
+\definition SourcePoint: \Set := Barycentric.Carrier three;
+\definition TargetPoint: \Set := TargetOpen.Carrier V;
+\import singular_cohomology.Simplices[A := TargetPoint, source := TargetTopology.topology] \as Simplices;
+\import Simplices.At[n := three] \as SimplicesThree;
+\import singular_cohomology.Chains[A := TargetPoint, source := TargetTopology.topology] \as Chains;
+\definition point[t: SourcePoint]: Open.Carrier U :=
+  \into[E.Point](Tetrahedron.project t, U.points) \by {
+    within (Tetrahedron.project t) (Tetrahedron.member (Tetrahedron.project t)
+      (Tetrahedron.projectNonnegative t) (Tetrahedron.projectBound t))
+  };
+\definition continuous: topology.Continuity[A := SourcePoint, B := Open.Carrier U].Continuous Standard.topology SourceTopology.topology point :=
+  topology.Continuity[A := SourcePoint, B := E.Point].Corestriction[S := U.points].corestrictContinuous
+    Standard.topology Ambient.topology point Tetrahedron.continuous;
+\definition realized[t: SourcePoint]: TargetPoint := sigma.apply (point t);
+\definition tetrahedron: Simplices.Carrier three :=
+  \into[SimplicesThree.Function](realized, SimplicesThree.Carrier) \by {
+    topology.Composition[A := SourcePoint, B := Open.Carrier U, C := TargetPoint].composeContinuous
+      Standard.topology SourceTopology.topology TargetTopology.topology point sigma.apply continuous (SmoothMap.continuous sigma)
+  };
+\definition chain: Chains.Carrier three := Chains.generator three tetrahedron;
+\definition boundary: Chains.Carrier two := (Chains.boundary two).apply chain;
+\import euclidean_forms.Euclidean[n := m].On[U := V] \as TargetForms;
+\import TargetForms.ExteriorDerivative[k := two] \as TargetD;
+\import TargetForms.At[k := three] \as TargetThree;
+\import euclidean_forms.Euclidean[n := three].Pullback[m := m, U := U, V := V, f := sigma] \as Pull;
+\import Bulk.Along[m := m, V := V, sigma := sigma] \as Integration;
+\definition formIntegral[eta: TargetForms.Form three]: Real.Real := Integration.cochain eta;
+\definition derivativeIntegral[omega: TargetForms.Form two]: Real.Real := formIntegral (TargetD.apply omega);
+\definition vanishes[omega: TargetForms.Form two][closed: TargetD.apply omega = TargetThree.zero]: derivativeIntegral omega = Real.zero :=
+  eq_reason_in!{Real.Real _
+    "=" {formIntegral TargetThree.zero} "by" { congr!{{TargetForms.Form three} Real.Real} formIntegral _ _ closed }
+    "=" {Bulk.integral Forms.zero} "by" {
+      congr!{{Bulk.Form} Real.Real} Bulk.integral _ _ (Pull.At[k := three].map).preservesZero }
+    "=" _ "by" { zero }
+  };
+\import Two.Singular[m := m, V := V] \as Triangles;
+\import calculus.Maps[n := two, m := three] \as FaceMaps;
+\import boundary_manifolds.Refinement[A := E.Point] \as Refined;
+\module Face(i: Faces.Face) {
+  \import Faces.Affine[i := i].Into[U := U, contained := within] \as Coordinates;
+  \import FaceMaps.Composition[U := Coordinates.domain, V := U, f := Coordinates.map].After[l := m, W := V, g := sigma] \as Compose;
+  \definition simplex: Simplices.Carrier two := Simplices.face two i tetrahedron;
+  \definition agrees[t: Barycentric.Carrier two]:
+      simplex t = Compose.compose.apply (Triangles.parameter Coordinates.domain Coordinates.contains t) :=
+    congr!{{Open.Carrier U} TargetPoint} sigma.apply _ _
+      (Refined.equality U.points (point (Barycentric.face two i t)) (Coordinates.map.apply (Coordinates.point t))
+        (sym!{{E.Point}} _ _ (Coordinates.onSimplex t)));
+  \definition extension: Triangles.Extension[simplex] := Triangles.Extension[simplex] {
+    domain := Coordinates.domain, within := Coordinates.contains, map := Compose.compose, agrees := agrees,
+  };
+  \import Two.Neighborhood[U := Coordinates.domain, within := Coordinates.contains].Along[m := m, V := V, sigma := Compose.compose] \as Model;
+  \definition integral[omega: TargetForms.Form two]: Real.Real := Model.formIntegral omega;
+  \definition law[omega: TargetForms.Form two]: Triangles.value omega simplex = integral omega :=
+    Triangles.onExtension omega simplex extension;
+  \definition boundaryIntegral[alpha: TargetForms.Form One.dimension]: Real.Real := Model.boundaryValue alpha;
+  \definition derivativeBoundary[alpha: TargetForms.Form One.dimension][omega: TargetForms.Form two]
+      [exact: TargetForms.ExteriorDerivative[k := One.dimension].apply alpha = omega]:
+      integral omega = boundaryIntegral alpha :=
+    trans!{Real.Real} _ _ _
+      (congr!{{TargetForms.Form two} Real.Real} integral _ _ (sym!{{TargetForms.Form two}} _ _ exact))
+      (Model.stokes alpha);
+}
+\import singular_cohomology.Cochains[A := TargetPoint, source := TargetTopology.topology].With[coefficients := coefficients] \as Cochains;
+\import Cochains.At[n := two] \as TwoCochains;
+\definition cochain[omega: TargetForms.Form two]: Cochains.Carrier two := TwoCochains.extend (Triangles.value omega);
+\definition boundaryValue[omega: TargetForms.Form two]: Real.Real := (cochain omega).apply boundary;
+\import Chains.Boundary[n := two].SumImage[W := Real.Real, target := coefficients.space] \as Action;
+\definition faceSum[omega: TargetForms.Form two]: boundaryValue omega =
+    signed (\fun (i: Faces.Face) => Face[i := i].integral omega) :=
+  eq_reason_in!{Real.Real _
+    "=" {Sum.sum four (\fun (i: Faces.Face) => Triangles.value omega (Face[i := i].simplex))} "by" {
+      Action.law (cochain omega) (Triangles.value omega) (TwoCochains.onGenerator (Triangles.value omega)) tetrahedron }
+    "=" {Sum.sum four (\fun (i: Faces.Face) => Face[i := i].integral omega)} "by" {
+      Sum.congruent four _ _ (\fun (i: Faces.Face) => Face[i := i].law omega) }
+    "=" _ "by" { signedLaw (\fun (i: Faces.Face) => Face[i := i].integral omega) }
+  };
+\module Exact(alpha: TargetForms.Form One.dimension, omega: TargetForms.Form two,
+  exact: TargetForms.ExteriorDerivative[k := One.dimension].apply alpha = omega);
