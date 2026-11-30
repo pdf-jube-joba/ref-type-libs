@@ -1,0 +1,62 @@
+\import Open.Analysis[] \as Analysis;
+\import Open.Smooth[].Derivative[] \as Partials;
+\import Partials.Linear[U := U] \as SourceDerivative;
+\import Partials.Linear[U := V] \as TargetDerivative;
+\import real.Analysis[].FiniteSums[] \as RealSum;
+\import A13.On[U := U].Quantization[] \as ComplexSum;
+\module CoordinateAt(j,i: Coordinate, x: Open.Carrier U);
+\definition inner[j,i: Coordinate][x: Open.Carrier U]: Forward.innerPartial j i x = matrix j i :=
+  CoordinateAt[j := j, i := i, x := x].law;
+\definition derivative[h: Partials.Function V][i: Coordinate][x: Open.Carrier U]:
+  SourceDerivative.apply i (Forward.function h) x =
+    RealSum.sum n (\fun (j: Coordinate) => Real.mul (matrix j i) (TargetDerivative.apply j h (point x))) :=
+  trans!{Real.Real} _ _ _ (Forward.derivative h i x)
+    (RealSum.congruent n
+      (\fun (j: Coordinate) => Real.mul (TargetDerivative.apply j h (point x)) (Forward.innerPartial j i x))
+      (\fun (j: Coordinate) => Real.mul (matrix j i) (TargetDerivative.apply j h (point x)))
+      (\fun (j: Coordinate) => trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (TargetDerivative.apply j h (point x))) _ _ (inner j i x))
+        (RealLaws.fieldMulComm (TargetDerivative.apply j h (point x)) (matrix j i))));
+\definition sumComponents: \forall (k: N.Nat^)(f: Fin.Fin k -> Complex.Complex) ->
+  Complex.make (RealSum.sum k (\fun (j: Fin.Fin k) => Complex.re (f j)))
+    (RealSum.sum k (\fun (j: Fin.Fin k) => Complex.im (f j))) = ComplexSum.complexSum k f :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Complex.Complex) ->
+    Complex.make (RealSum.sum k (\fun (j: Fin.Fin k) => Complex.re (f j)))
+      (RealSum.sum k (\fun (j: Fin.Fin k) => Complex.im (f j))) = ComplexSum.complexSum k f \with {
+    | zero: \fun (f: _) => \refl(C.zero)
+    | succ: \fun (k: N.Nat^)(prior: _)(f: _) =>
+      congr!{Complex.Complex Complex.Complex} (C.add (f (Fin.zero k))) _ _
+        (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j)))
+  };
+\definition sumProduct[z: Complex.Complex]: \forall (k: N.Nat^)(f: Fin.Fin k -> Complex.Complex) ->
+  C.mul z (ComplexSum.complexSum k f) = ComplexSum.complexSum k (\fun (j: Fin.Fin k) => C.mul z (f j)) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Complex.Complex) ->
+    C.mul z (ComplexSum.complexSum k f) = ComplexSum.complexSum k (\fun (j: Fin.Fin k) => C.mul z (f j)) \with {
+    | zero: \fun (f: _) => ComplexLaws.mulZeroRight z
+    | succ: \fun (k: N.Nat^)(prior: _)(f: _) =>
+      trans!{Complex.Complex} _ _ _
+        (ComplexLaws.mulAddLeft z (f (Fin.zero k)) (ComplexSum.complexSum k (\fun (j: Fin.Fin k) => f (Fin.succ k j))))
+        (congr!{Complex.Complex Complex.Complex} (C.add (C.mul z (f (Fin.zero k)))) _ _
+          (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j))))
+  };
+\definition partialTerms[f: TargetFunctions.Function][i: Coordinate][x: Open.Carrier U][j: Coordinate]: Complex.Complex :=
+  C.scale (matrix j i) (TargetFunctions.value (TargetFunctions.partial j f) (point x));
+\definition partial[f: TargetFunctions.Function][i: Coordinate][x: Open.Carrier U]:
+  SourceFunctions.value (SourceFunctions.partial i (pull f)) x = ComplexSum.complexSum n (partialTerms f i x) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Real.Real Real.Real Complex.Complex} Complex.make _ _ _ _ (derivative f.realPart i x) (derivative f.imaginaryPart i x))
+    (sumComponents n (partialTerms f i x));
+\definition differentialTerms[f: TargetFunctions.Function][i: Coordinate][x: Open.Carrier U][j: Coordinate]: Complex.Complex :=
+  C.scale (matrix j i) (TargetFunctions.value (TargetAlgebra.differential j f) (point x));
+\definition differential[f: TargetFunctions.Function][i: Coordinate][x: Open.Carrier U]:
+  SourceFunctions.value (SourceAlgebra.differential i (pull f)) x = ComplexSum.complexSum n (differentialTerms f i x) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { SourceAlgebra.differentialValue i (pull f) x }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _ (partial f i x) }
+    "=" _ "by" { sumProduct (C.neg C.i) n (partialTerms f i x) }
+    "=" _ "by" { SourceLeft.sumCongruence n (\fun (j: Coordinate) => C.mul (C.neg C.i) (partialTerms f i x j))
+      (differentialTerms f i x) (\fun (j: Coordinate) => trans!{Complex.Complex} _ _ _
+        (Scalars.scaleRight (matrix j i) (C.neg C.i) (TargetFunctions.value (TargetFunctions.partial j f) (point x)))
+        (congr!{Complex.Complex Complex.Complex} (C.scale (matrix j i)) _ _
+          (sym!{Complex.Complex} _ _ (TargetAlgebra.differentialValue j f (point x))))) }
+  };
