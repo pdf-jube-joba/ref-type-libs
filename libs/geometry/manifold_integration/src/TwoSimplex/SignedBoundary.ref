@@ -1,0 +1,67 @@
+\import \parent.Edges[] \as Edges;
+\import Edges.FaceCoordinates[] \as Faces;
+\import \parent.Stokes[omega := omega] \as Analytic;
+\import algebraic_topology.Simplex[] \as Barycentric;
+\import Barycentric.Interval[] \as Segment;
+\import Barycentric.At[n := two] \as Domain;
+\definition SourcePoint: \Set := Barycentric.Carrier two;
+\import singular_cohomology.Simplices[A := SourcePoint, source := Domain.topology] \as Simplices;
+\import Simplices.At[n := two] \as SourceSimplices;
+\import singular_cohomology.Chains[A := SourcePoint, source := Domain.topology] \as Chains;
+\import singular_cohomology.Zero[A := SourcePoint, source := Domain.topology] \as Vertices;
+\import topology.Maps[A := SourcePoint, B := SourcePoint].Identity[] \as Identity;
+\definition simplex: Simplices.Carrier two :=
+  \into[SourceSimplices.Function]((\fun (x: SourcePoint) => x), SourceSimplices.Carrier) \by { Identity.continuous Domain.topology };
+\definition chain: Chains.Carrier two := Chains.generator two simplex;
+\definition evaluate[tau: Simplices.Carrier One.dimension]: Real.Real :=
+  Edges.chord omega (Triangle.project (Vertices.start tau)) (Triangle.project (Vertices.end tau));
+\import std.Arithmetic[].Int[] \as Integers;
+\import std.Arithmetic[].IntAlgebra[].Ring[] \as IntegerRing;
+\import module_theory.Module[].Over[R := Integers.Int^, ring := IntegerRing.ring] \as Modules;
+\import topological_algebra.Real[] \as RealAlgebra;
+\import module_theory.Module[].IntegerGroup[Carrier := Real.Real, group := RealAlgebra.group] \as RealModule;
+\definition coefficients: Modules.Bundle := Modules.Bundle { Carrier := Real.Real, space := RealModule.space };
+\import singular_cohomology.Cochains[A := SourcePoint, source := Domain.topology].With[coefficients := coefficients] \as Cochains;
+\import Cochains.At[n := One.dimension] \as OneCochains;
+\definition cochain: Cochains.Carrier One.dimension := OneCochains.extend evaluate;
+\definition chordFace[i: Fin.Fin (N.Nat^::succ two)][c, v: E.Point]
+    [agrees: \forall (t: Barycentric.Carrier One.dimension) ->
+      Triangle.project (Barycentric.face One.dimension i t) = Edges.Affine[c := c, v := v].point (Edges.time (Segment.projection t))]:
+    evaluate (Simplices.face One.dimension i simplex) = Edges.Affine[c := c, v := v].integrate omega :=
+  \block {
+    \let start: Barycentric.Carrier One.dimension := Barycentric.face N.Nat^::zero Segment.last Barycentric.zeroPoint \then
+    \let end: Barycentric.Carrier One.dimension := Barycentric.face N.Nat^::zero Segment.first Barycentric.zeroPoint \then
+    \let curve: Real.Real -> E.Point := \fun (s: Real.Real) => Edges.Affine[c := c, v := v].point (Edges.time s) \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Edges.chord omega (curve (Segment.projection start)) (curve (Segment.projection end))} "by" {
+        congr!{E.Point E.Point Real.Real} (Edges.chord omega) _ _ _ _ (agrees start) (agrees end) }
+      "=" {Edges.chord omega (curve Real.zero) (curve Real.one)} "by" {
+        congr!{E.Point E.Point Real.Real} (Edges.chord omega) _ _ _ _
+          (congr!{Real.Real E.Point} curve _ _ (Segment.faceLastStart Barycentric.zeroPoint))
+          (congr!{Real.Real E.Point} curve _ _ (Segment.faceFirstEnd Barycentric.zeroPoint)) }
+      "=" _ "by" { Edges.Chord[c := c, v := v].law omega }
+    }
+  };
+\definition diagonalValue: evaluate (Simplices.face One.dimension Faces.zeroFace simplex) = Edges.diagonal omega :=
+  chordFace Faces.zeroFace Edges.ex Edges.slope Faces.diagonalFace;
+\definition leftValue: evaluate (Simplices.face One.dimension Faces.oneFace simplex) = Edges.left omega :=
+  chordFace Faces.oneFace Edges.origin Edges.ey Faces.leftFace;
+\definition bottomValue: evaluate (Simplices.face One.dimension Faces.twoFace simplex) = Edges.bottom omega :=
+  chordFace Faces.twoFace Edges.origin Edges.ex Faces.bottomFace;
+\import Chains.Boundary[n := One.dimension].SumImage[W := Real.Real, target := coefficients.space] \as Action;
+\definition boundaryValue: Real.Real := cochain.apply ((Chains.boundary One.dimension).apply chain);
+\definition signs: boundaryValue = Analytic.signedBoundary :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Action.law cochain evaluate (OneCochains.onGenerator evaluate) simplex }
+    "=" {Real.sub (evaluate (Simplices.face One.dimension Faces.zeroFace simplex))
+      (Real.sub (evaluate (Simplices.face One.dimension Faces.oneFace simplex))
+        (evaluate (Simplices.face One.dimension Faces.twoFace simplex)))} "by" {
+      congr!{Real.Real Real.Real}
+        (\fun (v: Real.Real) => Real.sub (evaluate (Simplices.face One.dimension Faces.zeroFace simplex))
+          (Real.sub (evaluate (Simplices.face One.dimension Faces.oneFace simplex)) v)) _ _
+        (Laws.subZeroRight (evaluate (Simplices.face One.dimension Faces.twoFace simplex))) }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ diagonalValue
+      (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ leftValue bottomValue) }
+  };
+\definition stokes: Area.integral (D.apply omega) = boundaryValue :=
+  trans!{Real.Real} _ _ _ Analytic.stokes (sym!{Real.Real} _ _ signs);
