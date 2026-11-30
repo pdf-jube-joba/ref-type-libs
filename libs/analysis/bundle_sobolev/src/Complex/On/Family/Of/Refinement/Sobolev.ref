@@ -1,0 +1,175 @@
+\import manifold_integration.Atlas[n := n].On[M := M].Pair[left := chart left.index, right := chart right.index] \as Pair;
+\import Charts.Transition[left := chart left.index, right := chart right.index] \as Forward;
+\import Charts.Transition[left := chart right.index, right := chart left.index] \as Backward;
+\import \root.Complex[n := n, r := r].EuclideanOrder[k := k] \as Sobolev;
+\import Sobolev.CoordinateChange[U := Forward.domain, V := Backward.domain, change := Pair.change] \as Transport;
+\import \parent.\parent.Chart[i := left.index, K := carrier, compact := compact, contained := onLeft, density := left.density, positive := left.positive] \as TargetChart;
+\import \parent.\parent.Chart[i := right.index, K := Scalars.support right.weight, compact := right.compact, contained := right.contained, density := right.density, positive := right.positive] \as SourceChart;
+\import Smooth.SquareRoot[U := (chart left.index).image, f := left.density, positive := left.positive] \as LeftRoot;
+\import Smooth.SquareRoot[U := (chart right.index).image, f := right.density, positive := right.positive] \as RightRoot;
+\import TargetChart.Overlap[other := chart right.index, alsoContained := onRight] \as Overlap;
+\import Transport.Cutoff[K := TargetChart.coordinateSupport, compact := TargetChart.coordinateCompact, within := Overlap.within] \as Cutoff;
+\import Bundle.Change[i := left.index, j := right.index] \as Frame;
+\import BundleFamily.Using[I := I, data := bundle.atlas].Change[i := left.index, j := right.index] \as Native;
+\import Open.Restriction[] \as Restriction;
+\import calculus.Maps[n := n, m := n].Composition[U := Forward.domain, V := Backward.domain, f := Pair.change.forward] \as Composition;
+\import fourier_schwartz.Scalars[] \as ScalarLaws;
+\import fourier_schwartz.Euclidean[n := n] \as Jets;
+\import Jets.Complex[] \as Schwartz;
+\import Jets.Transform[].Preservation[] \as SchwartzSums;
+\import linear_algebra.Hermitian[].Over[K := C.Complex, field := C.Algebra[].field,
+  scalar := linear_algebra.Hermitian[].Complex[].scalar].Sums[] \as ComplexSums;
+\import euclidean_sobolev.Euclidean[n := n].Energy[] \as SobolevEnergy;
+
+\definition leftPoint[x: Open.Carrier Forward.domain]: Open.Carrier (chart left.index).image := Forward.leftCoordinate x;
+\definition rightPoint[x: Open.Carrier Forward.domain]: Open.Carrier (chart right.index).image := Forward.apply x;
+
+\definition leftFactor: Smooth.SmoothFunction Forward.domain :=
+  \into[Open.ScalarFunction Forward.domain](Open.restrict Forward.domain (chart left.index).image Pair.sourceIncluded
+    (\fun (x: Open.Carrier (chart left.index).image) => R.mul (left.weight (Charts.point (chart left.index) x)) (LeftRoot.value x)),
+    Smooth.SmoothFunction Forward.domain) \by {
+    Restriction.localSmooth Forward.domain (chart left.index).image Pair.sourceIncluded _
+      (SmoothOperations.mulSmooth (chart left.index).image (ManifoldScalars.coordinates (chart left.index) left.weight) LeftRoot.value
+        ((Scalars.regular left.weight) (chart left.index)) LeftRoot.smooth)
+  };
+\definition sourceRoot: Smooth.SmoothFunction Backward.domain :=
+  \into[Open.ScalarFunction Backward.domain](Open.restrict Backward.domain (chart right.index).image Pair.targetIncluded
+    RightRoot.value, Smooth.SmoothFunction Backward.domain) \by {
+    Restriction.localSmooth Backward.domain (chart right.index).image Pair.targetIncluded _ RightRoot.smooth
+  };
+\definition pulledRoot: Smooth.SmoothFunction Forward.domain := Composition.function sourceRoot;
+\definition rootNonzero[x: Open.Carrier Forward.domain]: Logic.Not (pulledRoot x = R.zero) :=
+  \fun (zero: _) => Order.ltNotEq R.zero (right.density (rightPoint x)) (right.positive (rightPoint x))
+    (eq_reason_in!{R.Real {R.zero}
+      "=" _ "by" { sym!{R.Real} _ _ (Laws.fieldMulZeroLeft R.zero) }
+      "=" { R.mul (pulledRoot x) (pulledRoot x) } "by" { congr!{R.Real R.Real R.Real} R.mul _ _ _ _
+        (sym!{R.Real} _ _ zero) (sym!{R.Real} _ _ zero) }
+      "=" _ "by" { Root.squareOfNonnegative (right.density (rightPoint x)) (Order.leOfLt _ _ (right.positive (rightPoint x))) }
+    });
+\import Smooth.Reciprocal[U := Forward.domain, f := pulledRoot, nonzero := rootNonzero] \as Reciprocal;
+\import Smooth.Algebra[U := Forward.domain] \as Functions;
+\definition inverseRoot: Functions.Function :=
+  \into[Open.ScalarFunction Forward.domain](Reciprocal.value, Functions.Function) \by { Reciprocal.smooth };
+\definition ratio: Functions.Function := Functions.product leftFactor inverseRoot;
+\definition realEntry[a,b: Fin.Fin r]: Functions.Function :=
+  \into[Open.ScalarFunction Forward.domain]
+    ((\fun (x: Open.Carrier Forward.domain) => C.re (Matrices.entry (Frame.backward x) a b)), Functions.Function) \by {
+      (Frame.inverseEvaluate (Matrices.basis b) a).real
+    };
+\definition imaginaryEntry[a,b: Fin.Fin r]: Functions.Function :=
+  \into[Open.ScalarFunction Forward.domain]
+    ((\fun (x: Open.Carrier Forward.domain) => C.im (Matrices.entry (Frame.backward x) a b)), Functions.Function) \by {
+      (Frame.inverseEvaluate (Matrices.basis b) a).imaginary
+    };
+
+\definition inverseAction[s: Sections.Data][x: Open.Carrier Forward.domain]:
+  (Frame.backward x).apply (coordinate s right.index (rightPoint x)) = coordinate s left.index (leftPoint x) := \block {
+  \let p: Charts.LocalPoint (chart left.index) := Native.x x \then
+  \let q: Charts.LocalPoint (chart right.index) := Native.y x \then
+  \let first: BundleFamily.FrameAt p := (bundle.atlas.local left.index).frame p \then
+  \let second: BundleFamily.FrameAt q := (bundle.atlas.local right.index).frame q \then
+  \let laws: Spaces.Isomorphism[V := F q, W := Vectors.Vector, source := space q, target := Vectors.space].Laws[second] :=
+    Spaces.Isomorphism[V := F q, W := Vectors.Vector, source := space q, target := Vectors.space].laws second \then
+  \let atQ: coordinate s right.index (rightPoint x) = second.forward.apply (s.value q) :=
+    congr!{{Charts.LocalPoint (chart right.index)} {Vectors.Vector}}
+      (\fun (y: Charts.LocalPoint (chart right.index)) => ((bundle.atlas.local right.index).frame y).forward.apply (s.value y)) _ _
+      (Charts.Of[chart := chart right.index].pointCoordinate q) \then
+  \return trans!{Vectors.Vector} _ _ _
+    (congr!{Vectors.Vector Vectors.Vector} (Frame.backward x).apply _ _ atQ)
+    (congr!{{F q} Vectors.Vector} first.forward.apply _ _ (laws.leftInverse (s.value q)))
+};
+
+\definition sourceFunction[s: Sections.Section][a: Fin.Fin r]: Schwartz.Function :=
+  SourceChart.Component[s := Right.localize s, a := a].Sobolev[k := k].function;
+\definition targetFunction[s: Sections.Section][a: Fin.Fin r]: Schwartz.Function :=
+  TargetChart.Component[s := RefinedLeft.localize s, a := a].Sobolev[k := k].function;
+\definition sourceValue[s: Sections.Section][a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  Schwartz.value (sourceFunction s a) (rightPoint x) =
+    Op.scale (pulledRoot x) (coordinate (Right.localize s) right.index (rightPoint x) a) :=
+  trans!{C.Complex} _ _ _ (SourceChart.Component[s := Right.localize s, a := a].Sobolev[k := k].functionValue (rightPoint x))
+    (SourceChart.Component[s := Right.localize s, a := a].inside (rightPoint x));
+\definition targetValue[s: Sections.Section][a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  Schwartz.value (targetFunction s a) x = Op.scale (leftFactor x) (coordinate (Right.localize s) left.index (leftPoint x) a) := \block {
+  \let p: M.Point := Charts.point (chart left.index) (leftPoint x) \then
+  \let z: C.Complex := coordinate (Right.localize s) left.index (leftPoint x) a \then
+  \let sv: F p := s.value p \then
+  \let first: R.Real := left.weight p \then
+  \let second: R.Real := right.weight p \then
+  \let frame: BundleFamily.FrameAt (Charts.point (chart left.index) (leftPoint x)) :=
+    (bundle.atlas.local left.index).frame (Charts.point (chart left.index) (leftPoint x)) \then
+  \let refined: (RefinedLeft.localize s).value p = (space p).smul (Op.ofReal first) ((Right.localize s).value p) :=
+    trans!{{F p}} _ _ _
+      (congr!{C.Complex {F p}} (\fun (c: C.Complex) => (space p).smul c sv) _ _ (sym!{C.Complex} _ _ (ComplexLaws.ofRealMul first second)))
+      ((space p).scalarAssoc (Op.ofReal first) (Op.ofReal second) sv) \then
+  \return eq_reason_in!{C.Complex _
+    "=" _ "by" { TargetChart.Component[s := RefinedLeft.localize s, a := a].Sobolev[k := k].functionValue x }
+    "=" _ "by" { TargetChart.Component[s := RefinedLeft.localize s, a := a].inside (leftPoint x) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (LeftRoot.value (leftPoint x))) _ _
+      (congr!{{F p} C.Complex} (\fun (v: F p) => frame.forward.apply v a) _ _ refined) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (LeftRoot.value (leftPoint x))) _ _
+      (congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => v a) _ _
+        (frame.forward.preservesScale (Op.ofReal first) ((Right.localize s).value p))) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (LeftRoot.value (leftPoint x))) _ _ (ScalarLaws.realProduct first z) }
+    "=" _ "by" { ScalarLaws.scaleCompose _ _ z }
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (c: R.Real) => Op.scale c z) _ _ (Laws.fieldMulComm (LeftRoot.value (leftPoint x)) first) }
+  }
+};
+
+\import \parent.\parent.Chart[i := left.index, K := Scalars.support left.weight, compact := left.compact,
+  contained := left.contained, density := left.density, positive := left.positive] \as LeftChart;
+\definition leftFunction[s: Sections.Section][a: Fin.Fin r]: Schwartz.Function :=
+  LeftChart.Component[s := Left.localize s, a := a].Sobolev[k := k].function;
+\definition targetFactor[s: Sections.Section][a: Fin.Fin r][x: Open.Carrier (chart left.index).image]:
+  Schwartz.value (targetFunction s a) x =
+    Op.scale (right.weight (Charts.point (chart left.index) x)) (Schwartz.value (leftFunction s a) x) := \block {
+  \let p: Charts.LocalPoint (chart left.index) := Charts.point (chart left.index) x \then
+  \let byLeft: R.Real := left.weight p \then
+  \let byRight: R.Real := right.weight p \then
+  \let root: R.Real := LeftRoot.value x \then
+  \let z: C.Complex := coordinate (Left.localize s) left.index x a \then
+  \let frame: BundleFamily.FrameAt p := (bundle.atlas.local left.index).frame p \then
+  \let refined: (RefinedLeft.localize s).value p = (space p).smul (Op.ofReal byRight) ((Left.localize s).value p) :=
+    eq_reason_in!{{F p} _
+      "=" { (space p).smul (Op.ofReal (R.mul byRight byLeft)) (s.value p) } "by" {
+        congr!{R.Real {F p}} (\fun (v: R.Real) => (space p).smul (Op.ofReal v) (s.value p)) _ _ (Laws.fieldMulComm byLeft byRight) }
+      "=" _ "by" { congr!{C.Complex {F p}} (\fun (v: C.Complex) => (space p).smul v (s.value p)) _ _ (sym!{C.Complex} _ _ (ComplexLaws.ofRealMul byRight byLeft)) }
+      "=" _ "by" { (space p).scalarAssoc (Op.ofReal byRight) (Op.ofReal byLeft) (s.value p) }
+    } \then
+  \return eq_reason_in!{C.Complex _
+    "=" _ "by" { TargetChart.Component[s := RefinedLeft.localize s, a := a].Sobolev[k := k].functionValue x }
+    "=" _ "by" { TargetChart.Component[s := RefinedLeft.localize s, a := a].inside x }
+    "=" _ "by" { congr!{{F p} C.Complex} (\fun (v: F p) => Op.scale root (frame.forward.apply v a)) _ _ refined }
+    "=" _ "by" { congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => Op.scale root (v a)) _ _
+      (frame.forward.preservesScale (Op.ofReal byRight) ((Left.localize s).value p)) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale root) _ _ (ScalarLaws.realProduct byRight z) }
+    "=" _ "by" { ScalarLaws.scaleCompose root byRight z }
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (v: R.Real) => Op.scale v z) _ _ (Laws.fieldMulComm root byRight) }
+    "=" _ "by" { sym!{C.Complex} _ _ (ScalarLaws.scaleCompose byRight root z) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale byRight) _ _
+      (sym!{C.Complex} _ _ (trans!{C.Complex} _ _
+        (Op.scale root z) (LeftChart.Component[s := Left.localize s, a := a].Sobolev[k := k].functionValue x)
+        (LeftChart.Component[s := Left.localize s, a := a].inside x))) }
+  }
+};
+
+\definition outsideChart[s: Sections.Section][a: Fin.Fin r][x: Point][absent: Logic.Not (PointSets.Member TargetChart.U.points x)]:
+  Schwartz.value (targetFunction s a) x = Op.zero :=
+  trans!{C.Complex} _ _ _ (TargetChart.Component[s := RefinedLeft.localize s, a := a].Sobolev[k := k].functionValue x)
+    (TargetChart.Component[s := RefinedLeft.localize s, a := a].outside x
+      (\fun (present: _) => absent (TargetChart.coordinateWithin x present)));
+\module With(c: Cutoff.Data);
+\structure Bound[a: Fin.Fin r, t: R.Real]: \Prop := {
+  nonnegative: RealOrder.Le R.zero t,
+  estimate: \forall (s: Sections.Section)(q: R.Real) ->
+    (\forall (b: Fin.Fin r) -> RealOrder.Le (SobolevEnergy.norm k (sourceFunction s b)) q) ->
+    RealOrder.Le (SobolevEnergy.norm k (targetFunction s a)) (R.mul t q),
+};
+\definition existsBound[a: Fin.Fin r]: \exists (t: R.Real \where Bound[a, t]) := \block {
+  \takefrom c: Cutoff.Data \by Cutoff.exists \then
+  \takefrom t: \forall (b: Fin.Fin r) -> With[c := c].EntryConstant a b \by With[c := c].constants a \then
+  \let total: R.Real := Sums.sum r (\fun (b: Fin.Fin r) => t b) \then
+  \return Logic.existsIntro[R.Real, { t: R.Real \where Bound[a, t] }] total (Bound[a, total] {
+    nonnegative := Sums.nonnegative r (\fun (b: Fin.Fin r) => t b) (\fun (b: Fin.Fin r) => (With[c := c].entryBound a b (t b)).nonnegative),
+    estimate := With[c := c].comparison a t,
+  })
+};
