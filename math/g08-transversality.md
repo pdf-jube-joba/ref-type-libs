@@ -53,3 +53,20 @@ The final graph lies in the same window. The final map agrees with the
 original outside the union of the supports and on the intersection of
 the two protected neighborhoods viewed as open sets in the source. It
 is smooth on both patches and wherever the first map was smooth.
+
+`ChartReplacement.Between.Sequence.exists` constructs the result for a
+finite list of compatible compact patches in one graph window. Each
+patch specifies its unconstrained target chart, its permitted closed
+support, and a closed protected set containing the part of the patch
+outside that support. The compatibility proof supplies chart containment
+and smoothness of the incoming coordinates near the protected set. It
+also supplies compatibility of the remaining list for each allowed
+output of the current approximation. The existing compact chart
+approximation constructs each output from these local conditions.
+
+The empty list returns the initial map. For a nonempty list the final
+map stays in the specified window and agrees with the initial map off
+the union of the supports and on an open neighborhood of the
+intersection of the protected sets. It is smooth on the union of the
+patch domains and preserves every local smoothness witness of the
+initial map.
