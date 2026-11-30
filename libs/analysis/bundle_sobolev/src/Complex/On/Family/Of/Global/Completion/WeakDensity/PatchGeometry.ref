@@ -1,0 +1,68 @@
+\import Measurable.Patch[i := j] \as Coordinates;
+\import \parent.\parent.\parent.\parent.Localized[piece := piece j] \as Original;
+\import ManifoldScalars.Neighborhood[c := chart (piece j).index, U := cutoff.neighborhood, open := cutoff.open] \as Neighborhood;
+\import distributions.Euclidean[n := n] \as Dist;
+\import fourier_schwartz.Scalars[] \as ScalarLaws;
+\definition EPoint: \Set := Weak.EPoint;
+\definition U: Open.OpenSet := chartSet j;
+\definition near: Open.OpenSet := Neighborhood.domain;
+\definition auxiliary: PartitionPiece := PartitionPiece {
+  index := (piece j).index, weight := cutoff.value, nonnegative := cutoff.nonnegative, compact := cutoff.compact,
+  contained := cutoff.withinChart, density := (piece j).density, positive := (piece j).positive,
+};
+\import \parent.\parent.\parent.\parent.Localized[piece := auxiliary] \as Auxiliary;
+\import \parent.\parent.\parent.\parent.SectionSpace[] \as SectionOps;
+\import \parent.\parent.\parent.\parent.Chart[i := (piece j).index, K := baseSupport j, compact := (piece j).compact,
+  contained := (piece j).contained, density := (piece j).density, positive := (piece j).positive] \as OriginalChart;
+\import \parent.\parent.\parent.\parent.Chart[i := (piece j).index, K := Scalars.support cutoff.value, compact := cutoff.compact,
+  contained := cutoff.withinChart, density := (piece j).density, positive := (piece j).positive] \as AuxiliaryChart;
+\definition support: \Pow EPoint := OriginalChart.coordinateSupport;
+\definition compact: PointSets.IsCompactIn Ambient.topology support := OriginalChart.coordinateCompact;
+\definition withinNear[x: EPoint][present: PointSets.Member support x]: PointSets.Member near.points x := \block {
+  \let y: Open.Carrier U := \into[EPoint](x, U.points) \by { OriginalChart.coordinateWithin x present } \then
+  \return Neighborhood.contains y (cutoff.contains (Charts.point (chart (piece j).index) y)
+    (OriginalChart.pointInSupport y present))
+};
+\definition extendTest[phi: Dist.TestOn near]: Dist.TestOn U := \into[Dist.Test](phi, Dist.TestOn U) \by {
+  PointSets.subsetTrans _ _ _ (Dist.testWithin near phi) Neighborhood.included
+};
+\definition weightedFixed[t: SmoothSections.Point]
+  [zero: \forall (p: M.Point) -> Logic.Not (BaseSets.Member cutoff.neighborhood p) -> t.value p = (space p).zero]:
+  weighted auxiliary t = t :=
+  SectionOps.ext (weighted auxiliary t) t (\fun (p: M.Point) =>
+    Logic.orElim (BaseSets.Member cutoff.neighborhood p) (Logic.Not (BaseSets.Member cutoff.neighborhood p))
+      ((weighted auxiliary t).value p = t.value p) (Classical.excludedMiddle (BaseSets.Member cutoff.neighborhood p))
+      (\fun (present: _) => trans!{{F p}} _ _ _
+        (congr!{R.Real {F p}} (\fun (v: R.Real) => (space p).smul (Op.ofReal v) (t.value p)) _ _ (cutoff.one p present))
+        ((space p).scalarOne (t.value p)))
+      (\fun (absent: _) => trans!{{F p}} _ _ _
+        (congr!{{F p} {F p}} ((space p).smul (Op.ofReal (cutoff.value p))) _ _ (zero p absent))
+        (trans!{{F p}} _ _ _ (Spaces.Laws[V := F p, space := space p].scaleZero (Op.ofReal (cutoff.value p)))
+          (sym!{{F p}} _ _ (zero p absent)))));
+\definition onOld[t: SmoothSections.Point]: weighted auxiliary (weighted (piece j) t) = weighted (piece j) t :=
+  weightedFixed (weighted (piece j) t) (\fun (p: M.Point)(absent: _) => OriginalChart.supported (Original.localize t) p
+    (\fun (member: _) => absent (cutoff.contains p member)));
+\definition originalClass[t: SmoothSections.Point][a: Fin.Fin r]: low auxiliary (weighted (piece j) t) a = coordinates t j a := \block {
+  \let x: AuxiliaryChart.Section := Auxiliary.localize (Original.weighted t) \then
+  \let y: OriginalChart.Section := Original.localize t \then
+  \let u: L2.Representatives := AuxiliaryChart.representative x a \then
+  \let v: L2.Representatives := OriginalChart.representative y a \then
+  \return L2.classPointwise u v (\fun (z: EPoint) => Logic.orElim
+    (PointSets.Member U.points z) (Logic.Not (PointSets.Member U.points z)) (u z = v z)
+    (Classical.excludedMiddle (PointSets.Member U.points z))
+    (\fun (inside: _) => \block {
+      \let q: Open.Carrier U := \into[EPoint](z, U.points) \by { inside } \then
+      \return eq_reason_in!{C.Complex _
+        "=" _ "by" { AuxiliaryChart.Component[s := x, a := a].inside q }
+        "=" _ "by" { congr!{SmoothSections.Point C.Complex} (\fun (t0: SmoothSections.Point) =>
+          Op.scale (Coordinates.root q) (coordinate t0 (piece j).index q a)) _ _ (onOld t) }
+        "=" _ "by" { sym!{C.Complex} _ _ (OriginalChart.Component[s := y, a := a].inside q) }
+      }
+    })
+    (\fun (outside: _) => trans!{C.Complex} _ _ _
+      (AuxiliaryChart.Component[s := x, a := a].outside z (\fun (member: _) => outside (AuxiliaryChart.coordinateWithin z member)))
+      (sym!{C.Complex} _ _
+        (OriginalChart.Component[s := y, a := a].outside z (\fun (member: _) => outside (OriginalChart.coordinateWithin z member))))))
+};
+\module Reconstruct(compactFunction: Fin.Fin r -> Schwartz.Function,
+  valueOutside: \forall (a: Fin.Fin r)(x: EPoint) -> Logic.Not (PointSets.Member near.points x) -> Schwartz.value (compactFunction a) x = Op.zero);
