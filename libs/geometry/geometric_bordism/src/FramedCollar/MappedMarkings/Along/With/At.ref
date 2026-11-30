@@ -1,0 +1,117 @@
+\definition y: Target.manifold.Point := e.apply x;
+\definition a: A.Point := OldMap.apply x;
+\definition b: B.Point := NewMap.apply y;
+\definition image: B.Point := f.apply a;
+\definition same: image = b := commutes x;
+\import SourceTangent.At[x := a] \as Source;
+\import TargetTangent.At[x := b] \as Range;
+\import TargetTangent.At[x := image] \as Image;
+\import Old.At[x := x] \as Before;
+\import New.At[x := y] \as After;
+\import OldEnd.At[x := x] \as OldReference;
+\import NewEnd.At[x := y] \as NewReference;
+\import boundary_manifolds.Differential[n := n, m := n].Between[M := Domain.manifold, N := Target.manifold].At[f := e, x := x] \as Base;
+\import boundary_manifolds.Tangent[n := n].On[M := Domain.manifold].At[x := x] \as X;
+\import boundary_manifolds.Tangent[n := n].On[M := Target.manifold].At[x := y] \as Y;
+\import boundary_manifolds.Differential[n := n, m := dimension].Between[M := Domain.manifold, N := A].At[
+  f := OldMap.map, x := x] \as DA;
+\import boundary_manifolds.Differential[n := n, m := dimension].Between[M := Target.manifold, N := B].At[
+  f := NewMap.map, x := y] \as DB;
+\definition MapsTo[p: B.Point]: \Set :=
+  Spaces.Linear[V := Source.Vector, W := TargetTangent.Vector p, source := Source.space, target := TargetTangent.space p].Map;
+\definition differential: MapsTo b := Transport.cast MapsTo image b same Differential.At[f := f, x := a].value;
+\definition moved[u: Source.Vector]: Range.Vector := Transport.cast TargetTangent.Vector image b same (push a u);
+\definition pushes[u: Source.Vector]: differential.apply u = moved u :=
+  (\idelim image = b \with p: B.Point => \forall (h: image = p) ->
+    (Transport.cast MapsTo image p h Differential.At[f := f, x := a].value).apply u =
+      Transport.cast TargetTangent.Vector image p h (push a u) \by {
+        base: \fun (h: image = image) => trans!{{Image.Vector}} _ _ _
+          (congr!{{MapsTo image} {Image.Vector}} (\fun (g: MapsTo image) => g.apply u) _ _
+            (Transport.castRefl MapsTo image Differential.At[f := f, x := a].value))
+          (sym!{{Image.Vector}} _ _ (Transport.castRefl TargetTangent.Vector image (push a u))),
+        equality: same
+      }) same;
+\definition normal[u: Source.Vector][inside: Before.normal u]: After.normal (differential.apply u) :=
+  \idelim moved u = differential.apply u \with v: Range.Vector => After.normal v \by {
+    base: Transport.predicate TargetTangent.Vector TargetNormal image b same (push a u) (normals a u inside),
+    equality: sym!{{Range.Vector}} _ _ (pushes u)
+  };
+\definition toMark[path: Paths.Map][equal: Paths.apply path x = b][u: X.Vector]: Range.Vector :=
+  Transport.cast TargetTangent.Vector (Paths.apply path x) b equal (DPaths.At[f := path, x := x].value.apply u);
+\definition tangent[u: X.Vector]: differential.apply (DA.value.apply u) = DB.value.apply (Base.value.apply u) :=
+  eq_reason_in!{{Range.Vector} _
+    "=" { moved (DA.value.apply u) } "by" { pushes (DA.value.apply u) }
+    "=" _ "by" { congr!{{Image.Vector} {Range.Vector}} (Transport.cast TargetTangent.Vector image b same) _ _
+      (sym!{{Image.Vector}} _ _ (OldPath.At[x := x].pointwise u)) }
+    "=" _ "by" {
+      (\idelim NewPath.map = OldPath.map \with path: Paths.Map => \forall (equal: Paths.apply path x = b) ->
+         toMark path equal u = DPaths.At[f := NewPath.map, x := x].value.apply u \by {
+        base: \fun (equal: b = b) => Transport.castRefl TargetTangent.Vector b (DPaths.At[f := NewPath.map, x := x].value.apply u),
+        equality: sym!{{Paths.Map}} _ _ paths
+      }) same
+    }
+    "=" _ "by" { NewPath.At[x := x].pointwise u }
+  };
+\definition compare[u: Source.Vector][z: Trivial.Vector]:
+  (beta b).forward.apply (newInput b (differential.apply u) z) = (alpha a).forward.apply (oldInput a u z) :=
+  trans!{{CoordinateFrame.Vector}} _ _ _
+    (congr!{{Range.Vector} {CoordinateFrame.Vector}} (\fun (v: Range.Vector) => (beta b).forward.apply (newInput b v z)) _ _ (pushes u))
+    (trans!{{CoordinateFrame.Vector}} _ _ _
+      ((\idelim image = b \with w: B.Point => \forall (h: image = w) ->
+        (beta w).forward.apply (newInput w (Transport.cast TargetTangent.Vector image w h (push a u)) z) =
+          (beta image).forward.apply (newInput image (push a u) z) \by {
+           base: \fun (h: image = image) => congr!{{Image.Vector} {CoordinateFrame.Vector}}
+             (\fun (v: Image.Vector) => (beta image).forward.apply (newInput image v z)) _ _
+             (Transport.castRefl TargetTangent.Vector image (push a u)), equality: same
+        }) same)
+      (evaluates a u z));
+\import Spaces.Linear[V := Source.Vector, W := Range.Vector, source := Source.space, target := Range.space].Operations[] \as Linearity;
+\definition outward[v: Source.Vector][t: S.Real]:
+  differential.apply (Source.space.smul t (Source.space.neg v)) = Range.space.smul t (Range.space.neg (differential.apply v)) :=
+  trans!{{Range.Vector}} _ _ _ (differential.preservesScale t (Source.space.neg v))
+    (congr!{{Range.Vector} {Range.Vector}} (Range.space.smul t) _ _ (Linearity.preservesNeg differential v));
+\definition evaluation[v: Source.Vector][t: S.Real][u: X.Vector][z: Trivial.Vector]:
+  (beta b).forward.apply (After.input (differential.apply v) t (Base.value.apply u) z) =
+    (alpha a).forward.apply (Before.input v t u z) :=
+  eq_reason_in!{{CoordinateFrame.Vector} _
+    "=" { (beta b).forward.apply (newInput b
+      (Range.space.add (differential.apply (Source.space.smul t (Source.space.neg v))) (differential.apply (DA.value.apply u))) z) } "by" {
+      congr!{{Range.Vector} {CoordinateFrame.Vector}}
+        (\fun (w: Range.Vector) => (beta b).forward.apply (newInput b w z)) _ _
+        (congr!{{Range.Vector} {Range.Vector} {Range.Vector}} Range.space.add _ _ _ _
+          (sym!{{Range.Vector}} _ _ (outward v t)) (sym!{{Range.Vector}} _ _ (tangent u))) }
+    "=" { (beta b).forward.apply (newInput b
+       (differential.apply (Source.space.add (Source.space.smul t (Source.space.neg v)) (DA.value.apply u))) z) } "by" {
+      congr!{{Range.Vector} {CoordinateFrame.Vector}} (\fun (w: Range.Vector) => (beta b).forward.apply (newInput b w z)) _ _
+        (sym!{{Range.Vector}} _ _ (differential.preservesAdd (Source.space.smul t (Source.space.neg v)) (DA.value.apply u))) }
+    "=" _ "by" { compare (Source.space.add (Source.space.smul t (Source.space.neg v)) (DA.value.apply u)) z }
+  };
+\import Spaces.DirectSum[V := BaseVectors.Vector, W := Trivial.Vector, left := BaseVectors.space, right := Trivial.space] \as BaseOutput;
+\definition BaseLaw[first: OldEnd.Field][second: NewEnd.Field]: \Prop :=
+  \forall (u: X.Vector)(z: Trivial.Vector) -> NewReference.base second (Base.value.apply u) z = OldReference.base first u z;
+\definition reference[first: OldEnd.Field][second: NewEnd.Field][law: BaseLaw first second]
+  [direction: S.Real -> S.Real][t: S.Real][u: X.Vector][z: Trivial.Vector]:
+  NewReference.reference second direction t (Base.value.apply u) z = OldReference.reference first direction t u z :=
+  congr!{{BaseOutput.Carrier} {CoordinateFrame.Vector}}
+    (\fun (a: BaseOutput.Carrier) => Stable.join (Blocks.join (BaseOutput.first a) (\fun (i: One.Index) => direction t))
+      (BaseOutput.second a)) _ _ (law u z);
+\definition Onto: \Prop := \forall (u: Y.Vector) -> \exists (v: X.Vector \where Base.value.apply v = u);
+\definition carries[first: OldEnd.Field][second: NewEnd.Field][law: BaseLaw first second][onto: Onto]
+  [direction: S.Real -> S.Real][matching: \exists Before.Matching alpha first direction]: \exists After.Matching beta second direction := \block {
+  \takefrom normalVector: Before.Matching alpha first direction \by matching \then
+  \return \exact(After.witness beta second direction (differential.apply normalVector)
+    (normal normalVector (Before.normalLaw alpha first direction normalVector))
+    (\block {
+      \fun (t: S.Real)(u: Y.Vector)(z: Trivial.Vector) \then
+      \takefrom v: \Cast[X.Vector] ({ v: X.Vector \where Base.value.apply v = u }) \by onto u \then
+      \return \idelim Base.value.apply v = u \with w: Y.Vector =>
+        (beta b).forward.apply (After.input (differential.apply normalVector) t w z) = NewReference.reference second direction t w z \by {
+          base: eq_reason_in!{{CoordinateFrame.Vector} _
+            "=" _ "by" { evaluation normalVector t v z }
+            "=" _ "by" { Before.evaluates alpha first direction normalVector t v z }
+            "=" _ "by" { sym!{{CoordinateFrame.Vector}} _ _ (reference first second law direction t v z) }
+          },
+          equality: \bysub(X.Vector, { w: X.Vector \where Base.value.apply w = u }, v)
+        }
+    }), After.Matching beta second direction)
+};

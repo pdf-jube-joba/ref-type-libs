@@ -119,3 +119,11 @@ The signed atlas accepts the two prescribed marked collar maps and their actual 
 Each strict overlap point lifts to the corresponding half strip, and the half-map differential is onto. The chain rule therefore carries the two half-strip frame identities to the actual strict overlap transitions. Both normalized side frames agree there with one signed frame. Pulling back the normalized left frame supplies smooth extensions of the signed frame coefficients at time zero. Projection to that slice extends the coefficients across signed time, and local matrix inversion gives smooth inverse coefficients.
 
 The normalized frames restrict to the two open side complements with smooth local matrix extensions. The differential of each side inclusion is invertible and respects the inward cone. Its inverse carries the original retained normal and marking differential to the restricted marking, preserving the same signed frame evaluation. The three compatible fields assemble into one smooth stabilized field on the actual compact glued manifold. The retained marking laws and neat Euclidean transport give transitivity of the direct fixed-presentation framed relation.
+
+For each degree and stabilization rank, the fixed-presentation framed quotient identifies exactly the directly framed-bordant representatives. The equivalence uses the cylinder, reversal, and the actual framed gluing witness.
+
+The two component frames give a smooth native framing section on the closed Euclidean disjoint-union presentation. The coordinate proof uses the inverse component map, its tangent differential, and the identity on stabilization coordinates. The resulting section recovers both original frames along the component inclusions.
+
+The compact disjoint union of two marked cobordisms carries a smooth stabilized frame. The actual component differentials intertwine the end maps, preserve the strict inward normals, and keep the signed outward-first evaluations. Transport to the neat Euclidean presentation proves that disjoint union preserves direct framed bordism in both variables.
+
+Disjoint union therefore gives a binary operation on the fixed-degree framed quotient. The sum of two represented classes is the class of their disjoint union for every choice of Euclidean sum presentation and frame-coordinate enumeration.
