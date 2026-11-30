@@ -1,0 +1,71 @@
+\import \root.Complex[n := n, r := r].EuclideanOrder[k := k] \as OrderModel;
+\definition coordinatesAtOrder[s: SmoothSections.Point][i: Fin.Fin partition.size][a: Fin.Fin r]: OrderModel.Point :=
+  \parent.\parent.\parent.Localized[piece := partition.pieces i].Sobolev[k := k].higher s a;
+\definition coordinateMapAtOrder: ToPatches.Map := ToPatches.Map {
+  apply := coordinatesAtOrder,
+  preservesAdd := \fun (s,t: SmoothSections.Point) => Patches.ext _ _ (\fun (i: Fin.Fin partition.size) =>
+    Fiber.ext _ _ (\fun (a: Fin.Fin r) =>
+      \parent.\parent.\parent.Localized[piece := partition.pieces i].Sobolev[k := k].additive s t a)),
+  preservesScale := \fun (c: C.Complex)(s: SmoothSections.Point) => Patches.ext _ _ (\fun (i: Fin.Fin partition.size) =>
+    Fiber.ext _ _ (\fun (a: Fin.Fin r) =>
+      \parent.\parent.\parent.Localized[piece := partition.pieces i].Sobolev[k := k].scalar c s a)),
+};
+\import \root.Complex[n := n, r := r].ImageClosure[X := SmoothSections.Point, V := Patches.Point,
+  source := SmoothSections.vectorSpace, ambient := Patches.productSpace, norm := Patches.norm,
+  inner := Patches.inner, complete := CompletePatches.hilbert, map := coordinateMapAtOrder] \as Higher;
+\definition Point: \Set := Higher.Point;
+\definition vectorSpace: Spaces.VectorSpace Point := Higher.vectorSpace;
+\import complex_hilbert.Space[V := Point, space := vectorSpace] \as HigherSpace;
+\definition norm: HigherSpace.Norm := Higher.restrictedNorm;
+\definition inner: linear_algebra.Complex[].InnerProduct[V := Point, space := vectorSpace].InnerProduct := Higher.restrictedInner;
+\definition hilbert: HigherSpace.Hilbert[norm := norm, inner := inner].Complete := Higher.hilbert;
+\definition metric: metric_spaces.MetricSpace[Carrier := Point].Metric := Higher.metric;
+\definition include[s: SmoothSections.Point]: Point := Higher.include s;
+\definition inclusion: Spaces.Linear[V := SmoothSections.Point, W := Point, source := SmoothSections.vectorSpace, target := vectorSpace].Map := Higher.linear;
+\definition dense[x: Point][epsilon: R.Real]: RealOrder.Lt R.zero epsilon ->
+  \exists (s: SmoothSections.Point \where RealOrder.Lt (metric.distance (include s) x) epsilon) := Higher.dense x epsilon;
+\definition coordinate[x: Point][i: Fin.Fin partition.size][a: Fin.Fin r]: OrderModel.Point := (x \of Patches.Point) i a;
+\definition coordinateOnSmooth[s: SmoothSections.Point][i: Fin.Fin partition.size][a: Fin.Fin r]:
+  coordinate (include s) i a = coordinatesAtOrder s i a := \refl(coordinatesAtOrder s i a);
+
+\module ToL2;
+\import ToL2[] \as L2Map;
+\definition injective[s,t: SmoothSections.Point]: include s = include t -> s = t :=
+  \fun (same: _) => degreeZeroInjective s t (eq_reason_in!{{Closure.Point} _
+    "=" _ "by" { sym!{{Closure.Point}} _ _ (L2Map.onSmooth s) }
+    "=" _ "by" { congr!{Point {Closure.Point}} L2Map.value _ _ same }
+    "=" _ "by" { L2Map.onSmooth t }
+  });
+\import Higher.PullbackNorm[injective := injective] \as SmoothNorm;
+\definition smoothNorm: SmoothSpace.Norm := SmoothNorm.norm;
+\definition smoothMetric: metric_spaces.MetricSpace[Carrier := SmoothSections.Point].Metric := SmoothNorm.sourceMetric;
+\definition isometric[s,t: SmoothSections.Point]: metric.distance (include s) (include t) = smoothMetric.distance s t :=
+  SmoothNorm.isometric s t;
+\definition localEnergy[s: SmoothSections.Point][i: Fin.Fin partition.size]: R.Real :=
+  Sums.sum r (\fun (a: Fin.Fin r) => R.mul (L2.normValue (coordinatesAtOrder s i a)) (L2.normValue (coordinatesAtOrder s i a)));
+\definition energy[s: SmoothSections.Point]: R.Real :=
+  Sums.sum partition.size (localEnergy s);
+\definition energyNonnegative[s: SmoothSections.Point]: RealOrder.Le R.zero (energy s) :=
+  Sums.nonnegative partition.size (localEnergy s) (\fun (i: Fin.Fin partition.size) =>
+    Sums.nonnegative r _ (\fun (a: Fin.Fin r) => RealAlgebra.squareNonnegative (L2.normValue (coordinatesAtOrder s i a))));
+\definition lengthSquared[s: SmoothSections.Point]: R.mul (smoothNorm.realNorm.norm s) (smoothNorm.realNorm.norm s) = energy s :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { Patches.normSquare (coordinatesAtOrder s) }
+    "=" _ "by" { Patches.diagonal (coordinatesAtOrder s) }
+    "=" _ "by" { Sums.congruent partition.size _ (localEnergy s) (\fun (i: Fin.Fin partition.size) => CompleteFiber.squareSum (coordinatesAtOrder s i)) }
+  };
+\definition length[s: SmoothSections.Point]: smoothNorm.realNorm.norm s = Root.sqrt (energy s) :=
+  Root.squaresInjective _ _ (smoothNorm.realNorm.nonnegative s) (Root.nonnegative (energy s))
+    (trans!{R.Real} _ _ _ (lengthSquared s) (sym!{R.Real} _ _ (Root.squareOfNonnegative (energy s) (energyNonnegative s))));
+
+\import fourier_schwartz.Euclidean[n := n] \as Jets;
+\import fourier_l2.Euclidean[n := n].Derivatives[] \as Derivatives;
+\import N.Basic[].Prop[] \as Nat;
+\definition smoothDerivative[s: SmoothSections.Point][i: Fin.Fin partition.size][a: Fin.Fin r][d: Jets.Directions]: L2.Space :=
+  \parent.\parent.\parent.Localized[piece := partition.pieces i].Sobolev[k := k].derivative s a d;
+\definition smoothDerivativeBound[s: SmoothSections.Point][i: Fin.Fin partition.size][a: Fin.Fin r][d: Jets.Directions]
+  [degree: Nat.Le (Derivatives.order d) k]: RealOrder.Le (L2.normValue (smoothDerivative s i a d)) (smoothNorm.realNorm.norm s) :=
+  RealOrder.leTrans _ (L2.normValue (coordinatesAtOrder s i a)) _
+    (\parent.\parent.\parent.Localized[piece := partition.pieces i].Sobolev[k := k].derivativeBound s a d degree)
+    (RealOrder.leTrans _ (Fiber.norm.realNorm.norm (coordinatesAtOrder s i)) _
+      (CompleteFiber.coordinateBound (coordinatesAtOrder s i) a) (CompletePatches.coordinateBound (coordinatesAtOrder s) i));

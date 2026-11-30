@@ -1,0 +1,83 @@
+\import complex_hilbert.Space[V := Patches.Point, space := Patches.productSpace] \as AmbientSpace;
+\import functional_analysis.Normed[V := Patches.Point, space := AmbientSpace.realSpace] \as AmbientNormed;
+\import AmbientNormed.Operators[W := Patches.Point, target := AmbientSpace.realSpace,
+  norm := Patches.norm.realNorm, targetNorm := Patches.norm.realNorm] \as RealMaps;
+\import AmbientSpace.Operators[W := Patches.Point, target := Patches.productSpace,
+  norm := Patches.norm, targetNorm := Patches.norm] \as AmbientMaps;
+\import Spaces.Linear[V := Patches.Point, W := Patches.Point, source := Patches.productSpace,
+  target := Patches.productSpace] \as Linear;
+\definition fiberPhysical[x: Fiber.Point][a: Fin.Fin r]: L2.Space := OrderModel.physical (x a);
+\definition physical[x: Patches.Point][i: Fin.Fin partition.size]: Fiber.Point := fiberPhysical (x i);
+\definition linearPhysical: Linear.Map := Linear.Map {
+  apply := physical,
+  preservesAdd := \fun (x,y: Patches.Point) => Patches.ext _ _ (\fun (i: Fin.Fin partition.size) =>
+    Fiber.ext _ _ (\fun (a: Fin.Fin r) => OrderModel.physicalMap.preservesAdd (x i a) (y i a))),
+  preservesScale := \fun (c: C.Complex)(x: Patches.Point) => Patches.ext _ _ (\fun (i: Fin.Fin partition.size) =>
+    Fiber.ext _ _ (\fun (a: Fin.Fin r) => OrderModel.physicalMap.preservesScale c (x i a))),
+};
+\definition compatible[s: SmoothSections.Point]: physical (coordinatesAtOrder s) = coordinates s :=
+  Patches.ext _ _ (\fun (i: Fin.Fin partition.size) => Fiber.ext _ _ (\fun (a: Fin.Fin r) =>
+    \parent.\parent.\parent.\parent.Localized[piece := partition.pieces i].Sobolev[k := k].recovers s a));
+\definition fiberEnergyBound[x: Fiber.Point]: RealOrder.Le (Fiber.energy (fiberPhysical x)) (Fiber.energy x) :=
+  RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (CompleteFiber.squareSum (fiberPhysical x)))
+    (sym!{R.Real} _ _ (CompleteFiber.squareSum x))
+    (Sums.comparison r
+      (\fun (a: Fin.Fin r) => R.mul (CompleteFiber.coordinateLength (fiberPhysical x) a) (CompleteFiber.coordinateLength (fiberPhysical x) a))
+      (\fun (a: Fin.Fin r) => R.mul (CompleteFiber.coordinateLength x a) (CompleteFiber.coordinateLength x a))
+      (\fun (a: Fin.Fin r) => Root.squareMonotone _ _ (L2Geometry.nonnegative (fiberPhysical x a))
+        (L2Geometry.nonnegative (x a)) (OrderModel.physicalBound (x a))));
+\definition totalEnergyBound[x: Patches.Point]: RealOrder.Le (Patches.energy (physical x)) (Patches.energy x) :=
+  RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (Patches.diagonal (physical x))) (sym!{R.Real} _ _ (Patches.diagonal x))
+    (Sums.comparison partition.size (\fun (i: Fin.Fin partition.size) => Fiber.energy (physical x i))
+      (\fun (i: Fin.Fin partition.size) => Fiber.energy (x i)) (\fun (i: Fin.Fin partition.size) => fiberEnergyBound (x i)));
+\definition contractive[x: Patches.Point]: RealOrder.Le (Patches.norm.realNorm.norm (physical x)) (Patches.norm.realNorm.norm x) :=
+  Order.leOfNotLtReverse _ _ (\fun (less: _) => RealOrder.ltNotLeReverse _ _
+    (Root.squareStrict (Patches.norm.realNorm.norm x) (Patches.norm.realNorm.norm (physical x)) (Patches.norm.realNorm.nonnegative x) less)
+    (RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (Patches.normSquare (physical x))) (sym!{R.Real} _ _ (Patches.normSquare x)) (totalEnergyBound x)));
+\definition ambientDistance[x,y: Patches.Point]:
+  RealOrder.Le (CompletePatches.metric.distance (physical x) (physical y)) (CompletePatches.metric.distance x y) :=
+  RealOrder.leReplaceRight _ _ _ (Laws.fieldMulOneLeft (CompletePatches.metric.distance x y))
+    (RealMaps.distanceBound (AmbientMaps.realMap linearPhysical) R.one
+      (RealMaps.Bound[AmbientMaps.realMap linearPhysical, R.one] {
+        nonnegative := Laws.oneNonnegative,
+        estimate := \fun (z: Patches.Point) => RealOrder.leReplaceRight _ _ _
+          (sym!{R.Real} _ _ (Laws.fieldMulOneLeft (Patches.norm.realNorm.norm z))) (contractive z),
+      }) x y);
+\definition approachable[x: Point]: Closure.Near (physical x) :=
+  \fun (epsilon: R.Real)(positive: _) => \block {
+    \takefrom s: \Cast[SmoothSections.Point] ({ s: SmoothSections.Point \where RealOrder.Lt (metric.distance (include s) x) epsilon }) \by dense x epsilon positive \then
+    \let near: RealOrder.Lt (metric.distance (include s) x) epsilon :=
+      \bysub(SmoothSections.Point, { s: SmoothSections.Point \where RealOrder.Lt (metric.distance (include s) x) epsilon }, s) \then
+    \return Logic.existsIntro[SmoothSections.Point, { t: SmoothSections.Point \where
+      RealOrder.Lt (Closure.distance (coordinates t) (physical x)) epsilon }] s
+      (RealOrder.ltReplaceLeft _ _ _ (congr!{Patches.Point R.Real} (\fun (z: Patches.Point) => Closure.distance z (physical x)) _ _ (compatible s))
+        (RealOrder.leLtTrans _ _ _ (ambientDistance (coordinatesAtOrder s) x) near))
+  };
+\definition value[x: Point]: Closure.Point := \into[Patches.Point](physical x, Closure.carrier) \by { approachable x };
+\import Spaces.Linear[V := Point, W := Closure.Point, source := vectorSpace, target := Closure.vectorSpace] \as ToBase;
+\definition linear: ToBase.Map := ToBase.Map {
+  apply := value,
+  preservesAdd := \fun (x,y: Point) => linearPhysical.preservesAdd x y,
+  preservesScale := \fun (c: C.Complex)(x: Point) => linearPhysical.preservesScale c x,
+};
+\definition onSmooth[s: SmoothSections.Point]: value (include s) = Closure.include s := compatible s;
+\definition decreasesNorm[x: Point]:
+  RealOrder.Le (Closure.restrictedNorm.realNorm.norm (value x)) (norm.realNorm.norm x) := contractive x;
+\definition injective[x,y: Point]: value x = value y -> x = y :=
+  \fun (same: _) => Patches.ext x y (\fun (i: Fin.Fin partition.size) => Fiber.ext _ _
+    (\fun (a: Fin.Fin r) => OrderModel.physicalInjective _ _
+      (congr!{{Closure.Point} {L2.Space}} (\fun (z: Closure.Point) => (z \of Patches.Point) i a) _ _ same)));
+\import HigherSpace.Operators[W := Closure.Point, target := Closure.vectorSpace,
+  norm := norm, targetNorm := Closure.restrictedNorm] \as Operators;
+\definition bounded: Operators.Map := \into[ToBase.Map](linear, Operators.Map) \by {
+  Logic.existsIntro[R.Real, { c: R.Real \where Operators.Bound[linear, c] }] R.one (Operators.Bound[linear, R.one] {
+    nonnegative := Laws.oneNonnegative,
+    estimate := \fun (x: Point) => RealOrder.leReplaceRight _ _ _
+      (sym!{R.Real} _ _ (Laws.fieldMulOneLeft (norm.realNorm.norm x))) (decreasesNorm x),
+  })
+};
+\import topology.Continuity[A := Point, B := Closure.Point] \as Topology;
+\import metric_spaces.MetricSpace[Carrier := Point].Topology[] \as SourceTopology;
+\import metric_spaces.MetricSpace[Carrier := Closure.Point].Topology[] \as TargetTopology;
+\definition continuous: Topology.Continuous (SourceTopology.topology metric)
+  (TargetTopology.topology Closure.metric) value := Operators.Continuous[].continuous bounded;
