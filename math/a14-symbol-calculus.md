@@ -16,4 +16,10 @@
 
 Finite scalar polynomial-frequency symbols on a Euclidean open set are represented by lists of smooth complex coefficients and real frequency polynomials. To compose two lists, apply the left polynomial to the right list one coordinate at a time. Each occurrence of (D_j=-i\partial_{x_j}) differentiates either the coefficient or the remaining input, which adds one frequency factor in the latter term. Order of composition is preserved.
 
-The resulting list acts exactly as the composition on smooth functions and on complex A08 compact tests. A13 certifies its symbol and identifies its quantization with the differential test output. The composed symbol has order at most the sum of the input orders. This finite case is exact. General asymptotic composition and adjoints, changes of coordinates and bundle frames, and manifold symbol gluing remain open in A14.
+The resulting list acts exactly as the composition on smooth functions and on complex A08 compact tests. A13 certifies its symbol and identifies its quantization with the differential test output. The composed symbol has order at most the sum of the input orders. This finite composition has no remainder.
+
+The finite formal adjoint conjugates each smooth coefficient and applies the corresponding polynomial differential factors in reverse order. Expanding by the product rule puts the result back in the same finite polynomial form. Its symbol is certified at the input order, and its A13 quantization equals its complex A08 test output.
+
+For compact complex tests, the Hermitian pairing is the integral of the first test times the conjugate of the second. The real and imaginary parts are given by the four integrals of real component products. The A08 derivative and integration-by-parts laws move each coordinate operator across this pairing, and multiplication moves across with the conjugate coefficient. The finite expansion therefore satisfies the actual identity $\langle Au,v\rangle=\langle u,A^*v\rangle$.
+
+General asymptotic composition and adjoint expansions, changes of coordinates and bundle frames, and manifold symbol gluing remain open in A14.
