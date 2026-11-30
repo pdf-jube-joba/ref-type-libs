@@ -1,0 +1,55 @@
+\import Open.Smooth[] \as Jets;
+\import std.Logic[].Proposition[] \as Logic;
+\import N.Basic[].Prop[] \as Nat;
+\import \parent.MatrixLaws[] \as Matrices;
+\definition Word: \Set := Jets.Directions;
+\definition length[w: Word]: N.Nat^ := Jets.order w;
+\definition differentiateWord: Word -> Vector -> Vector :=
+  \induction (w: Word) \return Vector -> Vector \with {
+    | nil: \fun (u: Vector) => u
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: Vector -> Vector)(u: Vector) => differential i (prior u)
+  };
+\definition differentiateMatrix: Word -> Matrix -> Matrix :=
+  \induction (w: Word) \return Matrix -> Matrix \with {
+    | nil: \fun (G: Matrix) => G
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: Matrix -> Matrix)(G: Matrix) => matrixDifferential i (prior G)
+  };
+\structure Term: \Set := {
+  matrix: Matrix,
+  word: Word,
+};
+\definition Expansion: \Set := Lists.List[Term];
+\definition termAction[t: Term][u: Vector][a: Index]: Local.Function := apply t.matrix (differentiateWord t.word u) a;
+\definition action[u: Vector]: Expansion -> Vector :=
+  \induction (p: Expansion) \return Vector \with {
+    | nil: \fun (a: Index) => Local.zero
+    | cons: \fun (t: Term)(tail: Expansion)(prior: Vector)(a: Index) => Local.add (termAction t u a) (prior a)
+  };
+\definition hitMatrix[i: Coordinate][t: Term]: Term := Term { matrix := matrixDifferential i t.matrix, word := t.word };
+\definition hitInput[i: Coordinate][t: Term]: Term := Term { matrix := t.matrix, word := Lists.List[Coordinate]::cons i t.word };
+\definition differentiate[i: Coordinate]: Expansion -> Expansion :=
+  \induction (p: Expansion) \return Expansion \with {
+    | nil: Lists.List[Term]::nil
+    | cons: \fun (t: Term)(tail: Expansion)(prior: Expansion) =>
+      Lists.List[Term]::cons (hitMatrix i t) (Lists.List[Term]::cons (hitInput i t) prior)
+  };
+\definition corrections[G: Matrix]: Word -> Expansion :=
+  \induction (w: Word) \return Expansion \with {
+    | nil: Lists.List[Term]::nil
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: Expansion) =>
+      Lists.List[Term]::cons (Term { matrix := matrixDifferential i G, word := tail }) (differentiate i prior)
+  };
+\definition weight[H,A: Matrix][t: Term]: Term := Term { matrix := product H (product A t.matrix), word := t.word };
+\definition leading[g: Frame][t: Term]: Term := Term { matrix := product g.toNew (product t.matrix g.toOld), word := t.word };
+\definition lower[g: Frame][t: Term]: Expansion :=
+  Lists.map Term Term (weight g.toNew t.matrix) (corrections g.toOld t.word);
+\definition changeTerm[g: Frame][t: Term]: Expansion := Lists.List[Term]::cons (leading g t) (lower g t);
+\definition change[g: Frame]: Expansion -> Expansion :=
+  \induction (p: Expansion) \return Expansion \with {
+    | nil: Lists.List[Term]::nil
+    | cons: \fun (t: Term)(tail: Expansion)(prior: Expansion) => Lists.append Term (changeTerm g t) prior
+  };
+\module Algebra;
+\module Leibniz;
+\module Bounds;
+\module CompactTests;
