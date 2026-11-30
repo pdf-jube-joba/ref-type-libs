@@ -99,10 +99,15 @@ The certificate proves the projector sum, containment, and pairwise
 orthogonality. The real projective calibration proves that the
 coordinate embeddings preserve the mod-two Euler classes of the lines.
 
-`CommonFlags.Over.Whitney.formula` uses the finite convolution of the
-two elementary series on the common model. Naturality and pullback of
-the convolution identify the two sides as pullbacks from the original
-base. Injectivity gives
+`BlockSplit.Over.With.Whitney.formula` proves the all-degree formula for
+two ordered split bundles. The common model, its injectivity, the
+block-sum splitting, and naturality of the three classes have also
+passed scoped checks.
+
+The common-model equality and `CommonFlags.Over.Whitney.formula` remain
+pending verification. Their proof uses split convolution on the common
+model, identifies both sides as pullbacks from the original base, and
+applies injectivity to obtain
 \[
   w_j(E\oplus F)=\sum_{i=0}^{j} w_i(E)\smile w_{j-i}(F)
   \quad\text{in }H^j(X;\mathbb F_2)
