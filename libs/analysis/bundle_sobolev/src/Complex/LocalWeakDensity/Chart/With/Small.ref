@@ -1,0 +1,79 @@
+\definition index[k: N.Nat^]: N.Nat^ := NatOrder.commonBound start k;
+\definition small[k: N.Nat^]: RealOrder.Lt (Convolution.approximateIdentity.sequence (index k)).radius buffer.radius :=
+  (\bysub(N.Nat^, Start buffer, start)) (index k) (NatOrder.leftLeCommonBound start k);
+\definition tailLimit[s: N.Nat^ -> F.Space][x: F.Space][limit: RealSequences.Converges Norm.metric s x]:
+  RealSequences.Converges Norm.metric (\fun (k: N.Nat^) => s (index k)) x :=
+  \fun (epsilon: R.Real)(positive: _) => \block {
+    \takefrom m: \Cast[N.Nat^] ({ m: N.Nat^ \where RealSequences.LimitControl Norm.metric s x epsilon m }) \by limit epsilon positive \then
+    \let close: RealSequences.LimitControl Norm.metric s x epsilon m :=
+      \bysub(N.Nat^, { m: N.Nat^ \where RealSequences.LimitControl Norm.metric s x epsilon m }, m) \then
+    \return Logic.existsIntro[N.Nat^, { m: N.Nat^ \where RealSequences.LimitControl Norm.metric
+      (\fun (k: N.Nat^) => s (index k)) x epsilon m }] m
+      (\fun (k: N.Nat^)(later: _) => close (index k) (Nat.leTrans m k (index k) later (NatOrder.rightLeCommonBound start k)))
+  };
+\definition reaches[x,y: EPoint]: Coordinates.addPoint y (EuclideanMeasure.subPoint x y) = x :=
+  \axiom:funext(Coordinates.addPoint y (EuclideanMeasure.subPoint x y), x, \fun (i: Fin.Fin n) => trans!{R.Real} _ _ _
+    (Laws.addComm (y i) (R.sub (x i) (y i))) (R.Distance[].subAddCancel (x i) (y i)));
+\definition kernelOff[k: N.Nat^][x,y: EPoint][away: Logic.Not (PointSets.Member enlarged x)][inK: PointSets.Member K y]:
+  (Convolution.approximateIdentity.sequence (index k)).function (EuclideanMeasure.subPoint x y) = R.zero := \block {
+  \let rho: Convolution.Kernel := Convolution.approximateIdentity.sequence (index k) \then
+  \let z: EPoint := EuclideanMeasure.subPoint x y \then
+  \return Order.byContradiction (rho.function z = R.zero) (\fun (nonzero: _) => away
+    (\idelim Coordinates.addPoint y z = x \with p: EPoint => PointSets.Member enlarged p \by {
+      base: buffer.within y z inK (RealOrder.leLtTrans _ _ _
+        (rho.radiusBound z (Support.nonzeroInSupport Ambient.topology rho.function z nonzero)) (small k)),
+      equality: reaches x y
+    }))
+};
+\definition zeroOff[f: F.Representatives][support: VanishesOff K f][k: N.Nat^][x: EPoint][away: Logic.Not (PointSets.Member enlarged x)]:
+  convolved f (index k) x = R.zero := \block {
+  \let rho: Convolution.Kernel := Convolution.approximateIdentity.sequence (index k) \then
+  \return trans!{R.Real} _ _ _
+    (Null.integralAlmost (Convolution.section f rho x) Zero.representative
+      (AE.nullSubset _ ({ y: EPoint \where Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (f y = R.zero)] })
+        (\fun (y: EPoint)(different: Logic.Not (R.mul (f y) (rho.function (EuclideanMeasure.subPoint x y)) = R.zero)) =>
+          Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (f y = R.zero)]::#
+            (\fun (inK: _) => different (trans!{R.Real} _ _ _
+              (congr!{R.Real R.Real} (R.mul (f y)) _ _ (kernelOff k x y away inK))
+              (Laws.fieldMulZeroRight (f y))))
+            (\fun (zero: _) => different (trans!{R.Real} _ _ _
+              (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (rho.function (EuclideanMeasure.subPoint x y))) _ _ zero)
+              (Laws.fieldMulZeroLeft (rho.function (EuclideanMeasure.subPoint x y))))))
+        support))
+    Zero.integralZero
+};
+\definition supportBound[f: F.Representatives][support: VanishesOff K f][k: N.Nat^]:
+  PointSets.Subset (ScalarSupport.support (convolved f (index k))) enlarged :=
+  Support.supportWithinClosed Ambient.topology (convolved f (index k)) enlarged
+    (Support.supportClosed Ambient.topology cutoff) (zeroOff f support k);
+\definition smooth[f: F.Representatives][support: VanishesOff K f][k: N.Nat^]: Dist.Test :=
+  \into[EPoint -> R.Real](convolved f (index k), Dist.Test) \by {
+    Euclidean.SmoothCompactLaws[convolved f (index k)] {
+      smooth := Convolution.smooth f (Convolution.approximateIdentity.sequence (index k)),
+      compact := Support.compactSupportWithin Ambient.topology (convolved f (index k)) enlarged enlargedCompact (supportBound f support k),
+    }
+  };
+\definition valueClass[f: F.Representatives][support: VanishesOff K f][k: N.Nat^]:
+  F.ofFunction (CompactL2.smoothRepresentative (smooth f support k)) = F.ofFunction (convolved f (index k)) :=
+  F.classPointwise (CompactL2.smoothRepresentative (smooth f support k)) (convolved f (index k))
+    (\fun (y: EPoint) => \refl(convolved f (index k) y));
+\definition smoothLimit[f: F.Representatives][support: VanishesOff K f]:
+  RealSequences.Converges Norm.metric (\fun (k: N.Nat^) => F.ofFunction (CompactL2.smoothRepresentative (smooth f support k))) (F.ofFunction f) :=
+  \idelim (\fun (k: N.Nat^) => F.ofFunction (convolved f (index k))) =
+    (\fun (k: N.Nat^) => F.ofFunction (CompactL2.smoothRepresentative (smooth f support k))) \with s: (N.Nat^ -> F.Space) =>
+      RealSequences.Converges Norm.metric s (F.ofFunction f) \by {
+    base: tailLimit (\fun (k: N.Nat^) => F.ofFunction (convolved f k)) (F.ofFunction f) (convolvedLimit f),
+    equality: \axiom:funext((\fun (k: N.Nat^) => F.ofFunction (convolved f (index k))),
+      (\fun (k: N.Nat^) => F.ofFunction (CompactL2.smoothRepresentative (smooth f support k))),
+      \fun (k: N.Nat^) => sym!{F.Space} _ _ (valueClass f support k))
+  };
+\module RealData(f: F.Representatives, g: Fin.Fin n -> F.Representatives, support: VanishesOff K f,
+  outsideChart: \forall (i: Fin.Fin n) -> VanishesOff U.points (g i), weak: \forall (i: Fin.Fin n) -> WeakOn U f (g i) i);
+\module ComplexData(f: L2.Representatives, g: Fin.Fin n -> L2.Representatives, support: ComplexVanishesOff K f,
+  outsideChart: \forall (i: Fin.Fin n) -> ComplexVanishesOff U.points (g i), weak: \forall (i: Fin.Fin n) -> ComplexWeakOn U f (g i) i);
+
+\import \root.Complex[n := n, r := r].LocalWeakDensity[].JetDensity[] \as Jets;
+\module RealJets(k: N.Nat^, v: Jets.Indices k -> F.Representatives,
+  support: VanishesOff K (v (Jets.root k)), law: Jets.RealData[k,U,v]);
+\module ComplexJets(k: N.Nat^, v: Jets.Indices k -> L2.Representatives,
+  support: ComplexVanishesOff K (v (Jets.root k)), law: Jets.ComplexData[k,U,v]);

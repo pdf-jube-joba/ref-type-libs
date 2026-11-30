@@ -1,0 +1,89 @@
+\import \parent.\parent.\parent.PrismParameters[upper := upper] \as Parameters;
+\import calculus.Maps[n := two, m := One.dimension] \as TimeMaps;
+\import TimeMaps.Preimage[U := Open.whole, W := LineOpen.whole, V := V, f := Parameters.timeMap] \as Time;
+\import TimeMaps.Composition[U := Time.domain, V := V, f := Time.map].After[l := m, W := chart.image, g := f] \as Curve;
+\import TargetOpen.Whole[] \as TargetWhole;
+\import Open.Smooth[].Operations[] \as Smooth;
+\import Open.Restriction[] \as Restrict;
+\import Open.Whole[] \as PlaneWhole;
+\import algebraic_topology.Interval[] \as ParameterInterval;
+\definition ambient[x: Open.Carrier Time.domain]: TargetOpen.Carrier TargetOpen.whole :=
+  TargetWhole.point (blend base (Curve.compose.apply x) (Parameters.radius x));
+\definition data: TriangleMaps.Data[Time.domain, TargetOpen.whole] :=
+  TriangleMaps.Data[Time.domain, TargetOpen.whole] { apply := ambient };
+\definition baseCoordinate[i: Fin.Fin m][x: Open.Carrier Time.domain]: Real.Real := base i;
+\definition curveCoordinate[i: Fin.Fin m][x: Open.Carrier Time.domain]: Real.Real := Curve.compose.apply x i;
+\definition regular[i: Fin.Fin m]: Open.Smooth[].SmoothOn Time.domain (\fun (x: Open.Carrier Time.domain) => ambient x i) :=
+  Smooth.addSmooth Time.domain (baseCoordinate i)
+    (\fun (x: Open.Carrier Time.domain) => Real.mul (Parameters.radius x) (Real.sub (curveCoordinate i x) (baseCoordinate i x)))
+    (Smooth.constantSmooth Time.domain (base i))
+    (Smooth.mulSmooth Time.domain (\fun (x: Open.Carrier Time.domain) => Parameters.radius x)
+      (\fun (x: Open.Carrier Time.domain) => Real.sub (curveCoordinate i x) (baseCoordinate i x))
+      (Restrict.localSmooth Time.domain Open.whole Time.included (\fun (x: Open.Carrier Open.whole) => Parameters.radius x) Parameters.radiusSmooth)
+      (Smooth.subSmooth Time.domain (curveCoordinate i) (baseCoordinate i) (Curve.compose.smooth i) (Smooth.constantSmooth Time.domain (base i))));
+\definition map: TriangleMaps.Map Time.domain TargetOpen.whole :=
+  \into[TriangleMaps.Data[Time.domain, TargetOpen.whole]](data, TriangleMaps.Map Time.domain TargetOpen.whole) \by {
+    TriangleMaps.Laws[Time.domain, TargetOpen.whole, data] { smooth := regular }
+  };
+\import TriangleMaps.Preimage[U := Time.domain, W := TargetOpen.whole, V := chart.image, f := map] \as Restriction;
+\definition angle[x: E.Point][member: Sets.Member Triangle.points x]: ParameterInterval.Carrier :=
+  \into[Real.Real](Parameters.along x, RealLine.ClosedInterval Real.zero Real.one) \by { Parameters.alongBounds x member };
+\definition timeInDomain[x: E.Point][member: Sets.Member Triangle.points x]: Sets.Member Time.domain.points x :=
+  \block {
+    \let t: Barycentric.Carrier One.dimension := UnitEdge.embedding (angle x member) \then
+    \let k: Axis.Point := Line.point (Parameters.along x) \then
+    \let same: Edge.project t = k :=
+      trans!{Axis.Point} _ _ _ (sym!{Axis.Point} _ _ (Line.pointScalar (Edge.project t)))
+        (congr!{Real.Real Axis.Point} Line.point _ _ (UnitEdge.projectionEmbedding (angle x member))) \then
+    \let inV: AxisSets.Member V.points (Edge.project t) :=
+      within (Edge.project t) (Edge.member (Edge.project t) (Edge.projectNonnegative t) (Edge.projectBound t)) \then
+    \return Time.intro (PlaneWhole.point x)
+      (\idelim Edge.project t = k \with y: Axis.Point => AxisSets.Member V.points y \by { base: inV, equality: same })
+  };
+\definition timeDomain[x: E.Point][member: Sets.Member Triangle.points x]: Open.Carrier Time.domain :=
+  \into[E.Point](x, Time.domain.points) \by { timeInDomain x member };
+\import boundary_manifolds.Refinement[A := Axis.Point] \as TimeEquality;
+\definition angleAgrees[x: E.Point][member: Sets.Member Triangle.points x]:
+    Time.map.apply (timeDomain x member) = AtlasEdges.parameter V within (UnitEdge.embedding (angle x member)) :=
+  TimeEquality.equality V.points (Time.map.apply (timeDomain x member))
+    (AtlasEdges.parameter V within (UnitEdge.embedding (angle x member)))
+    (trans!{Axis.Point} _ _ _
+      (congr!{Real.Real Axis.Point} Line.point _ _ (sym!{Real.Real} _ _ (UnitEdge.projectionEmbedding (angle x member))))
+      (Line.pointScalar (Edge.project (UnitEdge.embedding (angle x member)))));
+\definition inChart[x: E.Point][member: Sets.Member Triangle.points x]: Sets.Member Restriction.domain.points x :=
+  \block {
+    \let y: Open.Carrier Time.domain := timeDomain x member \then
+    \let t: Barycentric.Carrier One.dimension := UnitEdge.embedding (angle x member) \then
+    \let at: Coordinate := path t \then
+    \let radius: Logic.And[R.Le Real.zero (Parameters.radius x), R.Le (Parameters.radius x) Real.one] :=
+      Parameters.radiusBounds x member \then
+    \let same: blend base at (Parameters.radius x) = (ambient y \of Coordinates.Point) :=
+      congr!{{TargetOpen.Carrier chart.image} {Coordinates.Point}} (\fun (q: TargetOpen.Carrier chart.image) => blend base q (Parameters.radius x))
+        _ _ (congr!{{LineOpen.Carrier V} {TargetOpen.Carrier chart.image}} f.apply _ _
+          (sym!{{LineOpen.Carrier V}} _ _ (angleAgrees x member))) \then
+    \return Restriction.intro y
+      (\idelim blend base at (Parameters.radius x) = (ambient y \of Coordinates.Point)
+        \with q: Coordinates.Point => \In[Coordinates.Point] chart.image.points q \by {
+          base: included (blend base at (Parameters.radius x)) (convex base at (Parameters.radius x) radius.left radius.right),
+          equality: same
+        })
+  };
+\import \parent.\parent.TriangleOf[V := Restriction.domain, within := inChart, map := Restriction.map] \as TriangleOf;
+\definition simplex: SmoothTriangle := TriangleOf.simplex;
+\definition coordinate[t: Barycentric.Carrier two]: TargetOpen.Carrier chart.image :=
+  Restriction.map.apply (TriangleOf.parameter t);
+\definition onPoint[t: Barycentric.Carrier two]: simplex t = (Charts.point chart (coordinate t) \of M.Point) := TriangleOf.onPoint t;
+\definition pointAt[t: Barycentric.Carrier two][b: Barycentric.Carrier One.dimension]
+    [agrees: Parameters.along (Triangle.project t) = (UnitEdge.projection b \of Real.Real)]:
+    (coordinate t \of Coordinates.Point) = blend base (path b) (Parameters.radius (Triangle.project t)) :=
+  congr!{{TargetOpen.Carrier chart.image} {Coordinates.Point}}
+    (\fun (q: TargetOpen.Carrier chart.image) => blend base q (Parameters.radius (Triangle.project t))) _ _
+    (congr!{{LineOpen.Carrier V} {TargetOpen.Carrier chart.image}} f.apply _ _
+      (TimeEquality.equality V.points (Time.map.apply (Restriction.input (TriangleOf.parameter t))) (AtlasEdges.parameter V within b)
+        (trans!{Axis.Point} _ _ _ (congr!{Real.Real Axis.Point} Line.point _ _ agrees) (Line.pointScalar (Edge.project b)))));
+\definition atZero[t: Barycentric.Carrier two][isZero: Parameters.radius (Triangle.project t) = Real.zero]:
+    (coordinate t \of Coordinates.Point) = (base \of Coordinates.Point) :=
+  trans!{{Coordinates.Point}} _ _ _
+    (congr!{Real.Real {Coordinates.Point}}
+      (\fun (s: Real.Real) => blend base (Curve.compose.apply (Restriction.input (TriangleOf.parameter t))) s) _ _ isZero)
+    (blendStart base (Curve.compose.apply (Restriction.input (TriangleOf.parameter t))));

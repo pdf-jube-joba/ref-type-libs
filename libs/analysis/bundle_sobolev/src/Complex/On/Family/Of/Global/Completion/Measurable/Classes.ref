@@ -1,0 +1,107 @@
+\import std.Logic[].Relation[] \as Relations;
+\definition equivalent: Relations.Equivalence[SectionsL2, AlmostEqual] := Relations.Equivalence[SectionsL2, AlmostEqual] {
+  refl := \fun (s: SectionsL2) => equalOfTuple s s (\refl(tuple s)),
+  sym := \fun (s,t: SectionsL2)(equal: AlmostEqual s t) => equalOfTuple t s (sym!{Patches.Point} _ _ (tupleOfEqual s t equal)),
+  trans := \fun (s,t,u: SectionsL2)(left: AlmostEqual s t)(right: AlmostEqual t u) =>
+    equalOfTuple s u (trans!{Patches.Point} _ _ _ (tupleOfEqual s t left) (tupleOfEqual t u right)),
+};
+\import std.Set[].Quotient[A := SectionsL2, Equivalent := AlmostEqual] \as Quotient;
+\definition SectionClasses: \Set := Quotient.Carrier;
+\definition class[s: SectionsL2]: SectionClasses := Quotient.class s;
+\definition preserves[s,t: SectionsL2][equal: class s = class t]: toCompletion s = toCompletion t :=
+  tupleOfEqual s t (Quotient.equivalentOfClassEq equivalent s t equal);
+\definition reflects[s,t: SectionsL2][equal: toCompletion s = toCompletion t]: class s = class t :=
+  Quotient.classOfEq equivalent s t (equalOfTuple s t equal);
+
+\definition Witness[c: SectionClasses][x: Point]: \Set :=
+  \Cast[SectionsL2] ({ s: SectionsL2 \where Logic.And[class s = c, toCompletion s = x] });
+\definition witness[c: SectionClasses][s: Quotient.Representative c]: Witness c (toCompletion s) :=
+  \into[SectionsL2](s, Witness c (toCompletion s)) \by {
+    Logic.And[_, _]::# (sym!{SectionClasses} c (class s) (Quotient.represents c s)) (\refl(toCompletion s))
+  };
+\definition law[c: SectionClasses][x: Point][s: Witness c x]: Logic.And[class s = c, toCompletion s = x] :=
+  \bysub(SectionsL2, Witness c x, s);
+\definition Realized[c: SectionClasses][x: Point]: \Prop := \exists Witness c x;
+\definition Image[c: SectionClasses]: \Set := \Cast[Point] ({ x: Point \where Realized c x });
+\definition existsImage[c: SectionClasses]: \exists Image c := \block {
+  \takefrom s: Quotient.Representative c \by Quotient.classProperty c \then
+  \return \exact(\into[Point](toCompletion s, Image c) \by { \exact(witness c s, Witness c (toCompletion s)) }, Image c)
+};
+\definition imageLaw[c: SectionClasses][x: Image c]: Realized c x := \bysub(Point, Image c, x);
+\definition imageUnique[c: SectionClasses][x,y: Image c]: x = y := \block {
+  \takefrom s: Witness c x \by imageLaw c x \then
+  \takefrom t: Witness c y \by imageLaw c y \then
+  \let left: Logic.And[class s = c, toCompletion s = x] := law c x s \then
+  \let right: Logic.And[class t = c, toCompletion t = y] := law c y t \then
+  \return eq_reason_in!{Point x
+    "=" _ "by" { sym!{Point} _ _ left.right }
+    "=" _ "by" { preserves s t (trans!{SectionClasses} _ _ _ left.left (sym!{SectionClasses} _ _ right.left)) }
+    "=" y "by" { right.right }
+  }
+};
+\definition ofClass[c: SectionClasses]: Image c := \choice Image c \by { existence: existsImage c, uniqueness: imageUnique c };
+\definition onRepresentative[s: SectionsL2]: ofClass (class s) = toCompletion s :=
+  imageUnique (class s) (ofClass (class s))
+    (\into[Point](toCompletion s, Image (class s)) \by { \exact(
+      \into[SectionsL2](s, Witness (class s) (toCompletion s)) \by { Logic.And[_, _]::# (\refl(class s)) (\refl(toCompletion s)) },
+      Witness (class s) (toCompletion s)) });
+
+\definition Preimage[x: Point]: \Set := \Cast[SectionClasses] ({ c: SectionClasses \where Realized c x });
+\definition preimageLaw[x: Point][c: Preimage x]: Realized c x := \bysub(SectionClasses, Preimage x, c);
+\definition existsPreimage[x: Point]: \exists Preimage x := \block {
+  \takefrom s: \Cast[SectionsL2] ({ s: SectionsL2 \where toCompletion s = x }) \by realizes x \then
+  \let known: toCompletion s = x := \bysub(SectionsL2, { s: SectionsL2 \where toCompletion s = x }, s) \then
+  \return \exact(\into[SectionClasses](class s, Preimage x) \by { \exact(
+    \into[SectionsL2](s, Witness (class s) x) \by { Logic.And[_, _]::# (\refl(class s)) known }, Witness (class s) x)
+  }, Preimage x)
+};
+\definition preimageUnique[x: Point][c,d: Preimage x]: c = d := \block {
+  \takefrom s: Witness c x \by preimageLaw x c \then
+  \takefrom t: Witness d x \by preimageLaw x d \then
+  \let left: Logic.And[class s = c, toCompletion s = x] := law c x s \then
+  \let right: Logic.And[class t = d, toCompletion t = x] := law d x t \then
+  \return eq_reason_in!{SectionClasses c
+    "=" _ "by" { sym!{SectionClasses} _ _ left.left }
+    "=" _ "by" { reflects s t (trans!{Point} _ _ _ left.right (sym!{Point} _ _ right.right)) }
+    "=" d "by" { right.left }
+  }
+};
+\definition ofCompletion[x: Point]: Preimage x :=
+  \choice Preimage x \by { existence: existsPreimage x, uniqueness: preimageUnique x };
+\definition inverseOnCompletion[x: Point]: ofClass (ofCompletion x) = x :=
+  imageUnique (ofCompletion x) (ofClass (ofCompletion x))
+    (\into[Point](x, Image (ofCompletion x)) \by { preimageLaw x (ofCompletion x) });
+\definition inverseOnClasses[c: SectionClasses]: ofCompletion (ofClass c) = c :=
+  preimageUnique (ofClass c) (ofCompletion (ofClass c))
+    (\into[SectionClasses](c, Preimage (ofClass c)) \by { imageLaw c (ofClass c) });
+\definition smoothClass[s: SmoothSections.Point]: ofCompletion (include s) = class (smooth s) :=
+  preimageUnique (include s) (ofCompletion (include s))
+    (\into[SectionClasses](class (smooth s), Preimage (include s)) \by {
+      \exact(\into[SectionsL2](smooth s, Witness (class (smooth s)) (include s)) \by {
+        Logic.And[_, _]::# (\refl(class (smooth s))) (smoothCompletion s)
+      }, Witness (class (smooth s)) (include s))
+    });
+\definition classLength[c: SectionClasses]: R.Real := norm.realNorm.norm (ofClass c);
+\definition representativeLength[s: SectionsL2]: classLength (class s) = length s :=
+  trans!{R.Real} _ _ _ (congr!{Point R.Real} norm.realNorm.norm _ _ (onRepresentative s)) (matchingLength s);
+\definition isometry[x: Point]: classLength (ofCompletion x) = norm.realNorm.norm x :=
+  congr!{Point R.Real} norm.realNorm.norm _ _ (inverseOnCompletion x);
+\definition reconstructedClass[choices: Model.Choices][x: Point][f: RepresentativesOf x]:
+  ofCompletion x = class \parent.FromCompletion[choices := choices, x := x, f := f].section := \block {
+  \let s: SectionsL2 := \parent.FromCompletion[choices := choices, x := x, f := f].section \then
+  \let correct: toCompletion s = x := \parent.FromCompletion[choices := choices, x := x, f := f].roundTrip \then
+  \return preimageUnique x (ofCompletion x) (\into[SectionClasses](class s, Preimage x) \by {
+    \exact(\into[SectionsL2](s, Witness (class s) x) \by { Logic.And[_, _]::# (\refl(class s)) correct },
+      Witness (class s) x)
+  })
+};
+\definition distance[c,d: SectionClasses]: R.Real := metric.distance (ofClass c) (ofClass d);
+\definition representativeDistance[s,t: SectionsL2]:
+  distance (class s) (class t) = CompletePatches.metric.distance (tuple s) (tuple t) := \block {
+  \let pair: metric_spaces.MetricSpace[Carrier := Point].Metric := metric \then
+  \let switch: distance (class s) (class t) = pair.distance (toCompletion s) (toCompletion t) :=
+    congr!{Point Point R.Real} pair.distance _ _ _ _ (onRepresentative s) (onRepresentative t) \then
+  \return switch
+};
+\definition distanceIsometry[x,y: Point]: distance (ofCompletion x) (ofCompletion y) = metric.distance x y :=
+  congr!{Point Point R.Real} metric.distance _ _ _ _ (inverseOnCompletion x) (inverseOnCompletion y);

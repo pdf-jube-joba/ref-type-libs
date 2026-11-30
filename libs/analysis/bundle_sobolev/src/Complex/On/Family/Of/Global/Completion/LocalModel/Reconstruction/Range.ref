@@ -1,0 +1,79 @@
+\import functional_analysis.Metric[Carrier := Patches.Point] \as AmbientSequences;
+\definition smoothSum: \forall (m: N.Nat^) -> (Fin.Fin m -> SmoothSections.Point) -> SmoothSections.Point :=
+  \induction (m: N.Nat^) \return (Fin.Fin m -> SmoothSections.Point) -> SmoothSections.Point \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> SmoothSections.Point) => SmoothSections.zero
+    | succ: \fun (k: N.Nat^)(previous: _)(v: Fin.Fin (N.Nat^::succ k) -> SmoothSections.Point) =>
+      SmoothSections.plus (v (Fin.zero k)) (previous (\fun (j: Fin.Fin k) => v (Fin.succ k j)))
+  };
+\definition coordinatesSum[i: Fin.Fin partition.size][a: Fin.Fin r]:
+  \forall (m: N.Nat^)(v: Fin.Fin m -> SmoothSections.Point) ->
+    coordinates (smoothSum m v) i a = L2Sums.sum m (\fun (j: Fin.Fin m) => coordinates (v j) i a) :=
+  \induction (m: N.Nat^) \return \forall (v: Fin.Fin m -> SmoothSections.Point) ->
+    coordinates (smoothSum m v) i a = L2Sums.sum m (\fun (j: Fin.Fin m) => coordinates (v j) i a) \with {
+    | zero: \fun (_: _) => congr!{Patches.Point L2.Space} (\fun (u: Patches.Point) => u i a) _ _ coordinateMap.preservesZero
+    | succ: \fun (k: N.Nat^)(previous: _)(v: _) => \block {
+      \let head: SmoothSections.Point := v (Fin.zero k) \then
+      \let tail: Fin.Fin k -> SmoothSections.Point := \fun (j: Fin.Fin k) => v (Fin.succ k j) \then
+      \return trans!{L2.Space} _ _ _
+        (congr!{Patches.Point L2.Space} (\fun (u: Patches.Point) => u i a) _ _ (coordinateMap.preservesAdd head (smoothSum k tail)))
+        (congr!{L2.Space L2.Space} (L2.add (coordinates head i a)) _ _ (previous tail))
+    }
+  };
+\definition Pieces: \Set := Fin.Fin partition.size -> SmoothSections.Point;
+\definition assemble[s: Pieces]: SmoothSections.Point :=
+  smoothSum partition.size (\fun (j: Fin.Fin partition.size) => \parent.\parent.At[i := j, j := j].localizedSection (s j));
+\definition tuple[s: Pieces][j: Fin.Fin partition.size]: Fiber.Point := coordinates (s j) j;
+\definition assembledCoordinates[s: Pieces][i: Fin.Fin partition.size][a: Fin.Fin r]:
+  row (tuple s) i a = coordinates (assemble s) i a :=
+  trans!{L2.Space} _ _ _
+    (L2Sums.congruent partition.size _ _ (\fun (j: Fin.Fin partition.size) =>
+      \parent.\parent.At[i := i, j := j].With[data := choices i j].transportedLocal (s j) a))
+    (sym!{L2.Space} _ _ (coordinatesSum i a partition.size
+      (\fun (j: Fin.Fin partition.size) => \parent.\parent.At[i := j, j := j].localizedSection (s j))));
+
+\definition LocalLimit[u: Patches.Point][j: Fin.Fin partition.size][s: N.Nat^ -> SmoothSections.Point]: \Prop :=
+  \forall (a: Fin.Fin r) -> LocalSequences.Converges L2Geometry.metric (\fun (k: N.Nat^) => coordinates (s k) j a) (u j a);
+\definition LocalApproximation[u: Patches.Point][j: Fin.Fin partition.size]: \Set :=
+  \Cast[(N.Nat^ -> SmoothSections.Point)] ({ s: N.Nat^ -> SmoothSections.Point \where LocalLimit u j s });
+\definition LocallyApproximable[u: Patches.Point]: \Prop :=
+  \forall (j: Fin.Fin partition.size) -> \exists LocalApproximation u j;
+\definition localApproximants[x: Point]: LocallyApproximable x := \fun (j: Fin.Fin partition.size) => \block {
+  \takefrom s: Approximants x \by sequenceExists x \then
+  \return Logic.existsIntro[(N.Nat^ -> SmoothSections.Point), { t: N.Nat^ -> SmoothSections.Point \where LocalLimit x j t }] s
+    (\fun (a: Fin.Fin r) => smoothLimit x s j a)
+};
+\definition limitOfLocalRows[u: Patches.Point][s: \forall (j: Fin.Fin partition.size) -> LocalApproximation u j]
+  [i: Fin.Fin partition.size][a: Fin.Fin r]:
+  LocalSequences.Converges L2Geometry.metric
+    (\fun (k: N.Nat^) => row (tuple (\fun (j: Fin.Fin partition.size) => s j k)) i a) (row u i a) :=
+  L2Sums.converges partition.size
+    (\fun (j: Fin.Fin partition.size)(k: N.Nat^) =>
+      \parent.\parent.At[i := i, j := j].With[data := choices i j].transported a (tuple (\fun (c: Fin.Fin partition.size) => s c k)))
+    (\fun (j: Fin.Fin partition.size) => \parent.\parent.At[i := i, j := j].With[data := choices i j].transported a u)
+    (\fun (j: Fin.Fin partition.size) => \parent.\parent.At[i := i, j := j].With[data := choices i j].transportedFromLocal
+      a (\fun (k: N.Nat^) => coordinates (s j k) j) (u j)
+      (\bysub((N.Nat^ -> SmoothSections.Point), LocalApproximation u j, s j)));
+\definition sufficient[u: Patches.Point][local: LocallyApproximable u][fixed: Fixed u]: Closure.Near u := \block {
+  \takefrom s: \forall (j: Fin.Fin partition.size) -> LocalApproximation u j
+    \by \axiom:classicalIndefiniteChoice(Fin.Fin partition.size, LocalApproximation u, local) \then
+  \let v: N.Nat^ -> Pieces := \fun (k: N.Nat^)(j: Fin.Fin partition.size) => s j k \then
+  \let smooth: N.Nat^ -> SmoothSections.Point := \fun (k: N.Nat^) => assemble (v k) \then
+  \let approx: N.Nat^ -> Patches.Point := \fun (k: N.Nat^) => coordinates (smooth k) \then
+  \let limit: AmbientSequences.Converges CompletePatches.metric approx u :=
+    CompletePatches.convergesByCoordinates approx u (\fun (i: Fin.Fin partition.size) =>
+      CompleteFiber.convergesByCoordinates (\fun (k: N.Nat^) => approx k i) (u i) (\fun (a: Fin.Fin r) =>
+        Limits.replace (\fun (k: N.Nat^) => approx k i a) (row u i a) (u i a) (fixed i a)
+          (Limits.pointwise (\fun (k: N.Nat^) => row (tuple (v k)) i a) (\fun (k: N.Nat^) => approx k i a) (row u i a)
+            (\fun (k: N.Nat^) => assembledCoordinates (v k) i a) (limitOfLocalRows u s i a)))) \then
+  \return Closure.sequentiallyClosed approx u
+    (\fun (k: N.Nat^) => \bysub(Patches.Point, Closure.carrier, include (smooth k))) limit
+};
+\definition characterization[u: Patches.Point]: Logic.PropEquiv[Closure.Near u, Logic.And[LocallyApproximable u, Fixed u]] :=
+  Logic.PropEquiv[Closure.Near u, Logic.And[LocallyApproximable u, Fixed u]]::#
+    (\fun (near: Closure.Near u) => \block {
+      \let x: Point := \into[Patches.Point](u, Closure.carrier) \by { near } \then
+      \return Logic.And[_, _]::# (localApproximants x) (\fun (i: Fin.Fin partition.size)(a: Fin.Fin r) => reconstructs x i a)
+    })
+    (\fun (data: Logic.And[LocallyApproximable u, Fixed u]) => sufficient u data.left data.right);
+
+\module Nonzero;

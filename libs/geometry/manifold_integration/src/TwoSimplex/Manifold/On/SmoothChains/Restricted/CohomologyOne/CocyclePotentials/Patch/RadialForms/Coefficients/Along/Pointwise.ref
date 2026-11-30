@@ -1,0 +1,155 @@
+\import euclidean_measure.RealLine[] \as Measure;
+\import Measure.IntervalIntegral[interval := UnitInterval.interval] \as Mask;
+\import functional_analysis.Measure[A := Real.Real].Integral[mu := Measure.measure] \as Integral;
+\import Integral.Linear[] \as IntegralAdd;
+\import Integral.Scaling[] \as IntegralScale;
+\import lp_spaces.On[A := Real.Real, mu := Measure.measure].One[].Norm[] \as IntegralEquality;
+\import change_of_variables.Interval[interval := UnitInterval.interval] \as Change;
+\import Multilinear.Properties[] \as Slots;
+\definition second: Fin.Fin two := Fin.succ One.dimension One.index;
+\definition replaceSecond[a,b,c: Coordinates.Point]:
+    Multilinear.update two (small a b) second c = small a c :=
+  SmallTuple.extensionality One.dimension _ _
+    (eq_reason_in!{{Coordinates.Point} _
+      "=" {small a b (Fin.zero One.dimension)} "by" {
+        Slots.updateOther two (small a b) second (Fin.zero One.dimension) c
+          (\fun (same: second = Fin.zero One.dimension) => slotsDistinct (sym!{{Fin.Fin two}} _ _ same)) }
+      "=" a "by" { SmallTuple.atZero One.dimension a (\fun (_: One.Index) => b) }
+      "=" _ "by" { sym!{{Coordinates.Point}} _ _ (SmallTuple.atZero One.dimension a (\fun (_: One.Index) => c)) }
+    })
+    (\fun (i: One.Index) => eq_reason_in!{{Coordinates.Point} _
+      "=" {Multilinear.update two (small a b) second c second} "by" {
+        congr!{{One.Index} {Coordinates.Point}}
+          (\fun (j: One.Index) => Multilinear.update two (small a b) second c (Fin.succ One.dimension j))
+          _ _ (Fin.singletonValue i) }
+      "=" c "by" { Slots.updateSelf two (small a b) second c }
+      "=" _ "by" { sym!{{Coordinates.Point}} _ _ (SmallTuple.atSuccessor One.dimension a (\fun (_: One.Index) => c) i) }
+    });
+\module At(t: UnitContinuous.Point) {
+  \definition form: Alternating.Form two := omega (contraction.apply (pointAt x t));
+  \definition linear: Multilinear.Laws[two, form] := (\bysub(Multilinear.Function two, Alternating.Form two, form)).linear;
+  \definition a: Coordinates.Point := Vector.subPoint x base;
+  \definition add[v,w: Coordinates.Point]:
+      form (small a (Vector.addPoint v w)) = Real.add (form (small a v)) (form (small a w)) :=
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{{Multilinear.Arguments two} Real.Real} form _ _
+        (sym!{{Multilinear.Arguments two}} _ _ (replaceSecond a v (Vector.addPoint v w))) }
+      "=" _ "by" { linear.addition (small a v) second v w }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (congr!{{Multilinear.Arguments two} Real.Real} form _ _ (replaceSecond a v v))
+        (congr!{{Multilinear.Arguments two} Real.Real} form _ _ (replaceSecond a v w)) }
+    };
+  \definition scale[c: Real.Real][v: Coordinates.Point]:
+      form (small a (Vector.scale c v)) = Real.mul c (form (small a v)) :=
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{{Multilinear.Arguments two} Real.Real} form _ _
+        (sym!{{Multilinear.Arguments two}} _ _ (replaceSecond a v (Vector.scale c v))) }
+      "=" _ "by" { linear.scalar (small a v) second c v }
+      "=" _ "by" { congr!{{Multilinear.Arguments two} Real.Real} (\fun (args: Multilinear.Arguments two) => Real.mul c (form args))
+        _ _ (replaceSecond a v v) }
+    };
+}
+\definition coefficient[v: Coordinates.Point]: UnitContinuous.Function := Interval.Scalar[f := timeForm v].continuous;
+\definition sample[v: Coordinates.Point][t: UnitContinuous.Point]:
+    coefficient v t = At[t := t].form (small (At[t := t].a) (Vector.scale t v)) :=
+  trans!{Real.Real} _ _ _ (Interval.Scalar[f := timeForm v].agrees t) (radialIntegrand t v);
+\definition scaleAdd[t: Real.Real][v,w: Coordinates.Point]:
+    Vector.scale t (Vector.addPoint v w) = Vector.addPoint (Vector.scale t v) (Vector.scale t w) :=
+  \axiom:funext(Vector.scale t (Vector.addPoint v w), Vector.addPoint (Vector.scale t v) (Vector.scale t w),
+    \fun (i: Fin.Fin m) => Laws.fieldMulAdd t (v i) (w i));
+\definition scaleSwap[t,c: Real.Real][v: Coordinates.Point]:
+    Vector.scale t (Vector.scale c v) = Vector.scale c (Vector.scale t v) :=
+  \axiom:funext(Vector.scale t (Vector.scale c v), Vector.scale c (Vector.scale t v),
+    \fun (i: Fin.Fin m) => eq_reason_in!{Real.Real _
+      "=" _ "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc t c (v i)) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.mul r (v i)) _ _ (Laws.fieldMulComm t c) }
+      "=" _ "by" { Laws.fieldMulAssoc c t (v i) }
+    });
+\definition onAddition[v,w: Coordinates.Point][t: UnitContinuous.Point]:
+    coefficient (Vector.addPoint v w) t = Real.add (coefficient v t) (coefficient w t) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sample (Vector.addPoint v w) t }
+    "=" _ "by" { congr!{{Coordinates.Point} Real.Real}
+      (\fun (y: Coordinates.Point) => At[t := t].form (small (At[t := t].a) y)) _ _ (scaleAdd t v w) }
+    "=" _ "by" { At[t := t].add (Vector.scale t v) (Vector.scale t w) }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+      (sym!{Real.Real} _ _ (sample v t)) (sym!{Real.Real} _ _ (sample w t)) }
+  };
+\definition onScale[c: Real.Real][v: Coordinates.Point][t: UnitContinuous.Point]:
+    coefficient (Vector.scale c v) t = Real.mul c (coefficient v t) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sample (Vector.scale c v) t }
+    "=" _ "by" { congr!{{Coordinates.Point} Real.Real}
+      (\fun (y: Coordinates.Point) => At[t := t].form (small (At[t := t].a) y)) _ _ (scaleSwap t c v) }
+    "=" _ "by" { At[t := t].scale c (Vector.scale t v) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul c) _ _ (sym!{Real.Real} _ _ (sample v t)) }
+  };
+\module Input(v: Coordinates.Point) {
+  \import Change.Lebesgue[f := coefficient v] \as Lebesgue;
+  \definition representative: Integral.Representatives := Lebesgue.representative;
+  \definition law: Integral.integral representative = candidate v := Lebesgue.integral;
+}
+\definition Inside[t: Real.Real]: \Prop := \In[Real.Real] (RealLine.ClosedInterval Real.zero Real.one) t;
+\definition maskedAddition[v,w: Coordinates.Point][t: Real.Real]:
+    Input[v := Vector.addPoint v w].representative t =
+      Real.add (Input[v := v].representative t) (Input[v := w].representative t) :=
+  Logic.orElim (Inside t) (Logic.Not (Inside t))
+    (Input[v := Vector.addPoint v w].representative t = Real.add (Input[v := v].representative t) (Input[v := w].representative t))
+    (Classical.excludedMiddle (Inside t))
+    (\fun (inside: Inside t) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Mask.representative t)) _ _
+        (onAddition v w (\into[Real.Real](t, RealLine.ClosedInterval Real.zero Real.one) \by { inside })) }
+      "=" _ "by" { Laws.fieldMulAdd (Mask.representative t) (coefficient v t) (coefficient w t) }
+    })
+    (\fun (outside: Logic.Not (Inside t)) => \idelim Real.zero = Mask.representative t
+      \with c: Real.Real => Real.mul c (coefficient (Vector.addPoint v w) t) =
+        Real.add (Real.mul c (coefficient v t)) (Real.mul c (coefficient w t)) \by {
+        base: trans!{Real.Real} _ _ _ (Laws.fieldMulZeroLeft (coefficient (Vector.addPoint v w) t))
+          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+              (Laws.fieldMulZeroLeft (coefficient v t)) (Laws.fieldMulZeroLeft (coefficient w t)))
+            (Laws.addZeroLeft Real.zero))),
+        equality: sym!{Real.Real} _ _ (Mask.pointwiseOutside t outside)
+      });
+\definition maskedScale[c: Real.Real][v: Coordinates.Point][t: Real.Real]:
+    Input[v := Vector.scale c v].representative t = Real.mul c (Input[v := v].representative t) :=
+  Logic.orElim (Inside t) (Logic.Not (Inside t))
+    (Input[v := Vector.scale c v].representative t = Real.mul c (Input[v := v].representative t))
+    (Classical.excludedMiddle (Inside t))
+    (\fun (inside: Inside t) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Mask.representative t)) _ _
+        (onScale c v (\into[Real.Real](t, RealLine.ClosedInterval Real.zero Real.one) \by { inside })) }
+      "=" _ "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc (Mask.representative t) c (coefficient v t)) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.mul r (coefficient v t)) _ _
+        (Laws.fieldMulComm (Mask.representative t) c) }
+      "=" _ "by" { Laws.fieldMulAssoc c (Mask.representative t) (coefficient v t) }
+    })
+    (\fun (outside: Logic.Not (Inside t)) => \idelim Real.zero = Mask.representative t
+      \with d: Real.Real => Real.mul d (coefficient (Vector.scale c v) t) =
+        Real.mul c (Real.mul d (coefficient v t)) \by {
+        base: trans!{Real.Real} _ _ _ (Laws.fieldMulZeroLeft (coefficient (Vector.scale c v) t))
+          (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (Real.mul c) _ _ (Laws.fieldMulZeroLeft (coefficient v t)))
+            (Laws.fieldMulZeroRight c))),
+        equality: sym!{Real.Real} _ _ (Mask.pointwiseOutside t outside)
+      });
+\definition addition[v,w: Coordinates.Point]:
+    candidate (Vector.addPoint v w) = Real.add (candidate v) (candidate w) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sym!{Real.Real} _ _ Input[v := Vector.addPoint v w].law }
+    "=" _ "by" { IntegralEquality.integralPointwise Input[v := Vector.addPoint v w].representative
+      (IntegralAdd.addRepresentative Input[v := v].representative Input[v := w].representative) (maskedAddition v w) }
+    "=" _ "by" { IntegralAdd.integralAdd Input[v := v].representative Input[v := w].representative }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ Input[v := v].law Input[v := w].law }
+  };
+\definition scalar[c: Real.Real][v: Coordinates.Point]:
+    candidate (Vector.scale c v) = Real.mul c (candidate v) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sym!{Real.Real} _ _ Input[v := Vector.scale c v].law }
+    "=" _ "by" { IntegralEquality.integralPointwise Input[v := Vector.scale c v].representative
+      (IntegralScale.scalarRepresentative c Input[v := v].representative) (maskedScale c v) }
+    "=" _ "by" { IntegralScale.integralScalar c Input[v := v].representative }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul c) _ _ Input[v := v].law }
+  };
+\import Coordinates.Differential[].Def[] \as Linear;
+\definition covector: Linear.LinearMap := Linear.LinearMap { apply := candidate, additive := addition, homogeneous := scalar };

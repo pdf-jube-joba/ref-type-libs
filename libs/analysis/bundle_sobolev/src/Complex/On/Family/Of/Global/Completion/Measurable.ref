@@ -1,0 +1,115 @@
+\import \parent.LocalModel[] \as Model;
+\import \root.Complex[n := n, r := r].L2Pointwise[] \as Pointwise;
+\import fourier_schwartz.Scalars[] \as ScalarLaws;
+\import Measure.AlmostEverywhere[mu := Euclidean.measure] \as AE;
+\import linear_algebra.Hermitian[].Over[K := C.Complex, field := C.Algebra[].field,
+  scalar := linear_algebra.Hermitian[].Complex[].scalar].Sums[] \as ComplexSums;
+\definition EPoint: \Set := \root.Complex[n := n, r := r].Point;
+\definition Index: \Set := Fin.Fin partition.size;
+\definition piece[i: Index]: PartitionPiece := partition.pieces i;
+\module Patch(i: Index);
+\definition SquareIntegrable[s: Sections.Data]: \Prop :=
+  \forall (i: Index)(a: Fin.Fin r) -> L2.HasMoment (Patch[i := i].raw s a);
+\definition SectionsL2: \Set := \Cast[Sections.Data] ({ s: Sections.Data \where SquareIntegrable s });
+\definition integrable[s: SectionsL2]: SquareIntegrable s := \bysub(Sections.Data, SectionsL2, s);
+\definition representative[s: SectionsL2][i: Index][a: Fin.Fin r]: L2.Representatives :=
+  \into[EPoint -> C.Complex](Patch[i := i].raw s a, L2.Representatives) \by { integrable s i a };
+\definition tuple[s: SectionsL2]: Patches.Point := \fun (i: Index)(a: Fin.Fin r) => L2.ofFunction (representative s i a);
+\definition length[s: SectionsL2]: R.Real := Patches.norm.realNorm.norm (tuple s);
+\definition smoothMoment[s: SmoothSections.Point][i: Index][a: Fin.Fin r]: L2.HasMoment (Patch[i := i].raw s a) :=
+  Pointwise.Realization[raw := Patch[i := i].raw s a, g := Patch[i := i].smoothRepresentative s a,
+    equal := Patch[i := i].smoothAE s a].hasMoment;
+\definition smooth[s: SmoothSections.Point]: SectionsL2 := \into[Sections.Data](s, SectionsL2) \by { smoothMoment s };
+\definition smoothTuple[s: SmoothSections.Point]: tuple (smooth s) = coordinates s :=
+  Patches.ext _ _ (\fun (i: Index) => Fiber.ext _ _ (\fun (a: Fin.Fin r) =>
+    trans!{L2.Space} _ _ _
+      (L2.classPointwise (representative (smooth s) i a)
+        Pointwise.Realization[raw := Patch[i := i].raw s a, g := Patch[i := i].smoothRepresentative s a,
+          equal := Patch[i := i].smoothAE s a].representative (\fun (y: EPoint) => \refl(Patch[i := i].raw s a y)))
+      Pointwise.Realization[raw := Patch[i := i].raw s a, g := Patch[i := i].smoothRepresentative s a,
+        equal := Patch[i := i].smoothAE s a].class));
+
+\module Summation(V: \Set, vSpace: Spaces.VectorSpace V);
+\definition RepresentativeTuples: \Set := Index -> Fin.Fin r -> L2.Representatives;
+\definition OnSupport[f: RepresentativeTuples]: \Prop :=
+  \forall (j: Index)(b: Fin.Fin r)(y: EPoint) -> Patch[i := j].effective y = R.zero -> f j b y = Op.zero;
+\module Assemble(f: RepresentativeTuples, vanishes: OnSupport f);
+\definition classes[f: RepresentativeTuples]: Patches.Point := \fun (i: Index)(a: Fin.Fin r) => L2.ofFunction (f i a);
+\definition sectionRepresentatives[s: SectionsL2]: RepresentativeTuples := \fun (i: Index)(a: Fin.Fin r) => representative s i a;
+\definition sectionSupport[s: SectionsL2]: OnSupport (sectionRepresentatives s) :=
+  \fun (i: Index)(a: Fin.Fin r) => Patch[i := i].rawZero s a;
+\module WithChoices(choices: Model.Choices);
+\definition near[s: SectionsL2]: Closure.Near (tuple s) := \block {
+  \takefrom choices: Model.Choices \by Model.choicesExist \then
+  \return WithChoices[choices := choices].near s
+};
+\definition toCompletion[s: SectionsL2]: Point :=
+  \into[Patches.Point](tuple s, Closure.carrier) \by { near s };
+\definition smoothCompletion[s: SmoothSections.Point]: toCompletion (smooth s) = include s := smoothTuple s;
+\definition matchingLength[s: SectionsL2]: norm.realNorm.norm (toCompletion s) = length s := \refl(length s);
+\import std.Set[].Quotient[A := L2.Representatives, Equivalent := L2.Equivalent] \as LocalQuotient;
+\definition RepresentativesOf[x: Point]: \Set :=
+  \Cast[RepresentativeTuples] ({ f: RepresentativeTuples \where classes f = (x \of Patches.Point) });
+\definition representativesExist[x: Point]: \exists RepresentativesOf x := \block {
+  \takefrom g: \forall (i: Index) -> \forall (a: Fin.Fin r) -> LocalQuotient.Representative (Model.coordinate x i a)
+    \by \axiom:classicalIndefiniteChoice(Index,
+      (\fun (i: Index) => \forall (a: Fin.Fin r) -> LocalQuotient.Representative (Model.coordinate x i a)),
+      (\fun (i: Index) => \axiom:classicalIndefiniteChoice(Fin.Fin r, (\fun (a: Fin.Fin r) => LocalQuotient.Representative (Model.coordinate x i a)),
+        (\fun (a: Fin.Fin r) => LocalQuotient.classProperty (Model.coordinate x i a))))) \then
+  \let f: RepresentativeTuples := \fun (i: Index)(a: Fin.Fin r) => g i a \then
+  \return \exact(\into[RepresentativeTuples](f, RepresentativesOf x) \by {
+    Patches.ext _ _ (\fun (i: Index) => Fiber.ext _ _ (\fun (a: Fin.Fin r) =>
+      sym!{L2.Space} (Model.coordinate x i a) (L2.ofFunction (f i a)) (LocalQuotient.represents (Model.coordinate x i a) (g i a))))
+  }, RepresentativesOf x)
+};
+\module FromCompletion(choices: Model.Choices, x: Point, f: RepresentativesOf x);
+\definition realizes[x: Point]: \exists (s: SectionsL2 \where toCompletion s = x) := \block {
+  \takefrom choices: Model.Choices \by Model.choicesExist \then
+  \takefrom f: RepresentativesOf x \by representativesExist x \then
+  \return Logic.existsIntro[SectionsL2, { s: SectionsL2 \where toCompletion s = x }]
+    FromCompletion[choices := choices, x := x, f := f].section FromCompletion[choices := choices, x := x, f := f].roundTrip
+};
+\definition BaseMeasurable[S: \Pow M.Point]: \Prop :=
+  \forall (i: Index) -> Measure.Measurable Euclidean.measure.sigma (Patch[i := i].pullback S);
+\definition BaseNull[S: \Pow M.Point]: \Prop :=
+  \forall (i: Index) -> Measure.Null Euclidean.measure (Patch[i := i].pullback S);
+\definition Disagreement[s,t: Sections.Data]: \Pow M.Point := { p: M.Point \where Logic.Not (s.value p = t.value p) };
+\definition AlmostEqual[s,t: SectionsL2]: \Prop := BaseNull (Disagreement s t);
+\module FiniteNull(m: N.Nat^, sets: Fin.Fin m -> \Pow EPoint, null: \forall (a: Fin.Fin m) -> Measure.Null Euclidean.measure (sets a));
+\module Agreement(s,t: SectionsL2, i: Index);
+\definition equalOfTuple[s,t: SectionsL2][equal: tuple s = tuple t]: AlmostEqual s t :=
+  \fun (i: Index) => Agreement[s := s, t := t, i := i].fiberNull equal;
+\definition tupleOfEqual[s,t: SectionsL2][equal: AlmostEqual s t]: tuple s = tuple t :=
+  Patches.ext _ _ (\fun (i: Index) => Fiber.ext _ _ (\fun (a: Fin.Fin r) => Agreement[s := s, t := t, i := i].sameClass a (equal i)));
+\definition representativeIndependent[choices, other: Model.Choices][x: Point][f,g: RepresentativesOf x]:
+  AlmostEqual FromCompletion[choices := choices, x := x, f := f].section FromCompletion[choices := other, x := x, f := g].section :=
+  equalOfTuple _ _ (trans!{Patches.Point} _ _ _
+    FromCompletion[choices := choices, x := x, f := f].recovery
+    (sym!{Patches.Point} _ _ FromCompletion[choices := other, x := x, f := g].recovery));
+\definition smoothRecovery[choices: Model.Choices][s: SmoothSections.Point][f: RepresentativesOf (include s)]:
+  AlmostEqual FromCompletion[choices := choices, x := include s, f := f].section (smooth s) :=
+  equalOfTuple _ _ (trans!{Patches.Point} _ _ _
+    FromCompletion[choices := choices, x := include s, f := f].recovery (sym!{Patches.Point} _ _ (smoothTuple s)));
+\definition chartComponent[s: SectionsL2][i: Index][a: Fin.Fin r]: EPoint -> C.Complex :=
+  Patch[i := i].unweighted (representative s i a);
+\definition chartMeasurable[s: SectionsL2][i: Index][a: Fin.Fin r]: L2.Characterization[].Measurable (chartComponent s i a) :=
+  Patch[i := i].unweightedMeasurable (representative s i a);
+\definition chartValue[s: SectionsL2][i: Index][a: Fin.Fin r][y: Open.Carrier Patch[i := i].U][positive: Patch[i := i].Positive y]:
+  chartComponent s i a y = coordinate s (piece i).index y a :=
+  Patch[i := i].unweightedOn s (representative s i a) a y positive (\refl(Patch[i := i].raw s a y));
+\definition activeCover[p: M.Point]: \exists (i: Index \where RealOrder.Lt R.zero ((piece i).weight p)) :=
+  Order.byContradiction _ (\fun (noPatch: _) => Laws.zeroNeOne
+    (eq_reason_in!{R.Real R.zero
+      "=" _ "by" { sym!{R.Real} _ _ (Sums.zeroSum partition.size) }
+      "=" { Sums.sum partition.size (\fun (i: Index) => (piece i).weight p) } "by" {
+        Sums.congruent partition.size _ _ (\fun (i: Index) =>
+          RealOrder.leAntisym _ _ ((piece i).nonnegative p) (Order.leOfNotLtReverse _ _
+            (\fun (positive: RealOrder.Lt R.zero ((piece i).weight p)) =>
+              noPatch (Logic.existsIntro[Index, { k: Index \where RealOrder.Lt R.zero ((piece k).weight p) }] i positive)))) }
+      "=" R.one "by" { partition.total p }
+    }));
+\module Classes;
+\definition domainOfActive[i: Index][p: M.Point][positive: RealOrder.Lt R.zero ((piece i).weight p)]:
+  BaseSets.Member (chart (piece i).index).domain p :=
+  (piece i).contained p (Patch[i := i].support p
+    (\fun (zero: _) => Order.ltNotEq R.zero ((piece i).weight p) positive (sym!{R.Real} _ _ zero)));

@@ -1,0 +1,91 @@
+\import std.Data[].Pair[] \as Pair;
+\import dedekind_reals.DedekindReal[] \as Reals;
+\import Reals.Order[] \as Order;
+\import compact_embeddings.Neat[n := horizontal] \as Ray;
+\import boundary_manifolds.Product[n := n, m := One.dimension].Of[M := Converted.manifold, N := Ray.halfLine] \as Level;
+\import manifold_gluing.ProductMaps[n := horizontal, m := One.dimension].Of[M := HorizontalCorners.manifold, N := Ray.halfLine] \as AmbientProjections;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := Collared.dimension, l := Half.dimension].Between[
+  M := Parameters.manifold, N := W, P := Half.manifold].Of[f := collar, g := embedding] \as Embedded;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := Half.dimension, l := One.dimension].Between[
+  M := Parameters.manifold, N := Half.manifold, P := Ray.halfLine].Of[f := Embedded.map, g := AmbientProjections.Second[].map] \as Height;
+\import manifold_gluing.ProductMaps[n := n, m := One.dimension].Of[M := Converted.manifold, N := Time.manifold] \as Projections;
+\import manifold_gluing.PairDifferential[p := Collared.dimension, n := n, m := One.dimension].Between[
+  P := Parameters.manifold, M := Converted.manifold, N := Ray.halfLine].Of[f := Projections.First[].map, g := Height.map] \as CoordinateMap;
+\import boundary_manifolds.SmoothMap[n := Collared.dimension, m := Half.dimension].Between[M := W, N := Half.manifold] \as Embeddings;
+\definition embeddedPointInjective[x,y: Parameters.Point][same: Embedded.map.apply x = Embedded.map.apply y]: x = y := \block {
+  \let laws: Neat.Laws[embedding] := \bysub(Embeddings.Map, { f: Embeddings.Map \where Neat.Laws[f] }, embedding) \then
+  \let images: (collar.apply x) = (collar.apply y) := laws.embedding.injective _ _ same \then
+  \return eq_reason_in!{{Parameters.Point} _
+    "=" _ "by" { sym!{{Parameters.Point}} _ _ ((CollarIsos.laws d).leftInverse x) }
+    "=" _ "by" { congr!{{Region.Point} {Parameters.Point}} d.backward.apply _ _
+      (boundary_manifolds.Refinement[A := W.Point].equality U (d.forward.apply x) (d.forward.apply y) images) }
+    "=" y "by" { (CollarIsos.laws d).leftInverse y }
+  }
+};
+\definition center[b: Converted.manifold.Point]: Parameters.Point := Pair.pair Converted.manifold.Point Time.Point b Time.zero;
+\definition height[z: Parameters.Point]: R.Real := Height.map.apply z One.index;
+\definition level[z: Parameters.Point]: Level.Point := CoordinateMap.map.apply z;
+\import topology.Topology[Carrier := Parameters.Point] \as SourceSpace;
+\import topology.Topology[Carrier := Level.Point] \as LevelSpace;
+\import topology.Topology[Carrier := Converted.manifold.Point] \as CornerSpace;
+\import topology.Topology[Carrier := Time.Point] \as TimeSpace;
+\import boundary_manifolds.Differential[n := Collared.dimension, m := Collared.dimension].Between[M := Parameters.manifold, N := W] \as CollarDifferential;
+\import boundary_manifolds.Tangent[n := Collared.dimension].On[M := Parameters.manifold] \as ParameterTangent;
+\import boundary_manifolds.Tangent[n := Collared.dimension].On[M := Level.manifold] \as LevelTangent;
+\import boundary_manifolds.Tangent[n := One.dimension].On[M := Time.manifold] \as AxisTangent;
+\import boundary_manifolds.Tangent[n := One.dimension].On[M := Ray.halfLine] \as RayTangent;
+\import boundary_manifolds.Dimension[n := n].Chart[M := Converted.manifold.Point, space := Converted.manifold.space] \as BoundaryCharts;
+\import manifolds.Dimension[n := n].Chart[M := Base.manifold.Point, space := Base.manifold.space] \as OldCharts;
+\import boundary_manifolds.Dimension[n := Collared.dimension] \as Models;
+\import boundary_manifolds.Model[n := Collared.dimension] \as Quadrant;
+\import calculus.Real[].Multivariable[n := Collared.dimension].Open[] \as Open;
+\import calculus.Maps[n := Collared.dimension, m := Collared.dimension] \as EuclideanMaps;
+\import manifold_gluing.HalfSpaceJet[n := n] \as Jet;
+\import calculus.Blocks[n := n, m := One.dimension] \as ParameterBlocks;
+\import Fin.Sum[m := n, n := One.dimension] \as Indices;
+\import Indices.Tuples[A := R.Real] \as Tuples;
+\definition unit: Quadrant.Point := ParameterBlocks.join BaseVector.space.zero (line R.one);
+\structure Patch[b: Converted.manifold.Point]: \Set := {
+  domain: \Pow Parameters.Point,
+  open: SourceSpace.IsOpenIn Parameters.topology domain,
+  contains: SourceSpace.Member domain (center b),
+  injective: \forall (x,y: Parameters.Point) -> SourceSpace.Member domain x -> SourceSpace.Member domain y -> level x = level y -> x = y,
+};
+\definition ZeroSection: \Prop := \forall (b: Converted.manifold.Point) -> height (center b) = R.zero;
+\definition OpenTarget: \Set := \Cast[\Pow Level.Point] ({ U: \Pow Level.Point \where LevelSpace.IsOpenIn Level.topology U });
+\definition targetOpen[U: OpenTarget]: LevelSpace.IsOpenIn Level.topology U := \bysub(\Pow Level.Point, OpenTarget, U);
+\module OverTarget(V: OpenTarget) {
+  \import manifold_gluing.OpenManifold[n := Collared.dimension].On[M := Level.manifold].Within[U := V, open := targetOpen V] \as Domain;
+  \definition InverseMap: \Set := boundary_manifolds.SmoothMap[n := Collared.dimension, m := Collared.dimension].Between[
+    M := Domain.manifold, N := Parameters.manifold].Map;
+}
+\definition TargetInverse[V: OpenTarget]: \Set := OverTarget[V := V].InverseMap;
+\structure TargetPatch[b: Converted.manifold.Point, radius: R.Real]: \Set := {
+  region: OpenTarget,
+  contains: LevelSpace.Member region (level (center b)),
+  backward: TargetInverse region,
+  small: \forall (y: \Cast[Level.Point] region) -> Reals.Lt (Time.value (Parameters.second (backward.apply y))) radius,
+  inverse: \forall (y: \Cast[Level.Point] region) -> level (backward.apply y) = (y \of Level.Point),
+  solve: \forall (y: Level.Point) -> LevelSpace.Member region y ->
+    \exists (x: Parameters.Point \where Logic.And[Reals.Lt (Time.value (Parameters.second x)) radius, level x = y]),
+};
+\module At(b: Converted.manifold.Point);
+\definition zeroOfSection[b: Converted.manifold.Point]: height (center b) = R.zero := At[b := b].zero;
+
+\import compact_embeddings.HeightNormal[n := horizontal].TimeMap[] \as TimeInclusion;
+\definition requested[b: Converted.manifold.Point][t: Time.Point]: Level.Point :=
+  Pair.pair Converted.manifold.Point Ray.halfLine.Point b (TimeInclusion.map.apply t);
+\import boundary_manifolds.Model[n := One.dimension] \as RayModel;
+\import calculus.Real[].Multivariable[n := One.dimension].Open[] \as RayOpen;
+\definition zeroLevel[b: Converted.manifold.Point]: level (center b) = requested b Time.zero :=
+  Pair.Prop[A := Converted.manifold.Point, B := Ray.halfLine.Point].ext _ _ (\refl(b))
+    (RayModel.equality Ray.constraints RayOpen.whole (Height.map.apply (center b)) (TimeInclusion.map.apply Time.zero)
+      (\axiom:funext((Height.map.apply (center b) \of Line.Vector), (TimeInclusion.map.apply Time.zero \of Line.Vector),
+        \fun (i: One.Index) => trans!{{R.Real}} _ _ _
+          (congr!{{One.Index} {R.Real}} (\fun (j: One.Index) => Height.map.apply (center b) j) _ _ (Fin.singletonValue i)) (zeroOfSection b))));
+\module Band(radius: R.Real);
+\module Clock;
+\module Uniform;
+\definition CoversBoundary: \Prop := \forall (x: W.Point) -> Tangent.At[x := x].Cones[].Boundary ->
+  \exists (b: Converted.manifold.Point \where collar.apply (center b) = x);
+\module Bulk(compactW: BulkTopology.IsCompact W.space, coversBoundary: CoversBoundary);

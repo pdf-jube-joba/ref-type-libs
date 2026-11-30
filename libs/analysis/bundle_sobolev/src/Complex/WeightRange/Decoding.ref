@@ -1,0 +1,62 @@
+\import std.Set[].Extension[A := Point, B := C.Complex, domain := locus] \as Extend;
+\import R.Sequence[] \as Sequences;
+\import lp_spaces.Euclidean[n := n].Approximation[p := Powers.two] \as Approximation;
+\import Integral.Convergence[] \as Limits;
+\import Limits.PointwiseLimit[] \as MeasurableLimits;
+\definition local[x: \Cast[Point] locus]: C.Complex := Op.scale (Laws.fieldInv (w x)) (f x);
+\definition value: Point -> C.Complex := Extend.extend local Op.zero;
+\definition onLocus[x: Point][present: PointSets.Member locus x]: value x = Op.scale (Laws.fieldInv (w x)) (f x) :=
+  Extend.inside local Op.zero (\into[Point](x, locus) \by { present });
+\definition offLocus[x: Point][outside: Logic.Not (PointSets.Member locus x)]: value x = Op.zero :=
+  Extend.outside local Op.zero x outside;
+\definition term[k: N.Nat^]: L2.Representatives := \parent.Level[k := k].preimage f;
+\definition atLevel[k: N.Nat^][x: Point][present: RealOrder.Lt (Dyadic.value k) (w x)]:
+  term k x = Op.scale (Laws.fieldInv (w x)) (f x) := \block {
+  \let d: R.Real := Dyadic.value k \then
+  \let inverse: R.Real := \parent.Level[k := k].inverse x \then
+  \return eq_reason_in!{C.Complex _
+    "=" _ "by" { ScalarLaws.realProduct inverse (\parent.Level[k := k].cut f x) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale inverse) _ _ (\parent.Level[k := k].onLevel f x present) }
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (v: R.Real) => Op.scale (Laws.fieldInv v) (f x)) _ _
+      (Distance.maxOfLe d (w x) (Order.leOfLt _ _ present)) }
+  }
+};
+\definition offLevel[k: N.Nat^][x: Point][outside: Logic.Not (RealOrder.Lt (Dyadic.value k) (w x))]:
+  term k x = Op.zero :=
+  trans!{C.Complex} _ _ _
+    (congr!{C.Complex C.Complex} (Op.mul (Op.ofReal (\parent.Level[k := k].inverse x))) _ _
+      (\parent.Level[k := k].offLevel f x outside))
+    (ComplexLaws.mulZeroRight (Op.ofReal (\parent.Level[k := k].inverse x)));
+\definition Eventually[x: Point][k: N.Nat^]: \Prop :=
+  \forall (j: N.Nat^) -> Nat.Le k j -> term j x = value x;
+\definition eventually[x: Point]: \exists (k: N.Nat^ \where Eventually x k) :=
+  Logic.orElim (PointSets.Member locus x) (Logic.Not (PointSets.Member locus x)) (\exists (k: N.Nat^ \where Eventually x k))
+    (Classical.excludedMiddle (PointSets.Member locus x))
+    (\fun (present: _) => \block {
+      \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le k j -> RealOrder.Lt (Dyadic.value j) (w x) })
+        \by ScalarLimits.dyadicSmall (w x) present \then
+      \let below: \forall (j: N.Nat^) -> Nat.Le k j -> RealOrder.Lt (Dyadic.value j) (w x) :=
+        \bysub(N.Nat^, { k: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le k j -> RealOrder.Lt (Dyadic.value j) (w x) }, k) \then
+      \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Eventually x k }] k (\fun (j: N.Nat^)(later: _) =>
+        trans!{C.Complex} _ _ _ (atLevel j x (below j later)) (sym!{C.Complex} _ _ (onLocus x present)))
+    })
+    (\fun (outside: _) => Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Eventually x k }] N.Nat^::zero
+      (\fun (j: N.Nat^)(later: _) => trans!{C.Complex} _ _ _
+        (offLevel j x (\fun (inLevel: _) => outside (Order.ltTrans _ _ _ (ScalarLimits.dyadicPositive j) inLevel)))
+        (sym!{C.Complex} _ _ (offLocus x outside))));
+\definition convergence[part: C.Complex -> R.Real][x: Point]:
+  Sequences.Converges (\fun (k: N.Nat^) => part (term k x)) (part (value x)) := \block {
+  \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Eventually x k }) \by eventually x \then
+  \let stable: Eventually x k := \bysub(N.Nat^, { k: N.Nat^ \where Eventually x k }, k) \then
+  \return Approximation.eventuallyConstant (\fun (j: N.Nat^) => part (term j x)) (part (value x)) k
+    (\fun (j: N.Nat^)(later: _) => congr!{C.Complex R.Real} part _ _ (stable j later))
+};
+\definition component[part: C.Complex -> R.Real]
+  [measurable: \forall (k: N.Nat^) -> Measure.IsMeasurable Euclidean.measure (\fun (x: Point) => part (term k x))]:
+  Measure.IsMeasurable Euclidean.measure (\fun (x: Point) => part (value x)) :=
+  MeasurableLimits.measurableLimit (\into[N.Nat^ -> Point -> R.Real]
+    ((\fun (k: N.Nat^)(x: Point) => part (term k x)), Limits.MeasurableSequence) \by { measurable })
+    (\fun (x: Point) => part (value x)) (convergence part);
+\definition measurable: L2.Characterization[].Measurable value :=
+  Logic.And[_, _]::# (component C.re (\fun (k: N.Nat^) => (L2.properties (term k)).left.measurable))
+    (component C.im (\fun (k: N.Nat^) => (L2.properties (term k)).right.measurable));

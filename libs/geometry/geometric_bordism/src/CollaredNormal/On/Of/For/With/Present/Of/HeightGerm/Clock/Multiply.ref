@@ -1,0 +1,59 @@
+\definition two: Nat.Nat^ := Nat.Basic[].Def[].add One.dimension One.dimension;
+\import boundary_manifolds.Product[n := One.dimension, m := One.dimension].Of[M := FreeLine.manifold, N := Time.manifold] \as PairModel;
+\import boundary_manifolds.Product[n := One.dimension, m := One.dimension].Of[M := Interval.manifold, N := Time.manifold] \as Domain;
+\import LineModels.Chart[M := Time.Point, space := Time.manifold.space] \as TimeCharts;
+\definition timeChart: PairModel.RightChart := \into[TimeCharts.Chart](Time.chart, Time.manifold.atlas.charts) \by { Time.chartMember };
+\definition realChart: PairModel.LeftChart := \into[FreeCharts.Chart](FreeLine.chart, FreeLine.manifold.atlas.charts) \by { \refl(FreeLine.chart) };
+\import PairModel.In[c := realChart, d := timeChart] \as Standard;
+\import boundary_manifolds.Dimension[n := two].Chart[M := PairModel.Point, space := PairModel.topology] \as ProductCharts;
+\definition member: \In[ProductCharts.Chart] PairModel.manifold.atlas.charts Standard.chart :=
+  Logic.existsIntro[PairModel.Index, { p: PairModel.Index \where Standard.chart = PairModel.chart p }]
+    (Pair.pair PairModel.LeftChart PairModel.RightChart realChart timeChart) (\refl(Standard.chart));
+\definition covers[x: PairModel.Point]: ProductCharts.Contains Standard.chart x :=
+  Logic.And[_, _]::# (\refl(PairModel.first x)) (\refl(PairModel.second x));
+\import manifold_gluing.ChartModel[n := two].On[M := PairModel.manifold].At[c := Standard.chart, member := member, covers := covers] \as Chart;
+\import boundary_manifolds.Dimension[n := two].Quadrant[C := Standard.C, U := Standard.image] \as Plane;
+\import calculus.Real[].Multivariable[n := two].Open[] \as PlaneOpen;
+\import PlaneOpen.Smooth[].Algebra[U := Standard.image] \as Functions;
+\import boundary_manifolds.Differentiation[n := two].On[U := Standard.image] \as Scalars;
+\import Fin.Sum[m := One.dimension, n := One.dimension] \as Axes;
+\import Axes.Tuples[A := R.Real] \as Coordinates;
+\definition factor: Functions.Function :=
+  Functions.product (Functions.constant R.half) (Functions.plus (Scalars.projection (Axes.left One.index)) (Functions.constant R.one));
+\definition polynomial: Functions.Function := Functions.product factor (Scalars.projection (Axes.right One.index));
+\import calculus.Maps[n := two, m := One.dimension] \as Polynomial;
+\definition raw: Polynomial.Map Standard.image RayOpen.whole := Polynomial.Map[Standard.image, RayOpen.whole] {
+  apply := \fun (x: PlaneOpen.Carrier Standard.image) => \into[RayModel.Point](line (polynomial x), RayOpen.whole.points) \by { \refl(line (polynomial x)) },
+  smooth := \fun (i: One.Index) => \bysub(PlaneOpen.ScalarFunction Standard.image, Functions.Predicate, polynomial),
+};
+\import boundary_manifolds.QuadrantMap[n := two, m := One.dimension].Of[C := Standard.C, D := RayModel.unconstrained, U := Standard.image, V := RayOpen.whole,
+  f := raw, preserves := \fun (x: Plane.Point) => RayModel.unconstrainedNonnegative (line (polynomial x))] \as ModelMap;
+\import boundary_manifolds.MapIdentity[n := One.dimension].On[M := Time.manifold] \as Identity;
+\import manifold_gluing.MapProduct[n := One.dimension, m := One.dimension, p := One.dimension, q := One.dimension].Between[
+  M := Interval.manifold, N := Time.manifold, P := FreeLine.manifold, Q := Time.manifold].Of[f := map, g := Identity.map] \as Encode;
+\import boundary_manifolds.MapComposition[n := two, m := two, l := two].Between[M := Domain.manifold, N := PairModel.manifold, P := Plane.manifold].Of[
+  f := Encode.map, g := Chart.forwardMap] \as PlaneMap;
+\import boundary_manifolds.MapComposition[n := two, m := two, l := One.dimension].Between[M := Domain.manifold, N := Plane.manifold, P := FreeLine.manifold].Of[
+  f := PlaneMap.map, g := ModelMap.map] \as Combined;
+\definition scalar[q: Domain.Point]: Combined.map.apply q One.index =
+  R.mul (weight (Domain.first q One.index)) (Time.value (Domain.second q)) :=
+  congr!{{R.Real} {R.Real} {R.Real}} R.mul _ _ _ _
+    (congr!{{R.Real} {R.Real}} weight _ _ (Coordinates.atLeft (Domain.first q) (Domain.second q) One.index))
+    (Coordinates.atRight (Domain.first q) (Domain.second q) One.index);
+\definition leTime[q: Domain.Point]: Reals.Le (R.mul (weight (Domain.first q One.index)) (Time.value (Domain.second q))) (Time.value (Domain.second q)) :=
+  Reals.leReplace _ _ _ _ (Laws.fieldMulComm (Time.value (Domain.second q)) (weight (Domain.first q One.index))) (R.Algebra[].mulOneRight (Time.value (Domain.second q)))
+    (R.Estimates[].mulMonotone (Time.value (Domain.second q)) (weight (Domain.first q One.index)) R.one
+      (Time.nonnegative (Domain.second q)) (bounds (Domain.first q)).right);
+\definition inside[q: Domain.Point]: \In[RayModel.Point] Time.domain.points (Combined.map.apply q) :=
+  Reals.ltReplaceLeft _ _ R.one (sym!{{R.Real}} _ _ (scalar q))
+    (Reals.leLtTrans _ _ _ (leTime q) (Time.small (Domain.second q)));
+\definition nonnegative[q: Domain.Point]: RayModel.Nonnegative Time.constraints (Combined.map.apply q) :=
+  RayModel.halfSpaceNonnegative One.index (Combined.map.apply q)
+    (Reals.leReplaceRight R.zero _ _ (sym!{{R.Real}} _ _ (scalar q))
+      (Laws.fieldMulNonnegative _ _ (bounds (Domain.first q)).left (Time.nonnegative (Domain.second q))));
+\import manifold_gluing.QuadrantFactor[n := two, m := One.dimension].From[M := Domain.manifold, C := RayModel.unconstrained, U := RayOpen.whole].Into[
+  D := Time.constraints, V := Time.domain].Of[f := Combined.map, inside := inside, nonnegative := nonnegative] \as Restrict;
+\definition scale: boundary_manifolds.SmoothMap[n := two, m := One.dimension].Between[M := Domain.manifold, N := Time.manifold].Map := Restrict.map;
+\definition formula[q: Domain.Point]: Time.value (scale.apply q) = R.mul (weight (Domain.first q One.index)) (Time.value (Domain.second q)) := scalar q;
+
+\module Cutoff(radius: R.Real, positive: Reals.Lt R.zero radius, bounded: Reals.Le radius R.one);

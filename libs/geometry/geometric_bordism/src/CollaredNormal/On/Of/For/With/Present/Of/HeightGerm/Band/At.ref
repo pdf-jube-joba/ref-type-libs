@@ -1,0 +1,71 @@
+\import boundary_manifolds.Tangent[n := Collared.dimension].On[M := manifold].At[x := x] \as Domain;
+\import boundary_manifolds.Tangent[n := Collared.dimension].On[M := Parameters.manifold].At[x := x] \as Total;
+\import boundary_manifolds.Tangent[n := n].On[M := Converted.manifold].At[x := Parameters.first x] \as Left;
+\import boundary_manifolds.Tangent[n := One.dimension].On[M := Time.manifold].At[x := Parameters.second x] \as Right;
+\import boundary_manifolds.Tangent[n := One.dimension].On[M := Ray.halfLine].At[x := heightMap.apply x] \as Target;
+\import boundary_manifolds.Differential[n := Collared.dimension, m := One.dimension].Between[M := manifold, N := Ray.halfLine].At[f := heightMap, x := x] \as D;
+\import boundary_manifolds.Differential[n := Collared.dimension, m := Collared.dimension].Between[M := manifold, N := Parameters.manifold].At[f := inclusion, x := x] \as Include;
+\import boundary_manifolds.Differential[n := Collared.dimension, m := One.dimension].Between[M := manifold, N := Time.manifold].At[f := timeMap, x := x] \as Dt;
+\import boundary_manifolds.Differential[n := One.dimension, m := One.dimension].Between[M := Time.manifold, N := Ray.halfLine].At[
+  f := TimeInclusion.map, x := Parameters.second x] \as RayD;
+\import manifold_gluing.ProductDifferential[n := n, m := One.dimension].Of[M := Converted.manifold, N := Time.manifold].At[x := x] \as Components;
+\import compact_embeddings.OpenDifferential[n := Collared.dimension].On[M := Parameters.manifold].Within[U := region, open := open].At[x := x] \as OpenD;
+\import manifold_gluing.OpenManifoldCones[n := Collared.dimension].On[M := Parameters.manifold].Within[U := region, open := open].At[x := x] \as OpenCones;
+\import TimeInclusion.At[t := Parameters.second x] \as RayAt;
+\definition noLeft: Logic.Not Left.Cones[].Boundary := Converted.At[x := Parameters.first x].noBoundary;
+\definition timeBoundary: Logic.PropEquiv[Right.Cones[].Boundary, Time.value (Parameters.second x) = R.zero] := Logic.PropEquiv[_, _] {
+  ltr := \block {
+    \fun (boundary: Right.Cones[].Boundary) \then
+    \takefrom i: \Cast[One.Index] ({ i: One.Index \where RayModel.Active Time.constraints (Parameters.second x) i })
+      \by Right.Cones[].coordinateOfBoundary RayAt.left boundary \then
+    \let active: RayModel.Active Time.constraints (Parameters.second x) i :=
+      \bysub(One.Index, { i: One.Index \where RayModel.Active Time.constraints (Parameters.second x) i }, i) \then
+    \return trans!{{R.Real}} _ _ _
+      (congr!{{One.Index} {R.Real}} (\fun (j: One.Index) => Parameters.second x j) _ _ (sym!{{One.Index}} _ _ active.left)) active.right
+  },
+  rtl := \fun (zero: Time.value (Parameters.second x) = R.zero) =>
+    Right.Cones[].boundaryOfCoordinate RayAt.left
+      (Logic.existsIntro[One.Index, { i: One.Index \where RayModel.Active Time.constraints (Parameters.second x) i }] One.index (Logic.And[_, _]::# (\refl(One.index)) zero)),
+};
+\definition boundary: Logic.PropEquiv[Domain.Cones[].Boundary, Target.Cones[].Boundary] := Logic.PropEquiv[_, _] {
+  ltr := \fun (source: Domain.Cones[].Boundary) => Ray.LineAt[t := heightMap.apply x].boundaryOfZero
+    (timeBoundary.ltr (Logic.orElim Left.Cones[].Boundary Right.Cones[].Boundary Right.Cones[].Boundary
+      (Parameters.At[x := x].boundaryCriterion.ltr (OpenCones.boundary.ltr source))
+      (\fun (b: Left.Cones[].Boundary) => Logic.falseElim Right.Cones[].Boundary (noLeft b))
+      (\fun (b: Right.Cones[].Boundary) => b))),
+  rtl := \fun (target: Target.Cones[].Boundary) => OpenCones.boundary.rtl
+    (Parameters.At[x := x].boundaryCriterion.rtl
+      (Logic.Or[Left.Cones[].Boundary, Right.Cones[].Boundary]::right (timeBoundary.rtl (Ray.LineAt[t := heightMap.apply x].zeroOfBoundary target)))),
+};
+\definition timeDerivative[v: Domain.Vector]: Dt.value.apply v = Components.second (Include.value.apply v) :=
+  TimeComponent.At[x := x].pointwise v;
+\definition heightDerivative[v: Domain.Vector]: D.value.apply v = RayD.value.apply (Components.second (Include.value.apply v)) :=
+  trans!{{Target.Vector}} _ _ _ (RayComponent.At[x := x].pointwise v)
+    (congr!{{Right.Vector} {Target.Vector}} RayD.value.apply _ _ (timeDerivative v));
+\definition inverse[w: Target.Vector]: Domain.Vector := OpenD.inverse (Components.pair Left.Operations[].origin (RayAt.inverse w));
+\definition rightInverse[w: Target.Vector]: D.value.apply (inverse w) = w :=
+  eq_reason_in!{{Target.Vector} _
+    "=" _ "by" { heightDerivative (inverse w) }
+    "=" _ "by" { congr!{{Total.Vector} {Target.Vector}} (\fun (v: Total.Vector) => RayD.value.apply (Components.second v)) _ _
+      (OpenD.rightInverse (Components.pair Left.Operations[].origin (RayAt.inverse w))) }
+    "=" _ "by" { congr!{{Right.Vector} {Target.Vector}} RayD.value.apply _ _ (Components.secondPair Left.Operations[].origin (RayAt.inverse w)) }
+    "=" w "by" { RayAt.rightInverse w }
+  };
+\definition onto[w: Target.Vector]: \exists (v: Domain.Vector \where D.value.apply v = w) :=
+  Logic.existsIntro[Domain.Vector, { v: Domain.Vector \where D.value.apply v = w }] (inverse w) (rightInverse w);
+\definition normal: boundary_manifolds.Neat[n := Collared.dimension, m := One.dimension].Between[M := manifold, N := Ray.halfLine].At[
+  f := heightMap, x := x].NormalOnto :=
+  compact_embeddings.HeightNormal[n := horizontal].RaySurjective[p := Collared.dimension].On[A := manifold].Of[f := heightMap].At[x := x].normal onto;
+\module In(c: Left.Chart, d: Right.Chart);
+\definition leftTangential: \forall (v: Left.Vector) -> Left.Cones[].Tangential v := \block {
+  \let all: \forall (v: Left.Vector) -> Left.Cones[].Inward v :=
+    CornerSpace.Finite[].doubleNegElim (\forall (v: Left.Vector) -> Left.Cones[].Inward v) noLeft \then
+  \return \fun (v: Left.Vector) => Logic.And[_, _]::# (all v) (all (Left.Operations[].negative v))
+};
+\definition reflects[v: Domain.Vector][tangent: Target.Cones[].Tangential (D.value.apply v)]: Domain.Cones[].Tangential v := \block {
+  \takefrom c: Left.Chart \by Left.chartExists \then
+  \return OpenCones.reflectsTangential v (In[c := c, d := RayAt.left].join (Include.value.apply v)
+    (leftTangential (Components.first (Include.value.apply v)))
+    (RayAt.reflects (Components.second (Include.value.apply v)) (\idelim D.value.apply v = RayD.value.apply (Components.second (Include.value.apply v))
+      \with w: Target.Vector => Target.Cones[].Tangential w \by { base: tangent, equality: heightDerivative v })))
+};

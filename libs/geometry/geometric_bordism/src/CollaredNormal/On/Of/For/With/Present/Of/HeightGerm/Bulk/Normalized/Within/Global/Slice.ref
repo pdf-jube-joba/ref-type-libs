@@ -1,0 +1,147 @@
+\import \root.ConstantMap[n := Collared.dimension, m := One.dimension].Between[M := W, N := Interval.manifold, value := parameter] \as Constant;
+\import boundary_manifolds.MapIdentity[n := Collared.dimension].On[M := W] \as Identity;
+\import manifold_gluing.PairDifferential[p := Collared.dimension, n := One.dimension, m := Collared.dimension].Between[
+  P := W, M := Interval.manifold, N := W].Of[f := Constant.map, g := Identity.map] \as Include;
+\definition at[x: W.Point]: Joint.Point := Include.map.apply x;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := dimension, l := Half.dimension].Between[
+  M := W, N := Joint.manifold, P := Half.manifold].Of[f := Include.map, g := map] \as Chosen;
+\definition slice: boundary_manifolds.SmoothMap[n := Collared.dimension, m := Half.dimension].Between[M := W, N := Half.manifold].Map := Chosen.map;
+\import Cutoff.Slice[parameter := parameter] \as LocalSlice;
+\import manifold_gluing.OpenManifold[n := Collared.dimension].On[M := W].Within[U := low, open := lowOpen] \as Low;
+\definition point[x: Low.Point]: Charts.parameterManifold.Point := Charts.diffeomorphism.backward.apply x;
+\definition inside[x: Low.Point]: slice.apply x = LocalSlice.value.apply (point x) :=
+  trans!{{Half.manifold.Point}} _ _ _ (Glue.inside (\into[Joint.Point](at x, window) \by { \bysub(W.Point, low, x) }))
+    (sym!{{Half.manifold.Point}} _ _ (LocalSlice.evaluates (point x)));
+\definition height[x: W.Point]: Half.height (slice.apply x) = value x := preservesHeight (at x);
+\definition outside[x: W.Point][away: Logic.Not (BulkTopology.Member (closedSublevel Cutoff.stop) x)]: slice.apply x = embedding.apply x :=
+  exterior (at x) away;
+\definition outsideWindow[x: W.Point][away: Logic.Not (BulkTopology.Member low x)]: slice.apply x = embedding.apply x :=
+  Glue.outside (at x) away;
+\definition pointInjective[x,y: Low.Point][same: point x = point y]: (x \of W.Point) = (y \of W.Point) :=
+  eq_reason_in!{{W.Point} _
+    "=" _ "by" { sym!{{W.Point}} _ _ (congr!{{Low.Point} {W.Point}} (\fun (z: Low.Point) => z) _ _ (Charts.right x)) }
+    "=" _ "by" { congr!{{Charts.parameterManifold.Point} {W.Point}} Charts.intoBulk.apply _ _ same }
+    "=" _ "by" { congr!{{Low.Point} {W.Point}} (\fun (z: Low.Point) => z) _ _ (Charts.right y) }
+  };
+\import boundary_manifolds.SmoothMap[n := Collared.dimension, m := Half.dimension].Between[M := W, N := Half.manifold] \as Maps;
+\definition originalLaws: Neat.Laws[embedding] := \bysub(Maps.Map, Neat.Embedding, embedding);
+\definition injective[x,y: W.Point][same: slice.apply x = slice.apply y]: x = y := \block {
+  \let heights: value x = value y := eq_reason_in!{{R.Real} _
+    "=" _ "by" { sym!{{R.Real}} _ _ (height x) }
+    "=" _ "by" { congr!{{Half.manifold.Point} {R.Real}} Half.height _ _ same }
+    "=" _ "by" { height y }
+  } \then
+  \return Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x)) (x = y)
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (member: BulkTopology.Member low x) => \block {
+      \let px: Low.Point := \into[W.Point](x, low) \by { member } \then
+      \let py: Low.Point := \into[W.Point](y, low) \by { Reals.ltReplaceLeft _ _ radius heights member } \then
+      \return pointInjective px py (LocalSlice.injective (point px) (point py)
+        (trans!{{Half.manifold.Point}} _ _ _ (sym!{{Half.manifold.Point}} _ _ (inside px))
+          (trans!{{Half.manifold.Point}} _ _ _ same (inside py))))
+    })
+    (\fun (away: Logic.Not (BulkTopology.Member low x)) =>
+      originalLaws.embedding.injective x y
+        (trans!{{Half.manifold.Point}} _ _ _ (sym!{{Half.manifold.Point}} _ _ (outsideWindow x away))
+          (trans!{{Half.manifold.Point}} _ _ _ same (outsideWindow y (\fun (member: BulkTopology.Member low y) =>
+            away (Reals.ltReplaceLeft _ _ radius (sym!{{R.Real}} _ _ heights) member))))))
+};
+\module InLow(x: Low.Point);
+\definition atStart[x: Low.Point][start: parameter = Interval.left][small: Reals.Le (value x) Cutoff.start]:
+  slice.apply x = Pair.pair HorizontalCorners.manifold.Point Ray.halfLine.Point
+    (Product.first (Embedded.map.apply (center (Parameters.first (point x))))) (heightMap.apply x) :=
+  InLow[x := x].product start small;
+\definition startingPoint[x: W.Point][small: Reals.Le (value x) Cutoff.start]: Low.Point :=
+  \into[W.Point](x, low) \by { Reals.leLtTrans _ _ _ small Cutoff.startInside };
+\definition atStartOfBulk[x: W.Point][start: parameter = Interval.left][small: Reals.Le (value x) Cutoff.start]:
+  slice.apply x = Pair.pair HorizontalCorners.manifold.Point Ray.halfLine.Point
+    (Product.first (Embedded.map.apply (center (Parameters.first (point (startingPoint x small)))))) (heightMap.apply x) :=
+  atStart (startingPoint x small) start small;
+\definition outer[x: W.Point][large: Reals.Le Cutoff.stop (value x)]: slice.apply x = embedding.apply x :=
+  Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x)) (slice.apply x = embedding.apply x)
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (inside: BulkTopology.Member low x) => \block {
+      \let z: Source.Point := \into[Joint.Point](at x, window) \by { inside } \then
+      \return trans!{{Half.manifold.Point}} _ _ _ (Glue.inside z) (\parent.In[z := z].unchanged large)
+    })
+    (outsideWindow x);
+\definition atEnd[x: W.Point][finish: parameter = Interval.right]: slice.apply x = embedding.apply x :=
+  Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x)) (slice.apply x = embedding.apply x)
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (member: BulkTopology.Member low x) => InLow[x := \into[W.Point](x, low) \by { member }].original finish)
+    (outsideWindow x);
+\definition marked[mark: boundary_manifolds.SmoothMap[n := n, m := Collared.dimension].Between[M := Converted.manifold, N := W].Map]
+  [identifies: \forall (b: Converted.manifold.Point) -> collar.apply (center b) = mark.apply b][b: Converted.manifold.Point]:
+  slice.apply (mark.apply b) = embedding.apply (mark.apply b) :=
+  (\idelim (Charts.diffeomorphism.forward.apply (Charts.zero b) \of W.Point) = mark.apply b \with y: W.Point => slice.apply y = embedding.apply y \by {
+    base: InLow[x := Charts.diffeomorphism.forward.apply (Charts.zero b)].fixed b,
+    equality: trans!{{W.Point}} _ _ _ (Charts.fixesZero b) (identifies b)
+  });
+\definition boundary[x: W.Point]: Logic.PropEquiv[Tangent.At[x := x].Cones[].Boundary, AmbientTangent.At[x := slice.apply x].Cones[].Boundary] := Logic.PropEquiv[_, _] {
+  ltr := \fun (b: Tangent.At[x := x].Cones[].Boundary) => \parent.Face[y := slice.apply x].exists
+    (trans!{{R.Real}} _ _ _ (height x) (boundaryZero x b)),
+  rtl := \fun (b: AmbientTangent.At[x := slice.apply x].Cones[].Boundary) => zeroBoundary x
+    (trans!{{R.Real}} _ _ _ (sym!{{R.Real}} _ _ (height x)) (\parent.Face[y := slice.apply x].zero b)),
+};
+\import boundary_manifolds.Differential[n := Collared.dimension, m := Half.dimension].Between[M := W, N := Half.manifold] \as D;
+\definition Immersive[x: W.Point]: \Prop := \forall (u,v: Tangent.Vector x) ->
+  D.At[f := slice, x := x].value.apply u = D.At[f := slice, x := x].value.apply v -> u = v;
+\definition Reflects[x: W.Point]: \Prop := \forall (v: Tangent.Vector x) ->
+  AmbientTangent.At[x := slice.apply x].Cones[].Tangential (D.At[f := slice, x := x].value.apply v) -> Tangent.At[x := x].Cones[].Tangential v;
+\definition chartAgreement[q: Charts.parameterManifold.Point]: slice.apply (Charts.intoBulk.apply q) = LocalSlice.value.apply q :=
+  trans!{{Half.manifold.Point}} _ _ _ (inside (Charts.diffeomorphism.forward.apply q))
+    (congr!{{Charts.parameterManifold.Point} {Half.manifold.Point}} LocalSlice.value.apply _ _ (Charts.left q));
+\module Through(A: Models.Manifold);
+\module ChartAt(q: Charts.parameterManifold.Point);
+\definition ambientRight[x: Low.Point]: Charts.intoBulk.apply (point x) = (x \of W.Point) :=
+  congr!{{Low.Point} {W.Point}} (\fun (y: Low.Point) => y) _ _ (Charts.right x);
+\definition far: \Pow W.Point := { x: W.Point \where Reals.Lt Cutoff.stop (value x) };
+\definition farOpen: BulkTopology.IsOpenIn W.space far :=
+  continuous (RealLine.Rays[].Above Cutoff.stop) (RealLine.Rays[].aboveOpen Cutoff.stop);
+\import manifold_gluing.OpenManifold[n := Collared.dimension].On[M := W].Within[U := far, open := farOpen] \as Exterior;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := Collared.dimension, l := Half.dimension].Between[
+  M := Exterior.manifold, N := W, P := Half.manifold].Of[f := Exterior.Inclusion[].map, g := embedding] \as OffSupport;
+\definition farAgreement[q: Exterior.Point]: slice.apply q = OffSupport.map.apply q := fixedBeyond (at q) (\bysub(W.Point, far, q));
+\module FarAt(q: Exterior.Point);
+\module Interior(x: W.Point, away: Logic.Not (BulkTopology.Member low x));
+\definition immersion[x: W.Point]: Immersive x :=
+  Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x)) (Immersive x)
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (member: BulkTopology.Member low x) => \block {
+      \let y: Low.Point := \into[W.Point](x, low) \by { member } \then
+      \return \idelim Charts.intoBulk.apply (point y) = x \with z: W.Point => Immersive z \by {
+        base: ChartAt[q := point y].immersion, equality: ambientRight y
+      }
+    })
+    (\fun (away: Logic.Not (BulkTopology.Member low x)) => Interior[x := x, away := away].immersion);
+\definition transverse[x: W.Point]: Neat.At[f := slice, x := x].NormalOnto :=
+  Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x)) (Neat.At[f := slice, x := x].NormalOnto)
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (member: BulkTopology.Member low x) => \block {
+      \let y: Low.Point := \into[W.Point](x, low) \by { member } \then
+      \return \idelim Charts.intoBulk.apply (point y) = x \with z: W.Point => Neat.At[f := slice, x := z].NormalOnto \by {
+        base: ChartAt[q := point y].normal, equality: ambientRight y
+      }
+    })
+    (\fun (away: Logic.Not (BulkTopology.Member low x)) => Interior[x := x, away := away].normal);
+\definition reflects[x: W.Point]: Reflects x :=
+  Logic.orElim (BulkTopology.Member low x) (Logic.Not (BulkTopology.Member low x)) (Reflects x)
+    (Classical.excludedMiddle (BulkTopology.Member low x))
+    (\fun (member: BulkTopology.Member low x) => \block {
+      \let y: Low.Point := \into[W.Point](x, low) \by { member } \then
+      \return \idelim Charts.intoBulk.apply (point y) = x \with z: W.Point => Reflects z \by {
+        base: ChartAt[q := point y].reflects, equality: ambientRight y
+      }
+    })
+    (\fun (away: Logic.Not (BulkTopology.Member low x)) => Interior[x := x, away := away].reflects);
+\import manifold_gluing.DifferentialCones[n := Collared.dimension, m := Half.dimension].Between[M := W, N := Half.manifold].Of[f := slice] \as Cones;
+\import compact_embeddings.BoundaryCriterion[n := Collared.dimension, m := Half.dimension].Between[M := W, N := Half.manifold].Of[
+  f := slice, compact := compactW, injective := injective] \as Criterion;
+\import boundary_manifolds.Immersion[n := Collared.dimension, m := Half.dimension].Between[M := W, N := Half.manifold] \as Embedding;
+\definition neat: Neat.Embedding :=
+  \into[Maps.Map](slice, Neat.Embedding) \by { Neat.Laws[slice] {
+    embedding := Embedding.embeddingLaws (Criterion.embedding immersion),
+    boundary := boundary,
+    transverse := transverse,
+    reflects := \fun (x: W.Point)(v: Tangent.Vector x) => Logic.PropEquiv[_, _] { ltr := Cones.At[x := x].tangential v, rtl := reflects x v },
+  } };
