@@ -66,6 +66,19 @@ cover the projectivization by the projector sum law. Relative lifts of
 the linear factors multiply to a class supported on the union, so the
 ordinary product vanishes.
 
-The coefficient comparison still requires expanding this product and
-matching the elementary symmetric products with the unique coefficients
-of the projective relation.
+`Product.Expansion` expands this same product into powers of \(x\), with
+coefficients pulled back from the base. The degree-indexed elementary
+series starts with \(s_0=1\) and \(s_j=0\) for \(j>0\). Appending a line
+with Euler class \(a\) replaces \(s_j\) by
+\(s_j+s_{j-1}\smile a\) for \(j>0\) and keeps \(s_0=1\). The two terms
+account for omitting or including that line in the elementary symmetric
+sum. The proof matches this induction with the finite projective-power
+expansion, including the leading unit.
+
+For a finite CW base, `Product.Expansion.Compare.OrderSeries.all`
+identifies \(w_j(E)\) with this elementary symmetric class of
+\(e_2(L_1),\ldots,e_2(L_r)\) for every \(j\). It uses the vanishing
+product, the characteristic-two additive inverse law, and C05
+coefficient uniqueness. This includes the degree-zero unit and
+vanishing above the rank. The general Whitney sum formula still
+requires descent along flag towers.
