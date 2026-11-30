@@ -1,0 +1,78 @@
+\import change_of_variables.Elementary[n := three].Shear[i := p, j := u, t := a] \as First;
+\import change_of_variables.Elementary[n := three].Shear[i := p, j := v, t := b] \as Second;
+\import change_of_variables.LinearShear[n := two].Arbitrary[i := p, j := u, t := a] \as FirstRule;
+\import change_of_variables.LinearShear[n := two].Arbitrary[i := p, j := v, t := b] \as SecondRule;
+\import Spaces.Coordinates[I := Fin.Fin three] \as Coordinates;
+\import Spaces.Linear[V := E.Point, W := E.Point, source := Coordinates.space, target := Coordinates.space]
+  .Composition[U := E.Point, domain := Coordinates.space] \as Compose;
+\definition action: calculus.Vector[n := three, m := three].LinearMap := Compose.compose Second.map First.map;
+\definition points: \Pow E.Point :=
+  { x: E.Point \where x p = Real.add offset (Real.add (Real.mul a (x u)) (Real.mul b (x v))) };
+\definition axis: \Pow E.Point := Hyperplane.Plane p Real.zero;
+\definition sheared: \Pow E.Point := Linear.image action axis;
+\definition shift: E.Point := Slots.update three (\fun (_: Fin.Fin three) => Real.zero) p offset;
+\definition cover: \Pow E.Point := E.shifted sheared shift;
+\definition included[pu: Logic.Not (p = u)][pv: Logic.Not (p = v)][x: E.Point][here: Sets.Member points x]: Sets.Member cover x :=
+  \block {
+    \let y: E.Point := Slots.update three x p Real.zero \then
+    \let atP: y p = Real.zero := Updates.updateSelf three x p Real.zero \then
+    \let atU: y u = x u := Updates.updateOther three x p u Real.zero pu \then
+    \let atV: y v = x v := Updates.updateOther three x p v Real.zero pv \then
+    \let offsetAt: shift p = offset := Updates.updateSelf three (\fun (_: Fin.Fin three) => Real.zero) p offset \then
+    \let other: \forall (i: Fin.Fin three) -> Logic.Not (p = i) -> action.apply y i = x i :=
+      \fun (i: Fin.Fin three)(away: Logic.Not (p = i)) =>
+        trans!{Real.Real} _ _ _ (Second.other i (First.map.apply y) away)
+          (trans!{Real.Real} _ _ _ (First.other i y away) (Updates.updateOther three x p i Real.zero away)) \then
+    \let atPivot: action.apply y p = Real.add (Real.mul a (x u)) (Real.mul b (x v)) :=
+      eq_reason_in!{Real.Real _
+        "=" {Real.add (First.map.apply y p) (Real.mul b (First.map.apply y v))} "by" { Second.atTarget (First.map.apply y) }
+        "=" {Real.add (Real.add (y p) (Real.mul a (y u))) (Real.mul b (y v))} "by" {
+          congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ (First.atTarget y)
+            (congr!{Real.Real Real.Real} (Real.mul b) _ _ (First.other v y pv)) }
+        "=" {Real.add (Real.add Real.zero (Real.mul a (x u))) (Real.mul b (x v))} "by" {
+          congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+            (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ atP (congr!{Real.Real Real.Real} (Real.mul a) _ _ atU))
+            (congr!{Real.Real Real.Real} (Real.mul b) _ _ atV) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (q: Real.Real) => Real.add q (Real.mul b (x v))) _ _
+          (Laws.addZeroLeft (Real.mul a (x u))) }
+      } \then
+    \let equal: action.apply y = E.subPoint x shift :=
+      \axiom:funext(action.apply y, E.subPoint x shift, \fun (i: Fin.Fin three) =>
+        Logic.orElim _ _ _ (Classical.excludedMiddle (p = i))
+          (\fun (same: p = i) => \idelim p = i \with j: Fin.Fin three => action.apply y j = Real.sub (x j) (shift j) \by {
+            base: eq_reason_in!{Real.Real _
+              "=" {Real.add (Real.mul a (x u)) (Real.mul b (x v))} "by" { atPivot }
+              "=" {Real.sub (Real.add (Real.add (Real.mul a (x u)) (Real.mul b (x v))) offset) offset} "by" {
+                sym!{Real.Real} _ _ (Laws.addNegCancelRight offset (Real.add (Real.mul a (x u)) (Real.mul b (x v)))) }
+              "=" {Real.sub (Real.add offset (Real.add (Real.mul a (x u)) (Real.mul b (x v)))) offset} "by" {
+                congr!{Real.Real Real.Real} (\fun (q: Real.Real) => Real.sub q offset) _ _
+                  (Laws.addComm (Real.add (Real.mul a (x u)) (Real.mul b (x v))) offset) }
+              "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+                (sym!{Real.Real} _ _ here) (sym!{Real.Real} _ _ offsetAt) }
+            }, equality: same
+          })
+          (\fun (away: Logic.Not (p = i)) => trans!{Real.Real} _ _ _ (other i away)
+            (sym!{Real.Real} _ _
+              (trans!{Real.Real} _ _ _
+                (congr!{Real.Real Real.Real} (Real.sub (x i)) _ _
+                  (Updates.updateOther three (\fun (_: Fin.Fin three) => Real.zero) p i offset away))
+                (Laws.subZeroRight (x i)))))) \then
+    \return Logic.existsIntro[E.Point, { q: E.Point \where Logic.And[Sets.Member axis q, action.apply q = E.subPoint x shift] }]
+      y (Logic.And[_, _]::# atP equal)
+  };
+\definition null[pu: Logic.Not (p = u)][pv: Logic.Not (p = v)]: Measure.Null Lebesgue.measure points :=
+  \block {
+    \let rule: Rules.Rule[action] := Rules.compose Second.map First.map (SecondRule.rule pv) (FirstRule.rule pu) \then
+    \let measure: Lebesgue.measure.value cover = Measure.zero := eq_reason_in!{Measure.Value _
+      "=" {Lebesgue.measure.value sheared} "by" { Lebesgue.translateMeasure sheared shift }
+      "=" _ "by" { rule.measure axis }
+      "=" _ "by" { congr!{Measure.Value Measure.Value} (Measure.scale (Rules.coefficient action)) _ _ (Hyperplane.null p Real.zero) }
+      "=" _ "by" { Values.scaleZeroValue _ (Absolute.absNonnegative (Volume.determinant action)) }
+    } \then
+    \return Logic.existsIntro[\Pow E.Point, { K: \Pow E.Point \where Measure.NullCover[Lebesgue.measure, points, K] }] cover
+      (Measure.NullCover[Lebesgue.measure, points, cover] {
+        measurable := Lebesgue.translateMeasurable sheared shift (rule.measurable axis (Hyperplane.measurable p Real.zero)),
+        measure := measure,
+        included := included pu pv
+      })
+  };

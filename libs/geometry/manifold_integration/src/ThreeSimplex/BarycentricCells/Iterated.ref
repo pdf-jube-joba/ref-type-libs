@@ -1,0 +1,51 @@
+\structure Input: \Set := {
+  domain: Open.OpenSet,
+  within: Sets.Subset Tetrahedron.points domain.points,
+  form: euclidean_forms.Euclidean[n := three].On[U := domain].Form three,
+};
+\definition Integrator: \Set := Input -> Real.Real;
+\definition integrate[data: Input]: Real.Real :=
+  \root.Simplex[n := three].On[U := data.domain, within := data.within].integral data.form;
+\module Child(data: Input, i: Faces.Face, j: Fin.Fin three, k: Fin.Fin two) {
+  \import \parent.\parent.Piece[i := i, j := j, k := k].Regional[U := data.domain, included := data.within, omega := data.form] \as Pullback;
+  \definition input: Input := Input {
+    domain := Pullback.childDomain, within := Pullback.includesTetrahedron, form := Pullback.childForm,
+  };
+  \definition law: integrate input = Pullback.pullbackIntegral := \refl(integrate input);
+}
+\definition piece[f: Integrator][data: Input][i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: Real.Real :=
+  signed i j k (f Child[data := data, i := i, j := j, k := k].input);
+\definition refine[f: Integrator][data: Input]: Real.Real := sumCells (piece f data);
+\definition evaluate: \forall (r: N.Nat^) -> Integrator :=
+  \induction (r: N.Nat^) \return Integrator \with {
+    | zero: integrate
+    | succ: \fun (r: N.Nat^)(previous: Integrator) => refine previous
+  };
+\module On(data: Input) {
+  \import \parent.\parent.RegionalSum[U := data.domain, within := data.within, omega := data.form] \as Regional;
+  \definition valueOfPiece[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]:
+      piece integrate data i j k = Regional.volumeValue i j k :=
+    congr!{Real.Real Real.Real} (signed i j k) _ _ (\parent.Child[data := data, i := i, j := j, k := k].law);
+  \definition oneStep: refine integrate data = integrate data :=
+    trans!{Real.Real} _ _ _
+      (sumCellsCongruent (piece integrate data) Regional.volumeValue valueOfPiece)
+      (sym!{Real.Real} _ _ Regional.law);
+}
+\definition refineCongruent[f,g: Integrator][same: \forall (data: Input) -> f data = g data][data: Input]:
+    refine f data = refine g data :=
+  sumCellsCongruent (piece f data) (piece g data)
+    (\fun (i: Faces.Face)(j: Fin.Fin three)(k: Fin.Fin two) =>
+      \block {
+        \let child: Input := Child[data := data, i := i, j := j, k := k].input \then
+        \return congr!{Real.Real Real.Real} (signed i j k) (f child) (g child) (same child)
+      });
+\definition law: \forall (r: N.Nat^)(data: Input) -> evaluate r data = integrate data :=
+  \induction (r: N.Nat^) \return \forall (data: Input) -> evaluate r data = integrate data \with {
+    | zero: \fun (data: Input) => \refl(integrate data)
+    | succ: \fun (r: N.Nat^)(previous: \forall (data: Input) -> evaluate r data = integrate data)(data: Input) =>
+      eq_reason_in!{Real.Real {evaluate (N.Nat^::succ r) data}
+        "=" {refine (evaluate r) data} "by" { \refl(refine (evaluate r) data) }
+        "=" {refine integrate data} "by" { refineCongruent (evaluate r) integrate previous data }
+        "=" {integrate data} "by" { On[data := data].oneStep }
+      }
+  };

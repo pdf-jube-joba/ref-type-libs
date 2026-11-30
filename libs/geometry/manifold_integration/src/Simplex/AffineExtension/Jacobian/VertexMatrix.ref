@@ -1,0 +1,172 @@
+\import Spaces.Sums[I := Fin.Fin n] \as ListSums;
+\import ListSums.Prop[] \as ListLaws;
+\definition listed: \forall (k: N.Nat^)(f: Fin.Fin k -> Real.Real) ->
+    Spaces.Sums[I := Fin.Fin k].sum (Fin.elements k) f = Sums.sum k f :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Real.Real) ->
+    Spaces.Sums[I := Fin.Fin k].sum (Fin.elements k) f = Sums.sum k f \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Real.Real) => \refl(Real.zero)
+    | succ: \fun (k: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ k) -> Real.Real) =>
+      congr!{Real.Real Real.Real} (Real.add (f (Fin.zero k))) _ _
+        (trans!{Real.Real} _ _ _
+          (Spaces.Sums[I := Fin.Fin k].Prop[].Mapping[J := Fin.Fin (N.Nat^::succ k)].sumMap
+            (Fin.elements k) (Fin.succ k) f)
+          (previous (\fun (i: Fin.Fin k) => f (Fin.succ k i))))
+  };
+\definition linearLaw: Matrix.linear columns = linear :=
+  Linear.ext _ _ (\axiom:funext((Matrix.linear columns).apply, linear.apply, \fun (x: E.Point) =>
+    \axiom:funext((Matrix.linear columns).apply x, linear.apply x, \fun (j: Fin.Fin n) =>
+      trans!{Real.Real} _ _ _
+        (ListLaws.congruent (Fin.elements n) _ _ (\fun (i: Fin.Fin n) => Laws.fieldMulComm (column i j) (x i)))
+        (listed n (\fun (i: Fin.Fin n) => Real.mul (x i) (column i j))))));
+\definition linearDeterminant: Volume.determinant linear = Matrix.determinant columns :=
+  trans!{Real.Real} _ _ _
+    (congr!{Linear.Map Real.Real} Volume.determinant _ _ (sym!{Linear.Map} _ _ linearLaw))
+    (Matrix.determinantLinear columns);
+\definition size: N.Nat^ := N.Nat^::succ n;
+\definition first: Fin.Fin size := Fin.zero n;
+\import matrix_invariants.Ring[K := Real.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field].At[n := size] \as Big;
+\import Big.Operations[] \as Operations;
+\import Big.Representation[] \as BigEntries;
+\import Spaces.Coordinates[I := Fin.Fin size] \as Coordinates;
+\import Coordinates.Kronecker[] \as Kronecker;
+\import Spaces.FiniteCoordinates[n := size] \as BigBasis;
+\import Spaces.Linear[V := Big.Vector, W := Big.Vector, source := Coordinates.space, target := Coordinates.space] \as BigLinear;
+\import Spaces.Sums[I := Fin.Fin size] \as BigSums;
+\import BigSums.Prop[] \as BigSumLaws;
+\import Spaces.Multilinear[V := Big.Vector, space := Coordinates.space].Properties[] \as BigUpdates;
+\import module_theory.Module[].Over[R := Real.Real,
+  ring := Spaces.ring].Hom[
+    V := Big.Vector, W := Big.Vector, source := Coordinates.space, target := Coordinates.space] \as BigModuleMaps;
+\definition difference[a,b: Big.Vector]: Big.Vector := \fun (i: Fin.Fin size) => Real.sub (a i) (b i);
+\import change_of_variables.Triangular[n := size] \as Triangular;
+\import Triangular.Row[pivot := first] \as FirstRow;
+\import change_of_variables.Triangular[n := n].Block[] \as Block;
+\import Fin.Tuples[A := Real.Real] \as CoordTuple;
+\import N.Basic[].Prop[] \as Nat;
+\definition barycentricEntries: Big.Matrix := \fun (i,j: Fin.Fin size) => vertices j i;
+\definition subtractRow: Big.Vector := CoordTuple.extend n Real.one (\fun (_: Fin.Fin n) => Real.neg Real.one);
+\definition addRow: Big.Vector := \fun (_: Fin.Fin size) => Real.one;
+\definition subtractFirst: Big.Matrix := Triangular.replaceRow first subtractRow;
+\definition addAll: Big.Matrix := Triangular.replaceRow first addRow;
+\definition subtractDet: Big.determinant subtractFirst = Real.one :=
+  trans!{Real.Real} _ _ _ (FirstRow.determinant subtractRow)
+    (CoordTuple.atZero n Real.one (\fun (_: Fin.Fin n) => Real.neg Real.one));
+\definition addDet: Big.determinant addAll = Real.one := FirstRow.determinant addRow;
+\definition diagonalTail[r: Big.Vector][i: Fin.Fin n]:
+    Triangular.replaceRow first r (Fin.succ n i) = Big.identity (Fin.succ n i) :=
+  BigUpdates.updateOther size Big.identity first (Fin.succ n i) r (Nat.zeroNeSucc i);
+\definition subtractAtFirst: Big.columns subtractFirst first = BigBasis.vectors first :=
+  CoordTuple.extensionality n _ _
+    (trans!{Real.Real} _ _ _
+      (congr!{Big.Vector Real.Real} (\fun (v: Big.Vector) => v first) _ _ (BigUpdates.updateSelf size Big.identity first subtractRow))
+      (trans!{Real.Real} _ _ _ (CoordTuple.atZero n Real.one _) (sym!{Real.Real} _ _ (Kronecker.self first))))
+    (\fun (i: Fin.Fin n) => congr!{Big.Vector Real.Real} (\fun (v: Big.Vector) => v first) _ _ (diagonalTail subtractRow i));
+\definition subtractAtTail[j: Fin.Fin n]: Big.columns subtractFirst (Fin.succ n j) =
+    difference (BigBasis.vectors (Fin.succ n j)) (BigBasis.vectors first) :=
+  CoordTuple.extensionality n _ _
+    (eq_reason_in!{Real.Real _
+      "=" {subtractRow (Fin.succ n j)} "by" {
+        congr!{Big.Vector Real.Real} (\fun (v: Big.Vector) => v (Fin.succ n j)) _ _ (BigUpdates.updateSelf size Big.identity first subtractRow) }
+      "=" {Real.neg Real.one} "by" { CoordTuple.atSuccessor n Real.one (\fun (_: Fin.Fin n) => Real.neg Real.one) j }
+      "=" {Real.sub Real.zero Real.one} "by" { sym!{Real.Real} _ _ (Laws.addZeroLeft (Real.neg Real.one)) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (sym!{Real.Real} _ _ (Kronecker.different (Fin.succ n j) first (Nat.succNeZero j)))
+        (sym!{Real.Real} _ _ (Kronecker.self first)) }
+    })
+    (\fun (i: Fin.Fin n) => eq_reason_in!{Real.Real _
+      "=" {Big.identity (Fin.succ n i) (Fin.succ n j)} "by" {
+        congr!{Big.Vector Real.Real} (\fun (v: Big.Vector) => v (Fin.succ n j)) _ _ (diagonalTail subtractRow i) }
+      "=" {Real.sub (Big.identity (Fin.succ n i) (Fin.succ n j)) Real.zero} "by" { sym!{Real.Real} _ _ (Laws.subZeroRight _) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.sub (Big.identity (Fin.succ n i) (Fin.succ n j))) _ _
+        (sym!{Real.Real} _ _ (Kronecker.different first (Fin.succ n i) (Nat.zeroNeSucc i))) }
+    });
+\import BigLinear.Composition[U := Big.Vector, domain := Coordinates.space] \as BigCompose;
+\definition productColumn[A,B: Big.Matrix][j: Fin.Fin size]:
+    Big.columns (Big.product A B) j = (Big.linear A).apply (Big.columns B j) :=
+  \block {
+    \let f: BigLinear.Map := BigCompose.compose (Big.linear A) (Big.linear B) \then
+    \let p: BigEntries.entries f = Big.product A B := trans!{Big.Matrix} _ _ _
+      (BigEntries.composition (Big.linear A) (Big.linear B))
+      (congr!{Big.Matrix Big.Matrix Big.Matrix} Big.product _ _ _ _
+        (BigEntries.entriesLinear A) (BigEntries.entriesLinear B)) \then
+    \return trans!{Big.Vector} _ _ _
+      (congr!{Big.Matrix Big.Vector} (\fun (M: Big.Matrix) => Big.columns M j) _ _
+        (sym!{Big.Matrix} _ _ p))
+      (congr!{Big.Vector Big.Vector} (Big.linear A).apply _ _ (Big.onBasis B j))
+  };
+\definition vertexLaw[j: Fin.Fin size]: Big.columns barycentricEntries j = (vertices j \of Big.Vector) :=
+  \axiom:funext(Big.columns barycentricEntries j, (vertices j \of Big.Vector),
+    \fun (i: Fin.Fin size) => \refl(vertices j i));
+\definition differenceMatrix: Big.Matrix := Big.product barycentricEntries subtractFirst;
+\definition differenceFirst: Big.columns differenceMatrix first = (vertices first \of Big.Vector) :=
+  eq_reason_in!{Big.Vector {Big.columns (Big.product barycentricEntries subtractFirst) first}
+    "=" {(Big.linear barycentricEntries).apply (Big.columns subtractFirst first)} "by" {
+      productColumn barycentricEntries subtractFirst first }
+    "=" {(Big.linear barycentricEntries).apply (BigBasis.vectors first)} "by" {
+      congr!{Big.Vector Big.Vector} (Big.linear barycentricEntries).apply _ _ subtractAtFirst }
+    "=" {Big.columns barycentricEntries first} "by" { Big.onBasis barycentricEntries first }
+    "=" {(vertices first \of Big.Vector)} "by" { vertexLaw first }
+  };
+\definition differenceTail[j: Fin.Fin n]: Big.columns differenceMatrix (Fin.succ n j) =
+    difference (vertices (Fin.succ n j)) (vertices first) :=
+  eq_reason_in!{Big.Vector _
+    "=" {(Big.linear barycentricEntries).apply (Big.columns subtractFirst (Fin.succ n j))} "by" {
+      productColumn barycentricEntries subtractFirst (Fin.succ n j) }
+    "=" {(Big.linear barycentricEntries).apply (difference (BigBasis.vectors (Fin.succ n j)) (BigBasis.vectors first))} "by" {
+      congr!{Big.Vector Big.Vector} (Big.linear barycentricEntries).apply _ _ (subtractAtTail j) }
+    "=" {difference ((Big.linear barycentricEntries).apply (BigBasis.vectors (Fin.succ n j)))
+        ((Big.linear barycentricEntries).apply (BigBasis.vectors first))} "by" {
+      BigModuleMaps.differencePreserved (BigLinear.asModuleMap (Big.linear barycentricEntries)) (BigBasis.vectors (Fin.succ n j)) (BigBasis.vectors first) }
+    "=" _ "by" { congr!{Big.Vector Big.Vector Big.Vector} difference _ _ _ _
+      (trans!{Big.Vector} _ _ _ (Big.onBasis barycentricEntries (Fin.succ n j)) (vertexLaw (Fin.succ n j)))
+      (trans!{Big.Vector} _ _ _ (Big.onBasis barycentricEntries first) (vertexLaw first)) }
+  };
+\definition totalMatrix: Big.Matrix := Big.product addAll differenceMatrix;
+\definition sumAtHead[j: Fin.Fin size]: totalMatrix first j = Sums.sum size (Big.columns differenceMatrix j) :=
+  trans!{Real.Real} _ _ _
+    (BigSumLaws.congruent (Fin.elements size) _ _ (\fun (i: Fin.Fin size) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (differenceMatrix i j)) _ _
+          (congr!{Big.Vector Real.Real} (\fun (v: Big.Vector) => v i) _ _ (BigUpdates.updateSelf size Big.identity first addRow)))
+        (Laws.fieldMulOneLeft (differenceMatrix i j))))
+    (listed size (Big.columns differenceMatrix j));
+\definition totalFirst: totalMatrix first first = Real.one :=
+  trans!{Real.Real} _ _ _ (sumAtHead first)
+    (trans!{Real.Real} _ _ _ (congr!{Big.Vector Real.Real} (Sums.sum size) _ _ differenceFirst)
+      (Barycentric.barycentric n (vertices first)).total);
+\definition totalTail[j: Fin.Fin n]: totalMatrix first (Fin.succ n j) = Real.zero :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sumAtHead (Fin.succ n j) }
+    "=" {Sums.sum size (difference (vertices (Fin.succ n j)) (vertices first))} "by" {
+      congr!{Big.Vector Real.Real} (Sums.sum size) _ _ (differenceTail j) }
+    "=" {Real.sub (Sums.sum size (vertices (Fin.succ n j))) (Sums.sum size (vertices first))} "by" {
+      Sums.difference size (vertices (Fin.succ n j)) (vertices first) }
+    "=" {Real.sub Real.one Real.one} "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (Barycentric.barycentric n (vertices (Fin.succ n j))).total (Barycentric.barycentric n (vertices first)).total }
+    "=" _ "by" { Laws.subSelf Real.one }
+  };
+\definition minorLaw: Block.minor totalMatrix = columns :=
+  Matrix.Operations[].ext _ _ (\fun (i,j: Fin.Fin n) => eq_reason_in!{Real.Real _
+    "=" {Big.product Big.identity differenceMatrix (Fin.succ n i) (Fin.succ n j)} "by" {
+      BigSumLaws.congruent (Fin.elements size) _ _ (\fun (k: Fin.Fin size) =>
+        congr!{Real.Real Real.Real} (\fun (u: Real.Real) => Real.mul u (differenceMatrix k (Fin.succ n j))) _ _
+          (congr!{Big.Vector Real.Real} (\fun (v: Big.Vector) => v k) _ _ (diagonalTail addRow i))) }
+    "=" {differenceMatrix (Fin.succ n i) (Fin.succ n j)} "by" {
+      Operations.entry _ _ (Operations.leftIdentity differenceMatrix) (Fin.succ n i) (Fin.succ n j) }
+    "=" _ "by" { congr!{Big.Vector Real.Real} (\fun (v: Big.Vector) => v (Fin.succ n i)) _ _ (differenceTail j) }
+  });
+\definition determinant: Volume.determinant linear = Big.determinant barycentricEntries :=
+  eq_reason_in!{Real.Real _
+    "=" {Matrix.determinant columns} "by" { linearDeterminant }
+    "=" {Matrix.determinant (Block.minor totalMatrix)} "by" {
+      congr!{Matrix.Matrix Real.Real} Matrix.determinant _ _ (sym!{Matrix.Matrix} _ _ minorLaw) }
+    "=" {Big.determinant totalMatrix} "by" { sym!{Real.Real} _ _ (Block.firstRow totalMatrix totalFirst totalTail) }
+    "=" {Real.mul (Big.determinant addAll) (Big.determinant differenceMatrix)} "by" { Big.multiplicative addAll differenceMatrix }
+    "=" {Big.determinant differenceMatrix} "by" { trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (u: Real.Real) => Real.mul u (Big.determinant differenceMatrix)) _ _ addDet)
+      (Laws.fieldMulOneLeft (Big.determinant differenceMatrix)) }
+    "=" {Real.mul (Big.determinant barycentricEntries) (Big.determinant subtractFirst)} "by" { Big.multiplicative barycentricEntries subtractFirst }
+    "=" {Real.mul (Big.determinant barycentricEntries) Real.one} "by" {
+      congr!{Real.Real Real.Real} (Real.mul (Big.determinant barycentricEntries)) _ _ subtractDet }
+    "=" _ "by" { Algebra.mulOneRight (Big.determinant barycentricEntries) }
+  };
