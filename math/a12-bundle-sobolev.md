@@ -192,4 +192,12 @@ The [finite assembly](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/G
 
 The [identification](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/FiniteWeakDensity/Identification.ref) takes the forward weak derivatives from the canonical Fourier limits. It identifies the completion with the almost-everywhere section classes having the specified chart data. Injectivity of the degree-zero map makes each lift unique and gives the two inverse identities. The smooth inclusion corresponds to the class of the same smooth section.
 
+### Choice independence of the measurable model
+
+The [integer-order norm comparison](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Sobolev/EquivalentNorms.ref) and the [bounded inverse maps on completions](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Sobolev/CompareCompletions/Equivalent.ref) apply to two finite localization choices on the same smooth bundle atlas. The choices may use different entries of that atlas, partition weights, and positive smooth coordinate densities.
+
+The [measurable comparison](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Measured/With/Compared.ref) sends a square-integrable section to the same section in the other choice. On an overlap, the frame change and the source density root cancel against the inverse frame and inverse density root in the transport. The transported term is the target weighted representative multiplied by the source partition weight. The overlap cutoff is one on the common support, and the term vanishes elsewhere. Summing the transported representatives uses the partition identity and yields the actual target weighted representative. Density of smooth sections identifies this operation with the existing bounded comparison of the degree-zero completions. The comparison preserves and reflects almost-everywhere equality of sections.
+
+The [integer-order comparison on sections](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Sobolev/CompareCompletions/Equivalent/OnSections.ref) uses the degree-zero identity and the weak recognition theorem. An integer-order lift represents the same actual section after comparison, and possession of the corresponding chart weak partials is equivalent for the two choices.
+
 Comparison with a separately specified bundle metric remains open.
