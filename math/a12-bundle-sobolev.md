@@ -22,4 +22,6 @@ The [local energy](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Char
 
 For two strictly positive smooth densities in the same chart and frame, [energy comparison](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Chart/CompareDensity.ref) gives constants \(m,M>0\) such that \(mE_1(s)\le E_2(s)\le ME_1(s)\) for every smooth section supported in the fixed compact set. Compactness bounds the density ratio and its reciprocal on the coordinate image. The pointwise inequalities then pass to the actual local energies by monotonicity of the integral.
 
-Comparison across charts, metrics, and partitions of unity, the global norm and its completion, and positive-order and compactness results remain open.
+For two smooth bundle atlas entries over the same base chart, [frame comparison](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/FrameComparison/Energy.ref) gives \(mE_1(s)\le E_2(s)\le ME_1(s)\) for a fixed positive density and compact support. The positive constants are independent of the section. The proof bounds the transition and inverse matrices on the compact coordinate image and integrates the resulting pointwise estimates.
+
+Comparison across distinct base charts, metrics, and partitions of unity, the global norm and its completion, and positive-order and compactness results remain open.

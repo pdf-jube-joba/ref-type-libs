@@ -1,0 +1,84 @@
+\import Charts.Transition[left := chart i, right := chart j] \as Base;
+\import BundleFamily.Using[I := I, data := bundle.atlas].Change[i := i, j := j] \as Native;
+\import Bundle.Change[i := i, j := j] \as Change;
+\import \root.Complex[n := n, r := r].MatrixEnergy[] \as Matrices;
+\use Equality.transport;
+
+\definition U: Open.OpenSet := (chart i).image;
+\definition V: Open.OpenSet := (chart j).image;
+\definition domain: Open.OpenSet := Base.domain;
+\definition rightMembership[c: Charts.Chart][same: chart i = c][x: Open.Carrier U]:
+  PointSets.Member c.image.points x :=
+  transport!{Charts.Chart} (\fun (a: Charts.Chart) => PointSets.Member a.image.points x) (chart i) c same
+    (\bysub(Point, U.points, x));
+\definition rightPointFor[c: Charts.Chart][same: chart i = c][x: Open.Carrier U]: Open.Carrier c.image :=
+  \into[Point](x, c.image.points) \by { rightMembership c same x };
+\definition rightPoint[x: Open.Carrier U]: Open.Carrier V := rightPointFor (chart j) sameChart x;
+\definition samePoint:
+  \forall (c: Charts.Chart)(same: chart i = c)(x: Open.Carrier U) ->
+    (Charts.point c (rightPointFor c same x) \of M.Point) = Charts.point (chart i) x :=
+  \fun (c: Charts.Chart)(same: _)(x: Open.Carrier U) =>
+    (\idelim chart i = c \with b: Charts.Chart => \forall (equal: chart i = b) ->
+      (Charts.point b (rightPointFor b equal x) \of M.Point) = Charts.point (chart i) x \by {
+        base: \fun (equal: _) => \refl(Charts.point (chart i) x \of M.Point), equality: same
+      }) same;
+\definition containsRight[x: Open.Carrier U]: Charts.Contains (chart j) (Charts.point (chart i) x) :=
+  \idelim (Charts.point (chart j) (rightPoint x) \of M.Point) = Charts.point (chart i) x
+    \with p: M.Point => Charts.Contains (chart j) p \by {
+      base: \bysub(M.Point, (chart j).domain, Charts.point (chart j) (rightPoint x)),
+      equality: samePoint (chart j) sameChart x
+    };
+\definition overlap[x: Open.Carrier U]: Open.Carrier domain :=
+  \into[Point](x, domain.points) \by { Base.intro x (containsRight x) };
+\definition sameCoordinate[x: Open.Carrier U]: Base.apply (overlap x) = rightPoint x :=
+  Charts.Of[chart := chart j].pointInjective _ _
+    (trans!{M.Point} _ _ _ (Base.returnsPoint (overlap x))
+      (sym!{M.Point} _ _ (samePoint (chart j) sameChart x)));
+
+\definition forward[t: Open.Carrier domain]: Matrices.Matrix := Native.matrix t;
+\definition backward[t: Open.Carrier domain]: Matrices.Matrix := Change.backward t;
+\definition forwardSmooth[v: Vectors.Vector][a: Fin.Fin r]:
+  smooth_bundles.ComplexCalculus[n := n].On[U := domain].Smooth (\fun (t: Open.Carrier domain) => (forward t).apply v a) :=
+  Change.evaluate v a;
+\definition backwardSmooth[v: Vectors.Vector][a: Fin.Fin r]:
+  smooth_bundles.ComplexCalculus[n := n].On[U := domain].Smooth (\fun (t: Open.Carrier domain) => (backward t).apply v a) :=
+  Change.inverseEvaluate v a;
+
+\definition forwardAction[s: Sections.Data][x: Open.Carrier U]:
+  (forward (overlap x)).apply (coordinate s i x) = coordinate s j (rightPoint x) := \block {
+  \let t: Open.Carrier domain := overlap x \then
+  \let p: Charts.LocalPoint (chart i) := Native.x t \then
+  \let q: Charts.LocalPoint (chart j) := Native.y t \then
+  \let first: BundleFamily.FrameAt p := (bundle.atlas.local i).frame p \then
+  \let second: BundleFamily.FrameAt q := (bundle.atlas.local j).frame q \then
+  \let firstLaws: Spaces.Isomorphism[V := F p, W := Vectors.Vector, source := space p, target := Vectors.space].Laws[first] :=
+    Spaces.Isomorphism[V := F p, W := Vectors.Vector, source := space p, target := Vectors.space].laws first \then
+  \return eq_reason_in!{{Vectors.Vector} _
+    "=" { second.forward.apply (s.value q) } "by" {
+      congr!{{F q} {Vectors.Vector}} second.forward.apply _ _ (firstLaws.leftInverse (s.value p)) }
+    "=" { coordinate s j (Base.apply t) } "by" {
+      congr!{{Charts.LocalPoint (chart j)} {Vectors.Vector}}
+        (\fun (y: Charts.LocalPoint (chart j)) => ((bundle.atlas.local j).frame y).forward.apply (s.value y)) _ _
+        (sym!{{Charts.LocalPoint (chart j)}} _ _ (Charts.Of[chart := chart j].pointCoordinate q)) }
+    "=" _ "by" { congr!{{Open.Carrier V} {Vectors.Vector}} (coordinate s j) _ _ (sameCoordinate x) }
+  }
+};
+\definition leftInverse[t: Open.Carrier domain][v: Vectors.Vector]:
+  (backward t).apply ((forward t).apply v) = v := \block {
+  \let p: Charts.LocalPoint (chart i) := Native.x t \then
+  \let q: Charts.LocalPoint (chart j) := Native.y t \then
+  \let first: BundleFamily.FrameAt p := (bundle.atlas.local i).frame p \then
+  \let second: BundleFamily.FrameAt q := (bundle.atlas.local j).frame q \then
+  \let firstLaws: Spaces.Isomorphism[V := F p, W := Vectors.Vector, source := space p, target := Vectors.space].Laws[first] :=
+    Spaces.Isomorphism[V := F p, W := Vectors.Vector, source := space p, target := Vectors.space].laws first \then
+  \let secondLaws: Spaces.Isomorphism[V := F q, W := Vectors.Vector, source := space q, target := Vectors.space].Laws[second] :=
+    Spaces.Isomorphism[V := F q, W := Vectors.Vector, source := space q, target := Vectors.space].laws second \then
+  \return trans!{{Vectors.Vector}} _ _ _
+    (congr!{{F p} {Vectors.Vector}} first.forward.apply _ _ (secondLaws.leftInverse (first.backward.apply v)))
+    (firstLaws.rightInverse v)
+};
+\definition backwardAction[s: Sections.Data][x: Open.Carrier U]:
+  (backward (overlap x)).apply (coordinate s j (rightPoint x)) = coordinate s i x :=
+  trans!{{Vectors.Vector}} _ _ _
+    (congr!{{Vectors.Vector} {Vectors.Vector}} (backward (overlap x)).apply _ _ (sym!{{Vectors.Vector}} _ _ (forwardAction s x)))
+    (leftInverse (overlap x) (coordinate s i x));
