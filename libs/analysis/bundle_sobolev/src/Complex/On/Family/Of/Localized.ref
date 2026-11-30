@@ -1,0 +1,77 @@
+\import RealCoordinates.Algebra[] \as RealSections;
+\import functional_analysis.Support[A := M.Point] \as Support;
+\import \parent.Chart[i := piece.index, K := Scalars.support piece.weight, compact := piece.compact,
+  contained := piece.contained, density := piece.density, positive := piece.positive] \as Local;
+\import Local.Energy[] \as Energy;
+\import Local.Linearity[] \as Linearity;
+\import \parent.Algebra[] \as Algebra;
+
+\definition weighted[s: Sections.Section]: Sections.Section := RealSections.multiply piece.weight s;
+\definition weightZero[x: M.Point]: Logic.Not (BaseSets.Member (Scalars.support piece.weight) x) ->
+  piece.weight x = R.zero := Support.zeroOutsideSupport M.space piece.weight x;
+\definition localize[s: Sections.Section]: Local.Section := \into[Sections.Section](weighted s, Local.Section) \by {
+  \fun (x: M.Point)(outside: _) => trans!{{F x}} _ _ _
+    (congr!{R.Real {F x}} (\fun (a: R.Real) => (space x).smul (Op.ofReal a) (s.value x)) _ _ (weightZero x outside))
+    (Spaces.Laws[V := F x, space := space x].zeroScale (s.value x))
+};
+\definition value[s: Sections.Section][a: Fin.Fin r]: L2.Space := Local.value (localize s) a;
+\definition energy[s: Sections.Section]: R.Real := Energy.energy (localize s);
+\definition energyL2[s: Sections.Section]:
+  energy s = Sums.sum r (\fun (a: Fin.Fin r) => R.mul (L2.normValue (value s a)) (L2.normValue (value s a))) :=
+  Energy.energyL2 (localize s);
+\definition nonnegative[s: Sections.Section]: RealOrder.Le R.zero (energy s) := Energy.nonnegative (localize s);
+\definition addValue[s,t: Sections.Section][a: Fin.Fin r]: value (Algebra.add s t) a = L2.add (value s a) (value t a) :=
+  trans!{L2.Space} _ _ _ (Linearity.congruent (localize (Algebra.add s t)) (Local.plus (localize s) (localize t)) a
+    (\fun (x: M.Point) => (space x).vectorAdd (Op.ofReal (piece.weight x)) (s.value x) (t.value x)))
+    (Linearity.preservesAdd (localize s) (localize t) a);
+\definition scaleValue[c: C.Complex][s: Sections.Section][a: Fin.Fin r]: value (Algebra.scale c s) a = L2.scale c (value s a) :=
+  trans!{L2.Space} _ _ _ (Linearity.congruent (localize (Algebra.scale c s)) (Local.scale c (localize s)) a
+    (\fun (x: M.Point) => Spaces.Laws[V := F x, space := space x].scaleComm (Op.ofReal (piece.weight x)) c (s.value x)))
+    (Linearity.preservesScale c (localize s) a);
+
+\definition supportedZero[s: Sections.Section][x: M.Point]: energy s = R.zero -> (localize s).value x = (space x).zero :=
+  \fun (zero: _) => Logic.orElim (BaseSets.Member (Scalars.support piece.weight) x)
+    (Logic.Not (BaseSets.Member (Scalars.support piece.weight) x)) ((localize s).value x = (space x).zero)
+    (Classical.excludedMiddle (BaseSets.Member (Scalars.support piece.weight) x))
+    (\fun (member: BaseSets.Member (Scalars.support piece.weight) x) =>
+      Energy.Definiteness[s := localize s].atPoint (\into[M.Point](x, (chart piece.index).domain) \by { piece.contained x member }) zero)
+    (Local.supported (localize s) x);
+\definition zeroOfSection[s: Sections.Section][zero: \forall (x: M.Point) -> s.value x = (space x).zero]: energy s = R.zero :=
+  Energy.Definiteness[s := localize s].zeroOfSection (\fun (x: M.Point) => trans!{{F x}} _ _ _
+    (congr!{{F x} {F x}} ((space x).smul (Op.ofReal (piece.weight x))) _ _ (zero x))
+    (Spaces.Laws[V := F x, space := space x].scaleZero (Op.ofReal (piece.weight x))));
+
+\import \root.Complex[n := n, r := r].MatrixEnergy[] \as Matrices;
+\definition integrand[s: Sections.Section]: Integral.Representatives := Energy.integrand (localize s);
+\definition integrandNonnegative[s: Sections.Section][x: Point]: RealOrder.Le R.zero (integrand s x) :=
+  Energy.Definiteness[s := localize s].integrandNonnegative x;
+\definition integrandOutside[s: Sections.Section][x: Point]: Logic.Not (PointSets.Member Local.U.points x) -> integrand s x = R.zero :=
+  \fun (outside: _) => Energy.outside (localize s) x (\fun (member: _) => outside (Local.coordinateWithin x member));
+\definition onChart[s: Sections.Section][x: Open.Carrier Local.U]:
+  integrand s x = R.mul (R.mul (piece.weight (Charts.point (chart piece.index) x)) (piece.weight (Charts.point (chart piece.index) x)))
+    (R.mul (piece.density x) (Matrices.vectorSquared (coordinate s piece.index x))) := \block {
+  \let p: Charts.LocalPoint (chart piece.index) := Charts.point (chart piece.index) x \then
+  \let w: R.Real := piece.weight p \then
+  \let v: Vectors.Vector := coordinate s piece.index x \then
+  \let frame: BundleFamily.FrameAt p := (bundle.atlas.local piece.index).frame p \then
+  \return eq_reason_in!{R.Real _
+    "=" _ "by" { Energy.onChart (localize s) x }
+    "=" { R.mul (piece.density x) (Matrices.vectorSquared (Vectors.space.smul (Op.ofReal w) v)) } "by" {
+      congr!{{Vectors.Vector} R.Real} (\fun (u: Vectors.Vector) => R.mul (piece.density x) (Matrices.vectorSquared u)) _ _
+        (frame.forward.preservesScale (Op.ofReal w) (s.value p)) }
+    "=" { R.mul (piece.density x) (Sums.sum r (\fun (a: Fin.Fin r) => R.mul (R.mul w w) (Op.normSq (v a)))) } "by" {
+      congr!{R.Real R.Real} (R.mul (piece.density x)) _ _
+        (Sums.congruent r _ _ (\fun (a: Fin.Fin r) => trans!{R.Real} _ _ _
+          (ComplexLaws.normSqMul (Op.ofReal w) (v a))
+          (congr!{R.Real R.Real} (\fun (q: R.Real) => R.mul q (Op.normSq (v a))) _ _
+            (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.add (R.mul w w)) _ _
+              (Laws.fieldMulZeroLeft R.zero)) (Laws.addZeroRight (R.mul w w)))))) }
+    "=" { R.mul (piece.density x) (R.mul (R.mul w w) (Matrices.vectorSquared v)) } "by" {
+      congr!{R.Real R.Real} (R.mul (piece.density x)) _ _ (Sums.scalar r (R.mul w w) (\fun (a: Fin.Fin r) => Op.normSq (v a))) }
+    "=" { R.mul (R.mul (piece.density x) (R.mul w w)) (Matrices.vectorSquared v) } "by" {
+      sym!{R.Real} _ _ (Laws.fieldMulAssoc (piece.density x) (R.mul w w) (Matrices.vectorSquared v)) }
+    "=" { R.mul (R.mul (R.mul w w) (piece.density x)) (Matrices.vectorSquared v) } "by" {
+      congr!{R.Real R.Real} (\fun (q: R.Real) => R.mul q (Matrices.vectorSquared v)) _ _ (Laws.fieldMulComm (piece.density x) (R.mul w w)) }
+    "=" _ "by" { Laws.fieldMulAssoc (R.mul w w) (piece.density x) (Matrices.vectorSquared v) }
+  }
+};

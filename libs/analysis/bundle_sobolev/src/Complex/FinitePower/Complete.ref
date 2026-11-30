@@ -1,0 +1,88 @@
+\import ProductSpace.Hilbert[norm := norm, inner := inner] \as Hilbert;
+\import functional_analysis.Normed[V := V, space := Coordinate.realSpace] \as BaseNormed;
+\import functional_analysis.Metric[Carrier := V] \as BaseSequences;
+\import functional_analysis.Metric[Carrier := Point] \as Sequences;
+\import Fin.Thresholds[] \as Thresholds;
+\import N.Basic[].Prop[] \as Nat;
+\import Estimates.Product[] \as Product;
+
+\definition metric: metric_spaces.MetricSpace[Carrier := Point].Metric := Normed.metric norm.realNorm;
+\definition baseMetric: metric_spaces.MetricSpace[Carrier := V].Metric := BaseNormed.metric coordinateNorm.realNorm;
+\definition length[x: Point]: R.Real := norm.realNorm.norm x;
+\definition coordinateLength[x: Point][i: Fin.Fin m]: R.Real := coordinateNorm.realNorm.norm (x i);
+\definition coordinateBound[x: Point][i: Fin.Fin m]: RealOrder.Le (coordinateLength x i) (length x) :=
+  Induced.squareCompare _ _ (norm.realNorm.nonnegative x)
+    (RealOrder.leReplace _ _ _ _ (coordinateComplete.normSquared (x i)) (sym!{R.Real} _ _ (normSquare x)) (diagonalUpper x i));
+\definition coordinateDistance[x,y: Point][i: Fin.Fin m]:
+  RealOrder.Le (baseMetric.distance (x i) (y i)) (metric.distance x y) :=
+  coordinateBound (Normed.sub x y) i;
+\definition squareSum[x: Point]: energy x = Sums.sum m (\fun (i: Fin.Fin m) => R.mul (coordinateLength x i) (coordinateLength x i)) :=
+  trans!{R.Real} _ _ _ (diagonal x) (Sums.congruent m _ _ (\fun (i: Fin.Fin m) => coordinateComplete.normSquared (x i)));
+\definition sumBound[x: Point]: RealOrder.Le (length x) (sumLength x) :=
+  Induced.squareCompare _ _ (sumNonnegative x)
+    (RealOrder.leReplace _ _ _ _
+      (sym!{R.Real} _ _ (trans!{R.Real} _ _ _ (normSquare x) (squareSum x)))
+      (Sums.scalar m (sumLength x) (coordinateLength x))
+      (Sums.comparison m (\fun (i: Fin.Fin m) => R.mul (coordinateLength x i) (coordinateLength x i))
+        (\fun (i: Fin.Fin m) => R.mul (sumLength x) (coordinateLength x i))
+        (\fun (i: Fin.Fin m) => RealOrder.leReplaceRight _ _ _ (Laws.fieldMulComm (coordinateLength x i) (sumLength x))
+          (Estimates.mulMonotone (coordinateLength x i) _ _ (coordinateNorm.realNorm.nonnegative (x i))
+            (Sums.coordinateUpper m (coordinateLength x) (\fun (j: Fin.Fin m) => coordinateNorm.realNorm.nonnegative (x j)) i)))));
+\definition coordinateCauchy[s: N.Nat^ -> Point][i: Fin.Fin m]:
+  Sequences.Cauchy metric s -> BaseSequences.Cauchy baseMetric (\fun (k: N.Nat^) => s k i) :=
+  \fun (cauchy: _)(epsilon: R.Real)(positive: _) => \block {
+    \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Sequences.CauchyControl metric s epsilon k }) \by cauchy epsilon positive \then
+    \let control: Sequences.CauchyControl metric s epsilon k :=
+      \bysub(N.Nat^, { k: N.Nat^ \where Sequences.CauchyControl metric s epsilon k }, k) \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where BaseSequences.CauchyControl baseMetric (\fun (j: N.Nat^) => s j i) epsilon k }] k
+      (\fun (a,b: N.Nat^)(ka: Nat.Le k a)(kb: Nat.Le k b) =>
+        RealOrder.leLtTrans _ _ _ (coordinateDistance (s a) (s b) i) (control a b ka kb))
+  };
+\definition count: R.Real := Sums.sum m (\fun (_: Fin.Fin m) => R.one);
+\definition countNonnegative: RealOrder.Le R.zero count := Sums.nonnegative m _ (\fun (_: Fin.Fin m) => Laws.oneNonnegative);
+\definition convergesByCoordinates[s: N.Nat^ -> Point][x: Point]:
+  (\forall (i: Fin.Fin m) -> BaseSequences.Converges baseMetric (\fun (k: N.Nat^) => s k i) (x i)) -> Sequences.Converges metric s x :=
+  \fun (limits: _)(epsilon: R.Real)(positive: _) => \block {
+    \let c: R.Real := R.add count R.one \then
+    \let cp: RealOrder.Lt R.zero c := RealOrder.ltLeTrans _ _ _ Product.onePositive (R.Distance[].leAddRightOfNonnegative count R.one countNonnegative) \then
+    \let delta: R.Real := Product.radius c epsilon \then
+    \let dp: RealOrder.Lt R.zero delta := Product.radiusPositive c epsilon cp positive \then
+    \let near: Fin.Fin m -> N.Nat^ -> \Prop := \fun (i: Fin.Fin m)(k: N.Nat^) => RealOrder.Lt (baseMetric.distance (s k i) (x i)) delta \then
+    \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Thresholds.Uniform m near k })
+      \by Thresholds.finite m near (\fun (i: Fin.Fin m) => limits i delta dp) \then
+    \let uniform: Thresholds.Uniform m near k := \bysub(N.Nat^, { k: N.Nat^ \where Thresholds.Uniform m near k }, k) \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Sequences.LimitControl metric s x epsilon k }] k
+      (\fun (j: N.Nat^)(later: Nat.Le k j) => \block {
+        \let w: Point := Normed.sub (s j) x \then
+        \let summed: RealOrder.Le (sumLength w) (R.mul delta count) :=
+          RealOrder.leReplaceRight _ _ _
+            (trans!{R.Real} _ _ _
+              (sym!{R.Real} _ _ (Sums.congruent m (\fun (_: Fin.Fin m) => R.mul delta R.one) (\fun (_: Fin.Fin m) => delta)
+                (\fun (_: Fin.Fin m) => RealAlgebra.mulOneRight delta)))
+              (Sums.scalar m delta (\fun (_: Fin.Fin m) => R.one)))
+            (Sums.comparison m (coordinateLength w) (\fun (_: Fin.Fin m) => delta)
+              (\fun (i: Fin.Fin m) => Order.leOfLt _ _ (uniform i j later))) \then
+        \return RealOrder.leLtTrans _ (R.mul c delta) _
+          (RealOrder.leTrans _ (sumLength w) _ (sumBound w)
+            (RealOrder.leTrans _ (R.mul delta count) _ summed
+              (RealOrder.leReplaceRight _ _ _ (Laws.fieldMulComm delta c)
+                (Estimates.mulMonotone delta _ _ (Order.leOfLt _ _ dp) (RealAlgebra.leAddRight count R.one Laws.oneNonnegative)))))
+          (Product.radiusSmall c epsilon cp positive)
+      })
+  };
+\definition Limits[s: N.Nat^ -> Point][i: Fin.Fin m]: \Set :=
+  \Cast[V] ({ x: V \where BaseSequences.Converges baseMetric (\fun (k: N.Nat^) => s k i) x });
+\definition complete: Normed.IsBanach norm.realNorm := \block {
+  \fun (s: N.Nat^ -> Point)(cauchy: Sequences.Cauchy metric s) \then
+  \takefrom x: (\forall (i: Fin.Fin m) -> Limits s i)
+    \by \axiom:classicalIndefiniteChoice(Fin.Fin m, (\fun (i: Fin.Fin m) => Limits s i),
+      \fun (i: Fin.Fin m) => coordinateComplete.complete (\fun (k: N.Nat^) => s k i) (coordinateCauchy s i cauchy)) \then
+  \let y: Point := \fun (i: Fin.Fin m) => x i \then
+  \return Logic.existsIntro[Point, { y: Point \where Sequences.Converges metric s y }] y
+    (convergesByCoordinates s y (\fun (i: Fin.Fin m) => \bysub(V,
+      { x: V \where BaseSequences.Converges baseMetric (\fun (k: N.Nat^) => s k i) x }, x i)))
+};
+\definition hilbert: Hilbert.Complete := Hilbert.Complete {
+  normSquared := \fun (x: Point) => sym!{R.Real} _ _ (normSquare x),
+  complete := complete,
+};

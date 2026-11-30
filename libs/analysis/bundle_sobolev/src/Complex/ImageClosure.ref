@@ -1,0 +1,102 @@
+\import complex_hilbert.Space[V := V, space := ambient].Hilbert[norm := norm, inner := inner].Subspaces[] \as HilbertSubspaces;
+\import Spaces.Subspace[V := V, space := ambient] \as Subspaces;
+\import \parent.NormMetric[V := V, space := ambient, norm := norm] \as NormMetric;
+\import functional_analysis.Metric[Carrier := V] \as Sequences;
+\import R.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Product;
+\import N.Basic[].Prop[] \as Nat;
+
+\definition distance[a,b: V]: R.Real := NormMetric.metric.distance a b;
+\definition Approx[x: V, epsilon: R.Real]: \Set := \Cast[X] ({ s: X \where RealOrder.Lt (distance (map.apply s) x) epsilon });
+\definition Near[x: V]: \Prop := \forall (epsilon: R.Real) -> RealOrder.Lt R.zero epsilon -> \exists Approx[x, epsilon];
+\definition imageNear[s: X]: Near (map.apply s) :=
+  \fun (epsilon: R.Real)(positive: _) =>
+    Logic.existsIntro[X, { s1: X \where RealOrder.Lt (distance (map.apply s1) (map.apply s)) epsilon }] s
+      (RealOrder.ltReplaceLeft _ _ _ (sym!{R.Real} _ _ (NormMetric.metric.self (map.apply s))) positive);
+\definition nearZero: Near ambient.zero :=
+  \idelim map.apply source.zero = ambient.zero \with x: V => Near x \by {
+    base: imageNear source.zero, equality: map.preservesZero
+  };
+\definition nearAdd[x,y: V]: Near x -> Near y -> Near (ambient.add x y) :=
+  \fun (left: _)(right: _)(epsilon: R.Real)(positive: _) => \block {
+    \let h: R.Real := R.mul R.half epsilon \then
+    \let hp: RealOrder.Lt R.zero h := Estimates.halfOfPositive epsilon positive \then
+    \takefrom s: Approx[x,h] \by left h hp \then
+    \takefrom t: Approx[y,h] \by right h hp \then
+    \return Logic.existsIntro[X, { w: X \where RealOrder.Lt (distance (map.apply w) (ambient.add x y)) epsilon }] (source.add s t)
+      (RealOrder.ltReplaceLeft _ _ _ (congr!{V R.Real} (\fun (v: V) => distance v (ambient.add x y)) _ _ (sym!{V} _ _ (map.preservesAdd s t)))
+        (NormMetric.addNear (map.apply s) (map.apply t) x y epsilon
+          (\bysub(X, { s: X \where RealOrder.Lt (distance (map.apply s) x) h }, s))
+          (\bysub(X, { t: X \where RealOrder.Lt (distance (map.apply t) y) h }, t))))
+  };
+\definition nearScale[c: C.Complex][x: V]: Near x -> Near (ambient.smul c x) :=
+  \fun (near: _)(epsilon: R.Real)(positive: _) => \block {
+    \let q: R.Real := Product.radius (NormMetric.coefficient c) epsilon \then
+    \takefrom s: Approx[x,q] \by near q (Product.radiusPositive (NormMetric.coefficient c) epsilon (NormMetric.coefficientPositive c) positive) \then
+    \return Logic.existsIntro[X, { s: X \where RealOrder.Lt (distance (map.apply s) (ambient.smul c x)) epsilon }] (source.smul c s)
+      (RealOrder.ltReplaceLeft _ _ _
+        (congr!{V R.Real} (\fun (v: V) => distance v (ambient.smul c x)) _ _ (sym!{V} _ _ (map.preservesScale c s)))
+        (NormMetric.scaleNear c (map.apply s) x epsilon positive
+          (\bysub(X, { s: X \where RealOrder.Lt (distance (map.apply s) x) q }, s))))
+  };
+\definition carrier: \Pow V := { x: V \where Near x };
+\definition subspace: Subspaces.Subspace := Subspaces.Subspace {
+  carrier := carrier, containsZero := nearZero,
+  closedAdd := \fun (x,y: V) => nearAdd x y,
+  closedScale := \fun (c: C.Complex)(x: V) => nearScale c x,
+};
+\definition sequentiallyClosed: HilbertSubspaces.Closed subspace :=
+  \fun (s: N.Nat^ -> V)(x: V)(near: _)(limit: _)(epsilon: R.Real)(positive: _) => \block {
+    \let h: R.Real := R.mul R.half epsilon \then
+    \let hp: RealOrder.Lt R.zero h := Estimates.halfOfPositive epsilon positive \then
+    \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Sequences.LimitControl NormMetric.metric s x h k }) \by limit h hp \then
+    \let control: Sequences.LimitControl NormMetric.metric s x h k := \bysub(N.Nat^,
+      { k: N.Nat^ \where Sequences.LimitControl NormMetric.metric s x h k }, k) \then
+    \takefrom z: Approx[s k,h] \by near k h hp \then
+    \return Logic.existsIntro[X, { s: X \where RealOrder.Lt (distance (map.apply s) x) epsilon }] z
+      (RealOrder.leLtTrans _ _ _ (NormMetric.metric.triangle (map.apply z) (s k) x)
+        (RealOrder.ltReplaceRight _ _ _ (Estimates.halfTwice epsilon)
+          (Estimates.addLt _ _ _ _ (\bysub(X, { z: X \where RealOrder.Lt (distance (map.apply z) (s k)) h }, z)) (control k (Nat.leRefl k)))))
+  };
+\definition closed: HilbertSubspaces.ClosedSubspace := \into[Subspaces.Subspace](subspace, HilbertSubspaces.ClosedSubspace) \by {
+  sequentiallyClosed
+};
+\import HilbertSubspaces.In[S := closed] \as Restricted;
+\import Subspaces.Of[subspace := closed] \as Local;
+\definition Point: \Set := Restricted.Point;
+\definition vectorSpace: Spaces.VectorSpace Point := Local.induced;
+\import complex_hilbert.Space[V := Point, space := vectorSpace] \as Space;
+\definition restrictedNorm: Space.Norm := Restricted.restrictedNorm;
+\definition restrictedInner: linear_algebra.Complex[].InnerProduct[V := Point, space := vectorSpace].InnerProduct := Restricted.restrictedInner;
+\definition hilbert: Space.Hilbert[norm := restrictedNorm, inner := restrictedInner].Complete := Restricted.hilbert complete;
+\import Spaces.Linear[V := X, W := Point, source := source, target := vectorSpace] \as Linear;
+\definition include[s: X]: Point := \into[V](map.apply s, carrier) \by { imageNear s };
+\definition linear: Linear.Map := Linear.Map { apply := include, preservesAdd := map.preservesAdd, preservesScale := map.preservesScale };
+\import \parent.NormMetric[V := Point, space := vectorSpace, norm := restrictedNorm] \as Geometry;
+\definition metric: metric_spaces.MetricSpace[Carrier := Point].Metric := Geometry.metric;
+\definition dense[x: Point][epsilon: R.Real]: RealOrder.Lt R.zero epsilon ->
+  \exists (s: X \where RealOrder.Lt (metric.distance (include s) x) epsilon) := \bysub(V, carrier, x) epsilon;
+\import R.Geometric[q := R.half] \as Dyadic;
+\import functional_analysis.ScalarLimits[] \as Limits;
+\import functional_analysis.Metric[Carrier := Point] \as LocalSequences;
+\definition Approximants[x: Point]: \Set := \Cast[(N.Nat^ -> X)]
+  ({ s: N.Nat^ -> X \where LocalSequences.Converges metric (\fun (k: N.Nat^) => include (s k)) x });
+\definition sequenceExists[x: Point]: \exists Approximants x := \block {
+  \takefrom s: (\forall (k: N.Nat^) -> Approx[x,Dyadic.value k])
+    \by \axiom:classicalIndefiniteChoice(N.Nat^, (\fun (k: N.Nat^) => Approx[x,Dyadic.value k]),
+      \fun (k: N.Nat^) => dense x (Dyadic.value k) (Limits.dyadicPositive k)) \then
+  \let f: N.Nat^ -> X := \fun (k: N.Nat^) => s k \then
+  \return Logic.existsIntro[(N.Nat^ -> X), { u: N.Nat^ -> X \where LocalSequences.Converges metric
+    (\fun (k: N.Nat^) => include (u k)) x }] f
+    (\fun (epsilon: R.Real)(positive: _) => \block {
+      \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le k j -> RealOrder.Lt (Dyadic.value j) epsilon })
+        \by Limits.dyadicSmall epsilon positive \then
+      \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where LocalSequences.LimitControl metric
+        (\fun (j: N.Nat^) => include (f j)) x epsilon k }] k
+        (\fun (j: N.Nat^)(later: _) => Order.ltTrans _ _ _
+          (\bysub(X, { y: X \where RealOrder.Lt (distance (map.apply y) x) (Dyadic.value j) }, s j))
+          ((\bysub(N.Nat^, { k: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le k j -> RealOrder.Lt (Dyadic.value j) epsilon }, k)) j later))
+    })
+};
+\definition sequenceLimit[x: Point][s: Approximants x]: LocalSequences.Converges metric (\fun (k: N.Nat^) => include (s k)) x :=
+  \bysub((N.Nat^ -> X), Approximants x, s);

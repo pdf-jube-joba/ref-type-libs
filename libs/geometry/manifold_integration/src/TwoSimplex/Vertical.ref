@@ -1,0 +1,156 @@
+\import \parent.LineIntegrals[] \as LineIntegrals;
+\definition derivative: Smooth.SmoothFunction Open.whole := Partial.derivative Open.whole h second;
+\import Region.Of[f := Area.coefficient (Top.form derivative)] \as Regional;
+\import Bridge.Transfer[].For[f := Regional.borelRepresentative] \as Transfer;
+\import Axis.MeasureConstruction[] \as BaseMeasure;
+\import product_integration.Euclidean[n := One.dimension] \as BaseFinite;
+\import change_of_variables.Boundary[n := One.dimension] \as Boundary;
+\import product_integration.Integration[A := Axis.Point, B := Real.Real, mu := BaseMeasure.measure, nu := Line.measure,
+  left := BaseFinite.exhaustion, right := Boundary.lineExhaustion] \as Fubini;
+\import functional_analysis.Measure[A := Axis.Point] \as Base;
+\import Base.Integral[mu := BaseMeasure.measure] \as BaseIntegral;
+\import functional_analysis.Measure[A := Real.Real].Integral[mu := Line.measure] \as LineIntegral;
+\import lp_spaces.On[A := Real.Real, mu := Line.measure].One[].Norm[] \as Equality;
+\import LineIntegral.Zero[] \as Zero;
+\import Base.AlmostEverywhere[mu := BaseMeasure.measure] \as AE;
+\import BaseIntegral.Null[] \as Null;
+\import integration.Real[] \as Integration;
+\definition integral: Real.Real := Regional.integral;
+\definition upper[x: Axis.Point]: Real.Real := cap (Line.scalar x);
+\definition altitude[x: Box.carrier]: Integration.Interval := Integration.Interval {
+  left := Real.zero, right := upper x, ordered := Distance.subNonnegative Real.one (Line.scalar x)
+    ((Box.inBox x (\bysub(Axis.Point, Box.points, x))).right),
+};
+\definition joinFirst[x: Axis.Point][t: Real.Real]: Slices.join x t first = Line.scalar x :=
+  congr!{Axis.Point Real.Real} Line.scalar _ _ (Slices.baseJoin x t);
+\definition jointValue[x: Axis.Point][t: Real.Real]: Transfer.product (Pair.pair Axis.Point Real.Real x t) = Regional.value (Slices.join x t) :=
+  \refl(Regional.value (Slices.join x t));
+\definition outsideBase[x: Axis.Point][t: Real.Real][outside: Logic.Not (AxisSets.Member Box.points x)]:
+    Transfer.product (Pair.pair Axis.Point Real.Real x t) = Real.zero :=
+  trans!{Real.Real} _ _ _ (jointValue x t)
+    (Regional.outside (Slices.join x t) (\fun (inside: Sets.Member Triangle.points (Slices.join x t)) =>
+      outside (\idelim Bridge.base (Slices.join x t) = x \with z: Axis.Point => AxisSets.Member Box.points z \by {
+        base: baseMember (Slices.join x t) inside, equality: Slices.baseJoin x t
+      })));
+\module Fiber(x: Box.carrier) {
+  \import integration.Real[].Riemann[interval := altitude x].Continuous[] \as Local;
+  \import change_of_variables.CurveRestriction[n := two].On[U := Open.whole, h := h, a := Slices.join x Real.zero,
+    i := second, interval := altitude x] \as Curve;
+  \import Curve.With[contains := (\fun (t: Local.Point) => free (topological_algebra.Euclidean[].Dimension[n := two].Def[].replace (Slices.join x Real.zero) second t))] \as Section;
+  \import change_of_variables.Interval[interval := altitude x].Lebesgue[f := Section.derivative] \as FiberIntegral;
+  \import Line.IntervalIntegral[interval := altitude x] \as Mask;
+  \definition representative: LineIntegral.Representatives := FiberIntegral.representative;
+  \definition point[t: Real.Real]: Open.Carrier Open.whole := Whole.point (Slices.join x t);
+  \definition pointLaw[t: Local.Point]: Section.point t = point t := Slices.replaceJoin x Real.zero t;
+  \definition inside[t: Local.Point]: Transfer.product (Pair.pair Axis.Point Real.Real x t) = Section.derivative t :=
+    \block {
+      \let order: Logic.And[R.Le Real.zero t, R.Le t (upper x)] := \bysub(Real.Real, RealLine.ClosedInterval Real.zero (upper x), t) \then
+      \let p: Region.Carrier := \into[E.Point](Slices.join x t, Triangle.points) \by { inSlice x t order.left order.right } \then
+      \return eq_reason_in!{Real.Real _
+        "=" {Regional.value (Slices.join x t)} "by" { jointValue x t }
+        "=" {Top.coefficient (Top.form derivative) (Area.coordinate p)} "by" { Regional.inside p }
+        "=" {derivative (point t)} "by" {
+          congr!{{Smooth.SmoothFunction Open.whole} Real.Real} (\fun (f: Smooth.SmoothFunction Open.whole) => f (point t))
+            _ _ (Top.coefficientForm derivative) }
+        "=" {derivative (Section.point t)} "by" {
+          congr!{{Open.Carrier Open.whole} Real.Real} derivative _ _ (sym!{{Open.Carrier Open.whole}} _ _ (pointLaw t)) }
+        "=" _ "by" { sym!{Real.Real} _ _ (Section.derivativeAt t) }
+      }
+    };
+  \definition sliceBounds[t: Real.Real][member: Sets.Member Triangle.points (Slices.join x t)]:
+      Logic.And[R.Le Real.zero t, R.Le t (upper x)] :=
+    \block {
+      \let order: Bounds (Slices.join x t) := bounds (Slices.join x t) member \then
+      \return Logic.And[_, _]::#
+        (R.leReplaceRight _ _ _ (Slices.normalJoin x t) order.right.left)
+        (R.leReplace _ _ _ _ (Slices.normalJoin x t) (congr!{Real.Real Real.Real} cap _ _ (joinFirst x t)) order.right.right)
+    };
+  \definition pointwise[t: Real.Real]: Transfer.product (Pair.pair Axis.Point Real.Real x t) = FiberIntegral.representative t :=
+    Logic.orElim (Logic.And[R.Le Real.zero t, R.Le t (upper x)]) (Logic.Not (Logic.And[R.Le Real.zero t, R.Le t (upper x)]))
+      (Transfer.product (Pair.pair Axis.Point Real.Real x t) = FiberIntegral.representative t)
+      (Classical.excludedMiddle (Logic.And[R.Le Real.zero t, R.Le t (upper x)]))
+      (\fun (valid: Logic.And[R.Le Real.zero t, R.Le t (upper x)]) =>
+        eq_reason_in!{Real.Real _
+          "=" {Section.derivative t} "by" {
+            inside (\into[Real.Real](t, RealLine.ClosedInterval Real.zero (upper x)) \by { valid }) }
+          "=" {Real.mul Real.one (Section.derivative t)} "by" { sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (Section.derivative t)) }
+          "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Section.derivative t))
+            _ _ (sym!{Real.Real} _ _ (Mask.pointwiseInside t valid.left valid.right)) }
+        })
+      (\fun (invalid: Logic.Not (Logic.And[R.Le Real.zero t, R.Le t (upper x)])) =>
+        eq_reason_in!{Real.Real _
+          "=" {Regional.value (Slices.join x t)} "by" { jointValue x t }
+          "=" {Real.zero} "by" { Regional.outside (Slices.join x t) (\fun (member: _) => invalid (sliceBounds t member)) }
+          "=" {Real.mul Real.zero (Section.derivative t)} "by" { sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (Section.derivative t)) }
+          "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Section.derivative t))
+            _ _ (sym!{Real.Real} _ _ (Mask.pointwiseOutside t invalid)) }
+        });
+  \definition evaluate[t: Local.Point]: Section.value t = h (point t) :=
+    trans!{Real.Real} _ _ _ (Section.valueAt t) (congr!{{Open.Carrier Open.whole} Real.Real} h _ _ (pointLaw t));
+  \definition law: LineIntegral.integral FiberIntegral.representative =
+      Real.sub (h (point (upper x))) (h (point Real.zero)) :=
+    trans!{Real.Real} _ _ _ (FiberIntegral.fundamental Section.value (\bysub(Real.Real -> Real.Real, Local.Function, Section.value)) Section.law)
+      (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (evaluate (\into[Real.Real](upper x, RealLine.ClosedInterval Real.zero (upper x)) \by {
+          Logic.And[_, _]::# ((altitude x).ordered) (R.leRefl (upper x)) }))
+        (evaluate (\into[Real.Real](Real.zero, RealLine.ClosedInterval Real.zero (upper x)) \by {
+          Logic.And[_, _]::# (R.leRefl Real.zero) ((altitude x).ordered) })));
+}
+\module Endpoints(upperValue, lowerValue: Continuous.Function,
+  atUpper: \forall (x: Box.carrier) -> upperValue (Line.scalar x) = h (Whole.point (Slices.join x (upper x))),
+  atLower: \forall (x: Box.carrier) -> lowerValue (Line.scalar x) = h (Whole.point (Slices.join x Real.zero))) {
+  \import Box.Of[f := LineIntegrals.minus upperValue lowerValue] \as Edges;
+  \module With(certificate: Fubini.AEFubini[Transfer.product]) {
+    \definition matches[x: Axis.Point][outside: Logic.Not (AxisSets.Member certificate.exception x)]: certificate.outer x = Edges.representative x :=
+      trans!{Real.Real} _ _ _ (certificate.outerValues x)
+        (Logic.orElim (AxisSets.Member Box.points x) (Logic.Not (AxisSets.Member Box.points x))
+          (LineIntegral.integral (certificate.sections x) = Edges.representative x)
+          (Classical.excludedMiddle (AxisSets.Member Box.points x))
+          (\fun (inside: AxisSets.Member Box.points x) => \block {
+            \let p: Box.carrier := \into[Axis.Point](x, Box.points) \by { inside } \then
+            \return eq_reason_in!{Real.Real _
+              "=" {LineIntegral.integral \parent.\parent.Fiber[x := p].representative} "by" {
+                Equality.integralPointwise (certificate.sections x) \parent.\parent.Fiber[x := p].representative
+                  (\fun (t: Real.Real) => trans!{Real.Real} _ _ _ (certificate.sectionValues x outside t) (\parent.\parent.Fiber[x := p].pointwise t)) }
+              "=" _ "by" { \parent.\parent.Fiber[x := p].law }
+              "=" {Real.sub (upperValue (Line.scalar x)) (lowerValue (Line.scalar x))} "by" {
+                congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+                  (sym!{Real.Real} _ _ (atUpper p)) (sym!{Real.Real} _ _ (atLower p)) }
+              "=" _ "by" { sym!{Real.Real} _ _ (Edges.inside p) }
+            }
+          })
+          (\fun (absent: Logic.Not (AxisSets.Member Box.points x)) => eq_reason_in!{Real.Real _
+            "=" {LineIntegral.integral Zero.representative} "by" {
+              Equality.integralPointwise (certificate.sections x) Zero.representative
+                (\fun (t: Real.Real) => trans!{Real.Real} _ _ _ (certificate.sectionValues x outside t) (outsideBase x t absent)) }
+            "=" {Real.zero} "by" { Zero.integralZero }
+            "=" _ "by" { sym!{Real.Real} _ _ (Edges.outside x absent) }
+          }));
+    \definition almost: Base.AlmostEqual BaseMeasure.measure certificate.outer Edges.representative :=
+      \block {
+        \let law: Null.NullSetLaw[certificate.exception] := Null.nullSetLaw certificate.exception \then
+        \let zero: Base.Null BaseMeasure.measure certificate.exception :=
+          Logic.existsIntro[\Pow Axis.Point, { Z: \Pow Axis.Point \where Base.NullCover[BaseMeasure.measure, certificate.exception, Z] }]
+            certificate.exception (Base.NullCover[BaseMeasure.measure, certificate.exception, certificate.exception] {
+              measurable := law.measurable, measure := law.zeroMeasure,
+              included := \fun (x: Axis.Point)(member: AxisSets.Member certificate.exception x) => member,
+            }) \then
+        \return AE.nullSubset ({ x: Axis.Point \where Logic.Not (certificate.outer x = Edges.representative x) }) certificate.exception
+          (\fun (x: Axis.Point)(different: Logic.Not (certificate.outer x = Edges.representative x)) =>
+            R.Order[].byContradiction (AxisSets.Member certificate.exception x)
+              (\fun (outside: Logic.Not (AxisSets.Member certificate.exception x)) => different (matches x outside))) zero
+      };
+    \definition law: integral = BaseIntegral.integral Edges.representative :=
+      eq_reason_in!{Real.Real _
+        "=" _ "by" { Transfer.theorem }
+        "=" _ "by" { certificate.exchange }
+        "=" _ "by" { Null.integralAlmost certificate.outer Edges.representative almost }
+      };
+  }
+  \definition theorem: integral = Real.sub (LineIntegrals.value upperValue) (LineIntegrals.value lowerValue) :=
+    \block {
+      \takefrom certificate: Fubini.AEFubini[Transfer.product] \by Fubini.fubini Transfer.product \then
+      \return trans!{Real.Real} _ _ _ With[certificate := certificate].law
+        (trans!{Real.Real} _ _ _ Edges.integral LineIntegrals.Difference[f := upperValue, g := lowerValue].law)
+    };
+}

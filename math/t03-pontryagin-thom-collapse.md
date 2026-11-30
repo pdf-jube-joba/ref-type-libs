@@ -900,13 +900,65 @@ rank map on every pointed representative.
 [Representatives of geometric promotion](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/RankPromotion/Representatives.ref)
 [Iterated oriented compensation](../libs/topology/pontryagin_thom_collapse/src/RankReflection/OrientedIteration.ref)
 
+For an ambient orthogonal isometry $Q$, the round disk sphere
+successor identifies its suspension with the sphere map of
+$(h,v)\mapsto(h,Qv)$. The round-to-box change uses the same
+radial coefficient on both disks, since $Q$ preserves the tail
+norm and fixes the new height. The suspended cylinder
+representatives and basepoints agree. The inverse sphere maps
+obey the corresponding square.
+
+Iterating this identification gives the actual source map in the
+canonical coordinate transport at every rank. A representative
+is pulled back by the inverse of the isometry with the added
+identity coordinates first and pushed forward by the T02 Thom
+map with the added rank lines last. The resulting representative
+gives the transported stable class for any starting pointed map,
+in both the oriented and unoriented towers.
+[Round sphere suspension](../libs/topology/pontryagin_thom_collapse/src/CoordinateIsometry/Leading/Suspension.ref)
+[Geometric source iteration](../libs/topology/pontryagin_thom_collapse/src/SourceTower/Geometric.ref)
+[Oriented representative](../libs/topology/pontryagin_thom_collapse/src/CoordinateTransport/Stable/Oriented/Physical.ref)
+
+## Matched representatives for one embedding pair
+
+Fix the existing collar, enclosure, and endpoint data for an
+ordered pair. At offset $j$ in their cofinal tails, the left and
+right representatives are at original levels $d_1+j$ and $d_0+j$,
+respectively. The map from left to right first applies the left
+placement and then inverts the right placement on pointed maps.
+This inverse uses the backward sphere equivalence and the inverse
+Thom map, with the reverse dimension and rank casts. The
+constructions are inverse in both directions before passing to
+homotopy classes. At the initial grade the right placement uses
+the ordered ambient isometry and pulls back along the left sphere
+identification. The resulting pointed map agrees with the left
+spatial placement.
+
+The square commutes with every canonical rank step, so advancing
+matched representatives gives matched representatives. Advancing
+an arbitrary original representative into the left tail first gives
+a representative of its image under the existing stable equivalence.
+Further promotion into the diagonal receiver and the same
+orthogonal relocation on both sides give equal pointed
+representatives using the physical source and Thom maps.
+
+For the actual right collar, choose a reference axis of the exchange.
+A positive determinant gives the same initial stable image. A
+negative determinant gives the reflected right representative. Comparing
+arbitrary classes through different embedding pairs requires
+identifying their initial placements in one receiver, including
+any reflection correction.
+[Matched pointed representatives](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/Equivalence/Pointed.ref)
+[Promotion and relocation](../libs/topology/pontryagin_thom_collapse/src/CommonEmbedding/On/Between/Collared/GlobalGraph/CylinderTube/Align/Comparison/InBall/Stable/Spatial/Original/Ordered/Tails/Equivalence/Pointed/Promoted.ref)
+
 ## Remaining proofs
 
 - For tubular lifts other than the straight lift, transport G06's
   comparison through the normalized Thom identifications and verify
   compatibility with the map into the universal Thom space.
-- The pairwise collar maps have adjacent squares within each pair.
-  A comparison of arbitrary classes across pairs needs a starting
+- The pairwise collar maps and the matching of arbitrary pointed
+  representatives have adjacent squares within each pair. A
+  comparison of arbitrary classes across pairs needs a starting
   square identifying, for example, the $01$ right source alignment
   with the reordered $12$ left source alignment on the common
   grade. The geometric comparison currently takes values in the

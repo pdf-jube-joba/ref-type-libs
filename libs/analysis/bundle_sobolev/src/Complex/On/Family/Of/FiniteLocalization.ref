@@ -1,0 +1,72 @@
+\import N.Basic[].Prop[] \as Nat;
+\import smooth_partitions.Countable[A := M.Point] \as Countable;
+\import Fin.Tuples[A := N.Nat^] \as Indices;
+\import functional_analysis.Support[A := M.Point] \as Support;
+\definition Domains: \Pow (\Pow M.Point) :=
+  { U: \Pow M.Point \where \exists (i: I \where U = (chart i).domain) };
+\definition cover: BaseSets.IsOpenCover[M.space, Domains, BaseSets.Whole] :=
+  BaseSets.IsOpenCover[M.space, Domains, BaseSets.Whole] {
+    covers := \fun (x: M.Point)(member: _) => \block {
+      \takefrom i: \Cast[I] ({ i: I \where Charts.Contains (chart i) x }) \by bundle.atlas.covers x \then
+      \return BaseSets.unionMemberOf Domains (chart i).domain x
+        (Logic.existsIntro[I, { j: I \where (chart i).domain = (chart j).domain }] i (\refl((chart i).domain)))
+        (\bysub(I, { i: I \where Charts.Contains (chart i) x }, i))
+    },
+    open := \fun (U: \Pow M.Point)(member: _) => \block {
+      \takefrom i: \Cast[I] ({ i: I \where U = (chart i).domain }) \by member \then
+      \return \idelim (chart i).domain = U \with V: \Pow M.Point => BaseSets.IsOpenIn M.space V \by {
+        base: (chart i).open, equality: sym!{\Pow M.Point} _ _ (\bysub(I, { i: I \where U = (chart i).domain }, i))
+      }
+    },
+  };
+\definition reverseIndex: \forall (m: N.Nat^) -> Fin.Fin m -> N.Nat^ :=
+  \induction (m: N.Nat^) \return Fin.Fin m -> N.Nat^ \with {
+    | zero: Fin.value N.Nat^::zero
+    | succ: \fun (m: N.Nat^)(tail: Fin.Fin m -> N.Nat^) => Indices.extend m m tail
+  };
+\definition reverseBound: \forall (m: N.Nat^)(k: Fin.Fin m) -> Nat.Lt (reverseIndex m k) m :=
+  \induction (m: N.Nat^) \return \forall (k: Fin.Fin m) -> Nat.Lt (reverseIndex m k) m \with {
+    | zero: \fun (k: Fin.Fin N.Nat^::zero) => Fin.bound N.Nat^::zero k
+    | succ: \fun (m: N.Nat^)(tail: _ ) => Fin.cases m
+      (\fun (k: Fin.Fin (N.Nat^::succ m)) => Nat.Lt (reverseIndex (N.Nat^::succ m) k) (N.Nat^::succ m))
+      (\idelim m = reverseIndex (N.Nat^::succ m) (Fin.zero m) \with j: N.Nat^ => Nat.Lt j (N.Nat^::succ m) \by {
+        base: Nat.ltOfSuccLe (N.Nat^::succ m) m (Nat.leRefl (N.Nat^::succ m)),
+        equality: sym!{{N.Nat^}} _ _ (Indices.atZero m m (reverseIndex m))
+      })
+      (\fun (k: Fin.Fin m) =>
+        \idelim reverseIndex m k = reverseIndex (N.Nat^::succ m) (Fin.succ m k) \with j: N.Nat^ => Nat.Lt j (N.Nat^::succ m) \by {
+          base: Nat.ltLeTrans _ m _ (tail k) (Nat.leStep m m (Nat.leRefl m)),
+          equality: sym!{{N.Nat^}} _ _ (Indices.atSuccessor m m (reverseIndex m) k)
+        })
+  };
+\definition sumPrefix: \forall (m: N.Nat^)(f: Countable.Family)(x: M.Point) ->
+  Sums.sum m (\fun (k: Fin.Fin m) => f (reverseIndex m k) x) = Countable.prefix f x m :=
+  \induction (m: N.Nat^) \return \forall (f: Countable.Family)(x: M.Point) ->
+    Sums.sum m (\fun (k: Fin.Fin m) => f (reverseIndex m k) x) = Countable.prefix f x m \with {
+      | zero: \fun (f: Countable.Family)(x: M.Point) => \refl(R.zero)
+      | succ: \fun (m: N.Nat^)(tail: _)(f: Countable.Family)(x: M.Point) =>
+        trans!{R.Real} _ (R.add (f m x) (Countable.prefix f x m)) _
+          (congr!{R.Real R.Real R.Real} R.add _ _ _ _
+            (congr!{{N.Nat^} R.Real} (\fun (k: N.Nat^) => f k x) _ _ (Indices.atZero m m (reverseIndex m)))
+            (trans!{R.Real} _ _ _
+              (Sums.congruent m _ (\fun (k: Fin.Fin m) => f (reverseIndex m k) x)
+                (\fun (k: Fin.Fin m) => congr!{{N.Nat^} R.Real} (\fun (j: N.Nat^) => f j x) _ _
+                  (Indices.atSuccessor m m (reverseIndex m) k)))
+              (tail f x)))
+          (Laws.addComm (f m x) (Countable.prefix f x m))
+    };
+\module From(source: Scalars.FinitePartition[Domains], fallback: I);
+\definition exists: \exists Partition :=
+  Logic.orElim (\exists M.Point) (Logic.Not (\exists M.Point)) (\exists Partition) (Classical.excludedMiddle (\exists M.Point))
+    (\block {
+      \fun (inhabited: \exists M.Point) \then
+      \takefrom x: M.Point \by inhabited \then
+      \takefrom i: \Cast[I] ({ i: I \where Charts.Contains (chart i) x }) \by bundle.atlas.covers x \then
+      \takefrom source: Scalars.FinitePartition[Domains] \by ManifoldScalars.Partitions[family := Domains].existsFinitePartition compactBase cover \then
+      \return From[source := source, fallback := i].exists
+    })
+    (\fun (empty: Logic.Not (\exists M.Point)) => \exact(Partition {
+      size := N.Nat^::zero,
+      pieces := Fin.Empty[A := PartitionPiece].value,
+      total := \fun (x: M.Point) => Logic.falseElim (R.zero = R.one) (empty (\exact(x, M.Point))),
+    }, Partition));
