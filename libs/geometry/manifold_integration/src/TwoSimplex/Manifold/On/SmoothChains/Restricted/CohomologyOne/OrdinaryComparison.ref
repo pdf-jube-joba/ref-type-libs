@@ -1,0 +1,95 @@
+\import \parent.\parent.ContinuousComparison[] \as Comparison;
+\import Comparison.Homology[] \as Homology;
+\import Comparison.Assembly[] \as SmoothBoundaries;
+\import Comparison.SmoothFillings[] \as SmoothFilling;
+\import chain_complexes.Cochain[].Over[R := Real.Real, ring := Spaces.ring] \as Complexes;
+\definition degree: N.Nat^ := One.dimension;
+\definition zero: N.Nat^ := N.Nat^::zero;
+\definition A1: \Set := Chains.Carrier degree;
+\definition A2: \Set := Chains.Carrier two;
+\definition realCoefficients: RealModules.Bundle :=
+  RealModules.Bundle { Carrier := Real.Real, space := Spaces.scalarSpace };
+\import singular_cohomology.Cochains[A := M.Point, source := M.space].OverRing[R := Real.Real, ring := RealAlgebra.ring]
+  .With[coefficients := realCoefficients] \as Ordinary;
+\import Complexes.At[C := Ordinary.complex, k := degree] \as Native;
+\definition H1: \Set := Ordinary.cohomology degree;
+\definition H1Space: RealModules.Space H1 := Ordinary.cohomologySpace degree;
+\definition OrdinaryCycle: \Set := Native.CycleCarrier;
+\definition OrdinaryCochain: \Set := Ordinary.Carrier degree;
+\definition ordinaryClass[z: OrdinaryCycle]: H1 := Native.classOf z;
+\import RealModules.Hom[V := OrdinaryCochain, W := OneCochain.Carrier, source := Ordinary.space degree, target := OneCochain.space] \as RawRestriction;
+\import Modules.Hom[V := A1, W := Real.Real, source := Chains.space degree, target := coefficients.space].Composition[U := C1, domain := Edges.space]
+  \as Restrict;
+\definition onCochains: RawRestriction.Map := RawRestriction.Map {
+  apply := \fun (z: OrdinaryCochain) => Restrict.compose z edgeInclusion,
+  addition := \fun (z,w: OrdinaryCochain) => OneCochain.ext _ _ (\fun (c: C1) =>
+    \refl(Real.add (z.apply (edgeInclusion.apply c)) (w.apply (edgeInclusion.apply c)))),
+  scalar := \fun (a: Real.Real)(z: OrdinaryCochain) => OneCochain.ext _ _ (\fun (c: C1) =>
+    \refl(Real.mul a (z.apply (edgeInclusion.apply c)))),
+};
+\definition ordinaryBoundary[z: OrdinaryCycle][d: A2]: z.apply ((Chains.boundary degree).apply d) = Real.zero :=
+  congr!{{Ordinary.Carrier two} Real.Real} (\fun (w: Ordinary.Carrier two) => w.apply d) _ _
+    (\bysub(OrdinaryCochain, Native.cycles.carrier, z));
+\definition smoothBoundary[z: Cycle][d: C2]: z.apply (boundary.apply d) = Real.zero :=
+  congr!{{TwoCochain.Carrier} Real.Real} (\fun (w: TwoCochain.Carrier) => w.apply d) _ _
+    (\bysub(OneCochain.Carrier, cycles.carrier, z));
+\definition closedRestriction[z: OrdinaryCycle]: CochainSubmodules.Member cycles (onCochains.apply z) :=
+  TwoCochain.ext _ _ (\fun (d: C2) =>
+    trans!{Real.Real} _ _ _ (congr!{A1 Real.Real} z.apply _ _ (inclusionAt d))
+      (ordinaryBoundary z (triangleInclusion.apply d)));
+\definition onCycles[z: OrdinaryCycle]: Cycle :=
+  \into[OneCochain.Carrier](onCochains.apply z, cycles.carrier) \by { closedRestriction z };
+\definition evaluation[z: OrdinaryCycle][c: C1]: (onCycles z).apply c = z.apply (edgeInclusion.apply c) :=
+  \refl(z.apply (edgeInclusion.apply c));
+\definition onCoboundary[h: Zero.Carrier]: onCochains.apply (Ordinary.coboundary zero h) = delta0.apply h :=
+  OneCochain.ext (onCochains.apply (Ordinary.coboundary zero h)) (delta0.apply h)
+    (\fun (c: C1) => \refl(h.apply ((Chains.boundary zero).apply (edgeInclusion.apply c))));
+\import RealModules.Hom[V := OrdinaryCycle, W := Cycle, source := Native.cycleSpace, target := Cycles.moduleSpace] \as RestrictionCycles;
+\definition cycleMap: RestrictionCycles.Map := RestrictionCycles.Map {
+  apply := onCycles,
+  addition := \fun (z,w: OrdinaryCycle) => onCochains.addition z w,
+  scalar := \fun (a: Real.Real)(z: OrdinaryCycle) => onCochains.scalar a z,
+};
+\import RealModules.Hom[V := Cycle, W := H, source := Cycles.moduleSpace, target := space]
+  .Composition[U := OrdinaryCycle, domain := Native.cycleSpace] \as ToClass;
+\import RealModules.Hom[V := OrdinaryCycle, W := H, source := Native.cycleSpace, target := space] \as Raw;
+\definition rawRestriction: Raw.Map := ToClass.compose Classes.projection cycleMap;
+\import RealModules.Of[V := OrdinaryCycle, space := Native.cycleSpace].Submodule[] \as OrdinaryCycleSubmodules;
+\import OrdinaryCycleSubmodules.Quotient[S := Native.boundariesInside].To[W := H, target := space] \as DescendRestriction;
+\definition respectsBoundaries: DescendRestriction.Vanishes rawRestriction :=
+  \block {
+    \fun (z: OrdinaryCycle)(exact: OrdinaryCycleSubmodules.Member Native.boundariesInside z) \then
+    \takefrom h: \Cast[Zero.Carrier] ({ h: Zero.Carrier \where Ordinary.coboundary zero h = z }) \by exact \then
+    \let same: Ordinary.coboundary zero h = (z \of OrdinaryCochain) :=
+      \bysub(Zero.Carrier, { h: Zero.Carrier \where Ordinary.coboundary zero h = z }, h) \then
+    \return Classes.classZero (onCycles z)
+      (Image.introduce delta0 (onCochains.apply z) h
+        (trans!{{OneCochain.Carrier}} _ _ _ (sym!{{OneCochain.Carrier}} _ _ (onCoboundary h))
+          (congr!{OrdinaryCochain {OneCochain.Carrier}} onCochains.apply _ _ same)))
+  };
+\import RealModules.Hom[V := H1, W := H, source := H1Space, target := space] \as Restriction;
+\definition restrict: Restriction.Map := DescendRestriction.descend rawRestriction respectsBoundaries;
+\definition onClass[z: OrdinaryCycle]: restrict.apply (ordinaryClass z) = classOf (onCycles z) :=
+  DescendRestriction.onClass rawRestriction respectsBoundaries z;
+\import Modules.Laws[V := A1, space := Chains.space degree] \as OrdinaryEdgeValues;
+\import algebra.Group[].Of[Carrier := A1, group := OrdinaryEdgeValues.additive] \as OrdinaryEdgeGroup;
+\import Modules.Laws[V := A2, space := Chains.space two] \as OrdinaryTriangleValues;
+\import algebra.Group[].Of[Carrier := A2, group := OrdinaryTriangleValues.additive] \as OrdinaryTriangleGroup;
+\import Modules.Laws[V := C1, space := Edges.space] \as SmoothEdgeValues;
+\import algebra.Group[].Of[Carrier := C1, group := SmoothEdgeValues.additive] \as SmoothEdgeGroup;
+\import boundary_manifolds.Refinement[A := OrdinaryCochain] \as OrdinaryEquality;
+\import boundary_manifolds.Refinement[A := OneCochain.Carrier] \as SmoothEquality;
+\module Extension;
+\module InjectivityOfRestriction;
+\definition injective: \forall (x,y: H1) -> restrict.apply x = restrict.apply y -> x = y :=
+  InjectivityOfRestriction[].law;
+\definition onto[y: H]: \exists (x: H1 \where restrict.apply x = y) := Extension[].onto y;
+\import RealModules.Isomorphism[V := H1, W := H, source := H1Space, target := space] \as RestrictionIso;
+\import RestrictionIso.OfBijective[f := restrict] \as InvertRestriction;
+\definition isomorphism: RestrictionIso.Isomorphism := InvertRestriction.isomorphism injective onto;
+\import \parent.CocyclePotentials[] \as Potentials;
+\import topology.Topology[Carrier := M.Point] \as Space;
+\import TargetForms.DegreeZero[] \as SmoothFunctions;
+\module UnderFiniteCover(count: N.Nat^, patches: N.Nat^ -> Potentials.PatchData, weight: N.Nat^ -> SmoothFunctions.Function,
+  subordinate: \forall (i: N.Nat^) -> Space.Subset (Potentials.support (weight i)) Potentials.ForPatch[p := patches i].points,
+  total: \forall (x: M.Point) -> smooth_partitions.Countable[A := M.Point].prefix (\fun (i: N.Nat^)(y: M.Point) => weight i y) x count = Real.one);
