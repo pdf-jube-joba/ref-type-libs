@@ -127,3 +127,5 @@ The two component frames give a smooth native framing section on the closed Eucl
 The compact disjoint union of two marked cobordisms carries a smooth stabilized frame. The actual component differentials intertwine the end maps, preserve the strict inward normals, and keep the signed outward-first evaluations. Transport to the neat Euclidean presentation proves that disjoint union preserves direct framed bordism in both variables.
 
 Disjoint union therefore gives a binary operation on the fixed-degree framed quotient. The sum of two represented classes is the class of their disjoint union for every choice of Euclidean sum presentation and frame-coordinate enumeration.
+
+Disjoint union gives the fixed-degree, fixed-stabilization-rank framed quotient a commutative monoid structure. The component swap and reassociation diffeomorphisms preserve the stabilized frames by the chain rule and the component frame formulas. Cylinders with reparameterized endpoint markings turn these diffeomorphisms into framed bordisms. The class of an empty Euclidean presentation is the unit, since inclusion into the sum with an empty component is a frame-preserving diffeomorphism.
