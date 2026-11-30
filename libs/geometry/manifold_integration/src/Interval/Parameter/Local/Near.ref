@@ -1,0 +1,57 @@
+\definition radius: Real.Real := Real.mul Real.half r;
+\definition positive: R.Lt Real.zero radius := Estimates.halfOfPositive r ball.positive;
+\definition smaller: R.Lt radius r := R.ltReplaceRight radius (Real.add radius radius) r (Estimates.halfTwice r)
+  (R.ltReplaceLeft _ _ _ (Laws.addZeroRight radius) (Laws.ltAddLeft radius Real.zero radius positive));
+\definition bounds[i: Fin.Fin n]: R.Le (Real.sub (x i) radius) (Real.add (x i) radius) :=
+  R.leTrans _ (Real.add (x i) Real.zero) _
+    (Laws.addMonotoneLeft (Real.neg radius) Real.zero (x i)
+      (R.leReplaceRight (Real.neg radius) (Real.neg Real.zero) Real.zero Laws.negZero
+        (Laws.negAntitone Real.zero radius (Order.leOfLt Real.zero radius positive))))
+    (Laws.addMonotoneLeft Real.zero radius (x i) (Order.leOfLt Real.zero radius positive));
+\definition box: BaseMeasure.Box := BaseMeasure.Box {
+  active := Bool.Bool^::true, left := \fun (i: Fin.Fin n) => Real.sub (x i) radius,
+  right := \fun (i: Fin.Fin n) => Real.add (x i) radius, ordered := bounds,
+};
+\definition K: \Pow Base.Point := BaseMeasure.points box;
+\definition inU[y: Base.Point][member: BaseSets.Member K y]: \In[Base.Point] U.points y :=
+  ball.included y (R.leLtTrans _ _ _ (BaseNorm.finiteUpper n (BaseCoordinates.subPoint y x) radius (Order.leOfLt _ _ positive)
+    (\fun (i: Fin.Fin n) => R.leReplaceLeft (Real.distance (x i) (y i)) (Real.distance (Real.sub (y i) (x i)) Real.zero) radius
+      (trans!{Real.Real} _ _ _ (Distance.distanceSymmetric (x i) (y i))
+        (sym!{Real.Real} _ _ (Estimates.distanceDifference (y i) (x i))))
+      (Estimates.distanceLeOfInterval (x i) (y i) radius (member.right i).left (member.right i).right))) smaller);
+\definition openBall: \Pow Base.Point := BaseMetric.Ball BaseNorm.metric x radius;
+\definition intoBox[y: Base.Point][near: BaseSets.Member openBall y]: BaseSets.Member K y :=
+  Logic.And[_, _]::# (\refl(Bool.Bool^::true)) (\fun (i: Fin.Fin n) => \block {
+    \let d: R.Le (Real.distance (x i) (y i)) radius := R.leTrans _ _ _ (BaseNorm.coordinateDistance x y i) (Order.leOfLt _ _ near) \then
+    \return Logic.And[_, _]::# (Estimates.distanceLeLower (x i) (y i) radius d) (Estimates.distanceLeUpper (x i) (y i) radius d)
+  });
+\definition neighborhood: BaseOpen.OpenSet := OpenTopology.ofOpen openBall (BaseMetric.Topology[].ballOpenIn BaseNorm.metric x radius);
+\definition included[y: Base.Point][near: BaseSets.Member neighborhood.points y]: BaseSets.Member U.points y := inU y (intoBox y near);
+\definition center: BaseOpen.Carrier neighborhood :=
+  \into[Base.Point](x, neighborhood.points) \by { BaseMetric.ballCenter BaseNorm.metric x radius positive };
+\definition inWhole[y: Base.Point][_: BaseSets.Member neighborhood.points y]: BaseSets.Member BaseOpen.whole.points y := \refl(y);
+\import Cylinder.Over[K := K, compact := Boxes.compact box] \as Tube;
+\definition axis[t: TimeBox.carrier]: point (TimeBox.parameter t) = (t \of Model.Point) :=
+  \axiom:funext(point (TimeBox.parameter t), (t \of Model.Point), \fun (i: One.Index) =>
+    congr!{{One.Index} Real.Real} t _ _ (sym!{{One.Index}} _ _ (Fin.singletonValue i)));
+\definition tubeWithin[q: Joint.Point][member: JointSets.Member Tube.domain q]: JointSets.Member W.points q :=
+  \block {
+    \let y: Coordinate := \into[Base.Point](Blocks.left q, U.points) \by { inU (Blocks.left q) member.left } \then
+    \let t: TimeBox.carrier := \into[Model.Point](Blocks.right q, TimeBox.points) \by { member.right } \then
+    \return \idelim joint y (TimeBox.parameter t) = q \with p: Joint.Point => JointSets.Member W.points p \by {
+      base: within y (TimeBox.parameter t), equality: trans!{{Joint.Point}} _ _ _
+        (congr!{{Model.Point} {Joint.Point}} (Blocks.join y) _ _ (axis t)) (Blocks.recover q)
+    }
+  };
+\import JointFunctions.CompactCutoff[K := Tube.domain, U := W] \as Cutoff;
+\module With(chi: Cutoff.Data);
+\definition local: \exists \Cast[LocallySmooth.Patch] (LocallySmooth.Patches x) :=
+  \block {
+    \takefrom chi: Cutoff.Data \by Cutoff.existsCutoff Tube.compactDomain tubeWithin \then
+    \return With[chi := chi].local
+  };
+\definition partial[i: Fin.Fin n]: BaseAnalysis.HasPartialDerivativeAt U (value f) i x (value (partialKernel f i) x) :=
+  \block {
+    \takefrom chi: Cutoff.Data \by Cutoff.existsCutoff Tube.compactDomain tubeWithin \then
+    \return With[chi := chi].partial i
+  };
