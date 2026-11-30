@@ -1,0 +1,64 @@
+\import TotalBlocks.On[U := (chart i).image, V := JointFiberOpen.whole] \as ChartProduct;
+\definition domain: TotalOpen.OpenSet := ChartProduct.domain;
+\definition Parameter: \Set := TotalOpen.Carrier domain;
+\definition base[z: Parameter]: Open.Carrier (chart i).image := ChartProduct.leftPoint z;
+\definition eta[z: Parameter]: Point := FiberBlocks.left (TotalBlocks.right z);
+\definition input[z: Parameter]: Fiber := RealFiber.decode (FiberBlocks.right (TotalBlocks.right z));
+\import calculus.Diffeomorphism[n := n, m := n].Identity[] \as Identity;
+\import E.MatrixOverlap[U := (chart i).image, V := (chart i).image, e := Identity.value (chart i).image, r := r].Principal[] \as Principal;
+\import Operator.Entries[] \as Entries;
+\import pseudodifferential_symbols.Euclidean[n := n, rows := N.Nat^::succ N.Nat^::zero, columns := N.Nat^::succ N.Nat^::zero]
+  .On[U := (chart i).image].Quantization[].Left[].Polynomial[].LocalComplex[] \as Coefficients;
+\import smooth_bundles.ComplexCalculus[n := actionDimension].On[U := domain] \as ComplexCalc;
+\import smooth_bundles.ComplexCoordinates[n := actionDimension, r := r].On[U := domain] \as ComplexVector;
+\import Fin.Sum[m := n, n := fiberDimension] \as TotalIndices;
+\import Fin.Sum[m := n, n := RealFiber.rank] \as FiberIndices;
+\import TotalOpen.Examples[] \as Examples;
+\import TotalOpen.Smooth[].Operations[] \as RealCalc;
+\import calculus.Maps[n := actionDimension, m := n].Composition[U := domain, V := (chart i).image, f := ChartProduct.leftMap] \as Pullback;
+\definition coefficient[f: Coefficients.Function]: ComplexCalc.Smooth (\fun (z: Parameter) => Coefficients.value f (base z)) :=
+  ComplexCalc.SmoothLaws[\fun (z: Parameter) => Coefficients.value f (base z)] {
+    real := Pullback.smooth f.realPart, imaginary := Pullback.smooth f.imaginaryPart,
+  };
+\definition covector[j: Coordinate]: ComplexCalc.Smooth (\fun (z: Parameter) => C.ofReal (eta z j)) :=
+  ComplexCalc.SmoothLaws[\fun (z: Parameter) => C.ofReal (eta z j)] {
+    real := Examples.projectionSmooth domain (TotalIndices.right (FiberIndices.left j)),
+    imaginary := RealCalc.constantSmooth domain Real.zero,
+  };
+\definition vectorSmooth: ComplexVector.Smooth input :=
+  ComplexVector.decodeSmooth (\fun (z: Parameter) => FiberBlocks.right (TotalBlocks.right z))
+    (\fun (j: Fin.Fin RealFiber.rank) => Examples.projectionSmooth domain (TotalIndices.right (FiberIndices.right j)));
+\definition grade[w: Operator.Word][d: N.Nat^][z: Parameter]: Complex.Complex :=
+  Principal.component (Principal.realCovector (eta z)) (Entries.frequency w) d;
+\definition gradeSmooth: \forall (w: Operator.Word)(d: N.Nat^) ->
+  ComplexCalc.Smooth (\fun (z: Parameter) => grade w d z) :=
+  \induction (w: Operator.Word) \return \forall (d: N.Nat^) -> ComplexCalc.Smooth (\fun (z: Parameter) => grade w d z) \with {
+    | nil: \induction (d: N.Nat^) \return ComplexCalc.Smooth (\fun (z: Parameter) => grade std.Data[].List[].List[Coordinate]::nil d z) \with {
+        | zero: ComplexCalc.constant C.one
+        | succ: \fun (d: N.Nat^)(unused: _) => ComplexCalc.constant C.zero
+      }
+    | cons: \fun (j: Coordinate)(w: Operator.Word)(prior: _) =>
+      \induction (d: N.Nat^) \return ComplexCalc.Smooth (\fun (z: Parameter) => grade (std.Data[].List[].List[Coordinate]::cons j w) d z) \with {
+        | zero: ComplexCalc.constant C.zero
+        | succ: \fun (d: N.Nat^)(unused: _) =>
+          ComplexCalc.times (\fun (z: Parameter) => grade w d z) (\fun (z: Parameter) => C.ofReal (eta z j)) (prior d) (covector j)
+      }
+  };
+\definition symbol[p: Expansion][z: Parameter][a,b: Index]: Complex.Complex :=
+  Principal.oldSymbol m (base z) (Principal.realCovector (eta z)) a b p;
+\definition symbolSmooth[a,b: Index]: \forall (p: Expansion) -> ComplexCalc.Smooth (\fun (z: Parameter) => symbol p z a b) :=
+  \induction (p: Expansion) \return ComplexCalc.Smooth (\fun (z: Parameter) => symbol p z a b) \with {
+    | nil: ComplexCalc.constant C.zero
+    | cons: \fun (t: Operator.Term)(tail: Expansion)(prior: _) => \block {
+      \let f: Parameter -> Complex.Complex := \fun (z: Parameter) => Coefficients.value (t.matrix a b) (base z) \then
+      \let g: Parameter -> Complex.Complex := \fun (z: Parameter) => grade t.word m z \then
+      \return ComplexCalc.plus (\fun (z: Parameter) => C.mul (f z) (g z)) (\fun (z: Parameter) => symbol tail z a b)
+        (ComplexCalc.times f g (coefficient (t.matrix a b)) (gradeSmooth t.word m)) prior
+    }
+  };
+\definition output[p: Expansion][z: Parameter]: Fiber := Matrices.apply (symbol p z) (input z);
+\definition outputSmooth[p: Expansion]: ComplexVector.Smooth (output p) :=
+  \fun (a: Index) => ComplexCalc.finiteSmooth r (\fun (b: Index)(z: Parameter) => C.mul (symbol p z a b) (input z b))
+    (\fun (b: Index) => ComplexCalc.times (\fun (z: Parameter) => symbol p z a b) (\fun (z: Parameter) => input z b)
+      (symbolSmooth a b p) (vectorSmooth b));
+\module Act(p: Expansion);
