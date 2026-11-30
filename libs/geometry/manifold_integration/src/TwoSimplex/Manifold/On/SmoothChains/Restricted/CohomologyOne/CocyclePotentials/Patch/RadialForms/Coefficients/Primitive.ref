@@ -1,0 +1,76 @@
+\import UnitParameter.Parameter[n := m] \as TimeIntegral;
+\import TargetOpen.Smooth[] \as TargetSmooth;
+\import TargetOpen.Analysis[] \as TargetAnalysis;
+\import TargetSmooth.Derivative[] \as Partials;
+\import TargetAnalysis.Properties[] \as Uniqueness;
+\module Integrated(v: Coordinates.Point) {
+  \import TimeIntegral.Local[U := U, W := domain, within := within, f := temporal v] \as Integration;
+  \definition coefficient: TargetSmooth.SmoothFunction U := Integration.smooth;
+  \definition derivative[i: Fin.Fin m]: CylinderOpen.Smooth[].SmoothFunction domain := Integration.partialKernel (temporal v) i;
+  \definition value[f: CylinderOpen.Smooth[].SmoothFunction domain][x: Coordinate]: Real.Real := Integration.value f x;
+  \definition partial[i: Fin.Fin m][x: Coordinate]: Partials.partial U coefficient i x = value (derivative i) x :=
+    Uniqueness.partialUnique U coefficient i x
+      (Partials.partial U coefficient i x) (value (derivative i) x)
+      (Partials.partialLaw U coefficient i x) (Integration.partial i x);
+}
+\import topological_algebra.Real[] \as Scalars;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := Scalars.ring] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin m] \as Vectors;
+\import Spaces.Multilinear[V := Coordinates.Point, space := Vectors.space] \as Multilinear;
+\import Multilinear.Alternating[] \as Alternating;
+\import Multilinear.Properties[] \as Arguments;
+\definition one: N.Nat^ := One.dimension;
+\definition head: One.Index := One.index;
+\definition updateHead[args: Multilinear.Arguments one][j: One.Index][v: Coordinates.Point]:
+    Multilinear.update one args j v head = v :=
+  trans!{{Coordinates.Point}} _ _ _
+    (congr!{{One.Index} {Coordinates.Point}} (Multilinear.update one args j v) _ _
+      (sym!{{One.Index}} _ _ (Fin.singletonValue j)))
+    (Arguments.updateSelf one args j v);
+\module At(x: Coordinate) {
+  \import \parent.\parent.Along[x := x].Pointwise[] \as Pointwise;
+  \definition evaluate[args: Multilinear.Arguments one]: Real.Real := Pointwise.covector.apply (args head);
+  \definition linear: Multilinear.Laws[one, evaluate] := Multilinear.Laws[one, evaluate] {
+    addition := \fun (args: Multilinear.Arguments one)(j: One.Index)(v,w: Coordinates.Point) =>
+      eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{{Coordinates.Point} Real.Real} Pointwise.covector.apply _ _
+          (updateHead args j (Vectors.plus v w)) }
+        "=" _ "by" { Pointwise.addition v w }
+        "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+          (congr!{{Coordinates.Point} Real.Real} Pointwise.covector.apply _ _ (sym!{{Coordinates.Point}} _ _ (updateHead args j v)))
+          (congr!{{Coordinates.Point} Real.Real} Pointwise.covector.apply _ _ (sym!{{Coordinates.Point}} _ _ (updateHead args j w))) }
+      },
+    scalar := \fun (args: Multilinear.Arguments one)(j: One.Index)(c: Real.Real)(v: Coordinates.Point) =>
+      eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{{Coordinates.Point} Real.Real} Pointwise.covector.apply _ _
+          (updateHead args j (Vectors.scale c v)) }
+        "=" _ "by" { Pointwise.scalar c v }
+        "=" _ "by" { congr!{{Coordinates.Point} Real.Real} (\fun (w: Coordinates.Point) => Real.mul c (Pointwise.covector.apply w))
+          _ _ (sym!{{Coordinates.Point}} _ _ (updateHead args j v)) }
+      },
+  };
+  \definition form: Alternating.Form one :=
+    \into[Multilinear.Function one](evaluate, Alternating.Form one) \by {
+      Alternating.AlternatingLaws[one, evaluate] {
+        linear := linear,
+        alternating := \fun (args: Multilinear.Arguments one)(j,k: One.Index)(different: Logic.Not (j = k))(_: args j = args k) =>
+          Logic.falseElim (evaluate args = Real.zero) (different (trans!{{One.Index}} _ _ _
+            (Fin.singletonValue j) (sym!{{One.Index}} _ _ (Fin.singletonValue k)))),
+      }
+    };
+}
+\definition primitive: LocalForms.Form one :=
+  \into[LocalForms.Family one]((\fun (x: Coordinate) => At[x := x].form), LocalForms.Form one) \by {
+    \fun (args: Multilinear.Arguments one) =>
+      \bysub(TargetOpen.ScalarFunction U, TargetSmooth.SmoothFunction U, Integrated[v := args head].coefficient)
+  };
+\definition applies[x: Coordinate][args: Multilinear.Arguments one]:
+    primitive x args = Integrated[v := args head].coefficient x :=
+  \refl(Integrated[v := args head].coefficient x);
+\module ExteriorAt(x: Coordinate);
+\import LocalForms.ExteriorDerivative[k := one] \as D;
+\definition derivative[isClosed: LocalD.apply omega = LocalThree.zero]: D.apply primitive = omega :=
+  LocalForms.coefficientExt two _ _ (\fun (indices: Fin.Fin two -> Fin.Fin m) =>
+    \axiom:funext(LocalForms.coefficient two (D.apply primitive) indices, LocalForms.coefficient two omega indices,
+      \fun (x: Coordinate) => ExteriorAt[x := x].onBasis isClosed indices));
+\module OnTriangle(V: Open.OpenSet, contained: Sets.Subset Triangle.points V.points, sigma: TriangleMaps.Map V U);
