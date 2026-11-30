@@ -1,0 +1,99 @@
+\use Logic.either;
+\use std.Logic[].Equality[].eq_reason_in;
+\import algebraic_topology.Simplex[] \as Barycentric;
+\import Barycentric.Interval[] \as Segment;
+\import algebraic_topology.Interval[] \as Unit;
+\import calculus.Real[].Multivariable[n := m].Open[] \as TargetOpen;
+\import TargetOpen.Topology[].Of[U := V] \as TargetTopology;
+\import euclidean_forms.Euclidean[n := m].On[U := V] \as TargetForms;
+\import calculus.Maps[n := One.dimension, m := m] \as Maps;
+\import singular_cohomology.Simplices[A := TargetOpen.Carrier V, source := TargetTopology.topology] \as Simplices;
+\definition SingularEdge: \Set := Simplices.Carrier One.dimension;
+\definition point[t: Barycentric.Carrier One.dimension]: Region.Carrier :=
+  \into[E.Point](Projected.project t, Projected.points) \by {
+    Projected.member (Projected.project t) (Projected.projectNonnegative t) (Projected.projectBound t)
+  };
+\structure Extension[tau: SingularEdge]: \Set := {
+  domain: Open.OpenSet,
+  within: Sets.Subset Projected.points domain.points,
+  map: Maps.Map domain V,
+  agrees: \forall (t: Barycentric.Carrier One.dimension) ->
+    tau t = map.apply (\into[E.Point](Projected.project t, domain.points) \by {
+      within (Projected.project t) (\bysub(E.Point, Projected.points, point t))
+    }),
+};
+\module Integral(tau: SingularEdge, extension: Extension[tau], omega: TargetForms.Form One.dimension) {
+  \import \parent.\parent.On[U := extension.domain, within := extension.within] \as Local;
+  \import Projected.On[U := extension.domain, within := extension.within].Along[m := m, V := V, sigma := extension.map] \as PullIntegral;
+  \import euclidean_forms.Euclidean[n := One.dimension].Pullback[m := m, U := extension.domain, V := V, f := extension.map] \as Pull;
+  \import change_of_variables.Euclidean[n := One.dimension].TopCoordinates[U := extension.domain] \as Top;
+  \import Local.Compare[omega := Pull.apply One.dimension omega] \as Compare;
+  \definition value: Real.Real := PullIntegral.cochain omega;
+  \definition intervalWithin[t: Continuous.Point]: \In[E.Point] extension.domain.points (Parameter.point t) :=
+    extension.within (Parameter.point t) (fromBox (Parameter.point t) (\bysub(E.Point, Box.points, Box.coordinate t)));
+  \import Parameter.On[U := extension.domain, within := intervalWithin] \as LineIntegral;
+  \import LineIntegral.Scalar[f := Top.coefficient (Pull.apply One.dimension omega)] \as Evaluation;
+  \definition integrand: Continuous.Function := Evaluation.continuous;
+  \definition intervalLaw: value = Continuous.Of[f := integrand].value := Compare.law;
+  \definition evaluated[t: Continuous.Point]: integrand t =
+      Top.coefficient (Pull.apply One.dimension omega) (LineIntegral.coordinate t) := Evaluation.agrees t;
+}
+\module Interior;
+\module Compare(tau: SingularEdge, first, second: Extension[tau], omega: TargetForms.Form One.dimension);
+\definition Values[tau: SingularEdge][omega: TargetForms.Form One.dimension]: \Pow Real.Real :=
+  { r: Real.Real \where Logic.Or[
+    \exists (p: Extension[tau] \where Integral[tau := tau, extension := p, omega := omega].value = r),
+    Logic.And[Logic.Not (\exists Extension[tau]), r = Real.zero]] };
+\definition Value[tau: SingularEdge][omega: TargetForms.Form One.dimension]: \Set := \Cast[Real.Real] (Values tau omega);
+\definition existsValue[tau: SingularEdge][omega: TargetForms.Form One.dimension]: \exists Value tau omega :=
+  either!{{Classical.excludedMiddle (\exists Extension[tau])} {\exists Value tau omega}
+    {\fun (present: \exists Extension[tau]) => \block {
+      \takefrom p: Extension[tau] \by present \then
+      \let r: Real.Real := Integral[tau := tau, extension := p, omega := omega].value \then
+      \return Logic.existsIntro[Real.Real, Values tau omega] r (Logic.Or[_, _]::left
+        (Logic.existsIntro[Extension[tau], { q: Extension[tau] \where Integral[tau := tau, extension := q, omega := omega].value = r }]
+          p (\refl(r))))
+    }}
+    {\fun (absent: Logic.Not (\exists Extension[tau])) => Logic.existsIntro[Real.Real, Values tau omega] Real.zero
+      (Logic.Or[_, _]::right (Logic.And[_, _]::# absent (\refl(Real.zero))))}
+  };
+\definition uniqueReal[tau: SingularEdge][omega: TargetForms.Form One.dimension][a, b: Value tau omega]: (a \of Real.Real) = b :=
+  either!{{\bysub(Real.Real, Values tau omega, a)} {(a \of Real.Real) = b}
+    {\fun (left: \exists (p: Extension[tau] \where Integral[tau := tau, extension := p, omega := omega].value = a)) => \block {
+      \takefrom p: \Cast[Extension[tau]] ({ q: Extension[tau] \where Integral[tau := tau, extension := q, omega := omega].value = a }) \by left \then
+      \return either!{{\bysub(Real.Real, Values tau omega, b)} {(a \of Real.Real) = b}
+        {\fun (right: \exists (q: Extension[tau] \where Integral[tau := tau, extension := q, omega := omega].value = b)) => \block {
+          \takefrom q: \Cast[Extension[tau]] ({ r: Extension[tau] \where Integral[tau := tau, extension := r, omega := omega].value = b }) \by right \then
+          \return eq_reason_in!{Real.Real _
+            "=" _ "by" { sym!{Real.Real} _ _ (\bysub(Extension[tau],
+              { r: Extension[tau] \where Integral[tau := tau, extension := r, omega := omega].value = a }, p)) }
+            "=" _ "by" { Compare[tau := tau, first := p, second := q, omega := omega].law }
+            "=" _ "by" { \bysub(Extension[tau], { r: Extension[tau] \where Integral[tau := tau, extension := r, omega := omega].value = b }, q) }
+          }
+        }}
+        {\fun (absent: Logic.And[Logic.Not (\exists Extension[tau]), b = Real.zero]) =>
+          Logic.falseElim ((a \of Real.Real) = b) (absent.left (\exact(p, Extension[tau])))}
+      }
+    }}
+    {\fun (absent: Logic.And[Logic.Not (\exists Extension[tau]), a = Real.zero]) =>
+      either!{{\bysub(Real.Real, Values tau omega, b)} {(a \of Real.Real) = b}
+        {\fun (right: \exists (q: Extension[tau] \where Integral[tau := tau, extension := q, omega := omega].value = b)) => \block {
+          \takefrom q: \Cast[Extension[tau]] ({ r: Extension[tau] \where Integral[tau := tau, extension := r, omega := omega].value = b }) \by right \then
+          \return Logic.falseElim ((a \of Real.Real) = b) (absent.left (\exact(q, Extension[tau])))
+        }}
+        {\fun (alsoAbsent: Logic.And[Logic.Not (\exists Extension[tau]), b = Real.zero]) =>
+          trans!{Real.Real} _ _ _ absent.right (sym!{Real.Real} _ _ alsoAbsent.right)}
+      }}
+  };
+\import boundary_manifolds.Refinement[A := Real.Real] \as RefinedValue;
+\definition uniqueValue[tau: SingularEdge][omega: TargetForms.Form One.dimension][a, b: Value tau omega]: a = b :=
+  RefinedValue.equality (Values tau omega) a b (uniqueReal tau omega a b);
+\definition value[tau: SingularEdge][omega: TargetForms.Form One.dimension]: Real.Real :=
+  \choice Value tau omega \by { existence: existsValue tau omega, uniqueness: uniqueValue tau omega };
+\definition onExtension[tau: SingularEdge][omega: TargetForms.Form One.dimension][p: Extension[tau]]:
+    value tau omega = Integral[tau := tau, extension := p, omega := omega].value :=
+  sym!{Real.Real} _ _ (\choiceeq \into[Real.Real](Integral[tau := tau, extension := p, omega := omega].value, Values tau omega) \by {
+    Logic.Or[_, _]::left (Logic.existsIntro[Extension[tau],
+      { q: Extension[tau] \where Integral[tau := tau, extension := q, omega := omega].value = Integral[tau := tau, extension := p, omega := omega].value }]
+      p (\refl(Integral[tau := tau, extension := p, omega := omega].value)))
+  } \of Value tau omega \by { existence: existsValue tau omega, uniqueness: uniqueValue tau omega });
