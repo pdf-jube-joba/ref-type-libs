@@ -78,4 +78,14 @@ The [local density theorem](../libs/analysis/bundle_sobolev/src/Complex/LocalWea
 
 The weak test identity forces the derivatives to vanish almost everywhere in the chart outside (K). A compactly supported cutoff equal to one near (K) then gives the test identity for the zero extensions on all of Euclidean space. For each shrinking mollifier, substituting the translated and reflected kernel into this identity identifies the classical partial of the smoothed component with the convolution of its weak derivative. Compactness of (K) keeps the supports of all sufficiently small convolutions in a single compact subset of the chart. The same mollifier indices work for both complex components and all coordinate directions.
 
-Density for global bundle sections in an independently defined weak-derivative space, the corresponding identification for higher orders, and comparison with a separately specified bundle metric remain open.
+## First-order chart transport
+
+The [degree-one realization of local weak data](../libs/analysis/bundle_sobolev/src/Complex/FirstWeak/FromLocal.ref) identifies a compactly supported weak chart component with an element of the existing Fourier \(H^1\) space. The physical \(L^2\) class and all of the first derivative classes are the prescribed ones. For smooth functions, the square of the Fourier norm is the sum of the squares of the physical \(L^2\) norm and the \(L^2\) norms of all first partials. The same identity for differences makes the compactly supported smooth approximants converge in the Fourier norm.
+
+For a smooth chart diffeomorphism \(\psi:U\to V\) and a smooth compactly supported complex coefficient \(A\) on \(U\), [weighted first-order chart transport](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/For/With.ref) is bounded on the Fourier \(H^1\) space. Its physical class is the existing \(L^2\) transport of \(A\, (f\circ\psi)\), extended by zero. The [derivative of the transported representative](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/For/With/Derivative/Actual.ref) is represented on \(U\) by
+\[
+  (\partial_i A)(f\circ\psi) + \sum_j A(\partial_i\psi_j)(g_j\circ\psi),
+\]
+with zero extension, where \(g_j\) represents the \(j\)-th weak derivative of \(f\). The formula extends the smooth product and chain rules by convergence of each bounded \(L^2\) transport term. The \(L^2\) bounds come from the checked change of variables with the Jacobian. This permits the use of compactly localized frame entries, partition weights, and density factors in each overlap term.
+
+The remaining density step is to extend the compactly supported chart approximants to smooth bundle sections, sum those sections, and identify the resulting limits in the weighted chart coordinates of the global \(H^1\) completion. The corresponding identification for higher orders and comparison with a separately specified bundle metric remain open.
