@@ -53,6 +53,8 @@ In degree zero, a smooth function defines a real cochain by evaluation at the po
 
 Edge integration is real-linear in the form. In a chart this follows from linearity of the pullback and of the integral of the zero-extended coefficients. At an admissible depth the same signed chain evaluates sums and scalar multiples of forms. The two cochain identities send closed one-forms to cocycles and exact one-forms to coboundaries. The induced real-linear map on degree-one de Rham cohomology takes values in the kernel of the smooth degree-one coboundary modulo the image of the degree-zero coboundary.
 
+The degree-one integration map is injective. If the integral cochain is a coboundary, the zero-cochain supplies a function on manifold points by evaluation on constant singular vertices. In a chart, sufficiently short coordinate segments have smooth extensions and realize actual singular edges. Their integrals are the corresponding differences of vertex values. Dividing by the coordinate increment and using continuity of the one-form coefficient gives the partial derivative. The smooth coefficients give smoothness of the vertex function in each chart, and its exterior derivative recovers the original form. Thus a class in the kernel of integration is exact in the de Rham complex. The argument uses only neighborhoods of individual points.
+
 ## Dependencies
 
 - [A04 Change of variables in multiple integrals](../libs/analysis/change_of_variables/README.md)
