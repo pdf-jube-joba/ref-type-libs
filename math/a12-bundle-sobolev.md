@@ -200,4 +200,12 @@ The [measurable comparison](../libs/analysis/bundle_sobolev/src/Complex/On/Famil
 
 The [integer-order comparison on sections](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Sobolev/CompareCompletions/Equivalent/OnSections.ref) uses the degree-zero identity and the weak recognition theorem. An integer-order lift represents the same actual section after comparison, and possession of the corresponding chart weak partials is equivalent for the two choices.
 
+### Independently presented bundle atlases
+
+The [atlas union](../libs/analysis/bundle_sobolev/src/Complex/On/Family/AtlasUnion.ref) starts with two bundle atlases on the same smooth base, with the same vector spaces in the fibers. Their base charts already belong to the base manifold's smooth atlas. The mixed hypotheses require smoothness of the actual frame-change matrices in both directions. The union uses the disjoint sum of the two index types, retains both families of charts and frames, and uses the old regularity on each family and the mixed hypotheses across families. The [lifted partitions](../libs/analysis/bundle_sobolev/src/Complex/On/Family/AtlasUnion/With.ref) keep their weights, supports, and positive densities.
+
+For each lifted partition, the local weighted representatives and the weak-derivative witnesses are unchanged by the index injections. The [comparison on the original measurable sections](../libs/analysis/bundle_sobolev/src/Complex/On/Family/AtlasUnion/With/Localizations/At/With.ref) transfers square integrability, preserves every fiber value, and preserves and reflects almost-everywhere equality and the local weak-partial criterion at each nonnegative integer order.
+
+The [bounded comparison of the original completions](../libs/analysis/bundle_sobolev/src/Complex/On/Family/AtlasUnion/With/Localizations/At/With/Bounded.ref) first identifies each original completion isometrically with its counterpart on the union atlas. Weak recognition gives a lift representing the same measurable section, and injectivity of the local map to (L^2) identifies each Fourier coordinate. The isometries therefore keep the exact coordinate tuples. Composing them with the common-atlas comparison gives inverse bounded linear maps on the original completions that represent the same measurable section.
+
 Comparison with a separately specified bundle metric remains open.

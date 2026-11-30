@@ -48,4 +48,18 @@ For a smooth diffeomorphism between open sets of any finite Euclidean dimension,
 
 The multidimensional expansion intertwines with pullback on smooth functions and on compact complex A08 tests. Its certified order is bounded by the original order, and its A13 left quantization at that bound satisfies the pointwise intertwining identity.
 
-General asymptotic composition and adjoint expansions, coordinate changes for nonpolynomial symbols, bundle frame changes, and manifold symbol gluing remain open in A14.
+In a fixed Euclidean chart, a smooth complex frame change of finite rank has matrices $G$ from new to old coordinates and $H=G^{-1}$ from old to new coordinates. For $P=A_0+\sum_j A_j D_j$ with smooth matrix coefficients, the transformed operator has coefficients
+$$
+B_j=HA_jG,\qquad B_0=HA_0G+\sum_j HA_j(D_jG).
+$$
+The entrywise Leibniz rule proves $P_{\mathrm{new}}u=H P(Gu)$ on smooth coordinate vectors and on finite vectors of compact complex A08 tests. The degree-one coefficients transform by matrix conjugation. Derivatives of $G$ occur in the zeroth-order coefficient.
+
+The same fixed-chart frame change holds for arbitrary finite matrix polynomial differential operators. A term consists of a smooth matrix coefficient and an ordered word of coordinate derivatives. At each letter, the Leibniz expansion differentiates the coefficient or extends the input word. For an old term $A D_w$, the transformed term with unchanged input word is $HAG D_w$. Each other term has coefficient $HA(D_vG)$ for a nonempty ordered word $v$ and an input word strictly shorter than $w$. The finite expansion preserves any given word-length bound and satisfies $P_{\mathrm{new}}u=H P(Gu)$ on smooth coordinate vectors and on vectors of compact complex A08 tests.
+
+For the combined overlap, let $y=\Phi(x)$ map old base coordinates to new ones. Express the transition matrices $G$ and $H=G^{-1}$ on the old chart, with $G$ taking new-frame fiber coordinates to old-frame coordinates. First perform the matrix frame change in the old base coordinates. Then rewrite each matrix entry as a finite scalar polynomial expansion and apply the nonlinear coordinate change. The resulting operator satisfies
+$$
+\Phi^*(P_{\mathrm{new}}u)=H P_{\mathrm{old}}(G\Phi^*u)
+$$
+on smooth coordinate vectors and on compact complex A08 test vectors. Each scalar entry of the transformed operator has a certified order bounded by the original word-length bound. The transported frame correction of a term of length $k+1$ has order at most $k$.
+
+The combined highest-symbol law in cotangent variables, general asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and manifold symbol gluing remain open in A14.

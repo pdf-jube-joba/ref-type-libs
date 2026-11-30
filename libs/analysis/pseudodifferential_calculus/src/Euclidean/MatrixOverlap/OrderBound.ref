@@ -1,0 +1,67 @@
+\import dedekind_reals.DedekindReal[] \as R;
+\import Real.Distance[] \as Distance;
+\import std.Logic[].Proposition[] \as Logic;
+\import N.Basic[].Prop[] \as Nat;
+\import OldOperator.Bounds[] \as OldBounds;
+\import Lists.All[A := OldOperator.Term] \as All;
+\import Source.Orders[] \as SourceOrders;
+\import Source.Certified[] \as SourceCertificate;
+\import Target.Certified[] \as TargetCertificate;
+\import A13.On[U := U].Quantization[].Left[].Polynomial[].Certified[].FrequencyExpression[] \as Frequency;
+\definition natural: N.Nat^ -> Real.Real :=
+  \induction (k: N.Nat^) \return Real.Real \with {
+    | zero: Real.zero
+    | succ: \fun (k: N.Nat^)(prior: Real.Real) => Real.add Real.one prior
+  };
+\definition nonnegative: \forall (k: N.Nat^) -> R.Le Real.zero (natural k) :=
+  \induction (k: N.Nat^) \return R.Le Real.zero (natural k) \with {
+    | zero: R.leRefl Real.zero
+    | succ: \fun (k: N.Nat^)(prior: _) =>
+      R.leTrans _ _ _ prior (Distance.leAddRightOfNonnegative Real.one (natural k) RealLaws.oneNonnegative)
+  };
+\definition ordered: \forall (j,k: N.Nat^) -> Nat.Le j k -> R.Le (natural j) (natural k) :=
+  \induction (j: N.Nat^) \return \forall (k: N.Nat^) -> Nat.Le j k -> R.Le (natural j) (natural k) \with {
+    | zero: \fun (k: N.Nat^)(bound: _) => nonnegative k
+    | succ: \fun (j: N.Nat^)(prior: _) =>
+      \induction (k: N.Nat^) \return Nat.Le (N.Nat^::succ j) k -> R.Le (natural (N.Nat^::succ j)) (natural k) \with {
+        | zero: \fun (bound: _) => Logic.falseElim _ (Nat.zeroNeSucc j (sym!{N.Nat^} _ _ (Nat.leZeroEq (N.Nat^::succ j) bound)))
+        | succ: \fun (k: N.Nat^)(unused: _)(bound: _) =>
+          RealLaws.addMonotoneLeft _ _ Real.one (prior k (Nat.leOfSuccSucc j k bound))
+      }
+  };
+\definition frequencyDegree: \forall (w: OldOperator.Word) ->
+  Frequency.degree (Entries.frequency w) = natural (OldOperator.length w) :=
+  \induction (w: OldOperator.Word) \return Frequency.degree (Entries.frequency w) = natural (OldOperator.length w) \with {
+    | nil: \refl(Real.zero)
+    | cons: \fun (i: Coordinate)(tail: OldOperator.Word)(prior: _) =>
+      congr!{Real.Real Real.Real} (Real.add Real.one) _ _ prior
+  };
+\definition sourceEntry[m: N.Nat^][a,b: OldFrame.Index]: \forall (p: OldOperator.Expansion) ->
+  OldBounds.OrderBound m p -> R.Le (SourceOrders.order (Entries.entry p a b)) (natural m) :=
+  \induction (p: OldOperator.Expansion) \return OldBounds.OrderBound m p -> R.Le (SourceOrders.order (Entries.entry p a b)) (natural m) \with {
+    | nil: \fun (bound: _) => nonnegative m
+    | cons: \fun (t: OldOperator.Term)(tail: OldOperator.Expansion)(prior: _)
+      (bound: Logic.And[OldBounds.TermBound m t, OldBounds.OrderBound m tail]) =>
+      Distance.maxLeast (SourceOrders.degree (Entries.scalarTerm t a b))
+        (SourceOrders.order (Entries.entry tail a b)) (natural m)
+        (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (frequencyDegree t.word)) (ordered (OldOperator.length t.word) m bound.left))
+        (prior bound.right)
+  };
+\definition coordinate[m: N.Nat^][p: OldOperator.Expansion][bounded: OldBounds.OrderBound m p][a,b: OldFrame.Index]:
+  R.Le (TargetCertificate.order (coordinateChange p a b)) (natural m) :=
+  R.leTrans _ _ _ (Coordinates.certifiedBound (Entries.entry p a b))
+    (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (SourceCertificate.OrderCompatibility[].matches (Entries.entry p a b)))
+      (sourceEntry m a b p bounded));
+\definition overlap[g: OldFrame.Frame][m: N.Nat^][p: OldOperator.Expansion][bounded: OldBounds.OrderBound m p][a,b: OldFrame.Index]:
+  R.Le (TargetCertificate.order (change g p a b)) (natural m) :=
+  coordinate m (OldOperator.change g p) (OldBounds.changeBound g m p bounded) a b;
+\definition lower[g: OldFrame.Frame][t: OldOperator.Term][k: N.Nat^][same: OldOperator.length t.word = N.Nat^::succ k][a,b: OldFrame.Index]:
+  R.Le (TargetCertificate.order (coordinateChange (OldOperator.lower g t) a b)) (natural k) :=
+  coordinate k (OldOperator.lower g t)
+    (All.transform (OldBounds.Lower g t) (OldBounds.TermBound k) (OldOperator.lower g t)
+      (\fun (s: OldOperator.Term)(low: OldBounds.Lower g t s) =>
+        Nat.leOfSuccSucc (OldOperator.length s.word) k
+          (Nat.succLeOfLt (N.Nat^::succ k) (OldOperator.length s.word)
+            (\idelim OldOperator.length t.word = N.Nat^::succ k \with j: N.Nat^ => Nat.Lt (OldOperator.length s.word) j
+              \by { base: low.right, equality: same })))
+      (OldBounds.lowerBound g t)) a b;
