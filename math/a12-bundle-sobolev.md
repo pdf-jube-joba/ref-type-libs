@@ -114,4 +114,16 @@ For the fixed finite localization, every element of the [second-order completion
 
 Along [any smooth bundle approximation in the second-order norm](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/SecondWeak/Approximation.ref), every localized value, first partial and ordered second partial converges in Euclidean \(L^2\). The limits use the bounded Fourier derivative extensions. Applying the smooth integration-by-parts identity to the value and then to the first partial, and passing to the limits in the test pairings, gives \(\int v_i\phi=-\int u\,\partial_i\phi\) and \(\int w_{ij}\phi=\int u\,\partial_i\partial_j\phi\) for every compactly supported smooth real test function, in both real and imaginary components. The class \(w_{ij}\) is also the weak \(j\)-th partial of \(v_i\). The two orders of mixed differentiation give the same \(L^2\) class by the smooth mixed-partial identity and uniqueness of the \(L^2\) limit.
 
+## Compactly supported weak data at order two
+
+The [local realization theorem](../libs/analysis/bundle_sobolev/src/Complex/SecondWeak/FromLocal.ref) starts with an \(L^2\) component \(u\) supported almost everywhere on a compact set \(K\) inside an open chart \(U\). Its \(L^2\) weak partials \(v_i\) and their \(L^2\) weak partials \(w_{ij}=\partial_j v_i\) are tested on \(U\), with derivative representatives extended by zero outside \(U\). Applying the support test at each order forces all these representatives to vanish almost everywhere outside \(K\). A cutoff equal to one near \(K\) yields the whole-space identities.
+
+The [compact approximation](../libs/analysis/bundle_sobolev/src/Complex/LocalWeakDensity/Chart/Approximation.ref) uses one common tail of shrinking convolution kernels. The supports of all smooth approximants lie in one compact subset of \(U\). The translated test identity gives \(\partial_i(u*\rho)=v_i*\rho\), and applying it to \(v_i\) gives \(\partial_j\partial_i(u*\rho)=w_{ij}*\rho\) with the same kernel. The approximate identity gives \(L^2\) convergence of the values and of all the first and second partials.
+
+The [Fourier graph comparison](../libs/analysis/bundle_sobolev/src/Complex/SecondWeak/Graph.ref) uses the checked identity
+\[
+  \|p\|_{H^2}^2=\|p\|_{H^1}^2+\sum_i\|\partial_i p\|_{H^1}^2
+\]
+on smooth functions. Expanding the first-order identity gives coefficient \(1\) on the value, \(2\) on each first partial, and \(1\) on each ordered second partial. The first-order graph theorem gives \(H^1\) convergence for the approximants and their first partials. The displayed identity applied to differences makes the same sequence Cauchy in \(H^2\). Its limit is the unique Fourier \(H^2\) point with physical class \(u\), and its canonical derivative classes are the prescribed \(v_i\) and \(w_{ij}\).
+
 Higher-order weak identification and comparison with a separately specified bundle metric remain open.
