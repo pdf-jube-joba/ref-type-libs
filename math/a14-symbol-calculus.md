@@ -22,4 +22,8 @@ The finite formal adjoint conjugates each smooth coefficient and applies the cor
 
 For compact complex tests, the Hermitian pairing is the integral of the first test times the conjugate of the second. The real and imaginary parts are given by the four integrals of real component products. The A08 derivative and integration-by-parts laws move each coordinate operator across this pairing, and multiplication moves across with the conjugate coefficient. The finite expansion therefore satisfies the actual identity $\langle Au,v\rangle=\langle u,A^*v\rangle$.
 
-General asymptotic composition and adjoint expansions, changes of coordinates and bundle frames, and manifold symbol gluing remain open in A14.
+For an invertible affine coordinate map $\Phi(x)=Lx+b$ between Euclidean open sets, the transformed finite expansion pulls coefficients back along $\Phi^{-1}$ and replaces each frequency polynomial $p(\xi)$ by $p(L^{\mathsf T}\eta)$. The affine chain rule gives this substitution for each coordinate differential, and induction proves the exact formula for every polynomial expression and finite coefficient list.
+
+Scalar composition with $\Phi$ gives the ordinary pullback of a compact complex A08 test. The compact support is controlled by the image of the original support under $\Phi^{-1}$. The affine operator identity holds on these actual tests, and A13's certified differential realization gives $\operatorname{Op}(a)(u\circ\Phi)=(\operatorname{Op}(a_\Phi)u)\circ\Phi$.
+
+General asymptotic composition and adjoint expansions, nonlinear coordinate and bundle frame changes, and manifold symbol gluing remain open in A14.
