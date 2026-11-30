@@ -159,4 +159,14 @@ Induction with the support test gives the same support condition on (K) for ever
 
 The [Fourier realization](../libs/analysis/bundle_sobolev/src/Complex/LocalWeakDensity/JetDensity/CompactFourier/Along.ref) embeds these compactly supported complex approximants as Schwartz functions. Their actual iterated derivatives converge to the prescribed classes in Euclidean (L^2). The checked smooth energy recurrence bounds the (H^{k+1}) distance of two approximants by the sum of their (H^k) distance and the (H^k) distances of their first partials. Induction from Plancherel at order zero makes the sequence Cauchy in (H^k). Its limit in the existing Fourier space has the original empty-word physical (L^2) class.
 
-Higher-order weak identification and comparison with a separately specified bundle metric remain open.
+## Ordered weak derivatives from Fourier Sobolev points
+
+For every nonnegative integer (k), the [forward Fourier construction](../libs/analysis/bundle_sobolev/src/Complex/EuclideanOrder/WeakJets.ref) assigns an (L^2) class to every word of coordinate directions of length at most (k). The checked Fourier estimate controls the (L^2) distance of the iterated partials of two smooth functions by their (H^k) distance. Passing this estimate to limits proves that each class is independent of the Schwartz approximation and that the resulting map for each word is contractive. The empty word gives the physical (L^2) class.
+
+The [representative theorem](../libs/analysis/bundle_sobolev/src/Complex/EuclideanOrder/WeakJets/Represented.ref) starts with any representative of the physical class. It retains that representative at the empty word. For each nonempty word, apply integration by parts to the smooth iterated partial for the tail word and pass to the two (L^2) limits. This gives both real and imaginary weak test identities for the next partial. Induction identifies each resulting regular distribution with the ordered derivative of the empty-word distribution.
+
+If the physical representative vanishes almost everywhere outside a compact (K) in a chart (U), the [support induction](../libs/analysis/bundle_sobolev/src/Complex/EuclideanOrder/WeakJets/Represented/Compact.ref) proves the same vanishing for every word. Restricting the tests to (U) then gives the precise data for compact weak mollification.
+
+For a [weighted bundle coordinate](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/Sobolev/WeakJets/Coordinate.ref), a smooth sequence converging in the bundle completion induces the required Fourier approximation on the chart. The weighted representative of a measurable section realizing the degree-zero image vanishes outside the coordinate image of the compact partition support. The local construction therefore applies to the actual weighted coordinate and inherits that support for all its partials.
+
+Higher-order global weak identification and comparison with a separately specified bundle metric remain open.
