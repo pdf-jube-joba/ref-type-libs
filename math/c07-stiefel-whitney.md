@@ -112,3 +112,23 @@ applies injectivity to obtain
 \]
 for every \(j\). The projector-class construction used here takes
 positive ranks for both inputs.
+
+## Canonical mod-two Euler classes
+
+`Real.Bundle` equips the universal real projector bundle with the metric
+induced by its Euclidean inclusion and verifies the classifier's fiber
+rank. For a finite CW base, `Real.Over.Euler.class` is the zero-section
+pullback of the canonical mod-two Thom class of the classified bundle.
+`Real.Over.Euler.Pullback.law` identifies the Euler class of the actual
+pulled-back metric bundle with the cohomological pullback.
+
+`EulerSum.Over.With.law` identifies the canonical Euler class of a binary
+direct sum with the cup product of the canonical Euler classes of the
+two factors. It applies the zero-section map to the C04 product formula
+for canonical Thom classes. The right factor is pulled back along the
+identity when its base topology is presented by a separate equal value.
+
+The top Stiefel–Whitney comparison still needs Euler-class transport
+through the isomorphism between the pulled projector bundle and its
+ordered sum of lines on the finite flag model. That comparison will
+allow the split coefficient formula to descend by flag injectivity.
