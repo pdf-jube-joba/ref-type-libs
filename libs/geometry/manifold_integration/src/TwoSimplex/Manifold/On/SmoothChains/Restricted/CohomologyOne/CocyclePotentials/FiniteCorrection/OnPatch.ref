@@ -1,0 +1,92 @@
+\import \parent.\parent.Patch[chart := p.chart, U := p.domain, included := p.included, convex := p.convex] \as Left;
+\import smooth_partitions.Countable[A := Left.Coordinate] \as Sum;
+\import smooth_partitions.Countable[A := M.Point] \as AmbientSum;
+\import TargetOpen.Smooth[].Operations[] \as Operations;
+\definition localPotential[x: Left.Coordinate]: Real.Real := Left.potential z p.base x;
+\definition corrected[x: Left.Coordinate]: Real.Real := Real.sub (localPotential x) (globalPotential z (Left.point x));
+\module Term(i: N.Nat^) {
+  \definition q: PatchData := patches i;
+  \import \parent.\parent.\parent.Overlap[left := p.chart, right := q.chart, U := p.domain, V := q.domain,
+    leftIncluded := p.included, rightIncluded := q.included, leftConvex := p.convex, rightConvex := q.convex] \as Overlap;
+  \import Overlap.Weighted[z := z, a := p.base, b := q.base, w := weight i, subordinate := subordinate i] \as Weighted;
+  \definition value[x: Left.Coordinate]: Real.Real := Weighted.term x;
+  \definition smooth: TargetOpen.Smooth[].SmoothOn p.domain value := Weighted.smooth;
+  \definition split[x: Left.Coordinate]:
+      value x = Real.sub (Real.mul (weight i (Left.point x)) (localPotential x)) (globalTerm z i (Left.point x)) :=
+    Algebra.mulSub (weight i (Left.point x)) (localPotential x) (\parent.\parent.\parent.ForPatch[p := q].extended z (Left.point x));
+}
+\definition term[i: N.Nat^][x: Left.Coordinate]: Real.Real := Term[i := i].value x;
+\definition splitSum[x: Left.Coordinate]: \forall (n: N.Nat^) ->
+    Sum.prefix term x n = Real.sub (Real.mul (AmbientSum.prefix weights (Left.point x) n) (localPotential x))
+      (AmbientSum.prefix (globalTerm z) (Left.point x) n) :=
+  \induction (n: N.Nat^) \return Sum.prefix term x n = Real.sub (Real.mul (AmbientSum.prefix weights (Left.point x) n) (localPotential x))
+    (AmbientSum.prefix (globalTerm z) (Left.point x) n) \with {
+      | zero: sym!{Real.Real} _ _
+          (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (\fun (q: Real.Real) => Real.sub q Real.zero) _ _ (Laws.fieldMulZeroLeft (localPotential x)))
+            (Laws.subZeroRight Real.zero))
+      | succ: \fun (k: N.Nat^)(previous: _) => \block {
+          \let a: Real.Real := Real.mul (AmbientSum.prefix weights (Left.point x) k) (localPotential x) \then
+          \let b: Real.Real := AmbientSum.prefix (globalTerm z) (Left.point x) k \then
+          \let c: Real.Real := Real.mul (weight k (Left.point x)) (localPotential x) \then
+          \let d: Real.Real := globalTerm z k (Left.point x) \then
+          \return eq_reason_in!{Real.Real _
+            "=" {Real.add (Real.sub a b) (Real.sub c d)} "by" {
+              congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ previous (Term[i := k].split x) }
+            "=" {Real.sub (Real.add a c) (Real.add b d)} "by" {
+              sym!{Real.Real} _ _ (Algebra.subAdd a c b d) }
+            "=" _ "by" {
+              congr!{Real.Real Real.Real} (\fun (q: Real.Real) => Real.sub q (Real.add b d)) _ _
+                (sym!{Real.Real} _ _ (Algebra.mulAddRight (AmbientSum.prefix weights (Left.point x) k) (weight k (Left.point x)) (localPotential x))) }
+          }
+        }
+    };
+\definition correctionLaw[x: Left.Coordinate]: Sum.prefix term x count = corrected x :=
+  trans!{Real.Real} _ _ _ (splitSum x count)
+    (congr!{Real.Real Real.Real} (\fun (q: Real.Real) => Real.sub q (globalPotential z (Left.point x))) _ _
+      (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (q: Real.Real) => Real.mul q (localPotential x)) _ _ (total (Left.point x)))
+        (Laws.fieldMulOneLeft (localPotential x))));
+\definition prefixSmooth: \forall (n: N.Nat^) -> TargetOpen.Smooth[].SmoothOn p.domain (\fun (x: Left.Coordinate) => Sum.prefix term x n) :=
+  \induction (n: N.Nat^) \return TargetOpen.Smooth[].SmoothOn p.domain (\fun (x: Left.Coordinate) => Sum.prefix term x n) \with {
+    | zero: Operations.constantSmooth p.domain Real.zero
+    | succ: \fun (k: N.Nat^)(previous: _) =>
+        Operations.addSmooth p.domain (\fun (x: Left.Coordinate) => Sum.prefix term x k) (term k) previous Term[i := k].smooth
+  };
+\definition smooth: TargetOpen.Smooth[].SmoothOn p.domain corrected :=
+  Euclidean.On[U := p.domain].smoothOfEqual (\fun (x: Left.Coordinate) => Sum.prefix term x count) corrected correctionLaw (prefixSmooth count);
+\import Left.Domain[] \as Region;
+\definition endpoint[tau: SmoothEdge][covered: Left.Covered tau][t: Barycentric.Carrier One.dimension]: Left.Coordinate :=
+  Region.coordinate (\into[M.Point](tau t, Region.points) \by { covered t });
+\definition returnsPoint[tau: SmoothEdge][covered: Left.Covered tau][t: Barycentric.Carrier One.dimension]:
+    Left.point (endpoint tau covered t) = tau t :=
+  Region.returnsPoint (\into[M.Point](tau t, Region.points) \by { covered t });
+\definition correctedEdge[tau: SmoothEdge][covered: Left.Covered tau]:
+    Real.sub (value z tau) ((delta0.apply (correction z)).apply (Edges.generator tau)) =
+      Real.sub (corrected (endpoint tau covered endParameter)) (corrected (endpoint tau covered startParameter)) :=
+  \block {
+    \let x: Left.Coordinate := endpoint tau covered startParameter \then
+    \let y: Left.Coordinate := endpoint tau covered endParameter \then
+    \let hx: Real.Real := globalPotential z (Left.point x) \then
+    \let hy: Real.Real := globalPotential z (Left.point y) \then
+    \let raw: (delta0.apply (correction z)).apply (Edges.generator tau) = Real.sub hy hx :=
+      trans!{Real.Real} _ _ _ (coboundaryValue z tau)
+        (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+          (congr!{M.Point Real.Real} (globalPotential z) _ _ (sym!{M.Point} _ _ (returnsPoint tau covered endParameter)))
+          (congr!{M.Point Real.Real} (globalPotential z) _ _ (sym!{M.Point} _ _ (returnsPoint tau covered startParameter)))) \then
+    \return trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (Left.edgeLaw z p.base tau covered) raw)
+      (RealSum.subtractShuffle (localPotential y) (localPotential x) hy hx)
+  };
+\import TargetOpen.Smooth[] \as Smooth;
+\import Euclidean.On[U := p.domain] \as CoordinateForms;
+\import CoordinateForms.DegreeZero[] \as Functions;
+\import CoordinateForms.ExteriorDerivative[k := N.Nat^::zero] \as D0;
+\import CoordinateForms.ExteriorDerivative[k := One.dimension] \as D1;
+\import CoordinateForms.Square[k := N.Nat^::zero] \as Square;
+\import CoordinateForms.At[k := two] \as TwoForms;
+\definition function: Smooth.SmoothFunction p.domain :=
+  \into[TargetOpen.ScalarFunction p.domain](corrected, { g: TargetOpen.ScalarFunction p.domain \where Smooth.SmoothOn p.domain g }) \by { smooth };
+\definition localDerivative: CoordinateForms.Form One.dimension := D0.apply (Functions.apply function);
+\definition closed: D1.apply localDerivative = TwoForms.zero := Square.law (Functions.apply function);
+\module IntegrationOnEdge(tau: SmoothEdge, covered: Left.Covered tau, extension: EdgeModel.Extension[tau]);
