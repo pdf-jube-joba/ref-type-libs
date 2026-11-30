@@ -32,4 +32,12 @@ b(y,\eta)=a_0(\Phi^{-1}(y))+\bigl(a_1\Phi'\bigr)(\Phi^{-1}(y))\eta.
 $$
 The chain rule for $D=-i\partial$ gives the exact conjugacy on smooth functions. The same compact-test pullback as in the affine case gives the operator identity on complex A08 tests, and A13's differential realization gives the pointwise quantization identity.
 
-General asymptotic composition and adjoint expansions, nonlinear coordinate changes beyond the one-dimensional first-order case, bundle frame changes, and manifold symbol gluing remain open in A14.
+For the quadratic symbol $a_0(x)+a_1(x)\xi+a_2(x)\xi^2$, the transformed coefficients are
+$$
+b_0=a_0\circ\Phi^{-1},\qquad
+b_1=(a_1\Phi'-i a_2\Phi'')\circ\Phi^{-1},\qquad
+b_2=(a_2(\Phi')^2)\circ\Phi^{-1}.
+$$
+Applying the product rule to the first derivative of the pullback gives the lower-order correction in $b_1$. The resulting conjugacy holds on smooth functions, on complex A08 compact tests, and pointwise for the corresponding finite A13 left quantizations.
+
+General asymptotic composition and adjoint expansions, nonlinear coordinate changes beyond the one-dimensional second-order case, bundle frame changes, and manifold symbol gluing remain open in A14.
