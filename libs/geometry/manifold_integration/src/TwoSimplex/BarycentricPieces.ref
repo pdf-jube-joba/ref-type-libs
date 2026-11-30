@@ -1,0 +1,105 @@
+\import algebraic_topology.Simplex[] \as Barycentric;
+\import Barycentric.BarycentricSubdivision[] \as Cells;
+\import Barycentric.Barycentre[n := two] \as TriangleCentre;
+\import Barycentric.Barycentre[n := One.dimension] \as EdgeCentre;
+\import Barycentric.Affine[m := two, n := two] \as Affine;
+\import \parent.Edges[].FaceCoordinates[] \as FaceNames;
+\import R.Order[] \as Order;
+\definition three: N.Nat^ := N.Nat^::succ two;
+\definition zero: Faces.Face := FaceNames.zeroFace;
+\definition one: Faces.Face := FaceNames.oneFace;
+\definition last: Faces.Face := FaceNames.twoFace;
+\definition choose[A: \Set][n: N.Nat^][atZero, afterZero: A]: A :=
+  (\induction (n: N.Nat^) \return A \with {
+    | zero: atZero
+    | succ: \fun (n: N.Nat^)(previous: A) => afterZero
+  }) n;
+\definition survivorLeft[i: Faces.Face]: Faces.Face := choose Faces.Face (Fin.value three i) one zero;
+\definition survivorRight[i: Faces.Face]: Faces.Face :=
+  (\induction (n: N.Nat^) \return Faces.Face \with {
+    | zero: last
+    | succ: \fun (n: N.Nat^)(previous: Faces.Face) => choose Faces.Face n last one
+  }) (Fin.value three i);
+\definition middle[i: Faces.Face][j: Fin.Fin two]: Faces.Face :=
+  choose Faces.Face (Fin.value two j) (survivorLeft i) (survivorRight i);
+\definition high[i: Faces.Face][j: Fin.Fin two]: Faces.Face :=
+  choose Faces.Face (Fin.value two j) (survivorRight i) (survivorLeft i);
+\definition cell[i: Faces.Face][j: Fin.Fin two]: Cells.Cell two :=
+  Cells.Step[n := One.dimension].join i (Cells.Step[n := N.Nat^::zero].join j Cells.base);
+\definition vertices[i: Faces.Face][j: Fin.Fin two]: Affine.Vertices :=
+  Cells.vertices two (cell i j);
+\definition point[i: Faces.Face][j: Fin.Fin two][t: Barycentric.Carrier two]: Barycentric.Carrier two :=
+  Affine.apply (vertices i j) t;
+\definition ordered[i: Faces.Face][j: Fin.Fin two][t: Barycentric.Carrier two]: \Prop :=
+  Logic.And[R.Le (t i) (t (middle i j)), R.Le (t (middle i j)) (t (high i j))];
+\definition twoCases[P: Fin.Fin two -> \Prop]:
+    P first -> P second -> \forall (j: Fin.Fin two) -> P j :=
+  \fun (a: P first)(b: P second) => Fin.cases One.dimension P a
+    (\fun (j: One.Index) => \idelim second = Fin.succ One.dimension j \with k: Fin.Fin two => P k \by {
+      base: b, equality: congr!{{One.Index} {Fin.Fin two}} (Fin.succ One.dimension)
+        _ _ (sym!{{One.Index}} _ _ (Fin.singletonValue j))
+    });
+\definition classification[P: Faces.Face -> Fin.Fin two -> \Prop]:
+    P zero first -> P zero second -> P one first -> P one second -> P last first -> P last second ->
+    \forall (i: Faces.Face)(j: Fin.Fin two) -> P i j :=
+  \fun (a: P zero first)(b: P zero second)(c: P one first)(d: P one second)(e: P last first)(f: P last second) =>
+    \parent.Neighborhood[U := Open.whole, within := withinTriangle].indices
+      (\fun (i: Faces.Face) => \forall (j: Fin.Fin two) -> P i j)
+      (twoCases (P zero) a b) (twoCases (P one) c d) (twoCases (P last) e f);
+\definition sumThree[v: Faces.Face -> Real.Real]:
+    Sums.sum three v = Real.add (v zero) (Real.add (v one) (v last)) :=
+  congr!{Real.Real Real.Real} (Real.add (v zero)) _ _
+    (congr!{Real.Real Real.Real} (Real.add (v one)) _ _ (Laws.addZeroRight (v last)));
+\definition swapTail[a,b,c: Real.Real]: Real.add a (Real.add b c) = Real.add a (Real.add c b) :=
+  congr!{Real.Real Real.Real} (Real.add a) _ _ (Laws.addComm b c);
+\definition rotate[a,b,c: Real.Real]: Real.add a (Real.add b c) = Real.add b (Real.add c a) :=
+  trans!{Real.Real} _ _ _ (Algebra.addSwap a b c) (swapTail b a c);
+\definition orderedSum[i: Faces.Face][j: Fin.Fin two][t: Barycentric.Carrier two]:
+    Real.add (t i) (Real.add (t (middle i j)) (t (high i j))) = Real.one :=
+  trans!{Real.Real} _ _ _
+    (classification (\fun (a: Faces.Face)(b: Fin.Fin two) =>
+      Real.add (t a) (Real.add (t (middle a b)) (t (high a b))) = Real.add (t zero) (Real.add (t one) (t last)))
+      (\refl(Real.add (t zero) (Real.add (t one) (t last))))
+      (swapTail (t zero) (t last) (t one))
+      (Algebra.addSwap (t one) (t zero) (t last))
+      (sym!{Real.Real} _ _ (rotate (t zero) (t one) (t last)))
+      (rotate (t last) (t zero) (t one))
+      (trans!{Real.Real} _ _ _ (swapTail (t last) (t one) (t zero)) (rotate (t last) (t zero) (t one)))
+      i j)
+    (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (sumThree t)) (Barycentric.barycentric two t).total);
+\definition orderedCases[i: Faces.Face][j: Fin.Fin two][P: Faces.Face -> \Prop]:
+    P i -> P (middle i j) -> P (high i j) -> \forall (k: Faces.Face) -> P k :=
+  \block {
+    \let cases: P zero -> P one -> P last -> \forall (k: Faces.Face) -> P k :=
+      \parent.Neighborhood[U := Open.whole, within := withinTriangle].indices P \then
+    \return classification (\fun (a: Faces.Face)(b: Fin.Fin two) =>
+        P a -> P (middle a b) -> P (high a b) -> \forall (k: Faces.Face) -> P k)
+      cases
+      (\fun (a: P zero)(b: P last)(c: P one) => cases a c b)
+      (\fun (a: P one)(b: P zero)(c: P last) => cases b a c)
+      (\fun (a: P one)(b: P last)(c: P zero) => cases c a b)
+      (\fun (a: P last)(b: P zero)(c: P one) => cases b c a)
+      (\fun (a: P last)(b: P one)(c: P zero) => cases c b a)
+      i j
+  };
+\definition third: Real.Real := TriangleCentre.weight;
+\definition half: Real.Real := EdgeCentre.weight;
+\structure VertexCoordinates[i: Faces.Face, j: Fin.Fin two]: \Prop := {
+  lowCentre: vertices i j zero i = third,
+  lowMidpoint: vertices i j one i = Real.zero,
+  lowVertex: vertices i j last i = Real.zero,
+  middleCentre: vertices i j zero (middle i j) = third,
+  middleMidpoint: vertices i j one (middle i j) = half,
+  middleVertex: vertices i j last (middle i j) = Real.zero,
+  highCentre: vertices i j zero (high i j) = third,
+  highMidpoint: vertices i j one (high i j) = half,
+  highVertex: vertices i j last (high i j) = Real.one,
+};
+\module VertexLaws;
+\module Piece(i: Faces.Face, j: Fin.Fin two);
+\module Partition;
+\module Coincidences;
+\module PlaneDeterminant;
+\module Jacobian(i: Faces.Face, j: Fin.Fin two);
+\module Signs;
+\module RegionalSum(omega: Forms.Form two);

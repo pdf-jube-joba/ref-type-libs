@@ -1,0 +1,84 @@
+\import \parent.Coincidences[] \as Coincidences;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin two] \as Coordinates;
+\import Coordinates.Kronecker[] \as Delta;
+\import Spaces.FiniteCoordinates[n := two] \as Basis;
+\import Basis.Top[] \as Volume;
+\import Spaces.Multilinear[V := E.Point, space := Coordinates.space] \as Slots;
+\import Slots.Alternating[] \as Alternating;
+\definition wedge[x,y: E.Point]: Real.Real :=
+  Real.sub (Real.mul (x first) (y second)) (Real.mul (x second) (y first));
+\definition additive[x,y,z: E.Point]: wedge (Coordinates.plus x y) z = Real.add (wedge x z) (wedge y z) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (Algebra.mulAddRight (x first) (y first) (z second)) (Algebra.mulAddRight (x second) (y second) (z first)))
+    (Algebra.subAdd (Real.mul (x first) (z second)) (Real.mul (y first) (z second))
+      (Real.mul (x second) (z first)) (Real.mul (y second) (z first)));
+\definition additiveRight[x,y,z: E.Point]: wedge x (Coordinates.plus y z) = Real.add (wedge x y) (wedge x z) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (Laws.fieldMulAdd (x first) (y second) (z second)) (Laws.fieldMulAdd (x second) (y first) (z first)))
+    (Algebra.subAdd (Real.mul (x first) (y second)) (Real.mul (x first) (z second))
+      (Real.mul (x second) (y first)) (Real.mul (x second) (z first)));
+\definition scalar[a: Real.Real][x,y: E.Point]: wedge (Coordinates.scale a x) y = Real.mul a (wedge x y) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (Laws.fieldMulAssoc a (x first) (y second)) (Laws.fieldMulAssoc a (x second) (y first)))
+    (sym!{Real.Real} _ _ (Algebra.mulSub a (Real.mul (x first) (y second)) (Real.mul (x second) (y first))));
+\definition scalarRight[a: Real.Real][x,y: E.Point]: wedge x (Coordinates.scale a y) = Real.mul a (wedge x y) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (sym!{Real.Real} _ _ (Algebra.mulSwap a (x first) (y second)))
+      (sym!{Real.Real} _ _ (Algebra.mulSwap a (x second) (y first))))
+    (sym!{Real.Real} _ _ (Algebra.mulSub a (Real.mul (x first) (y second)) (Real.mul (x second) (y first))));
+\definition repeated[x: E.Point]: wedge x x = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (Real.sub (Real.mul (x first) (x second))) _ _ (Laws.fieldMulComm (x second) (x first)))
+    (Laws.subSelf (Real.mul (x first) (x second)));
+\definition value[p: Slots.Arguments two]: Real.Real := wedge (p first) (p second);
+\definition addition[p: Slots.Arguments two][k: Fin.Fin two][x,y: E.Point]:
+    value (Slots.update two p k (Coordinates.plus x y)) =
+    Real.add (value (Slots.update two p k x)) (value (Slots.update two p k y)) :=
+  twoCases (\fun (t: Fin.Fin two) => value (Slots.update two p t (Coordinates.plus x y)) =
+    Real.add (value (Slots.update two p t x)) (value (Slots.update two p t y)))
+    (additive x y (p second)) (additiveRight (p first) x y) k;
+\definition multiplication[p: Slots.Arguments two][k: Fin.Fin two][a: Real.Real][x: E.Point]:
+    value (Slots.update two p k (Coordinates.scale a x)) = Real.mul a (value (Slots.update two p k x)) :=
+  twoCases (\fun (t: Fin.Fin two) => value (Slots.update two p t (Coordinates.scale a x)) =
+    Real.mul a (value (Slots.update two p t x)))
+    (scalar a x (p second)) (scalarRight a (p first) x) k;
+\definition vanishes[p: Slots.Arguments two][i,j: Fin.Fin two]:
+    Logic.Not (i = j) -> p i = p j -> value p = Real.zero :=
+  \block {
+    \let onPair: p first = p second -> value p = Real.zero :=
+      \fun (same: p first = p second) =>
+        trans!{Real.Real} _ _ _
+          (congr!{E.Point Real.Real} (wedge (p first)) _ _ (sym!{E.Point} _ _ same)) (repeated (p first)) \then
+    \let sameSlot: \forall (k: Fin.Fin two) -> Logic.Not (k = k) -> p k = p k -> value p = Real.zero :=
+      \fun (k: Fin.Fin two)(wrong: Logic.Not (k = k))(_: p k = p k) => Logic.falseElim _ (wrong (\refl(k))) \then
+    \return twoCases (\fun (a: Fin.Fin two) => \forall (b: Fin.Fin two) -> Logic.Not (a = b) -> p a = p b -> value p = Real.zero)
+      (twoCases (\fun (b: Fin.Fin two) => Logic.Not (first = b) -> p first = p b -> value p = Real.zero)
+        (sameSlot first) (\fun (_: Logic.Not (first = second)) => onPair))
+      (twoCases (\fun (b: Fin.Fin two) => Logic.Not (second = b) -> p second = p b -> value p = Real.zero)
+        (\fun (_: Logic.Not (second = first))(same: p second = p first) => onPair (sym!{E.Point} _ _ same)) (sameSlot second)) i j
+  };
+\definition form: Alternating.Form two := \into[Slots.Function two](value, Alternating.Form two) \by {
+  Alternating.AlternatingLaws[two, value] {
+    linear := Slots.Laws[two, value] { addition := addition, scalar := multiplication },
+    alternating := vanishes,
+  }
+};
+\definition normalized: form Volume.basisArguments = Real.one :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.sub (Real.mul Real.one Real.one) (Real.mul Real.zero Real.zero)} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ (Delta.self first) (Delta.self second))
+        (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+          (Delta.different first second Coincidences.different) (Delta.different second first Coincidences.reverseDifferent)) }
+    "=" {Real.sub Real.one Real.zero} "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (Laws.fieldMulOneLeft Real.one) (Laws.fieldMulZeroLeft Real.zero) }
+    "=" _ "by" { Laws.subZeroRight Real.one }
+  };
+\definition evaluation[p: Slots.Arguments two]: Volume.volume p = value p :=
+  congr!{{Alternating.Form two} Real.Real} (\fun (f: Alternating.Form two) => f p) _ _
+    (Volume.ext Volume.volume form (trans!{Real.Real} _ _ _ Volume.normalized (sym!{Real.Real} _ _ normalized)));

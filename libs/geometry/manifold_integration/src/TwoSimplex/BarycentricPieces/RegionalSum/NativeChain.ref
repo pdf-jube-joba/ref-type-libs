@@ -1,0 +1,100 @@
+\import singular_subdivision.SubdivisionCells[] \as Chains;
+\import Chains.Step[n := One.dimension] \as Triangles;
+\import Chains.Step[n := N.Nat^::zero] \as Edges;
+\import Cells.Step[n := One.dimension] \as TriangleFace;
+\import Cells.Step[n := N.Nat^::zero] \as EdgeFace;
+\import std.Arithmetic[].Int[] \as Integers;
+\import std.Arithmetic[].IntAlgebra[].Ring[] \as IntegerRing;
+\import module_theory.Module[].Over[R := Integers.Int^, ring := IntegerRing.ring] \as Modules;
+\import topological_algebra.Real[] \as RealAlgebra;
+\import module_theory.Module[].IntegerGroup[Carrier := Real.Real, group := RealAlgebra.group] \as RealModule;
+\import Modules.Free[Generators := Cells.Cell two].To[W := Real.Real, target := RealModule.space] \as RealValues;
+\import Modules.Alternating[V := Real.Real, space := RealModule.space] \as Alternating;
+\import Modules.Alternating[V := Chains.Carrier two, space := Chains.space two] \as ChainSum;
+\import Modules.Alternating[V := Chains.Carrier two, space := Chains.space two].Mapping[W := Real.Real, target := RealModule.space] \as BulkSum;
+\import Modules.Alternating[V := Chains.Carrier One.dimension, space := Chains.space One.dimension].Mapping[W := Chains.Carrier two, target := Chains.space two] \as EdgeSum;
+\definition value[c: Cells.Cell two]: Real.Real :=
+  \parent.On[i := TriangleFace.faceIndex c, j := EdgeFace.faceIndex (TriangleFace.lower c)].pullbackIntegral;
+\definition evaluate: Modules.Hom[V := Chains.Carrier two, W := Real.Real, source := Chains.space two, target := RealModule.space].Map :=
+  RealValues.extension value;
+\definition atCell[i: Faces.Face][j: Fin.Fin two]:
+    evaluate.apply (Chains.generator two (cell i j)) = \parent.On[i := i, j := j].pullbackIntegral :=
+  RealValues.onGenerator value (cell i j);
+\definition edge[j: Fin.Fin two]: Chains.Carrier One.dimension :=
+  (Edges.lift j).apply (Chains.generator N.Nat^::zero Cells.base);
+\definition refine[i: Faces.Face][j: Fin.Fin two]: Chains.Carrier two := (Triangles.lift i).apply (edge j);
+\definition refineValue[i: Faces.Face][j: Fin.Fin two]: evaluate.apply (refine i j) = \parent.On[i := i, j := j].pullbackIntegral :=
+  eq_reason_in!{Real.Real _
+    "=" {evaluate.apply ((Triangles.lift i).apply (Chains.generator One.dimension (EdgeFace.join j Cells.base)))} "by" {
+      congr!{{Chains.Carrier One.dimension} Real.Real} (\fun (u: Chains.Carrier One.dimension) => evaluate.apply ((Triangles.lift i).apply u))
+        _ _ (Edges.onGenerator j Cells.base) }
+    "=" {evaluate.apply (Chains.generator two (cell i j))} "by" {
+      congr!{{Chains.Carrier two} Real.Real} evaluate.apply _ _ (Triangles.onGenerator i (EdgeFace.join j Cells.base)) }
+    "=" _ "by" { atCell i j }
+  };
+\definition edgeEvaluation[i: Faces.Face]:
+    evaluate.apply ((Triangles.lift i).apply (Chains.chain One.dimension)) =
+      Alternating.sum two (\fun (j: Fin.Fin two) => \parent.On[i := i, j := j].pullbackIntegral) :=
+  eq_reason_in!{Real.Real _
+    "=" {evaluate.apply (ChainSum.sum two (refine i))} "by" {
+      congr!{{Chains.Carrier two} Real.Real} evaluate.apply _ _ (EdgeSum.law (Triangles.lift i) two edge) }
+    "=" {Alternating.sum two (\fun (j: Fin.Fin two) => evaluate.apply (refine i j))} "by" {
+      BulkSum.law evaluate two (refine i) }
+    "=" _ "by" { Alternating.congruent two _ _ (refineValue i) }
+  };
+\definition expandedChain: evaluate.apply (Chains.chain two) =
+    Alternating.sum three (\fun (i: Faces.Face) => Alternating.sum two (\fun (j: Fin.Fin two) => \parent.On[i := i, j := j].pullbackIntegral)) :=
+  trans!{Real.Real} _ _ _
+    (BulkSum.law evaluate three (\fun (i: Faces.Face) => (Triangles.lift i).apply (Chains.chain One.dimension)))
+    (Alternating.congruent three _ _ edgeEvaluation);
+\definition negateSum: \forall (n: N.Nat^)(f: Fin.Fin n -> Real.Real) ->
+    Real.neg (Sums.sum n f) = Sums.sum n (\fun (i: Fin.Fin n) => Real.neg (f i)) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Real.Real) ->
+    Real.neg (Sums.sum n f) = Sums.sum n (\fun (i: Fin.Fin n) => Real.neg (f i)) \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Real.Real) => Laws.negZero
+    | succ: \fun (n: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ n) -> Real.Real) =>
+      trans!{Real.Real} _ _ _ (Laws.negAdd (f (Fin.zero n)) (Sums.sum n (\fun (i: Fin.Fin n) => f (Fin.succ n i))))
+        (congr!{Real.Real Real.Real} (Real.add (Real.neg (f (Fin.zero n)))) _ _
+          (previous (\fun (i: Fin.Fin n) => f (Fin.succ n i))))
+  };
+\definition coefficients: \forall (n: N.Nat^)(f: Fin.Fin n -> Real.Real) ->
+    Alternating.sum n f = Sums.sum n (\fun (i: Fin.Fin n) => Signs.alternate (Fin.value n i) (f i)) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Real.Real) ->
+    Alternating.sum n f = Sums.sum n (\fun (i: Fin.Fin n) => Signs.alternate (Fin.value n i) (f i)) \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Real.Real) => \refl(Real.zero)
+    | succ: \fun (n: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ n) -> Real.Real) =>
+      congr!{Real.Real Real.Real} (Real.add (f (Fin.zero n))) _ _
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} Real.neg _ _ (previous (\fun (i: Fin.Fin n) => f (Fin.succ n i))))
+          (negateSum n (\fun (i: Fin.Fin n) => Signs.alternate (Fin.value n i) (f (Fin.succ n i)))))
+  };
+\definition distribute: \forall (n: N.Nat^)(m: N.Nat^)(f: Fin.Fin m -> Real.Real) ->
+    Signs.alternate n (Sums.sum m f) = Sums.sum m (\fun (j: Fin.Fin m) => Signs.alternate n (f j)) :=
+  \induction (n: N.Nat^) \return \forall (m: N.Nat^)(f: Fin.Fin m -> Real.Real) ->
+    Signs.alternate n (Sums.sum m f) = Sums.sum m (\fun (j: Fin.Fin m) => Signs.alternate n (f j)) \with {
+    | zero: \fun (m: N.Nat^)(f: Fin.Fin m -> Real.Real) =>
+      Sums.congruent m f (\fun (j: Fin.Fin m) => f j) (\fun (j: Fin.Fin m) => \refl(f j))
+    | succ: \fun (n: N.Nat^)(previous: _)(m: N.Nat^)(f: Fin.Fin m -> Real.Real) =>
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} Real.neg _ _ (previous m f))
+        (negateSum m (\fun (j: Fin.Fin m) => Signs.alternate n (f j)))
+  };
+\definition signedChain: evaluate.apply (Chains.chain two) =
+    Sums.sum three (\fun (i: Faces.Face) => Sums.sum two (orientedPiece i)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { expandedChain }
+    "=" {Sums.sum three (\fun (i: Faces.Face) =>
+      Signs.alternate (Fin.value three i) (Alternating.sum two (\fun (j: Fin.Fin two) => \parent.On[i := i, j := j].pullbackIntegral)))} "by" {
+      coefficients three (\fun (i: Faces.Face) => Alternating.sum two (\fun (j: Fin.Fin two) => \parent.On[i := i, j := j].pullbackIntegral)) }
+    "=" _ "by" { Sums.congruent three
+      (\fun (i: Faces.Face) => Signs.alternate (Fin.value three i)
+        (Alternating.sum two (\fun (j: Fin.Fin two) => \parent.On[i := i, j := j].pullbackIntegral)))
+      (\fun (i: Faces.Face) => Sums.sum two (orientedPiece i))
+      (\fun (i: Faces.Face) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Signs.alternate (Fin.value three i)) _ _
+          (coefficients two (\fun (j: Fin.Fin two) => \parent.On[i := i, j := j].pullbackIntegral)))
+        (distribute (Fin.value three i) two (\fun (j: Fin.Fin two) =>
+          Signs.alternate (Fin.value two j) \parent.On[i := i, j := j].pullbackIntegral))) }
+  };
+\definition law: Area.integral omega = evaluate.apply (Chains.chain two) :=
+  trans!{Real.Real} _ _ _ additivity (sym!{Real.Real} _ _ signedChain);
