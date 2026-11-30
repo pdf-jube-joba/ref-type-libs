@@ -1,0 +1,110 @@
+\import calculus.Blocks[n := m, m := One.dimension] \as Blocks;
+\import Fin.Sum[m := m, n := One.dimension] \as Indices;
+\import Indices.Tuples[A := Real.Real] \as Tuples;
+\definition dimension: N.Nat^ := Blocks.dimension;
+\import calculus.Real[].Multivariable[n := dimension] \as Cylinder;
+\import Cylinder.Open[] \as CylinderOpen;
+\import CylinderOpen.Smooth[] \as Smooth;
+\import TargetOpen.Whole[] \as Whole;
+\import calculus.Maps[n := dimension, m := m] \as RadialMaps;
+\import \root.OneSimplex[] \as UnitInterval;
+\import \root.Interval[interval := UnitInterval.interval] \as UnitParameter;
+\import integration.Real[].Riemann[interval := UnitInterval.interval].Continuous[] \as UnitContinuous;
+\definition product: CylinderOpen.OpenSet := Blocks.product U LineOpen.whole;
+\import Smooth.Algebra[U := product] \as Functions;
+\import CylinderOpen.Projection[U := product] \as Projection;
+\definition clock: Functions.Function := Projection.function (Indices.right One.index);
+\definition displacement[i: Fin.Fin m]: Functions.Function :=
+  Functions.plus (Projection.function (Indices.left i)) (Functions.constant (Real.neg (base i)));
+\definition component[i: Fin.Fin m]: Functions.Function :=
+  Functions.plus (Functions.constant (base i)) (Functions.product clock (displacement i));
+\definition ambient[q: CylinderOpen.Carrier product]: TargetOpen.Carrier TargetOpen.whole :=
+  Whole.point (\fun (i: Fin.Fin m) => component i q);
+\definition ambientMap: RadialMaps.Map product TargetOpen.whole :=
+  \into[RadialMaps.Data[product, TargetOpen.whole]](RadialMaps.Data[product, TargetOpen.whole]::# ambient,
+    RadialMaps.Map product TargetOpen.whole) \by {
+      RadialMaps.Laws[product, TargetOpen.whole, RadialMaps.Data[product, TargetOpen.whole]::# ambient] {
+        smooth := \fun (i: Fin.Fin m) => \bysub(CylinderOpen.ScalarFunction product, Functions.Predicate, component i),
+      }
+    };
+\import RadialMaps.Preimage[U := product, W := TargetOpen.whole, V := U, f := ambientMap] \as Restriction;
+\definition domain: CylinderOpen.OpenSet := Restriction.domain;
+\definition contraction: RadialMaps.Map domain U := Restriction.map;
+\definition horizontal[q: CylinderOpen.Carrier product]: Coordinate :=
+  \into[Coordinates.Point](Blocks.left q, U.points) \by {
+    (\bysub(Cylinder.Point, product.points, q)).left
+  };
+\definition evaluation[q: CylinderOpen.Carrier product]:
+    (ambient q \of Coordinates.Point) = blend base (horizontal q) (clock q) :=
+  \refl(blend base (horizontal q) (clock q));
+\definition timeCoordinate[t: Real.Real]: Axis.Point := UnitParameter.point t;
+\definition productPoint[x: Coordinate][t: Real.Real]: CylinderOpen.Carrier product :=
+  \into[Cylinder.Point](Blocks.join x (timeCoordinate t), product.points) \by {
+    Logic.And[_, _]::#
+      (\idelim (x \of Coordinates.Point) = Blocks.left (Blocks.join x (timeCoordinate t))
+        \with z: Coordinates.Point => \In[Coordinates.Point] U.points z \by {
+          base: \bysub(Coordinates.Point, U.points, x), equality: sym!{{Coordinates.Point}} _ _ (Blocks.leftJoin x (timeCoordinate t))
+        })
+      (\refl(Blocks.right (Blocks.join x (timeCoordinate t))))
+  };
+\definition readTime[x: Coordinate][t: Real.Real]: clock (productPoint x t) = t :=
+  Tuples.atRight x (timeCoordinate t) One.index;
+\definition radialValue[x: Coordinate][t: Real.Real]:
+    (ambient (productPoint x t) \of Coordinates.Point) = blend base x t :=
+  trans!{{Coordinates.Point}} _ _ _ (evaluation (productPoint x t))
+    (congr!{{Coordinates.Point} Real.Real {Coordinates.Point}} (blend base) _ _ _ _
+      (Blocks.leftJoin x (timeCoordinate t)) (readTime x t));
+\definition within[x: Coordinate][t: UnitContinuous.Point]:
+    \In[Cylinder.Point] domain.points (Blocks.join x (timeCoordinate t)) :=
+  \block {
+    \let bounds: Logic.And[R.Le Real.zero t, R.Le t Real.one] :=
+      \bysub(Real.Real, RealLine.ClosedInterval Real.zero Real.one, t) \then
+    \return Restriction.intro (productPoint x t)
+      (\idelim blend base x t = (ambient (productPoint x t) \of Coordinates.Point)
+        \with y: Coordinates.Point => \In[Coordinates.Point] U.points y \by {
+          base: convex base x t bounds.left bounds.right,
+          equality: sym!{{Coordinates.Point}} _ _ (radialValue x t)
+        })
+  };
+\definition pointAt[x: Coordinate][t: UnitContinuous.Point]: CylinderOpen.Carrier domain :=
+  \into[Cylinder.Point](Blocks.join x (timeCoordinate t), domain.points) \by { within x t };
+\definition at[x: Coordinate][t: UnitContinuous.Point]:
+    (contraction.apply (pointAt x t) \of Coordinates.Point) = blend base x t :=
+  radialValue x t;
+\import UnitParameter.On[U := LineOpen.whole, within := \fun (t: UnitContinuous.Point) => \refl(timeCoordinate t)] \as UnitLine;
+\definition start[x: Coordinate]: contraction.apply (pointAt x UnitLine.leftTime) = base :=
+  Refined.equality U.points (contraction.apply (pointAt x UnitLine.leftTime)) base
+    (trans!{{Coordinates.Point}} _ _ _ (radialValue x Real.zero) (blendStart base x));
+\definition end[x: Coordinate]: contraction.apply (pointAt x UnitLine.rightTime) = x :=
+  Refined.equality U.points (contraction.apply (pointAt x UnitLine.rightTime)) x
+    (trans!{{Coordinates.Point}} _ _ _ (radialValue x Real.one) (blendEnd base x));
+\import euclidean_forms.Euclidean[n := m].On[U := U] \as LocalForms;
+\import euclidean_forms.Euclidean[n := dimension].On[U := domain] \as CylinderForms;
+\import euclidean_forms.Euclidean[n := dimension].Pullback[m := m, U := domain, V := U, f := contraction] \as Pull;
+\import LocalForms.ExteriorDerivative[k := two] \as LocalD;
+\import CylinderForms.ExteriorDerivative[k := two] \as CylinderD;
+\import LocalForms.At[k := N.Nat^::succ two] \as LocalThree;
+\import CylinderForms.At[k := N.Nat^::succ two] \as CylinderThree;
+\definition pulled[omega: LocalForms.Form two]: CylinderForms.Form two := Pull.apply two omega;
+\definition closed[omega: LocalForms.Form two][law: LocalD.apply omega = LocalThree.zero]:
+    CylinderD.apply (pulled omega) = CylinderThree.zero :=
+  trans!{{CylinderForms.Form (N.Nat^::succ two)}} _ _ _
+    (Pull.Naturality[k := two].law omega)
+    (trans!{{CylinderForms.Form (N.Nat^::succ two)}} _ _ _
+      (congr!{{LocalForms.Form (N.Nat^::succ two)} {CylinderForms.Form (N.Nat^::succ two)}} (Pull.apply (N.Nat^::succ two)) _ _ law)
+      (Pull.At[k := N.Nat^::succ two].map).preservesZero);
+\import euclidean_forms.Euclidean[n := m].Restriction[U := U, V := chart.image] \as ChartRestriction;
+\import TargetForms.ExteriorDerivative[k := two] \as ManifoldD;
+\import TargetForms.At[k := N.Nat^::succ two] \as ManifoldThree;
+\definition coordinateForm[omega: TargetForms.Form two]: LocalForms.Form two := ChartRestriction.apply two included (omega chart);
+\definition coordinateClosed[omega: TargetForms.Form two][isClosed: ManifoldD.apply omega = ManifoldThree.zero]:
+    LocalD.apply (coordinateForm omega) = LocalThree.zero :=
+  trans!{{LocalForms.Form (N.Nat^::succ two)}} _ _ _
+    (ChartRestriction.Differential[k := two].law included (omega chart))
+    (trans!{{LocalForms.Form (N.Nat^::succ two)}} _ _ _
+      (congr!{{TargetForms.Form (N.Nat^::succ two)} {LocalForms.Form (N.Nat^::succ two)}}
+        (\fun (eta: TargetForms.Form (N.Nat^::succ two)) => ChartRestriction.apply (N.Nat^::succ two) included (eta chart))
+        _ _ isClosed)
+      (ChartRestriction.At[k := N.Nat^::succ two].map included).preservesZero);
+\module DifferentialAt(q: CylinderOpen.Carrier domain);
+\module Coefficients(omega: LocalForms.Form two);
