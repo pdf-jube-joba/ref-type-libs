@@ -1,0 +1,79 @@
+\import \root.TwoSimplex[].Manifold[m := m].On[M := M] \as Manifold;
+\import \root.TwoSimplex[].Edges[].FaceCoordinates[] \as FaceIndices;
+\import singular_subdivision.Subdivision[A := M.Point, source := M.space] \as Native;
+\import Native.At[n := One.dimension] \as Step;
+\import Native.Iterated[].At[n := One.dimension] \as Power;
+\import Barycentric.Affine[m := One.dimension, n := One.dimension] \as EdgeAffine;
+\import Barycentric.Affine[m := two, n := One.dimension] \as TriangleAffine;
+\import Barycentric.AffineFaces[m := One.dimension, n := One.dimension] \as FaceLaw;
+\import Barycentric.AffineIdentity[n := One.dimension] \as Identity;
+\import Barycentric.Vertices[] \as StandardVertices;
+\import Barycentric.Interval[] \as UnitEdge;
+\import Fin.Tuples[A := Barycentric.Carrier One.dimension] \as Vertices;
+\import Vertices.Omission[] \as Omission;
+\import boundary_manifolds.Refinement[A := Simplices.Carrier One.dimension] \as RefineEdge;
+\import \parent.CocyclePotentials[] \as Potentials;
+\module AffineExtension(k: N.Nat^, verts: Fin.Fin (N.Nat^::succ k) -> Barycentric.Carrier One.dimension);
+\module OnEdge(tau: SmoothEdge, extension: EdgeModel.Extension[tau]);
+\definition Lifts[tau: SmoothEdge]: \Pow C1 :=
+  { c: C1 \where edgeInclusion.apply c = Step.map.apply (edgeInclusion.apply (Edges.generator tau)) };
+\definition liftExists[tau: SmoothEdge]: \exists \Cast[C1] (Lifts tau) :=
+  \block {
+    \takefrom e: EdgeModel.Extension[tau] \by \bysub(Simplices.Carrier One.dimension, EdgeModel.Smooth, tau) \then
+    \return Logic.existsIntro[C1, Lifts tau] OnEdge[tau := tau, extension := e].subdivided OnEdge[tau := tau, extension := e].commutes
+  };
+\import boundary_manifolds.Refinement[A := C1] \as LiftEquality;
+\definition liftUnique[tau: SmoothEdge][a,b: \Cast[C1] (Lifts tau)]: a = b :=
+  LiftEquality.equality (Lifts tau) a b (edgeInjective a b
+    (trans!{{Chains.Carrier One.dimension}} _ _ _ (\bysub(C1, Lifts tau, a))
+      (sym!{{Chains.Carrier One.dimension}} _ _ (\bysub(C1, Lifts tau, b)))));
+\definition lift[tau: SmoothEdge]: \Cast[C1] (Lifts tau) :=
+  \choice \Cast[C1] (Lifts tau) \by { existence: liftExists tau, uniqueness: liftUnique tau };
+\definition onGenerator[tau: SmoothEdge]: C1 := lift tau;
+\definition generatorCommutes[tau: SmoothEdge]: edgeInclusion.apply (onGenerator tau) = Step.map.apply (edgeInclusion.apply (Edges.generator tau)) :=
+  \bysub(C1, Lifts tau, lift tau);
+\definition generatorInvariant[z: Cycle][tau: SmoothEdge]: z.apply (onGenerator tau) = z.apply (Edges.generator tau) :=
+  \block {
+    \takefrom e: EdgeModel.Extension[tau] \by \bysub(Simplices.Carrier One.dimension, EdgeModel.Smooth, tau) \then
+    \let other: C1 := OnEdge[tau := tau, extension := e].subdivided \then
+    \let same: onGenerator tau = other := edgeInjective _ _
+      (trans!{{Chains.Carrier One.dimension}} _ _ _ (generatorCommutes tau)
+        (sym!{{Chains.Carrier One.dimension}} _ _ OnEdge[tau := tau, extension := e].commutes)) \then
+    \return trans!{Real.Real} _ _ _ (congr!{C1 Real.Real} z.apply _ _ same) (OnEdge[tau := tau, extension := e].invariant z)
+  };
+\import Edges.To[W := C1, target := Edges.space] \as End;
+\definition step: Modules.Hom[V := C1, W := C1, source := Edges.space, target := Edges.space].Map := End.extension onGenerator;
+\import Modules.Hom[V := C1, W := Chains.Carrier One.dimension, source := Edges.space, target := Chains.space One.dimension]
+  .Composition[U := C1, domain := Edges.space] \as Include;
+\import Modules.Hom[V := Chains.Carrier One.dimension, W := Chains.Carrier One.dimension, source := Chains.space One.dimension, target := Chains.space One.dimension]
+  .Composition[U := C1, domain := Edges.space] \as Subdivide;
+\import Edges.To[W := Chains.Carrier One.dimension, target := Chains.space One.dimension] \as OrdinaryValues;
+\definition commuting: Include.compose edgeInclusion step = Subdivide.compose Step.map edgeInclusion :=
+  OrdinaryValues.ext _ _ (\fun (tau: SmoothEdge) => trans!{{Chains.Carrier One.dimension}} _ _ _
+    (congr!{C1 {Chains.Carrier One.dimension}} edgeInclusion.apply _ _ (End.onGenerator onGenerator tau)) (generatorCommutes tau));
+\import Modules.Hom[V := C1, W := Chains.Carrier One.dimension, source := Edges.space, target := Chains.space One.dimension] \as OrdinaryMaps;
+\definition commutes[c: C1]: edgeInclusion.apply (step.apply c) = Step.map.apply (edgeInclusion.apply c) :=
+  congr!{OrdinaryMaps.Map {Chains.Carrier One.dimension}} (\fun (f: OrdinaryMaps.Map) => f.apply c) _ _ commuting;
+\import RealEdges.Composition[U := C1, domain := Edges.space] \as CochainsAfter;
+\definition stepInvariant[z: Cycle]: CochainsAfter.compose z step = (z \of OneCochain.Carrier) :=
+  EdgeValues.ext _ _ (\fun (tau: SmoothEdge) => trans!{Real.Real} _ _ _
+    (congr!{C1 Real.Real} z.apply _ _ (End.onGenerator onGenerator tau)) (generatorInvariant z tau));
+\definition power[r: N.Nat^][c: C1]: C1 :=
+   (\induction (n: N.Nat^) \return C1 \with {
+    | zero: c
+    | succ: \fun (n: N.Nat^)(prior: C1) => step.apply prior
+  }) r;
+\definition powerCommutes[c: C1]: \forall (r: N.Nat^) -> edgeInclusion.apply (power r c) = Power.apply r (edgeInclusion.apply c) :=
+  \induction (r: N.Nat^) \return edgeInclusion.apply (power r c) = Power.apply r (edgeInclusion.apply c) \with {
+    | zero: \refl(edgeInclusion.apply c)
+    | succ: \fun (n: N.Nat^)(prior: _) =>
+      trans!{{Chains.Carrier One.dimension}} _ _ _ (commutes (power n c))
+        (congr!{{Chains.Carrier One.dimension} {Chains.Carrier One.dimension}} Step.map.apply _ _ prior)
+  };
+\definition powerInvariant[z: Cycle][c: C1]: \forall (r: N.Nat^) -> z.apply (power r c) = z.apply c :=
+  \induction (r: N.Nat^) \return z.apply (power r c) = z.apply c \with {
+    | zero: \refl(z.apply c)
+    | succ: \fun (n: N.Nat^)(prior: _) =>
+      trans!{Real.Real} _ _ _
+        (congr!{OneCochain.Carrier Real.Real} (\fun (f: OneCochain.Carrier) => f.apply (power n c)) _ _ (stepInvariant z)) prior
+  };
