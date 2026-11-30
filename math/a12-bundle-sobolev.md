@@ -151,4 +151,12 @@ On every target chart, the weighted coordinates of each reconstructed section ar
 
 The [identification](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/SecondWeakDensity/Identification.ref) gives inverse maps between the \(H^2\) completion and the almost-everywhere classes satisfying the second-order chart conditions. The forward direction gives the required support by applying the whole-space weak support theorem successively to the two orders. The inverse uses the global approximation and injectivity of the degree-zero map.
 
+## Compact weak mollification at arbitrary integer order
+
+The [local approximation theorems](../libs/analysis/bundle_sobolev/src/Complex/LocalWeakDensity/Chart/Approximation.ref) take real or complex (L^2) data indexed by ordered words of coordinate directions of length at most (k), including the empty word. For each nonempty word, its representative is zero almost everywhere outside the open chart (U) and is the prescribed weak partial of the tail word on tests supported in (U). The empty-word representative is supported almost everywhere on a compact set (Ksubset U).
+
+Induction with the support test gives the same support condition on (K) for every prescribed derivative. A cutoff equal to one near (K) extends each weak identity to whole-space tests. One tail of the shrinking convolution kernels then gives smooth approximants supported in a single compact subset of (U). At each induction step, the translated kernel is the test function for the next weak derivative. Each ordered derivative of an approximant equals the convolution of the corresponding representative with that same kernel. The approximate identity gives (L^2) convergence for every ordered derivative, with the same kernels for both components in the complex case.
+
+The [Fourier realization](../libs/analysis/bundle_sobolev/src/Complex/LocalWeakDensity/JetDensity/CompactFourier/Along.ref) embeds these compactly supported complex approximants as Schwartz functions. Their actual iterated derivatives converge to the prescribed classes in Euclidean (L^2). The checked smooth energy recurrence bounds the (H^{k+1}) distance of two approximants by the sum of their (H^k) distance and the (H^k) distances of their first partials. Induction from Plancherel at order zero makes the sequence Cauchy in (H^k). Its limit in the existing Fourier space has the original empty-word physical (L^2) class.
+
 Higher-order weak identification and comparison with a separately specified bundle metric remain open.
