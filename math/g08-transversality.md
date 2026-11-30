@@ -70,3 +70,23 @@ the union of the supports and on an open neighborhood of the
 intersection of the protected sets. It is smooth on the union of the
 patch domains and preserves every local smoothness witness of the
 initial map.
+
+`Sequence.Cover.approximate` constructs an approximation on a region
+covered by a finite list of compact open source patches from the
+preceding theorem. The prescribed graph window lies inside the chart
+guard of each patch. A chart guard permits any value off the patch and
+only values in the target chart on the patch. The guards are open and
+can be intersected with an open graph window.
+
+The initial coordinates are smooth on each patch's specified relative
+neighborhood. On that neighborhood every earlier patch either has no
+support at the point or protects it. The approximation therefore
+retains the original coordinates there until that step. This proves
+the smoothness and chart conditions of the schedule from the given
+geometric data. The final map is smooth throughout the covered region,
+agrees on the designated neighborhood contained in the common
+protected set, and stays in the window.
+
+The compactness requirement here applies to each open patch itself.
+Approximation on general open patches using only compact supports
+and without the ordering condition remains a separate step.
