@@ -96,4 +96,16 @@ For each partition piece, choose a smooth auxiliary cutoff with compact support 
 
 On every target chart, the weighted coordinates of each extended section are a finite sum of the bounded first-order transports of its source coordinates. The coefficients contain the target partition weight, the density-root ratio and the frame transition. The compact overlap cutoff keeps these coefficients inside the two chart domains. Summing the extended sections gives one smooth sequence whose whole tuple converges in the finite product of the Fourier \(H^1\) spaces. Closedness places its limit in the existing global completion. To identify the degree-zero image, compare with smooth \(L^2\) approximations of the original measurable section using the same overlap transports and the partition identity. The degree-zero image of the limit is the specified measurable section class.
 
+## Measurable first-order Sobolev model
+
+The [first-order identification](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/WeakModel/Identification.ref) gives inverse maps between the (H^1) completion and the almost-everywhere classes of square-integrable measurable sections whose weighted, zero-extended coordinates have all first weak partials in Euclidean (L^2). The map from the completion agrees with its canonical map to the degree-zero measurable model. For a smooth section it gives the class of the original section.
+
+The [recognition theorem](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/WeakModel/Recognition.ref) also gives an equivalent chart-test criterion with zero-extended derivative representatives. The localized value is supported on the chart image of the compact partition support. A whole-space weak derivative vanishes almost everywhere outside that compact set, by testing on its open complement. Conversely, the chart identities force the zero-extended derivatives to be supported there, and a cutoff equal to one on a neighborhood of the support gives the whole-space identities. Hence the whole-space criterion has no separate support hypothesis on the derivatives. The identities respect almost-everywhere changes to the section, and every derivative witness represents the unique derivative class assigned by the completion.
+
+For the same localization and the library's Fourier normalization, the [squared norm](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/WeakModel/Norm.ref) is
+\[
+  \sum_{j,a}\left(\|u_{j,a}\|_2^2+\sum_i\|\partial_i u_{j,a}\|_2^2\right).
+\]
+Here (u_{j,a}) includes the partition weight, the square root of the local density, the local bundle frame and zero extension. The Euclidean Fourier energy identity extends from smooth functions by convergence of the value and all first derivatives in the finite (L^2) product, and summing these identities gives the bundle formula.
+
 Higher-order weak identification and comparison with a separately specified bundle metric remain open.
