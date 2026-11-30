@@ -1,0 +1,61 @@
+\import Source.NormalForm[] \as SourceNormal;
+\import Target.NormalForm[] \as TargetNormal;
+\import Target.Functions[] \as TargetAlgebra;
+\definition constant[c: Real.Real]: Target.Expansion :=
+  Lists.List[Target.Term]::cons
+    (Target.Term { coefficient := TargetAlgebra.constant C.one, frequency := P.Expression::constant c })
+    Lists.List[Target.Term]::nil;
+\definition polynomial: P.Expression -> Target.Expansion :=
+  \induction (p: P.Expression) \return Target.Expansion \with {
+    | constant: constant
+    | add: \fun (p: P.Expression)(left: Target.Expansion)(q: P.Expression)(right: Target.Expansion) =>
+      Lists.append Target.Term left right
+    | scale: \fun (c: Real.Real)(p: P.Expression)(prior: Target.Expansion) => TargetNormal.scale c prior
+    | coordinate: \fun (i: Coordinate)(p: P.Expression)(prior: Target.Expansion) => step i prior
+  };
+\definition term[t: Source.Term]: Target.Expansion :=
+  TargetNormal.multiplyCoefficient (move t.coefficient) (polynomial t.frequency);
+\definition expansion: Source.Expansion -> Target.Expansion :=
+  \induction (a: Source.Expansion) \return Target.Expansion \with {
+    | nil: Lists.List[Target.Term]::nil
+    | cons: \fun (t: Source.Term)(tail: Source.Expansion)(prior: Target.Expansion) =>
+      Lists.append Target.Term (term t) prior
+  };
+\definition pullAdd[f,g: TargetFunctions.Function]:
+  smooth (TargetFunctions.add f g) = SourceFunctions.add (smooth f) (smooth g) :=
+  SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => \refl(C.add
+    (TargetFunctions.value f (point x)) (TargetFunctions.value g (point x))));
+\definition pullScale[c: Real.Real][f: TargetFunctions.Function]:
+  smooth (TargetAlgebra.scale c f) = SourceAlgebra.scale c (smooth f) :=
+  SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => \refl(C.scale c (TargetFunctions.value f (point x))));
+\definition pullProduct[g: SourceFunctions.Function][f: TargetFunctions.Function]:
+  SourceFunctions.product g (smooth f) = smooth (TargetFunctions.product (move g) f) :=
+  SourceAlgebra.ext _ _ (\fun (x: Open.Carrier U) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { SourceFunctions.productValue g (smooth f) x }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+      (\fun (z: Complex.Complex) => C.mul z (TargetFunctions.value f (point x))) _ _
+      (sym!{Complex.Complex} _ _ (moveValue g x)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (TargetFunctions.productValue (move g) f (point x)) }
+  });
+\definition constantAction[c: Real.Real][f: TargetFunctions.Function]:
+  TargetNormal.apply f (constant c) = TargetAlgebra.scale c f :=
+  trans!{TargetFunctions.Function} _ _ _
+    (TargetAlgebra.addZeroRight (TargetFunctions.product (TargetAlgebra.constant C.one) (TargetAlgebra.scale c f)))
+    (TargetAlgebra.ext _ _ (\fun (y: Open.Carrier V) =>
+      trans!{Complex.Complex} _ _ _
+        (TargetFunctions.productValue (TargetAlgebra.constant C.one) (TargetAlgebra.scale c f) y)
+        (ComplexLaws.mulOneLeft (TargetFunctions.value (TargetAlgebra.scale c f) y))));
+\definition appendAction[f: TargetFunctions.Function][a,b: Target.Expansion]:
+  SourceFunctions.add (smooth (TargetNormal.apply f a)) (smooth (TargetNormal.apply f b)) =
+    smooth (TargetNormal.apply f (Lists.append Target.Term a b)) :=
+  trans!{SourceFunctions.Function} _ _ _
+    (sym!{SourceFunctions.Function} _ _ (pullAdd (TargetNormal.apply f a) (TargetNormal.apply f b)))
+    (congr!{TargetFunctions.Function SourceFunctions.Function} smooth _ _
+      (sym!{TargetFunctions.Function} _ _ (TargetNormal.appendAction f b a)));
+\module Action(law: \forall (i: Coordinate)(f: TargetFunctions.Function)(a: Target.Expansion) ->
+  SourceAlgebra.differential i (smooth (TargetNormal.apply f a)) =
+    smooth (TargetNormal.apply f (step i a)));
+\import Source.Orders[] \as SourceOrders;
+\import Target.Orders[] \as TargetOrders;
+\module OrderBound(stepBound: \forall (i: Coordinate)(a: Target.Expansion)(m: Real.Real) ->
+  R.Le (TargetOrders.order a) m -> R.Le (TargetOrders.order (step i a)) (Real.add Real.one m));

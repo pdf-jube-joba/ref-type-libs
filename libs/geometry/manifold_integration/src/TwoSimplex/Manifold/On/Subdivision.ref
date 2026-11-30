@@ -1,0 +1,109 @@
+\import topology.Topology[Carrier := M.Point] \as Space;
+\import manifolds.Dimension[n := m].Atlas[M := M.Point, space := M.space] \as Atlas;
+\definition chartDomains: \Pow (\Pow M.Point) :=
+  { S: \Pow M.Point \where \exists (c: TargetForms.Chart \where c.domain = S) };
+\definition chartCover: Space.IsOpenCover[M.space, chartDomains, Space.Whole] :=
+  Space.IsOpenCover[M.space, chartDomains, Space.Whole] {
+    open := \block {
+      \fun (S: \Pow M.Point)(member: Space.FamilyMember chartDomains S) \then
+      \takefrom c: \Cast[TargetForms.Chart] ({ c: TargetForms.Chart \where c.domain = S }) \by member \then
+      \return \idelim c.domain = S \with V: \Pow M.Point => Space.IsOpenIn M.space V \by {
+        base: c.open, equality: \bysub(TargetForms.Chart, { c: TargetForms.Chart \where c.domain = S }, c)
+      }
+    },
+    covers := \block {
+      \fun (x: M.Point)(member: Space.Member Space.Whole x) \then
+      \takefrom c: \Cast[Charts.Chart] ({ c: Charts.Chart \where Logic.And[Atlas.Member M.atlas c, Charts.Contains c x] }) \by M.atlas.covers x \then
+      \let contains: Logic.And[Atlas.Member M.atlas c, Charts.Contains c x] :=
+        \bysub(Charts.Chart, { c: Charts.Chart \where Logic.And[Atlas.Member M.atlas c, Charts.Contains c x] }, c) \then
+      \let chart: TargetForms.Chart := \into[Charts.Chart](c, M.atlas.charts) \by { contains.left } \then
+      \return Space.unionMemberOf chartDomains chart.domain x
+        (Logic.existsIntro[TargetForms.Chart, { d: TargetForms.Chart \where d.domain = chart.domain }] chart (\refl(chart.domain))) contains.right
+    },
+  };
+\import singular_subdivision.Small[A := M.Point, source := M.space, family := chartDomains] \as Small;
+\import Small.Simplices[] \as SmallSimplices;
+\import Small.Cover[n := two].On[sigma := sigma] \as Cover;
+\import Cover.Eventually[] \as Selection;
+\import Cover.WordChains[] \as Geometry;
+\import singular_subdivision.SubdivisionCells[].Words[n := two] \as Words;
+\import Barycentric.BarycentricSubdivision[].At[n := two].Iterated[k := two] \as Iteration;
+\definition piece[word: Words.Word]: Simplices.Carrier two := Cover.simplex (Iteration.vertices Selection.basis word);
+\definition IsChartContained[tau: Simplices.Carrier two]: \Prop :=
+  \exists (c: TargetForms.Chart \where \forall (t: Barycentric.Carrier two) -> Charts.Contains c (tau t));
+\definition chartFor[tau: SmallSimplices.Carrier two]: IsChartContained tau := \block {
+  \takefrom w: SmallSimplices.Witness[two, tau] \by SmallSimplices.witness two tau \then
+  \takefrom c: \Cast[TargetForms.Chart] ({ c: TargetForms.Chart \where c.domain = w.element }) \by w.member \then
+  \let domain: c.domain = w.element := \bysub(TargetForms.Chart, { c: TargetForms.Chart \where c.domain = w.element }, c) \then
+  \return Logic.existsIntro[TargetForms.Chart, { c: TargetForms.Chart \where \forall (t: Barycentric.Carrier two) -> Charts.Contains c (tau t) }] c
+    (\fun (t: Barycentric.Carrier two) => \idelim w.element = c.domain \with S: \Pow M.Point => Space.Member S (tau t) \by {
+      base: w.contained t, equality: sym!{{\Pow M.Point}} _ _ domain
+    })
+};
+\definition FitsCharts[r: N.Nat^]: \Prop :=
+  \forall (word: Words.Word) -> Words.length word = r -> IsChartContained (piece word);
+\definition existsDepth: \exists (r: N.Nat^ \where FitsCharts r) := \block {
+  \takefrom r: \Cast[N.Nat^] ({ r: N.Nat^ \where Selection.SmallAfter r }) \by Selection.law chartCover \then
+  \let small: Selection.SmallAfter r := \bysub(N.Nat^, { r: N.Nat^ \where Selection.SmallAfter r }, r) \then
+  \return Logic.existsIntro[N.Nat^, { r: N.Nat^ \where FitsCharts r }] r
+    (\fun (word: Words.Word)(length: Words.length word = r) =>
+      chartFor (\into[Simplices.Carrier two](piece word, SmallSimplices.Small two) \by { small word length }))
+};
+\import singular_subdivision.Subdivision[A := M.Point, source := M.space].Iterated[] \as Iterated;
+\import Iterated.At[n := two] \as Bulk;
+\import Iterated.At[n := One.dimension] \as Boundary;
+\import Modules.Alternating[V := Chains.Carrier One.dimension, space := Chains.space One.dimension] \as EdgeSum;
+\import Chains.Boundary[n := One.dimension].SumImage[W := Chains.Carrier One.dimension, target := Chains.space One.dimension] \as SignedFaces;
+\definition chain[r: N.Nat^]: Chains.Carrier two := Bulk.apply r (Chains.generator two sigma);
+\definition wordLaw[r: N.Nat^]: (Geometry.map).apply (Words.wordChain r) = chain r := Geometry.law r;
+\definition outerFace[r: N.Nat^][i: Faces.Face]: Chains.Carrier One.dimension :=
+  Boundary.apply r (Chains.generator One.dimension (Simplices.face One.dimension i sigma));
+\definition boundaryLaw[r: N.Nat^]: (Chains.boundary One.dimension).apply (chain r) =
+    EdgeSum.sum (N.Nat^::succ two) (outerFace r) :=
+  eq_reason_in!{{Chains.Carrier One.dimension} _
+    "=" {Boundary.apply r ((Chains.boundary One.dimension).apply (Chains.generator two sigma))} "by" {
+      (Iterated.power r).commutes One.dimension (Chains.generator two sigma) }
+    "=" _ "by" {
+      SignedFaces.law (Boundary.map r)
+        (\fun (tau: Simplices.Carrier One.dimension) => Boundary.apply r (Chains.generator One.dimension tau))
+        (\fun (tau: Simplices.Carrier One.dimension) => \refl(Boundary.apply r (Chains.generator One.dimension tau))) sigma }
+  };
+\definition parameter[U: Open.OpenSet][within: Sets.Subset Triangle.points U.points][t: Barycentric.Carrier two]:
+    Open.Carrier U :=
+  \into[E.Point](Triangle.project t, U.points) \by {
+    within (Triangle.project t) (Triangle.member (Triangle.project t) (Triangle.projectNonnegative t) (Triangle.projectBound t))
+  };
+\structure Presentation[tau: Simplices.Carrier two]: \Set := {
+  chart: TargetForms.Chart,
+  domain: Open.OpenSet,
+  within: Sets.Subset Triangle.points domain.points,
+  map: ParameterMaps.Map domain chart.image,
+  agrees: \forall (t: Barycentric.Carrier two) ->
+    (Charts.point chart (map.apply (parameter domain within t)) \of M.Point) = tau t,
+};
+\import \parent.EdgeIntegration[] \as AtlasEdges;
+\import Modules.Alternating[V := Real.Real, space := coefficients.space] \as RealSum;
+\import Modules.Alternating[V := Chains.Carrier One.dimension, space := Chains.space One.dimension]
+  .Mapping[W := Real.Real, target := coefficients.space] \as Evaluation;
+\definition boundaryIntegral[r: N.Nat^][omega: TargetForms.Form One.dimension]: Real.Real :=
+  RealSum.sum (N.Nat^::succ two) (\fun (i: Faces.Face) => (AtlasEdges.cochain omega).apply (outerFace r i));
+\definition boundaryEvaluation[r: N.Nat^][omega: TargetForms.Form One.dimension]:
+    (AtlasEdges.cochain omega).apply ((Chains.boundary One.dimension).apply (chain r)) = boundaryIntegral r omega :=
+  trans!{Real.Real} _ _ _
+    (congr!{{Chains.Carrier One.dimension} Real.Real} (AtlasEdges.cochain omega).apply _ _ (boundaryLaw r))
+    (Evaluation.law (AtlasEdges.cochain omega) (N.Nat^::succ two) (outerFace r));
+\module AtDepth(r: N.Nat^) {
+  \import Words.Fixed[r := r] \as Fixed;
+  \definition Cell: \Set := \Cast[Words.Word] Fixed.Words;
+  \definition ChartsForPieces: \Set := \forall (word: Cell) -> Presentation[piece word];
+  \module Assembly(presentations: ChartsForPieces);
+}
+\import Barycentric.Affine[m := two, n := two] \as Affine;
+\module AffineExtension(vertices: Affine.Vertices);
+\module SmoothSimplex(U: Open.OpenSet, within: Sets.Subset Triangle.points U.points) {
+  \import manifolds.Dimension[n := two].Examples[].Euclidean[].Subspace[U := U] \as Source;
+  \import manifolds.SmoothMap[n := two, m := m].Between[M := Source.smoothManifold, N := M] \as SmoothMaps;
+  \definition Realizes[f: SmoothMaps.Map]: \Prop :=
+    \forall (t: Barycentric.Carrier two) -> f.apply (parameter U within t) = sigma t;
+  \module Extended(f: SmoothMaps.Map, realizes: Realizes f);
+}

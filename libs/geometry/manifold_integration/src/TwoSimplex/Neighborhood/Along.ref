@@ -1,0 +1,93 @@
+\import calculus.Real[].Multivariable[n := m].Open[] \as TargetOpen;
+\import TargetOpen.Topology[].Of[U := V] \as TargetTopology;
+\import OpenTopology.Of[U := U] \as SourceTopology;
+\import calculus.Maps[n := two, m := m] \as Maps;
+\import Maps.Topology[U := U, V := V] \as Regular;
+\import Barycentric.At[n := two] \as Standard;
+\definition SourcePoint: \Set := Barycentric.Carrier two;
+\definition TargetPoint: \Set := TargetOpen.Carrier V;
+\import singular_cohomology.Simplices[A := TargetPoint, source := TargetTopology.topology] \as Simplices;
+\import Simplices.At[n := two] \as TwoSimplices;
+\import singular_cohomology.Chains[A := TargetPoint, source := TargetTopology.topology] \as Chains;
+\definition point[t: SourcePoint]: Open.Carrier U :=
+  \into[E.Point](Triangle.project t, U.points) \by {
+    within (Triangle.project t) (Triangle.member (Triangle.project t) (Triangle.projectNonnegative t) (Triangle.projectBound t))
+  };
+\definition continuous: topology.Continuity[A := SourcePoint, B := Open.Carrier U].Continuous Standard.topology SourceTopology.topology point :=
+  topology.Continuity[A := SourcePoint, B := E.Point].Corestriction[S := U.points].corestrictContinuous
+    Standard.topology Ambient.topology point Triangle.continuous;
+\definition realized[t: SourcePoint]: TargetPoint := sigma.apply (point t);
+\definition simplex: Simplices.Carrier two :=
+  \into[TwoSimplices.Function](realized, TwoSimplices.Carrier) \by {
+    topology.Composition[A := SourcePoint, B := Open.Carrier U, C := TargetPoint].composeContinuous
+      Standard.topology SourceTopology.topology TargetTopology.topology point sigma.apply continuous (Regular.continuous sigma)
+  };
+\definition chain: Chains.Carrier two := Chains.generator two simplex;
+\import euclidean_forms.Euclidean[n := m].On[U := V] \as TargetForms;
+\import TargetForms.ExteriorDerivative[k := One.dimension] \as TargetD;
+\import euclidean_forms.Euclidean[n := two].Pullback[m := m, U := U, V := V, f := sigma] \as Pull;
+\import Bulk.Along[m := m, V := V, sigma := sigma] \as Integral;
+\import \root.OneSimplex[].Singular[m := m, V := V] \as EdgesOnTarget;
+\definition pullback[omega: TargetForms.Form One.dimension]: LocalForms.Form One.dimension := Pull.apply One.dimension omega;
+\module BoundaryFace(i: Faces.Face) {
+  \import \parent.\parent.Face[i := i] \as LocalFace;
+  \import FaceMaps.Composition[U := LocalFace.domain, V := U, f := LocalFace.map].After[l := m, W := V, g := sigma] \as Compose;
+  \import euclidean_forms.Euclidean[n := One.dimension].Pullback[m := two, U := LocalFace.domain, V := U, f := LocalFace.map] \as EdgePull;
+  \import EdgePull.After[l := m, W := V, g := sigma] \as Naturality;
+  \import Edge.On[U := LocalFace.domain, within := LocalFace.withinEdge] \as EdgeIntegral;
+  \import euclidean_forms.Euclidean[n := One.dimension].On[U := LocalFace.domain] \as EdgeForms;
+  \import boundary_manifolds.Refinement[A := E.Point] \as Refined;
+  \definition value: EdgesOnTarget.SingularEdge := Simplices.face One.dimension i simplex;
+  \definition agrees[t: Barycentric.Carrier One.dimension]:
+      value t = Compose.compose.apply (LocalFace.coordinate (Coordinates.projected t)) :=
+    \block {
+      \let facePoint: Open.Carrier U := point (Barycentric.face One.dimension i t) \then
+      \let mapPoint: Open.Carrier U := LocalFace.map.apply (LocalFace.coordinate (Coordinates.projected t)) \then
+      \return congr!{{Open.Carrier U} TargetPoint} sigma.apply facePoint mapPoint
+        (Refined.equality U.points facePoint mapPoint (sym!{E.Point} _ _ (LocalFace.onBarycentric t)))
+    };
+  \definition extension: EdgesOnTarget.Extension[value] := EdgesOnTarget.Extension[value] {
+    domain := LocalFace.domain, within := LocalFace.withinEdge, map := Compose.compose, agrees := agrees,
+  };
+  \definition law[omega: TargetForms.Form One.dimension]:
+      EdgesOnTarget.value value omega = LocalFace.integrate (pullback omega) :=
+    trans!{Real.Real} _ _ _ (EdgesOnTarget.onExtension value omega extension)
+      (congr!{{EdgeForms.Form One.dimension} Real.Real} EdgeIntegral.integral _ _ (Naturality.law One.dimension omega));
+}
+\import std.Arithmetic[].Int[] \as Integers;
+\import std.Arithmetic[].IntAlgebra[].Ring[] \as IntegerRing;
+\import module_theory.Module[].Over[R := Integers.Int^, ring := IntegerRing.ring] \as Modules;
+\import topological_algebra.Real[] \as RealAlgebra;
+\import module_theory.Module[].IntegerGroup[Carrier := Real.Real, group := RealAlgebra.group] \as RealModule;
+\definition coefficients: Modules.Bundle := Modules.Bundle { Carrier := Real.Real, space := RealModule.space };
+\import singular_cohomology.Cochains[A := TargetPoint, source := TargetTopology.topology].With[coefficients := coefficients] \as Cochains;
+\import Cochains.At[n := One.dimension] \as EdgeCochains;
+\definition evaluate[omega: TargetForms.Form One.dimension][edge: EdgesOnTarget.SingularEdge]: Real.Real := EdgesOnTarget.value edge omega;
+\definition cochain[omega: TargetForms.Form One.dimension]: Cochains.Carrier One.dimension := EdgeCochains.extend (evaluate omega);
+\import Chains.Boundary[n := One.dimension].SumImage[W := Real.Real, target := coefficients.space] \as Action;
+\definition boundaryValue[omega: TargetForms.Form One.dimension]: Real.Real :=
+  (cochain omega).apply ((Chains.boundary One.dimension).apply chain);
+\definition faceSum[omega: TargetForms.Form One.dimension]: boundaryValue omega = boundary (pullback omega) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Action.law (cochain omega) (evaluate omega) (EdgeCochains.onGenerator (evaluate omega)) simplex }
+    "=" {Real.sub (evaluate omega (BoundaryFace[i := Coordinates.zeroFace].value))
+      (Real.sub (evaluate omega (BoundaryFace[i := Coordinates.oneFace].value)) (evaluate omega (BoundaryFace[i := Coordinates.twoFace].value)))} "by" {
+      congr!{Real.Real Real.Real}
+        (\fun (c: Real.Real) => Real.sub (evaluate omega (BoundaryFace[i := Coordinates.zeroFace].value))
+          (Real.sub (evaluate omega (BoundaryFace[i := Coordinates.oneFace].value)) c)) _ _
+        (Laws.subZeroRight (evaluate omega (BoundaryFace[i := Coordinates.twoFace].value))) }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+      (BoundaryFace[i := Coordinates.zeroFace].law omega)
+      (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (BoundaryFace[i := Coordinates.oneFace].law omega) (BoundaryFace[i := Coordinates.twoFace].law omega)) }
+  };
+\definition derivativeIntegral[omega: TargetForms.Form One.dimension]: Real.Real := Integral.cochain (TargetD.apply omega);
+\definition stokes[omega: TargetForms.Form One.dimension]: derivativeIntegral omega = boundaryValue omega :=
+  eq_reason_in!{Real.Real _
+    "=" {Bulk.integral (LocalD.apply (pullback omega))} "by" {
+      congr!{{LocalForms.Form two} Real.Real} Bulk.integral _ _
+        (sym!{{LocalForms.Form two}} _ _ (Pull.Naturality[k := One.dimension].law omega)) }
+    "=" _ "by" { localStokes (pullback omega) }
+    "=" _ "by" { sym!{Real.Real} _ _ (faceSum omega) }
+  };
+\module ExtensionComparison(W: Open.OpenSet, inW: Sets.Subset Triangle.points W.points, other: Maps.Map W V);
