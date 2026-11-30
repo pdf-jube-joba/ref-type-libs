@@ -1,0 +1,58 @@
+\import FirstDensity.PatchGeometry[j := j, cutoff := cutoff] \as Geometry;
+\import FirstModel.Patch[j := j] \as Measured;
+\import BundleOps.Chart[i := (piece j).index, K := FirstDensity.baseSupport j, compact := (piece j).compact,
+  contained := (piece j).contained, density := (piece j).density, positive := (piece j).positive] \as Original;
+\import WeakLaws.OnCompact[U := chartSet j, K := Geometry.support, compact := Geometry.compact,
+  within := Original.coordinateWithin] \as Support;
+\import Weak.Chart[U := Geometry.near, K := Geometry.support, compact := Geometry.compact,
+  within := Geometry.withinNear].Approximation[] \as Mollification;
+\import JetData.CompactFourier[U := Geometry.near, K := Geometry.support, compact := Geometry.compact,
+  within := Geometry.withinNear] \as CompactFourier;
+\definition component[a: Fin.Fin r][d: Dist.Directions][degree: Nat.Le (Dist.order d) k]: L2.Representatives :=
+  JetData.component L2.Representatives k (v j a) d degree;
+\definition rootSupport[a: Fin.Fin r]: Weak.ComplexVanishesOff Geometry.support (v j a (JetData.root k)) :=
+  \idelim (Measurable.representative s j a) = (v j a (JetData.root k))
+    \with f: L2.Representatives => Weak.ComplexVanishesOff Geometry.support f \by {
+      base: Measured.sourceSupport s a,
+      equality: sym!{L2.Representatives} _ _ (law.values j a)
+    };
+\definition supported[a: Fin.Fin r]: \forall (d: Dist.Directions)(degree: Nat.Le (Dist.order d) k) ->
+  Weak.ComplexVanishesOff Geometry.support (component a d degree) :=
+  \induction (d: Dist.Directions) \return \forall (degree: Nat.Le (Dist.order d) k) ->
+    Weak.ComplexVanishesOff Geometry.support (component a d degree) \with {
+    | nil: \fun (degree: Nat.Le N.Nat^::zero k) => rootSupport a
+    | cons: \fun (i: Fin.Fin n)(tail: Dist.Directions)(previous: _)(degree: Nat.Le (N.Nat^::succ (Dist.order tail)) k) =>
+      Support.localSupport (component a tail (JetData.below k tail degree)) (component a (Dist.Directions::cons i tail) degree) i
+        (previous (JetData.below k tail degree)) ((law.charts j a).outside i tail degree) ((law.charts j a).weak i tail degree)
+  };
+\definition nearData[a: Fin.Fin r]: JetData.ComplexData[k,Geometry.near,v j a] := JetData.ComplexData[k,Geometry.near,v j a] {
+  outside := \fun (i: Fin.Fin n)(d: Dist.Directions)(degree: _) =>
+    WeakLaws.enlarge Geometry.support Geometry.near.points (component a (Dist.Directions::cons i d) degree) Geometry.withinNear
+      (supported a (Dist.Directions::cons i d) degree),
+  weak := \fun (i: Fin.Fin n)(d: Dist.Directions)(degree: _) => Logic.And[_, _]::#
+    (\fun (phi: Dist.TestOn Geometry.near) => ((law.charts j a).weak i d degree).left (Geometry.extendTest phi))
+    (\fun (phi: Dist.TestOn Geometry.near) => ((law.charts j a).weak i d degree).right (Geometry.extendTest phi)),
+};
+
+\definition Mollifiers[a: Fin.Fin r]: \Set := JetData.ComplexResult[k,Geometry.near,v j a];
+\definition sequence[a: Fin.Fin r][h: Mollifiers a][t: N.Nat^]: Schwartz.Function :=
+  CompactFourier.Along[k := k, v := v j a, a := h].sequence t;
+\definition ApproximationLimit[a: Fin.Fin r][h: Mollifiers a][x: Order.Point]: \Prop :=
+  LocalSequences.Converges L2Geometry.metric (\fun (t: N.Nat^) => FourierCore.value (sequence a h t)) x;
+\structure Component[a: Fin.Fin r]: \Set := {
+  point: Order.Point,
+  smooth: Mollifiers a,
+  converges: ApproximationLimit a smooth point,
+  physical: Order.physical point = Measurable.tuple s j a,
+};
+\module Mollified(a: Fin.Fin r, h: Mollifiers a);
+\definition realizes[a: Fin.Fin r]: \exists Component[a] := \block {
+  \takefrom h: Mollifiers a \by Mollification.approximateComplexJets k (v j a) (rootSupport a) (nearData a) \then
+  \return Mollified[a := a, h := h].realizes
+};
+\definition Realizations: \Set := \forall (a: Fin.Fin r) -> Component[a];
+\module Ready(data: Realizations);
+\definition exists: \exists Approximation[s,j] := \block {
+  \takefrom data: Realizations \by \axiom:classicalIndefiniteChoice(Fin.Fin r, (\fun (a: Fin.Fin r) => Component[a]), realizes) \then
+  \return \exact(Ready[data := data].result, Approximation[s,j])
+};

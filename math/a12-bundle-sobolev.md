@@ -159,4 +159,37 @@ Induction with the support test gives the same support condition on (K) for ever
 
 The [Fourier realization](../libs/analysis/bundle_sobolev/src/Complex/LocalWeakDensity/JetDensity/CompactFourier/Along.ref) embeds these compactly supported complex approximants as Schwartz functions. Their actual iterated derivatives converge to the prescribed classes in Euclidean (L^2). The checked smooth energy recurrence bounds the (H^{k+1}) distance of two approximants by the sum of their (H^k) distance and the (H^k) distances of their first partials. Induction from Plancherel at order zero makes the sequence Cauchy in (H^k). Its limit in the existing Fourier space has the original empty-word physical (L^2) class.
 
-Higher-order weak identification and comparison with a separately specified bundle metric remain open.
+## Ordered weak derivatives from Fourier Sobolev points
+
+For every nonnegative integer (k), the [forward Fourier construction](../libs/analysis/bundle_sobolev/src/Complex/EuclideanOrder/WeakJets.ref) assigns an (L^2) class to every word of coordinate directions of length at most (k). The checked Fourier estimate controls the (L^2) distance of the iterated partials of two smooth functions by their (H^k) distance. Passing this estimate to limits proves that each class is independent of the Schwartz approximation and that the resulting map for each word is contractive. The empty word gives the physical (L^2) class.
+
+The [representative theorem](../libs/analysis/bundle_sobolev/src/Complex/EuclideanOrder/WeakJets/Represented.ref) starts with any representative of the physical class. It retains that representative at the empty word. For each nonempty word, apply integration by parts to the smooth iterated partial for the tail word and pass to the two (L^2) limits. This gives both real and imaginary weak test identities for the next partial. Induction identifies each resulting regular distribution with the ordered derivative of the empty-word distribution.
+
+If the physical representative vanishes almost everywhere outside a compact (K) in a chart (U), the [support induction](../libs/analysis/bundle_sobolev/src/Complex/EuclideanOrder/WeakJets/Represented/Compact.ref) proves the same vanishing for every word. Restricting the tests to (U) then gives the precise data for compact weak mollification.
+
+For a [weighted bundle coordinate](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/Sobolev/WeakJets/Coordinate.ref), a smooth sequence converging in the bundle completion induces the required Fourier approximation on the chart. The weighted representative of a measurable section realizing the degree-zero image vanishes outside the coordinate image of the compact partition support. The local construction therefore applies to the actual weighted coordinate and inherits that support for all its partials.
+
+## Weighted chart transport at every integer order
+
+For a smooth chart diffeomorphism \(\psi:U\to V\) and a compactly supported smooth complex coefficient \(A=a+ib\) on \(U\), the [finite-order expansion](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder.ref) starts with one term for the empty word. An atom is a compactly supported coefficient \(B\) and a source derivative word \(w\). Differentiating in direction \(i\) replaces that atom by
+\[
+  (\partial_i B)(D_w f\circ\psi)
+  +\sum_j (B\,\partial_i\psi_j)(\partial_j D_w f\circ\psi).
+\]
+The sum retains its grouping as the rule is iterated. At each step the derivatives of the coefficients and their products with the Jacobian entries keep the original support inclusions. The source words have length at most that of the output word.
+
+The [Fourier extension](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With.ref) uses the existing smooth \(H^k\) bound and preserves limits of Schwartz approximations. Each atom has the existing bounded \(L^2\) change-of-variables operator with the real and imaginary coefficient parts. Passing the finite sum to the limit gives the [formula for the canonical derivative classes](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With/Formula/Along.ref).
+
+On \(U\), the [actual representatives](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With/Formula/Actual.ref) are the same finite sums of weighted pullbacks of source representatives. Each summand is zero outside \(U\). The output representations satisfy the one-step weak test identities from the Fourier forward theorem. The [compact mollification case](../libs/analysis/bundle_sobolev/src/Complex/WeakChartTransport/FiniteOrder/AtOrder/With/Formula/FromMollification/WithLimit.ref) uses the common smooth approximation and its simultaneously converging source derivatives.
+
+## Global weak identification at every integer order
+
+The [local data](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/FiniteWeakDensity.ref) use the fixed finite partition, bundle frames, and positive chart densities. For a square-integrable measurable section, the empty word is the actual weighted coordinate representative in each chart. Each nonempty coordinate word of length at most \(k\) has an \(L^2\) representative vanishing almost everywhere off the chart and is the weak partial of its tail on compactly supported chart tests. At order zero the conditions on nonempty words are vacuous.
+
+The [local realization](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/FiniteWeakDensity/For/Patch.ref) propagates the compact support of the weighted value through the weak partials and restricts the tests to a common neighborhood inside the chart. Simultaneous compact mollification followed by the Fourier realization gives convergence in \(H^k\). The [shared reconstruction](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/WeakDensity/PatchGeometry/Reconstruct.ref) uses the inverse positive density root and the inverse frame on that chart, then extends the resulting section by zero. The original partition weight is already in the input component.
+
+The [finite assembly](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/FiniteWeakDensity/For/Assemble/Computed.ref) takes the sum of these smooth sections. Its coordinate limits come from the bounded \(H^k\) overlap operators, while compatibility with their degree-zero operators identifies the physical \(L^2\) image with the specified measurable section. This gives convergence in the completion and on each chart.
+
+The [identification](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/FiniteWeakDensity/Identification.ref) takes the forward weak derivatives from the canonical Fourier limits. It identifies the completion with the almost-everywhere section classes having the specified chart data. Injectivity of the degree-zero map makes each lift unique and gives the two inverse identities. The smooth inclusion corresponds to the class of the same smooth section.
+
+Comparison with a separately specified bundle metric remains open.
