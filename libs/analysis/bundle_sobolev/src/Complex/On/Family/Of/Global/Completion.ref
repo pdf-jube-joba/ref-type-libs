@@ -1,0 +1,102 @@
+\import \parent.\parent.SectionSpace[] \as SmoothSections;
+\import \parent.Quadratic[] \as Quadratic;
+\import \parent.Definiteness[] \as Definiteness;
+\import L2.Vector[] \as L2Vector;
+\import L2.Geometry[] \as L2Geometry;
+\import L2.Inner[] \as L2Inner;
+\import L2.Complete[] \as L2Complete;
+\import \root.Complex[n := n, r := r].FinitePower[m := r, V := L2.Space, space := L2Vector.space,
+  coordinateNorm := L2Geometry.norm, coordinateInner := L2Inner.inner] \as Fiber;
+\import Fiber.Complete[coordinateComplete := L2Complete.hilbert] \as CompleteFiber;
+\import \root.Complex[n := n, r := r].FinitePower[m := partition.size, V := Fiber.Point, space := Fiber.productSpace,
+  coordinateNorm := Fiber.norm, coordinateInner := Fiber.inner] \as Patches;
+\import Patches.Complete[coordinateComplete := CompleteFiber.hilbert] \as CompletePatches;
+\import Spaces.Linear[V := SmoothSections.Point, W := Patches.Point, source := SmoothSections.vectorSpace, target := Patches.productSpace] \as ToPatches;
+
+\definition coordinates[s: SmoothSections.Point][k: Fin.Fin partition.size][a: Fin.Fin r]: L2.Space :=
+  \parent.\parent.Localized[piece := partition.pieces k].value s a;
+\definition coordinateMap: ToPatches.Map := ToPatches.Map {
+  apply := coordinates,
+  preservesAdd := \fun (s,t: SmoothSections.Point) => Patches.ext _ _ (\fun (k: Fin.Fin partition.size) =>
+    Fiber.ext _ _ (\fun (a: Fin.Fin r) => \parent.\parent.Localized[piece := partition.pieces k].addValue s t a)),
+  preservesScale := \fun (c: C.Complex)(s: SmoothSections.Point) => Patches.ext _ _ (\fun (k: Fin.Fin partition.size) =>
+    Fiber.ext _ _ (\fun (a: Fin.Fin r) => \parent.\parent.Localized[piece := partition.pieces k].scaleValue c s a)),
+};
+\import \root.Complex[n := n, r := r].ImageClosure[X := SmoothSections.Point, V := Patches.Point,
+  source := SmoothSections.vectorSpace, ambient := Patches.productSpace, norm := Patches.norm,
+  inner := Patches.inner, complete := CompletePatches.hilbert, map := coordinateMap] \as Closure;
+\definition Point: \Set := Closure.Point;
+\definition vectorSpace: Spaces.VectorSpace Point := Closure.vectorSpace;
+\import complex_hilbert.Space[V := Point, space := vectorSpace] \as Space;
+\definition norm: Space.Norm := Closure.restrictedNorm;
+\definition inner: linear_algebra.Complex[].InnerProduct[V := Point, space := vectorSpace].InnerProduct := Closure.restrictedInner;
+\definition hilbert: Space.Hilbert[norm := norm, inner := inner].Complete := Closure.hilbert;
+\definition metric: metric_spaces.MetricSpace[Carrier := Point].Metric := Closure.metric;
+\definition include[s: SmoothSections.Point]: Point := Closure.include s;
+\definition inclusion: Spaces.Linear[V := SmoothSections.Point, W := Point, source := SmoothSections.vectorSpace, target := vectorSpace].Map := Closure.linear;
+\definition preservesPairing[s,t: SmoothSections.Point]: inner.inner (include s) (include t) = Quadratic.pair s t :=
+  \refl(Quadratic.pair s t);
+\definition lengthLaw[s: SmoothSections.Point]: norm.realNorm.norm (include s) = Root.sqrt (energy s) :=
+  congr!{R.Real R.Real} Root.sqrt _ _ (Quadratic.diagonal s);
+\import Spaces.Laws[V := Point, space := vectorSpace] \as LawsAtPoint;
+\import complex_hilbert.Space[V := SmoothSections.Point, space := SmoothSections.vectorSpace] \as SmoothSpace;
+\import functional_analysis.Normed[V := SmoothSections.Point, space := SmoothSpace.realSpace] \as SmoothNormed;
+\definition injective[s,t: SmoothSections.Point]: include s = include t -> s = t :=
+  \fun (same: _) => \block {
+    \let v: SmoothSections.Point := SmoothSections.plus s (SmoothSections.minus t) \then
+    \let target: Point := include t \then
+      \let vanish: include v = vectorSpace.zero := eq_reason_in!{Point _
+      "=" _ "by" { inclusion.preservesAdd s (SmoothSections.minus t) }
+      "=" { vectorSpace.add target (include (SmoothSections.minus t)) } "by" {
+        congr!{Point Point} (\fun (x: Point) => vectorSpace.add x (include (SmoothSections.minus t))) _ _ same }
+      "=" { vectorSpace.add target (vectorSpace.smul (Op.neg Op.one) target) } "by" {
+        congr!{Point Point} (vectorSpace.add target) _ _ (inclusion.preservesScale (Op.neg Op.one) t) }
+      "=" { vectorSpace.add target (vectorSpace.neg target) } "by" {
+        congr!{Point Point} (vectorSpace.add target) _ _ (LawsAtPoint.minusOneScale target) }
+      "=" _ "by" { trans!{Point} _ _ _ (LawsAtPoint.comm target (vectorSpace.neg target)) (LawsAtPoint.inverseLeft target) }
+    } \then
+    \let lengthZero: norm.realNorm.norm (include v) = R.zero :=
+      trans!{R.Real} _ _ _ (congr!{Point R.Real} norm.realNorm.norm _ _ vanish) norm.realNorm.zero \then
+    \let energyZero: energy v = R.zero := eq_reason_in!{R.Real _
+      "=" _ "by" { sym!{R.Real} _ _ (Quadratic.diagonal v) }
+      "=" _ "by" { hilbert.normSquared (include v) }
+      "=" { R.mul R.zero R.zero } "by" { congr!{R.Real R.Real R.Real} R.mul _ _ _ _ lengthZero lengthZero }
+      "=" _ "by" { Laws.fieldMulZeroRight R.zero }
+    } \then
+    \return SmoothNormed.subZero s t (SmoothSections.ext v SmoothSections.zero (\fun (x: M.Point) => Definiteness.sectionZero v x energyZero))
+  };
+\definition includeZero: include SmoothSections.zero = vectorSpace.zero := inclusion.preservesZero;
+\definition smoothRealNorm: SmoothNormed.Norm := SmoothNormed.Norm {
+  norm := \fun (s: SmoothSections.Point) => norm.realNorm.norm (include s),
+  nonnegative := \fun (s: SmoothSections.Point) => norm.realNorm.nonnegative (include s),
+  zero := trans!{R.Real} _ _ _ (congr!{Point R.Real} norm.realNorm.norm _ _ includeZero) norm.realNorm.zero,
+  definite := \fun (s: SmoothSections.Point)(zero: _) => injective s SmoothSections.zero
+    (trans!{Point} _ _ _ (norm.realNorm.definite (include s) zero) (sym!{Point} _ _ includeZero)),
+  triangle := \fun (s,t: SmoothSections.Point) => RealOrder.leReplaceLeft _ _ _
+    (congr!{Point R.Real} norm.realNorm.norm _ _ (sym!{Point} _ _ (inclusion.preservesAdd s t)))
+    (norm.realNorm.triangle (include s) (include t)),
+  homogeneous := \fun (c: R.Real)(s: SmoothSections.Point) => trans!{R.Real} _ _ _
+    (congr!{Point R.Real} norm.realNorm.norm _ _ (inclusion.preservesScale (Op.ofReal c) s))
+    (norm.realNorm.homogeneous c (include s)),
+};
+\definition smoothNorm: SmoothSpace.Norm := SmoothSpace.Norm {
+  realNorm := smoothRealNorm,
+  homogeneous := \fun (c: C.Complex)(s: SmoothSections.Point) => trans!{R.Real} _ _ _
+    (congr!{Point R.Real} norm.realNorm.norm _ _ (inclusion.preservesScale c s)) (norm.homogeneous c (include s)),
+};
+\definition smoothLength[s: SmoothSections.Point]: smoothNorm.realNorm.norm s = Root.sqrt (energy s) := lengthLaw s;
+\definition smoothMetric: metric_spaces.MetricSpace[Carrier := SmoothSections.Point].Metric := SmoothNormed.metric smoothRealNorm;
+\definition differenceLaw[s,t: SmoothSections.Point]:
+  include (SmoothNormed.sub s t) = vectorSpace.add (include s) (vectorSpace.neg (include t)) :=
+  trans!{Point} _ _ _ (inclusion.preservesAdd s (SmoothSections.minus t))
+    (congr!{Point Point} (vectorSpace.add (include s)) _ _
+      (trans!{Point} _ _ _ (inclusion.preservesScale (Op.neg Op.one) t)
+        (Spaces.Laws[V := Point, space := vectorSpace].minusOneScale (include t))));
+\definition isometric[s,t: SmoothSections.Point]: metric.distance (include s) (include t) = smoothMetric.distance s t :=
+  congr!{Point R.Real} norm.realNorm.norm _ _ (sym!{Point} _ _ (differenceLaw s t));
+\definition dense[x: Point][epsilon: R.Real]: RealOrder.Lt R.zero epsilon ->
+  \exists (s: SmoothSections.Point \where RealOrder.Lt (metric.distance (include s) x) epsilon) := Closure.dense x epsilon;
+\definition Approximants[x: Point]: \Set := Closure.Approximants x;
+\definition sequenceExists[x: Point]: \exists Approximants x := Closure.sequenceExists x;
+\definition sequenceLimit[x: Point][s: Approximants x]:
+  functional_analysis.Metric[Carrier := Point].Converges metric (\fun (k: N.Nat^) => include (s k)) x := Closure.sequenceLimit x s;

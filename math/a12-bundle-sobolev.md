@@ -30,4 +30,6 @@ On a compact smooth manifold, [finite localization](../libs/analysis/bundle_sobo
 
 [Comparison of finite choices](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Equivalence.ref) gives positive constants independent of the section for any two such finite partitions, including different chart assignments and densities. Products of the partition weights give compact supports in the chart overlaps. Local comparison on these overlaps and the normalization of the two partitions give the two global estimates.
 
-Comparison with a separately specified bundle metric, completion, density of smooth sections, positive-order Sobolev spaces, and compactness remain open.
+The [complex Hilbert completion](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion.ref) is the closure of the image of smooth sections in the finite Hilbert product of their local Euclidean (L^2) coordinates. The canonical map is complex linear, injective, isometric for the square root of the global energy, and has dense image. It preserves the global Hermitian pairing. The [comparison of completions](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Completions/Equivalent.ref) extends the identity on smooth sections to inverse bounded complex-linear maps for any two finite choices.
+
+Identification with an independently defined space of measurable sections, comparison with a separately specified bundle metric, positive-order Sobolev spaces, and compactness remain open.
