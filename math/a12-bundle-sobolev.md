@@ -64,4 +64,12 @@ To [reconstruct an actual section](../libs/analysis/bundle_sobolev/src/Complex/O
 
 The [identification](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/Measurable/Classes.ref) gives inverse maps between the degree-zero completion and the quotient of these sections by almost-everywhere equality. Equality on the positive-weight patches is equivalent to equality of the weighted coordinate classes, making reconstruction independent of the chosen representatives and overlap data. The maps preserve the matching weighted norm and send the smooth-section inclusion to the class of the original smooth section.
 
-Identification with a weak-derivative model and comparison with a separately specified bundle metric remain open.
+## First weak derivatives
+
+The [degree-one weak derivative map](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/FirstWeak.ref) assigns an \(L^2\) first partial derivative to each localized coordinate of a completion element. The input coordinate includes the partition weight, the square root of the density, and the chosen local bundle frame, with zero extension to the whole Euclidean chart space. The derivative is the unique continuous extension of the smooth local derivative and its \(L^2\) norm is bounded by the degree-one bundle norm. Along smooth bundle approximants, both the weighted coordinate and its smooth derivative converge in \(L^2\).
+
+For any representatives of these \(L^2\) classes and every real smooth compactly supported test function \(\phi\), [the integral identity](../libs/analysis/bundle_sobolev/src/Complex/FirstWeak/At/Testing.ref) is \(\int v\,\phi=-\int u\,\partial_j\phi\) in the real and imaginary components. The proof passes the smooth integration-by-parts identity to the limit through the \(L^2\)-continuous test pairing. In the measurable section model, the source class is the actual weighted localization of the degree-zero image of the \(H^1\) element.
+
+On a [positive-weight patch](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/FirstWeak/PositivePatch.ref), let \(q\) be the reciprocal of the effective weight, including the density root. The actual unweighted chart component is \(q u\) and its weak derivative is \(qv+(\partial_j q)u\). For tests supported in this open patch, apply the weighted identity to the compactly supported smooth test \(q\phi\) and use the product rule. Both unweighted functions admit \(L^2\) representatives agreeing on every compact subset of the positive locus.
+
+Density of smooth sections in an independently defined weak-derivative space, the corresponding identification for higher orders, and comparison with a separately specified bundle metric remain open.
