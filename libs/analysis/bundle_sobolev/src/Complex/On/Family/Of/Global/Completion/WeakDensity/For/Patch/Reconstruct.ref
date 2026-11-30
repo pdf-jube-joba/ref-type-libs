@@ -1,0 +1,96 @@
+\import Smooth.SquareRoot[U := U, f := (piece j).density, positive := (piece j).positive] \as Density;
+\definition root: Smooth.SmoothFunction U :=
+  \into[Open.ScalarFunction U](Density.value, Smooth.SmoothFunction U) \by { Density.smooth };
+\definition rootNonzero[y: Open.Carrier U]: Logic.Not (Density.value y = R.zero) :=
+  \fun (same: _) => Order.ltNotEq R.zero (Density.value y) (Coordinates.rootPositive y) (sym!{R.Real} _ _ same);
+\import Smooth.Reciprocal[U := U, f := root, nonzero := rootNonzero] \as Reciprocal;
+\definition inverseSmooth: Smooth.SmoothOn U (\fun (x: Open.Carrier U) => Laws.fieldInv (Density.value x)) :=
+  Reciprocal.smooth;
+\definition closed: BaseSets.IsClosedIn M.space (Scalars.support cutoff.value) := BaseSupport.supportClosed M.space cutoff.value;
+\import fourier_schwartz.Euclidean[n := n] \as Jets;
+\import Jets.Integrability[] \as SchwartzRegular;
+\import Open.Restriction[] \as Restriction;
+\import smooth_bundles.ComplexCalculus[n := n].On[U := U] \as ComplexSmooth;
+\definition values[y: Open.Carrier U][a: Fin.Fin r]: C.Complex :=
+  Op.scale (Laws.fieldInv (Density.value y)) (Schwartz.value (compactFunction a) y);
+\definition smooth[a: Fin.Fin r]: ComplexSmooth.Smooth (\fun (y: Open.Carrier U) => values y a) :=
+  ComplexSmooth.SmoothLaws[\fun (y: Open.Carrier U) => values y a] {
+    real := SmoothOperations.mulSmooth U
+      (\fun (y: Open.Carrier U) => Laws.fieldInv (Density.value y))
+      (Restriction.function U (Jets.value (compactFunction a).real)) inverseSmooth
+      (Restriction.localSmooth U Open.whole (\fun (x: EPoint)(inside: _) => \refl(x))
+        (Restriction.function Open.whole (Jets.value (compactFunction a).real)) (SchwartzRegular.regular (compactFunction a).real)),
+    imaginary := SmoothOperations.mulSmooth U
+      (\fun (y: Open.Carrier U) => Laws.fieldInv (Density.value y))
+      (Restriction.function U (Jets.value (compactFunction a).imaginary)) inverseSmooth
+      (Restriction.localSmooth U Open.whole (\fun (x: EPoint)(inside: _) => \refl(x))
+        (Restriction.function Open.whole (Jets.value (compactFunction a).imaginary)) (SchwartzRegular.regular (compactFunction a).imaginary)),
+  };
+\definition pointNear[y: Open.Carrier U][present: PointSets.Member near.points y]:
+  BaseSets.Member cutoff.neighborhood (Charts.point (chart (piece j).index) y) :=
+  Neighborhood.point (\into[EPoint](y, near.points) \by { present });
+\definition valuesZero[y: Open.Carrier U][absent: Logic.Not (BaseSets.Member cutoff.neighborhood (Charts.point (chart (piece j).index) y))]:
+  values y = Vectors.space.zero :=
+  \axiom:funext(values y, Vectors.space.zero, \fun (a: Fin.Fin r) =>
+    trans!{C.Complex} _ _ _
+      (congr!{C.Complex C.Complex} (Op.scale (Laws.fieldInv (Density.value y))) _ _
+        (valueOutside a y (\fun (member: _) => absent (pointNear y member))))
+      (ComplexLaws.scaleZero (Laws.fieldInv (Density.value y))));
+\definition withinSupport[p: M.Point][present: BaseSets.Member cutoff.neighborhood p]: BaseSets.Member (Scalars.support cutoff.value) p :=
+  BaseSupport.nonzeroInSupport M.space cutoff.value p
+    (\fun (zero: _) => Laws.zeroNeOne (trans!{R.Real} _ _ _ (sym!{R.Real} _ _ zero) (cutoff.one p present)));
+\definition vanishes[y: Open.Carrier U]
+  [absent: Logic.Not (BaseSets.Member (Scalars.support cutoff.value) (Charts.point (chart (piece j).index) y))]:
+  values y = Vectors.space.zero :=
+  valuesZero y (\fun (member: _) => absent (withinSupport (Charts.point (chart (piece j).index) y) member));
+\import \root.Complex[n := n, r := r].On[M := M].Family[F := F, space := space].Of[I := I, bundle := bundle].FromChart[
+  i := (piece j).index, K := Scalars.support cutoff.value, closed := closed, contained := cutoff.withinChart,
+  values := values, smooth := smooth, vanishes := vanishes] \as Built;
+\definition section: SmoothSections.Point := Built.section;
+\definition zeroOnChart[p: Charts.LocalPoint (chart (piece j).index)][absent: Logic.Not (BaseSets.Member cutoff.neighborhood p)]:
+  section.value p = (space p).zero := \block {
+  \let y: Open.Carrier U := Charts.coordinate (chart (piece j).index) p \then
+  \let frame: BundleFamily.FrameAt p := (bundle.atlas.local (piece j).index).frame p \then
+  \let same: (Charts.point (chart (piece j).index) y \of M.Point) = p := Charts.Of[chart := chart (piece j).index].pointCoordinate p \then
+  \return trans!{{F p}} _ _ _
+    (Built.inside p)
+    (trans!{{F p}} _ _ _
+      (congr!{Vectors.Vector {F p}} frame.backward.apply _ _
+        (valuesZero y (\fun (member: _) => absent (\idelim (Charts.point (chart (piece j).index) y \of M.Point) = p
+          \with q: M.Point => BaseSets.Member cutoff.neighborhood q \by { base: member, equality: same }))))
+      frame.backward.preservesZero)
+};
+\definition zeroOutside[p: M.Point][absent: Logic.Not (BaseSets.Member cutoff.neighborhood p)]: section.value p = (space p).zero :=
+  Logic.orElim (BaseSets.Member (chart (piece j).index).domain p) (Logic.Not (BaseSets.Member (chart (piece j).index).domain p))
+    (section.value p = (space p).zero) (Classical.excludedMiddle (BaseSets.Member (chart (piece j).index).domain p))
+    (\fun (inside: _) => zeroOnChart (\into[M.Point](p, (chart (piece j).index).domain) \by { inside }) absent)
+    (\fun (outside: _) => (Built.proof p (Built.pointValue p)).right outside);
+\definition weightedSelf: weighted auxiliary section = section := weightedFixed section zeroOutside;
+\definition normalized[a: Fin.Fin r][y: Open.Carrier U]:
+  Op.scale (Density.value y) (coordinate (Auxiliary.localize section) (piece j).index y a) = Schwartz.value (compactFunction a) y :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { congr!{SmoothSections.Point C.Complex} (\fun (s0: SmoothSections.Point) =>
+      Op.scale (Density.value y) (coordinate s0 (piece j).index y a)) (weighted auxiliary section) section weightedSelf }
+    "=" _ "by" { congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => Op.scale (Density.value y) (v a)) _ _
+      (Built.sectionCoordinates y) }
+    "=" _ "by" { ScalarLaws.scaleCompose (Density.value y) (Laws.fieldInv (Density.value y)) (Schwartz.value (compactFunction a) y) }
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (q: R.Real) => Op.scale q (Schwartz.value (compactFunction a) y)) _ _
+      (trans!{R.Real} _ _ _ (Laws.fieldMulComm (Density.value y) (Laws.fieldInv (Density.value y)))
+        (Laws.fieldInverseNonzero (Density.value y) (rootNonzero y))) }
+    "=" _ "by" { ScalarLaws.scaleOne (Schwartz.value (compactFunction a) y) }
+  };
+\definition lower[a: Fin.Fin r]: low auxiliary section a = Embedding.value (compactFunction a) := \block {
+  \let x: AuxiliaryChart.Section := Auxiliary.localize section \then
+  \let u: L2.Representatives := AuxiliaryChart.representative x a \then
+  \let v: L2.Representatives := Embedding.representative (compactFunction a) \then
+  \return L2.classPointwise u v (\fun (y: EPoint) => Logic.orElim
+    (PointSets.Member U.points y) (Logic.Not (PointSets.Member U.points y)) (u y = v y)
+    (Classical.excludedMiddle (PointSets.Member U.points y))
+    (\fun (inside: _) => \block {
+      \let q: Open.Carrier U := \into[EPoint](y, U.points) \by { inside } \then
+      \return trans!{C.Complex} _ _ _ (AuxiliaryChart.Component[s := x, a := a].inside q) (normalized a q)
+    })
+    (\fun (outside: _) => trans!{C.Complex} _ _ _
+      (AuxiliaryChart.Component[s := x, a := a].outside y (\fun (member: _) => outside (AuxiliaryChart.coordinateWithin y member)))
+      (sym!{C.Complex} _ _ (valueOutside a y (\fun (nearby: _) => outside (Neighborhood.included y nearby))))))
+};
