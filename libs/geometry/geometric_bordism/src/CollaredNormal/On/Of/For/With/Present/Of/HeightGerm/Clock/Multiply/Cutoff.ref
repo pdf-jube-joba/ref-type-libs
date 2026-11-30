@@ -1,0 +1,89 @@
+\import calculus.Real[].Multivariable[n := n].Open[] \as BaseOpen;
+\import \root.FramedCollar[n := n, k := k].Flatten[U := BaseOpen.whole, radius := radius, positive := positive] \as Cut;
+\import Cut.TimeRetiming[] \as Retime;
+\import Retime.Capped[limit := bounded] \as Remaining;
+\import calculus.Blocks[n := One.dimension, m := One.dimension].On[U := RayOpen.whole, V := Time.domain] \as OpenPlane;
+\import calculus.Maps[n := two, m := One.dimension] \as PlaneMaps;
+\import PlaneMaps.Composition[U := Standard.image, V := Time.domain, f := OpenPlane.rightMap].After[
+  l := One.dimension, W := Time.domain, g := Retime.raw] \as Lower;
+\import PlaneMaps.Composition[U := Standard.image, V := Time.domain, f := OpenPlane.rightMap].After[
+  l := One.dimension, W := Time.domain, g := Remaining.rawTime] \as Upper;
+\definition lower: Functions.Function := \into[PlaneOpen.ScalarFunction Standard.image](
+  (\fun (v: PlaneOpen.Carrier Standard.image) => Lower.compose.apply v One.index), Functions.Predicate) \by { Lower.compose.smooth One.index };
+\definition remaining: Functions.Function := \into[PlaneOpen.ScalarFunction Standard.image](
+  (\fun (v: PlaneOpen.Carrier Standard.image) => Upper.compose.apply v One.index), Functions.Predicate) \by { Upper.compose.smooth One.index };
+\definition blend: Functions.Function := Functions.plus lower (Functions.product factor remaining);
+\definition raw: PlaneMaps.Map Standard.image RayOpen.whole := PlaneMaps.Map[Standard.image, RayOpen.whole] {
+  apply := \fun (v: PlaneOpen.Carrier Standard.image) => \into[RayModel.Point](line (blend v), RayOpen.whole.points) \by { \refl(line (blend v)) },
+  smooth := \fun (i: One.Index) => \bysub(PlaneOpen.ScalarFunction Standard.image, Functions.Predicate, blend),
+};
+\import boundary_manifolds.QuadrantMap[n := two, m := One.dimension].Of[
+  C := Standard.C, D := RayModel.unconstrained, U := Standard.image, V := RayOpen.whole, f := raw,
+  preserves := \fun (v: Plane.Point) => RayModel.unconstrainedNonnegative (line (blend v))] \as Euclidean;
+\import boundary_manifolds.MapComposition[n := two, m := two, l := One.dimension].Between[M := Domain.manifold, N := Plane.manifold, P := FreeLine.manifold].Of[
+  f := PlaneMap.map, g := Euclidean.map] \as Combined;
+\definition scheduled[a: R.Real][h: R.Real]: R.Real := R.add (Cut.value h) (R.mul a (Remaining.time h));
+\definition coefficient[q: Domain.Point]: R.Real := weight (Domain.first q One.index);
+\definition scalar[q: Domain.Point]: Combined.map.apply q One.index = scheduled (coefficient q) (Time.value (Domain.second q)) :=
+  congr!{{R.Real} {R.Real} {R.Real}} R.add _ _ _ _
+    (congr!{{R.Real} {R.Real}} Cut.value _ _ (Coordinates.atRight (Domain.first q) (Domain.second q) One.index))
+    (congr!{{R.Real} {R.Real} {R.Real}} R.mul _ _ _ _
+      (congr!{{R.Real} {R.Real}} weight _ _ (Coordinates.atLeft (Domain.first q) (Domain.second q) One.index))
+      (congr!{{R.Real} {R.Real}} Remaining.time _ _ (Coordinates.atRight (Domain.first q) (Domain.second q) One.index)));
+\definition bound[q: Domain.Point]: Reals.Le (scheduled (coefficient q) (Time.value (Domain.second q))) (Time.value (Domain.second q)) := \block {
+  \let t: Time.Point := Domain.second q \then
+  \let h: R.Real := Time.value t \then
+  \let a: R.Real := coefficient q \then
+  \let extra: Reals.Le (R.mul a (Remaining.time h)) (Remaining.time h) :=
+    Reals.leReplace _ _ _ _ (Laws.fieldMulComm (Remaining.time h) a) (R.Algebra[].mulOneRight (Remaining.time h))
+      (R.Estimates[].mulMonotone (Remaining.time h) a R.one (Remaining.nonnegativeTime t) (bounds (Domain.first q)).right) \then
+  \return Reals.leReplaceRight _ _ h (R.Estimates[].addSubCancel h (Cut.value h))
+    (Laws.addMonotoneLeft _ _ (Cut.value h) extra)
+};
+\definition inside[q: Domain.Point]: \In[RayModel.Point] Time.domain.points (Combined.map.apply q) :=
+  Reals.ltReplaceLeft _ _ R.one (sym!{{R.Real}} _ _ (scalar q)) (Reals.leLtTrans _ _ _ (bound q) (Time.small (Domain.second q)));
+\definition nonnegative[q: Domain.Point]: RayModel.Nonnegative Time.constraints (Combined.map.apply q) :=
+  RayModel.halfSpaceNonnegative One.index (Combined.map.apply q)
+    (Reals.leReplaceRight R.zero _ _ (sym!{{R.Real}} _ _ (scalar q))
+      (Laws.addNonnegative _ _ (Cut.nonnegative (Time.value (Domain.second q)) (Time.nonnegative (Domain.second q)))
+        (Laws.fieldMulNonnegative _ _ (bounds (Domain.first q)).left (Remaining.nonnegativeTime (Domain.second q)))));
+\import manifold_gluing.QuadrantFactor[n := two, m := One.dimension].From[M := Domain.manifold, C := RayModel.unconstrained, U := RayOpen.whole].Into[
+  D := Time.constraints, V := Time.domain].Of[f := Combined.map, inside := inside, nonnegative := nonnegative] \as Restrict;
+\definition schedule: boundary_manifolds.SmoothMap[n := two, m := One.dimension].Between[M := Domain.manifold, N := Time.manifold].Map := Restrict.map;
+\definition formula[q: Domain.Point]: Time.value (schedule.apply q) = scheduled (coefficient q) (Time.value (Domain.second q)) := scalar q;
+\definition noLater[q: Domain.Point]: Reals.Le (Time.value (schedule.apply q)) (Time.value (Domain.second q)) :=
+  Reals.leReplaceLeft _ _ _ (sym!{{R.Real}} _ _ (formula q)) (bound q);
+\definition stop: R.Real := Cut.twoWidths;
+\definition start: R.Real := Cut.width;
+\definition startPositive: Reals.Lt R.zero start := Cut.widthPositive;
+\definition startInside: Reals.Lt start radius :=
+  Order.ltTrans _ Cut.halfRadius radius
+    (R.Estimates[].halfStrict Cut.halfRadius (R.Estimates[].halfOfPositive radius positive))
+    (R.Estimates[].halfStrict radius positive);
+\definition stopInside: Reals.Lt stop radius := Cut.outerWithin;
+\definition atRight[t: Time.Point]: schedule.apply (Pair.pair Interval.manifold.Point Time.Point Interval.right t) = t :=
+  manifold_gluing.ParameterLaws[].equality _ _
+    (eq_reason_in!{{R.Real} _
+      "=" _ "by" { formula (Pair.pair Interval.manifold.Point Time.Point Interval.right t) }
+      "=" _ "by" { congr!{{R.Real} {R.Real}} (\fun (a: R.Real) => scheduled a (Time.value t)) _ _ one }
+      "=" _ "by" { congr!{{R.Real} {R.Real}} (R.add (Cut.value (Time.value t))) _ _ (Laws.fieldMulOneLeft (Remaining.time (Time.value t))) }
+      "=" _ "by" { R.Estimates[].addSubCancel (Time.value t) (Cut.value (Time.value t)) }
+    });
+\definition atLeft[t: Time.Point][small: Reals.Le (Time.value t) start]: schedule.apply (Pair.pair Interval.manifold.Point Time.Point Interval.left t) = Time.zero :=
+  manifold_gluing.ParameterLaws[].zero _ (eq_reason_in!{{R.Real} _
+    "=" _ "by" { formula (Pair.pair Interval.manifold.Point Time.Point Interval.left t) }
+    "=" _ "by" { congr!{{R.Real} {R.Real}} (\fun (a: R.Real) => scheduled a (Time.value t)) _ _ zero }
+    "=" _ "by" { congr!{{R.Real} {R.Real}} (R.add (Cut.value (Time.value t))) _ _ (Laws.fieldMulZeroLeft (Remaining.time (Time.value t))) }
+    "=" _ "by" { Laws.addZeroRight (Cut.value (Time.value t)) }
+    "=" R.zero "by" { Cut.near (Time.value t) (Cut.smallTime (Time.value t) small) }
+  });
+\definition outer[q: Domain.Point][large: Reals.Le stop (Time.value (Domain.second q))]: schedule.apply q = Domain.second q :=
+  manifold_gluing.ParameterLaws[].equality _ _
+    (eq_reason_in!{{R.Real} _
+      "=" _ "by" { formula q }
+      "=" _ "by" { congr!{{R.Real} {R.Real}} (\fun (t: R.Real) => R.add (Cut.value (Time.value (Domain.second q))) (R.mul (coefficient q) t))
+        _ _ (Remaining.atOuter (Domain.second q) large) }
+      "=" _ "by" { congr!{{R.Real} {R.Real}} (R.add (Cut.value (Time.value (Domain.second q)))) _ _ (Laws.fieldMulZeroRight (coefficient q)) }
+      "=" _ "by" { Laws.addZeroRight (Cut.value (Time.value (Domain.second q))) }
+      "=" _ "by" { Cut.far (Time.value (Domain.second q)) (Cut.largeTime (Time.value (Domain.second q)) large) }
+    });
