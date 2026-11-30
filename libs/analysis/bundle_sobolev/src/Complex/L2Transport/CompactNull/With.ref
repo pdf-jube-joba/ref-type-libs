@@ -1,0 +1,114 @@
+\import Cutoff.With[c := c] \as Cut;
+\import distributions.Euclidean[n := n] \as Distribution;
+\import Distribution.Pullback[U := U, V := V, e := change] \as Pull;
+\import change_of_variables.Euclidean[n := n].Jacobian[U := V, V := U, f := change.backward] \as Jacobian;
+\import euclidean_sobolev.Euclidean[n := n].Coordinates[U := U, V := V, e := change] \as Transfer;
+\import calculus.Maps[n := n, m := n].Composition[U := U, V := V, f := change.forward] \as Composition;
+\import Open.Restriction[] \as Restriction;
+\import functional_analysis.Support[A := Point] \as EuclideanSupport;
+\import RealOrder.Completeness[] \as RealComplete;
+\import change_of_variables.Euclidean[n := n].Compact[] \as IntegrableCompact;
+\import Integral.Absolute[] \as Integrals;
+\import lp_spaces.Euclidean[n := n].Compact[p := lp_spaces.Powers[].one] \as Compact;
+\import R.Estimates[] \as RealEstimates;
+\definition density: Distribution.TestOn V := Pull.test Cut.cutoff;
+\definition Bounds: \Set := \Cast[Scaling.NonnegativeScalar] ({ b: Scaling.NonnegativeScalar \where
+  \forall (x: Point) -> RealOrder.Le (Product.abs (density x)) b });
+\definition boundsExist: \exists Bounds := Compact.absoluteBound density
+  (Compact.smoothContinuous density (Euclidean.smoothCompactLaws density).smooth) (Euclidean.smoothCompactLaws density).compact;
+\definition input[h: Euclidean.SmoothCompact]: Smooth.SmoothFunction V :=
+  \into[Open.ScalarFunction V](Restriction.function V h, Smooth.SmoothFunction V) \by {
+    Restriction.localSmooth V Open.whole (\fun (x: Point)(inside: _) => \refl(x))
+      (Restriction.function Open.whole h) (Euclidean.smoothCompactLaws h).smooth
+  };
+\definition product[h: Euclidean.SmoothCompact]: Distribution.TestOn U := Transfer.times Cut.cutoff (Composition.function (input h));
+\definition productInside[h: Euclidean.SmoothCompact][x: Open.Carrier U]: product h x = R.mul (c.value x) (h (forward x)) :=
+  Transfer.LocalProduct[a := Cut.cutoff, h := Composition.function (input h)].inside x;
+\definition productOutside[h: Euclidean.SmoothCompact][x: Point][away: Logic.Not (PointSets.Member U.points x)]: product h x = R.zero :=
+  EuclideanSupport.zeroOutsideSupport Ambient.topology (product h) x
+    (\fun (present: _) => away (Distribution.testWithin U (product h) x present));
+\definition productNonnegative[h: Euclidean.SmoothCompact][nonnegative: \forall (x: Point) -> RealOrder.Le R.zero (h x)][x: Point]:
+  RealOrder.Le R.zero (product h x) :=
+  Logic.orElim (PointSets.Member U.points x) (Logic.Not (PointSets.Member U.points x))
+    (RealOrder.Le R.zero (product h x)) (Classical.excludedMiddle (PointSets.Member U.points x))
+    (\fun (member: PointSets.Member U.points x) => \block {
+      \let z: Open.Carrier U := \into[Point](x, U.points) \by { member } \then
+      \return RealOrder.leReplaceRight _ _ _ (sym!{R.Real} _ _ (productInside h z))
+        (Laws.fieldMulNonnegative _ _ (c.lower z) (nonnegative (forward z)))
+    })
+    (\fun (absent: _) => RealOrder.leReplaceRight _ _ _ (sym!{R.Real} _ _ (productOutside h x absent)) (RealOrder.leRefl R.zero));
+\definition transported[h: Euclidean.SmoothCompact][x: Point]: Pull.test (product h) x = R.mul (density x) (h x) :=
+  Logic.orElim (PointSets.Member V.points x) (Logic.Not (PointSets.Member V.points x))
+    (Pull.test (product h) x = R.mul (density x) (h x)) (Classical.excludedMiddle (PointSets.Member V.points x))
+    (\fun (member: PointSets.Member V.points x) => \block {
+      \let y: Open.Carrier V := \into[Point](x, V.points) \by { member } \then
+      \let z: Open.Carrier U := Maps.apply V U change.backward y \then
+      \return eq_reason_in!{R.Real _
+        "=" _ "by" { Pull.inside (product h) y }
+        "=" _ "by" { congr!{R.Real R.Real} (R.mul (Jacobian.absolute y)) _ _ (productInside h z) }
+        "=" _ "by" { congr!{{Open.Carrier V} R.Real} (\fun (v: Open.Carrier V) => R.mul (Jacobian.absolute y) (R.mul (c.value z) (h v)))
+          _ _ (change.rightInverse y) }
+        "=" _ "by" { sym!{R.Real} _ _ (Laws.fieldMulAssoc (Jacobian.absolute y) (c.value z) (h x)) }
+        "=" _ "by" { congr!{R.Real R.Real} (\fun (d: R.Real) => R.mul d (h x)) _ _ (sym!{R.Real} _ _ (Pull.inside Cut.cutoff y)) }
+      }
+    })
+    (\fun (absent: _) => eq_reason_in!{R.Real _
+      "=" _ "by" { Pull.outside (product h) x absent }
+      "=" _ "by" { sym!{R.Real} _ _ (Laws.fieldMulZeroLeft (h x)) }
+      "=" _ "by" { congr!{R.Real R.Real} (\fun (d: R.Real) => R.mul d (h x)) _ _ (sym!{R.Real} _ _ (Pull.outside Cut.cutoff x absent)) }
+    });
+\definition changeOfVariables[h: Euclidean.SmoothCompact]:
+  Integral.integral (IntegrableCompact.representative (Pull.test (product h))) = Integral.integral (IntegrableCompact.representative (product h)) :=
+  change_of_variables.Change[].theorem n V U Backward.inverse (product h) (Distribution.testWithin U (product h));
+\module OnOpen(O: Finite.FiniteMeasurableSet, opened: PointSets.IsOpenIn Ambient.topology O, b: Bounds);
+\definition smallPreimage[S: \Pow Point][zero: Volume.outer S = Measure.zero][b: Bounds][epsilon: R.Real]
+  [positive: RealOrder.Lt R.zero epsilon]: RealComplete.UpperBound (Volume.outer (preimage S)) epsilon := \block {
+  \let q: R.Real := R.add b R.one \then
+  \let qp: RealOrder.Lt R.zero q := RealOrder.ltLeTrans R.zero R.one q Product.onePositive
+    (R.Distance[].leAddRightOfNonnegative b R.one (Scaling.nonnegative b)) \then
+  \let delta: R.Real := Product.radius q epsilon \then
+  \let dp: RealOrder.Lt R.zero delta := Product.radiusPositive q epsilon qp positive \then
+  \let outside: Logic.Not (Measure.below (Volume.outer S) R.zero) := \fun (inCut: Measure.below (Volume.outer S) R.zero) =>
+    RealOrder.ltIrrefl R.zero (\idelim Volume.outer S = Measure.zero \with v: Measure.Value => Measure.below v R.zero \by {
+      base: inCut, equality: zero
+    }) \then
+  \takefrom O: \Cast[\Pow Point] ({ O: \Pow Point \where Envelope.Envelope S (R.add R.zero delta) O })
+    \by Envelope.outerApproximation S R.zero delta outside dp \then
+  \let data: Envelope.Envelope S (R.add R.zero delta) O := \bysub(\Pow Point, { O: \Pow Point \where Envelope.Envelope S (R.add R.zero delta) O }, O) \then
+  \let upper: RealComplete.UpperBound (Volume.outer O) delta := \fun (r: R.Real)(member: Measure.below (Volume.outer O) r) =>
+    RealOrder.leReplaceRight r (R.add R.zero delta) delta (Laws.addZeroLeft delta) (data.right.right r member) \then
+  \let domain: Finite.FiniteMeasurableSet := \into[\Pow Point](O, Finite.FiniteMeasurableSet) \by {
+    Finite.FiniteSet[O] {
+      measurable := Borel.openMeasurable O data.left,
+      bounded := Logic.existsIntro[R.Real, { d: R.Real \where RealComplete.UpperBound (Volume.outer O) d }] delta upper,
+    }
+  } \then
+  \let massBelow: RealOrder.Le (Finite.mass domain) delta := (Finite.massLaw domain).least delta upper \then
+  \let control: RealOrder.Le (R.mul b (Finite.mass domain)) (R.mul q delta) :=
+    RealOrder.leTrans _ (R.mul b delta) _
+      (RealEstimates.mulMonotone b _ _ (Scaling.nonnegative b) massBelow)
+      (RealOrder.leReplace _ _ _ _ (Laws.fieldMulComm delta b) (Laws.fieldMulComm delta q)
+        (RealEstimates.mulMonotone delta b q (Order.leOfLt _ _ dp) (RealAlgebra.leAddRight b R.one Laws.oneNonnegative))) \then
+  \return \fun (r: R.Real)(member: Measure.below (Volume.outer (preimage S)) r) =>
+    RealOrder.leTrans r (R.mul b (Finite.mass domain)) epsilon
+      (OnOpen[O := domain, opened := data.left, b := b].upper r
+        (Volume.monotone (preimage S) (preimage O) (preimageMono S O data.right.left) r member))
+      (Order.leOfLt _ _ (RealOrder.leLtTrans _ (R.mul q delta) epsilon control (Product.radiusSmall q epsilon qp positive)))
+};
+\definition null[S: \Pow Point][zero: Volume.outer S = Measure.zero]: Volume.outer (preimage S) = Measure.zero := \block {
+  \takefrom b: Bounds \by boundsExist \then
+  \let P: \Pow Point := preimage S \then
+  \return \axiom:setext(Volume.outer P, Measure.zero,
+    \fun (r: R.Real)(member: Measure.below (Volume.outer P) r) => Order.byContradiction (RealOrder.Lt r R.zero)
+      (\fun (notNegative: Logic.Not (RealOrder.Lt r R.zero)) => \block {
+        \takefrom t: \Cast[R.Real] ({ t: R.Real \where Logic.And[RealOrder.Lt r t, Measure.below (Volume.outer P) t] })
+          \by (Volume.outerNonnegative P).rounded r member \then
+        \let above: Logic.And[RealOrder.Lt r t, Measure.below (Volume.outer P) t] :=
+          \bysub(R.Real, { t: R.Real \where Logic.And[RealOrder.Lt r t, Measure.below (Volume.outer P) t] }, t) \then
+        \let tp: RealOrder.Lt R.zero t := RealOrder.leLtTrans R.zero r t (Order.leOfNotLtReverse R.zero r notNegative) above.left \then
+        \let h: R.Real := R.mul R.half t \then
+        \return RealOrder.ltNotLeReverse h t (RealEstimates.halfStrict t tp)
+          (smallPreimage S zero b h (RealEstimates.halfOfPositive t tp) t above.right)
+      }),
+    \fun (r: R.Real)(negative: RealOrder.Lt r R.zero) => (Volume.outerNonnegative P).negative r negative)
+};
