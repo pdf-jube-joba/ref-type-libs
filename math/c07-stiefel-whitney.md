@@ -128,7 +128,19 @@ two factors. It applies the zero-section map to the C04 product formula
 for canonical Thom classes. The right factor is pulled back along the
 identity when its base topology is presented by a separate equal value.
 
-The top Stiefel–Whitney comparison still needs Euler-class transport
-through the isomorphism between the pulled projector bundle and its
-ordered sum of lines on the finite flag model. That comparison will
-allow the split coefficient formula to descend by flag injectivity.
+`EulerIsomorphism.Over.Cohomology.Canonical.law` proves that the
+canonical mod-two Euler class is preserved by a bundle isomorphism.
+It pulls back the target squared norm, uses radial normalization for
+the two gauges, and restricts the resulting homeomorphism to the disk
+and sphere pairs. The induced cohomology isomorphisms transport the
+unique normalized generator on each fiber. The comparison preserves
+the zero section.
+
+`Real.Over.FlagModels.OnModel.EulerComparison.With.law` applies this
+comparison to the actual ordered line splitting. It identifies the
+pullback of the original Euler class with the canonical Euler class
+of the iterated direct sum of the flag lines, using the identity
+pullback between the equal base topologies. The top Stiefel–Whitney
+comparison still requires iterating the binary Euler product on that
+ordered sum, identifying the resulting product with the top split
+coefficient, and descending by flag injectivity.
