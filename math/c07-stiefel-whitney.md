@@ -100,12 +100,10 @@ orthogonality. The real projective calibration proves that the
 coordinate embeddings preserve the mod-two Euler classes of the lines.
 
 `BlockSplit.Over.With.Whitney.formula` proves the all-degree formula for
-two ordered split bundles. The common model, its injectivity, the
-block-sum splitting, and naturality of the three classes have also
-passed scoped checks.
+two ordered split bundles. The common model has the block-sum splitting
+and the naturality laws for the three classes.
 
-The common-model equality and `CommonFlags.Over.Whitney.formula` remain
-pending verification. Their proof uses split convolution on the common
+`CommonFlags.Over.Whitney.formula` uses split convolution on the common
 model, identifies both sides as pullbacks from the original base, and
 applies injectivity to obtain
 \[
