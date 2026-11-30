@@ -1,0 +1,73 @@
+\import Potentials.Patch[chart := p.chart, U := p.domain, included := p.included, convex := p.convex] \as Patch;
+\import Patch.Domain[] \as Region;
+\import Manifold.Chart[chart := p.chart] \as Chart;
+\import topological_algebra.Euclidean[].Dimension[n := m].Topology[] \as EuclideanTopology;
+\import calculus.Real[].Multivariable[n := m] \as Coordinates;
+\import \parent.Contracted[A := Patch.Coordinate, topology := Charts.imageTopology p.domain] \as ContractedPatch;
+\import singular_cohomology.Simplices[A := Patch.Coordinate, source := Charts.imageTopology p.domain] \as LocalSimplices;
+\import singular_cohomology.Maps[A := Patch.Coordinate, B := M.Point, source := Charts.imageTopology p.domain, target := M.space] \as Push;
+\import singular_cohomology.Zero[A := Patch.Coordinate, source := Charts.imageTopology p.domain] \as LocalPoints;
+\import singular_cohomology.Chains[A := Patch.Coordinate, source := Charts.imageTopology p.domain] \as Local;
+\import Modules.Laws[V := Local.Carrier One.dimension, space := Local.space One.dimension] \as LocalValues;
+\import algebra.Group[].Of[Carrier := Local.Carrier One.dimension, group := LocalValues.additive] \as LocalGroup;
+\import boundary_manifolds.Refinement[A := Coordinates.Point] \as Refine;
+\definition Covered[tau: OrdinaryEdge]: \Prop :=
+  \forall (t: Barycentric.Carrier One.dimension) -> Space.Member Region.points (tau t);
+\import topology.Continuity[A := Patch.Coordinate, B := Coordinates.Point].Corestriction[S := p.domain.points] \as IncludeCoordinates;
+\import topology.Continuity[A := Patch.Coordinate, B := Coordinates.Point].Corestriction[S := p.chart.image.points] \as ChartCoordinates;
+\import topology.Composition[A := Patch.Coordinate, B := TargetOpen.Carrier p.chart.image, C := M.Point] \as Parametrize;
+\definition pointContinuous: Push.Continuous Patch.point :=
+  Parametrize.composeContinuous (Charts.imageTopology p.domain) (Charts.imageTopology p.chart.image) M.space Patch.toChart
+    Chart.intoManifold (ChartCoordinates.corestrictContinuous (Charts.imageTopology p.domain) EuclideanTopology.topology Patch.toChart
+      (IncludeCoordinates.inclusionContinuous EuclideanTopology.topology)) Chart.continuous;
+\import algebraic_topology.Cylinder[A := Patch.Coordinate] \as Cylinder;
+\import algebraic_topology.Interval[] \as Interval;
+\import metric_spaces.RealFunctions[A := Cylinder.Carrier] \as Functions;
+\import Functions.Product[] \as Product;
+\import Interval.Convex[].Functions[A := Cylinder.Carrier] \as Time;
+\import topology.Topology[Carrier := Coordinates.Point] \as Ambient;
+\definition prismSpace: topology.Topology[Carrier := Cylinder.Carrier].Topology := Cylinder.topology (Charts.imageTopology p.domain);
+\definition time[q: Cylinder.Carrier]: Real.Real := Cylinder.time q;
+\definition timeContinuous: Functions.Continuous prismSpace time :=
+  Time.scalarContinuous prismSpace Cylinder.time (Cylinder.timeContinuous (Charts.imageTopology p.domain));
+\import topology.Composition[A := Patch.Coordinate, B := Coordinates.Point, C := Real.Real] \as ScalarOnPatch;
+\import topology.Composition[A := Cylinder.Carrier, B := Patch.Coordinate, C := Real.Real] \as ScalarOnPrism;
+\definition coordinateOnPrism[i: Fin.Fin m]: Functions.Continuous prismSpace (\fun (q: Cylinder.Carrier) => Cylinder.point q i) :=
+  ScalarOnPrism.composeContinuous prismSpace (Charts.imageTopology p.domain) RealLine.topology Cylinder.point
+    (\fun (x: Patch.Coordinate) => x i) (Cylinder.pointContinuous (Charts.imageTopology p.domain))
+    (ScalarOnPatch.composeContinuous (Charts.imageTopology p.domain) EuclideanTopology.topology RealLine.topology
+      (\fun (x: Patch.Coordinate) => (x \of Coordinates.Point)) (\fun (x: Coordinates.Point) => x i)
+      (IncludeCoordinates.inclusionContinuous EuclideanTopology.topology) (EuclideanTopology.coordinateContinuous i));
+\definition family[q: Cylinder.Carrier]: Patch.Coordinate :=
+  Patch.segment (Cylinder.point q) p.base (time q)
+    (Interval.bounds (Cylinder.time q)).left (Interval.bounds (Cylinder.time q)).right;
+\import topological_algebra.Coordinates[K := Real.Real, I := Fin.Fin m].Universal[A := Cylinder.Carrier] \as CoordinateMaps;
+\import topology.Continuity[A := Cylinder.Carrier, B := Coordinates.Point].Corestriction[S := p.domain.points] \as IntoPatch;
+\import algebraic_topology.Homotopy[A := Patch.Coordinate, B := Patch.Coordinate] \as Homotopy;
+\definition identity[x: Patch.Coordinate]: Patch.Coordinate := x;
+\definition constant[x: Patch.Coordinate]: Patch.Coordinate := p.base;
+\definition homotopy: Homotopy.Homotopy[Charts.imageTopology p.domain, Charts.imageTopology p.domain, identity, constant] :=
+  \into[Homotopy.Family](family, Homotopy.Homotopy[Charts.imageTopology p.domain, Charts.imageTopology p.domain, identity, constant]) \by {
+    Homotopy.Laws[Charts.imageTopology p.domain, Charts.imageTopology p.domain, identity, constant, family] {
+      continuous := IntoPatch.corestrictContinuous prismSpace EuclideanTopology.topology family
+        (\fun (U: \Pow Coordinates.Point)(open: Ambient.IsOpenIn EuclideanTopology.topology U) =>
+          (CoordinateMaps.continuous prismSpace RealLine.topology (\fun (q: Cylinder.Carrier) => (family q \of Coordinates.Point))
+            (\fun (i: Fin.Fin m) =>
+              Functions.sumContinuous prismSpace _ _ (coordinateOnPrism i)
+                (Product.continuous prismSpace time _ timeContinuous
+                  (Functions.subContinuous prismSpace _ _
+                    (Functions.constantContinuous prismSpace (p.base i)) (coordinateOnPrism i))))) U
+            (EuclideanTopology.metricOpen U open)),
+      start := \fun (x: Patch.Coordinate) => Refine.equality p.domain.points
+        (family (Cylinder.at Interval.start x)) x (Potentials.blendStart x p.base),
+      end := \fun (x: Patch.Coordinate) => Refine.equality p.domain.points
+        (family (Cylinder.at Interval.end x)) p.base (Potentials.blendEnd x p.base),
+    }
+  };
+\import algebraic_topology.Contraction[A := Patch.Coordinate, source := Charts.imageTopology p.domain] \as Contraction;
+\import Complexes.Positive[C := Local.complex, n := zero] \as LocalHomology;
+\definition contraction: Contraction.Data :=
+  Contraction.Data { centre := p.base, homotopy := homotopy };
+\import ContractedPatch.At[contraction := contraction] \as Fill;
+\module Lift(tau: OrdinaryEdge, covered: Covered tau);
+\module OnEdge(tau: OrdinaryEdge, covered: Covered tau);
