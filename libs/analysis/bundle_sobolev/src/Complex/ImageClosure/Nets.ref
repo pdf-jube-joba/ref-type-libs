@@ -1,0 +1,50 @@
+\import metric_spaces.MetricSpace[Carrier := V].Compactness[].TotalBounded[metric := NormMetric.metric] \as AmbientNets;
+\import metric_spaces.MetricSpace[Carrier := Point].Compactness[].TotalBounded[metric := metric] \as LocalNets;
+\import topology.Maps[A := Point, B := V] \as Maps;
+\import std.Set[].FiniteSubset[A := V] \as Centres;
+\import Centres.Selection[B := Point] \as Select;
+\import std.Set[].FiniteSubset[A := Point] \as LocalCentres;
+
+\definition Bounded[S: \Pow Point]: \Prop := LocalNets.TotallyBounded S;
+\definition inclusion[x: Point]: V := x;
+\definition NearCentre[d: R.Real][c: V][x: Point]: \Prop :=
+  RealOrder.Lt (distance c (inclusion x)) d;
+\definition Usable[d: R.Real]: \Pow V := { c: V \where \exists (x: Point \where NearCentre d c x) };
+\definition closeThrough[c: V][x,y: Point][epsilon: R.Real]:
+  NearCentre (R.mul R.half epsilon) c x -> NearCentre (R.mul R.half epsilon) c y ->
+  RealOrder.Lt (metric.distance x y) epsilon :=
+  \fun (nearX: _)(nearY: _) => RealOrder.leLtTrans _ _ _
+    (NormMetric.metric.triangle (inclusion x) c (inclusion y))
+    (RealOrder.ltReplaceRight _ _ _ (Estimates.halfTwice epsilon)
+      (Estimates.addLt _ _ _ _
+        (RealOrder.ltReplaceLeft _ _ _ (NormMetric.metric.symmetric c (inclusion x)) nearX) nearY));
+\definition reflect[S: \Pow Point][bounded: AmbientNets.TotallyBounded (Maps.Image inclusion S)]:
+  LocalNets.TotallyBounded S := \block {
+  \fun (epsilon: R.Real)(positive: _) \then
+  \let delta: R.Real := R.mul R.half epsilon \then
+  \takefrom F: \Cast[Centres.FiniteSubset]
+    ({ F: Centres.FiniteSubset \where AmbientNets.Net[Maps.Image inclusion S, delta, F] })
+    \by bounded delta (Estimates.halfOfPositive epsilon positive) \then
+  \let net: AmbientNets.Net[Maps.Image inclusion S, delta, F] :=
+    \bysub(Centres.FiniteSubset, { F: Centres.FiniteSubset \where AmbientNets.Net[Maps.Image inclusion S, delta, F] }, F) \then
+  \let filtered: Centres.FiniteSubset := Centres.filter F (Usable delta) \then
+  \takefrom picked: Select.Selection[NearCentre delta, filtered] \by
+    Select.existsSelection (NearCentre delta) filtered (\fun (c: V)(member: Centres.Member filtered c) => member.right) \then
+  \return Logic.existsIntro[LocalCentres.FiniteSubset, { G: LocalCentres.FiniteSubset \where LocalNets.Net[S, epsilon, G] }]
+    picked.finite (LocalNets.Net[S, epsilon, picked.finite] {
+      covers := \block {
+        \fun (x: Point)(member: \In[Point] S x) \then
+        \takefrom c: \Cast[V] ({ c: V \where Logic.And[Centres.Member F c, NearCentre delta c x] })
+          \by net.covers (inclusion x) (Maps.imageMember inclusion S x member) \then
+        \let witness: Logic.And[Centres.Member F c, NearCentre delta c x] :=
+          \bysub(V, { c: V \where Logic.And[Centres.Member F c, NearCentre delta c x] }, c) \then
+        \let inFiltered: Centres.Member filtered c := Logic.And[_, _]::# witness.left
+          (Logic.existsIntro[Point, { z: Point \where NearCentre delta c z }] x witness.right) \then
+        \return Select.coversElim (NearCentre delta) filtered picked c
+          (\exists (z: Point \where Logic.And[LocalCentres.Member picked.finite z, RealOrder.Lt (metric.distance z x) epsilon]))
+          (\fun (z: Point)(inNet: _)(close: _) => Logic.existsIntro[Point,
+            { z: Point \where Logic.And[LocalCentres.Member picked.finite z, RealOrder.Lt (metric.distance z x) epsilon] }]
+            z (Logic.And[_, _]::# inNet (closeThrough c z x epsilon close witness.right))) inFiltered
+      },
+    })
+};
