@@ -1,0 +1,67 @@
+\import metric_spaces.MetricSpace[Carrier := V].Compactness[].TotalBounded[metric := baseMetric] \as CoordinateNets;
+\import metric_spaces.MetricSpace[Carrier := Point].Compactness[].TotalBounded[metric := metric] \as ProductNets;
+\import std.Set[].FiniteSubset[A := V] \as Centres;
+\import \root.Complex[n := n, r := r].FiniteChoices[A := V] \as Choices;
+
+\definition Bounded[S: \Pow Point]: \Prop := ProductNets.TotallyBounded S;
+\definition subset[S,T: \Pow Point][included: topology.Topology[Carrier := Point].Subset S T]:
+  Bounded T -> Bounded S := ProductNets.subset S T included;
+\definition product[cells: Fin.Fin m -> \Pow V]: \Pow Point :=
+  { x: Point \where \forall (i: Fin.Fin m) -> \In[V] (cells i) (x i) };
+\definition coefficient: R.Real := R.add count R.one;
+\definition coefficientPositive: RealOrder.Lt R.zero coefficient :=
+  RealOrder.ltLeTrans _ _ _ Product.onePositive (R.Distance[].leAddRightOfNonnegative count R.one countNonnegative);
+\definition jointNear[x,y: Point][epsilon: R.Real][positive: RealOrder.Lt R.zero epsilon]
+  [near: \forall (i: Fin.Fin m) -> RealOrder.Lt (baseMetric.distance (x i) (y i)) (Product.radius coefficient epsilon)]:
+  RealOrder.Lt (metric.distance x y) epsilon := \block {
+  \let delta: R.Real := Product.radius coefficient epsilon \then
+  \let w: Point := Normed.sub x y \then
+  \let dp: RealOrder.Lt R.zero delta := Product.radiusPositive coefficient epsilon coefficientPositive positive \then
+  \let summed: RealOrder.Le (sumLength w) (R.mul delta count) :=
+    RealOrder.leReplaceRight _ _ _
+      (trans!{R.Real} _ _ _
+        (sym!{R.Real} _ _ (Sums.congruent m (\fun (_: Fin.Fin m) => R.mul delta R.one) (\fun (_: Fin.Fin m) => delta)
+          (\fun (_: Fin.Fin m) => RealAlgebra.mulOneRight delta)))
+        (Sums.scalar m delta (\fun (_: Fin.Fin m) => R.one)))
+      (Sums.comparison m (coordinateLength w) (\fun (_: Fin.Fin m) => delta)
+        (\fun (i: Fin.Fin m) => Order.leOfLt _ _ (near i))) \then
+  \return RealOrder.leLtTrans _ (R.mul coefficient delta) _
+    (RealOrder.leTrans _ (sumLength w) _ (sumBound w)
+      (RealOrder.leTrans _ (R.mul delta count) _ summed
+        (RealOrder.leReplaceRight _ _ _ (Laws.fieldMulComm delta coefficient)
+          (Estimates.mulMonotone delta _ _ (Order.leOfLt _ _ dp) (RealAlgebra.leAddRight count R.one Laws.oneNonnegative)))))
+    (Product.radiusSmall coefficient epsilon coefficientPositive positive)
+};
+\definition Net[cell: \Pow V][delta: R.Real]: \Set :=
+  \Cast[Centres.FiniteSubset] ({ F: Centres.FiniteSubset \where CoordinateNets.Net[cell, delta, F] });
+\definition chosen[centre: Centres.FiniteSubset][x: V][delta: R.Real]: \Set :=
+  \Cast[V] ({ y: V \where Logic.And[Centres.Member centre y, RealOrder.Lt (baseMetric.distance y x) delta] });
+\definition total[cells: Fin.Fin m -> \Pow V][bounded: \forall (i: Fin.Fin m) -> CoordinateNets.TotallyBounded (cells i)]:
+  ProductNets.TotallyBounded (product cells) := \block {
+  \fun (epsilon: R.Real)(positive: _) \then
+  \let delta: R.Real := Product.radius coefficient epsilon \then
+  \let dp: RealOrder.Lt R.zero delta := Product.radiusPositive coefficient epsilon coefficientPositive positive \then
+  \takefrom c: \forall (i: Fin.Fin m) -> Net (cells i) delta \by
+    \axiom:classicalIndefiniteChoice(Fin.Fin m, (\fun (i: Fin.Fin m) => Net (cells i) delta),
+      (\fun (i: Fin.Fin m) => bounded i delta dp)) \then
+  \let entries: Fin.Fin m -> Centres.FiniteSubset := \fun (i: Fin.Fin m) => c i \then
+  \let collection: Choices.Collection[m, entries] := Choices.collect m entries \then
+  \return Logic.existsIntro[std.Set[].FiniteSubset[A := Point].FiniteSubset,
+    { F: std.Set[].FiniteSubset[A := Point].FiniteSubset \where ProductNets.Net[product cells, epsilon, F] }]
+    collection.finite (ProductNets.Net[product cells, epsilon, collection.finite] {
+      covers := \block {
+        \fun (x: Point)(within: \In[Point] (product cells) x) \then
+        \takefrom y: \forall (i: Fin.Fin m) -> chosen (entries i) (x i) delta \by
+          \axiom:classicalIndefiniteChoice(Fin.Fin m, (\fun (i: Fin.Fin m) => chosen (entries i) (x i) delta),
+            (\fun (i: Fin.Fin m) =>
+              (\bysub(Centres.FiniteSubset, { F: Centres.FiniteSubset \where CoordinateNets.Net[cells i, delta, F] }, c i)).covers (x i) (within i))) \then
+        \let z: Point := \fun (i: Fin.Fin m) => y i \then
+        \let verified: \forall (i: Fin.Fin m) -> Logic.And[Centres.Member (entries i) (z i), RealOrder.Lt (baseMetric.distance (z i) (x i)) delta] :=
+          \fun (i: Fin.Fin m) => \bysub(V, chosen (entries i) (x i) delta, y i) \then
+        \return Logic.existsIntro[Point, { w: Point \where Logic.And[std.Set[].FiniteSubset[A := Point].Member collection.finite w,
+          RealOrder.Lt (metric.distance w x) epsilon] }] z
+          (Logic.And[_, _]::# (collection.covers z (\fun (i: Fin.Fin m) => (verified i).left))
+            (jointNear z x epsilon positive (\fun (i: Fin.Fin m) => (verified i).right)))
+      },
+    })
+};

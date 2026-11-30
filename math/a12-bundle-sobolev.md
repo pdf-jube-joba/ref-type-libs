@@ -40,4 +40,8 @@ The [comparison of the integer-order completions](../libs/analysis/bundle_sobole
 
 The [compatibility with degree zero](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/GlobalComparison/Sobolev/CompareCompletions/Equivalent/Compatibility.ref) shows that these comparisons commute with the canonical maps into the degree-zero completions. For smooth sections both routes give the same canonical inclusion. Since both routes preserve limits, this equality extends to every element of the completions.
 
-Identification with an independently defined measurable or weak-derivative space of sections, comparison with a separately specified bundle metric, and compactness remain open.
+For every positive integer \(k\), the [canonical map from the Sobolev completion into the degree-zero completion](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/Sobolev/Rellich.ref) is compact. The localized physical coordinates of smooth sections are fixed by multiplication by the indicator of the corresponding compact coordinate support. The mask is a bounded \(L^2\) operator, so this condition persists along smooth approximations of completion elements. The Euclidean compact-support Rellich theorem gives relative compactness of each coordinate image of a Sobolev ball. Finite coordinate nets give a net in the Hilbert product, and the net transfers to the complete degree-zero subspace.
+
+The [subsequence theorem](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Global/Completion/Sobolev/Rellich/Ball/Sequences.ref) applies to every uniformly Sobolev-bounded sequence in the completion. It extracts one subsequence in the ambient finite product and uses the sequential closedness of the degree-zero image closure to lift its limit to the degree-zero completion.
+
+Identification with an independently defined measurable or weak-derivative space of sections and comparison with a separately specified bundle metric remain open.
