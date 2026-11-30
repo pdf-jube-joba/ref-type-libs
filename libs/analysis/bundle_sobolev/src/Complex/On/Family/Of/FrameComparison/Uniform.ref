@@ -1,86 +1,19 @@
-\import std.Data[].Nat[] \as N;
-\import R.FiniteSums[] \as Sums;
-\import R.Estimates[] \as Estimates;
-\import Estimates.Product[] \as Product;
-\import R.Distance[] \as Distance;
-\import PointSets.Subspace[S := Left.coordinateSupport] \as Region;
-\import topology.Topology[Carrier := Region.CarrierSet] \as RegionSets;
-\import topology.Maps[A := Region.CarrierSet, B := R.Real] \as Maps;
-\import topology.Compactness[A := Region.CarrierSet, B := R.Real] \as CompactImage;
-\import topology.Continuity[A := Region.CarrierSet, B := Point] \as RegionInclusion;
-\import Open.Topology[].Of[U := Transition.domain] \as LocalTopology;
-\import LocalTopology.Continuity[] \as Continuous;
-\import metric_spaces.RealLine[] \as Line;
-\import Line.CompactExtrema[] \as Extrema;
-\import RealOrder.Completeness[] \as RealBounds;
-
+\import Matrices.SmoothOn[U := Transition.domain, A := A, smooth := smooth] \as Matrix;
 \definition D: Open.OpenSet := Transition.domain;
-\definition smoothSum: \forall (m: N.Nat^)(f: Fin.Fin m -> Open.ScalarFunction D) ->
-  (\forall (a: Fin.Fin m) -> Smooth.SmoothOn D (f a)) ->
-  Smooth.SmoothOn D (\fun (x: Open.Carrier D) => Sums.sum m (\fun (a: Fin.Fin m) => f a x)) :=
-  \induction (m: N.Nat^) \return \forall (f: Fin.Fin m -> Open.ScalarFunction D) ->
-    (\forall (a: Fin.Fin m) -> Smooth.SmoothOn D (f a)) ->
-    Smooth.SmoothOn D (\fun (x: Open.Carrier D) => Sums.sum m (\fun (a: Fin.Fin m) => f a x)) \with {
-      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Open.ScalarFunction D)(regular: _) => SmoothOperations.constantSmooth D R.zero
-      | succ: \fun (m: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ m) -> Open.ScalarFunction D)(regular: _) =>
-        SmoothOperations.addSmooth D (f (Fin.zero m))
-          (\fun (x: Open.Carrier D) => Sums.sum m (\fun (a: Fin.Fin m) => f (Fin.succ m a) x))
-          (regular (Fin.zero m)) (previous (\fun (a: Fin.Fin m) => f (Fin.succ m a)) (\fun (a: Fin.Fin m) => regular (Fin.succ m a)))
-    };
-\definition entryEnergy[a,b: Fin.Fin r][x: Open.Carrier D]: R.Real := Op.normSq (Matrices.entry (A x) a b);
-\definition entrySmooth[a,b: Fin.Fin r]: Smooth.SmoothOn D (entryEnergy a b) := \block {
-  \let real: Open.ScalarFunction D := \fun (x: Open.Carrier D) => C.re (Matrices.entry (A x) a b) \then
-  \let imaginary: Open.ScalarFunction D := \fun (x: Open.Carrier D) => C.im (Matrices.entry (A x) a b) \then
-  \let regular: smooth_bundles.ComplexCalculus[n := n].On[U := D].Smooth
-    (\fun (x: Open.Carrier D) => Matrices.entry (A x) a b) := smooth (Matrices.basis b) a \then
-  \return SmoothOperations.addSmooth D (\fun (x: Open.Carrier D) => R.mul (real x) (real x))
-    (\fun (x: Open.Carrier D) => R.mul (imaginary x) (imaginary x))
-    (SmoothOperations.mulSmooth D real real regular.real regular.real)
-    (SmoothOperations.mulSmooth D imaginary imaginary regular.imaginary regular.imaginary)
-};
-\definition squaredMatrix[x: Open.Carrier D]: R.Real := Matrices.matrixSquared (A x);
-\definition matrixSmooth: Smooth.SmoothOn D squaredMatrix :=
-  smoothSum r (\fun (a: Fin.Fin r)(x: Open.Carrier D) => Matrices.rowSquared (A x) a)
-    (\fun (a: Fin.Fin r) => smoothSum r (entryEnergy a) (entrySmooth a));
-
-\definition overlapPoint[x: Region.CarrierSet]: Open.Carrier D :=
-  Transition.overlap (\into[Point](x, Left.U.points) \by { Left.coordinateWithin x (\bysub(Point, Left.coordinateSupport, x)) });
-\definition overlapContinuous:
-  topology.Continuity[A := Region.CarrierSet, B := Open.Carrier D].Continuous
-    (Region.topology Ambient.topology) LocalTopology.topology overlapPoint :=
-  RegionInclusion.Corestriction[S := D.points].corestrictContinuous (Region.topology Ambient.topology) Ambient.topology
-    overlapPoint (RegionInclusion.Corestriction[S := Left.coordinateSupport].inclusionContinuous Ambient.topology);
-\definition onSupport[x: Region.CarrierSet]: R.Real := squaredMatrix (overlapPoint x);
-\definition image: \Pow R.Real := Maps.Image onSupport RegionSets.Whole;
-\definition imageCompact: topology.Topology[Carrier := R.Real].IsCompactIn Line.topology image :=
-  CompactImage.continuousImage (Region.topology Ambient.topology) Line.topology onSupport
-    (topology.Composition[A := Region.CarrierSet, B := Open.Carrier D, C := R.Real].composeContinuous
-      (Region.topology Ambient.topology) LocalTopology.topology Line.topology overlapPoint squaredMatrix overlapContinuous
-      (Continuous.topological squaredMatrix (Smooth.Properties[].continuous D squaredMatrix matrixSmooth)))
-    RegionSets.Whole (Region.Properties[].compact Ambient.topology Left.coordinateCompact);
-
+\definition within[x: Point][member: PointSets.Member Left.coordinateSupport x]: PointSets.Member D.points x :=
+  \bysub(Point, D.points, Transition.overlap (\into[Point](x, Left.U.points) \by { Left.coordinateWithin x member }));
+\import Matrix.OnCompact[K := Left.coordinateSupport, compact := Left.coordinateCompact, within := within] \as Bounds;
 \structure Bound[c: R.Real]: \Prop := {
   positive: RealOrder.Lt R.zero c,
   estimate: \forall (x: Open.Carrier Left.U) -> PointSets.Member Left.coordinateSupport x -> \forall (v: Vectors.Vector) ->
     RealOrder.Le (Matrices.vectorSquared ((A (Transition.overlap x)).apply v)) (R.mul c (Matrices.vectorSquared v)),
 };
 \definition existsBound: \exists (c: R.Real \where Bound[c]) := \block {
-  \takefrom b: \Cast[R.Real] ({ b: R.Real \where RealBounds.UpperBound image b }) \by Extrema.compactBounded image imageCompact \then
-  \let upper: RealBounds.UpperBound image b := \bysub(R.Real, { b: R.Real \where RealBounds.UpperBound image b }, b) \then
-  \let limit: R.Real := Distance.max b R.zero \then
-  \let c: R.Real := Distance.max (Matrices.factor limit) R.one \then
+  \takefrom c: \Cast[R.Real] ({ c: R.Real \where Bounds.Bound[c] }) \by Bounds.existsBound \then
+  \let bound: Bounds.Bound[c] := \bysub(R.Real, { c: R.Real \where Bounds.Bound[c] }, c) \then
   \return Logic.existsIntro[R.Real, { c: R.Real \where Bound[c] }] c (Bound[c] {
-    positive := RealOrder.ltLeTrans _ _ _ Product.onePositive (Distance.maxRight (Matrices.factor limit) R.one),
-    estimate := \fun (x: Open.Carrier Left.U)(member: PointSets.Member Left.coordinateSupport x)(v: Vectors.Vector) => \block {
-      \let f: Region.CarrierSet := \into[Point](x, Left.coordinateSupport) \by { member } \then
-      \let below: RealOrder.Le (squaredMatrix (Transition.overlap x)) limit :=
-        RealOrder.leTrans _ b _ (upper _ (Maps.imageMember onSupport RegionSets.Whole f (\refl(f)))) (Distance.maxLeft b R.zero) \then
-      \return RealOrder.leTrans _ (R.mul (Matrices.factor limit) (Matrices.vectorSquared v)) _
-        (Matrices.matrixBound (A (Transition.overlap x)) v limit (Distance.maxRight b R.zero) below)
-        (RealOrder.leReplace _ _ _ _ (Laws.fieldMulComm (Matrices.vectorSquared v) (Matrices.factor limit))
-          (Laws.fieldMulComm (Matrices.vectorSquared v) c)
-          (Estimates.mulMonotone (Matrices.vectorSquared v) _ _ (Matrices.vectorNonnegative v)
-            (Distance.maxLeft (Matrices.factor limit) R.one)))
-    },
+    positive := bound.positive,
+    estimate := \fun (x: Open.Carrier Left.U)(member: PointSets.Member Left.coordinateSupport x)(v: Vectors.Vector) =>
+      bound.estimate (Transition.overlap x) member v,
   })
 };
