@@ -1,0 +1,69 @@
+\import SmoothMaps.Coordinates[f := f, left := p.chart, right := right] \as Coordinates;
+\import PullOne.Coordinates[chart := p.chart].Patch[right := right] \as Patch;
+\import PullOne.Local[chart := p.chart, right := right] \as Local;
+\import calculus.Maps[n := one, m := n] \as EdgeMaps;
+\import EdgeMaps.Preimage[U := p.domain, W := p.chart.image, V := Coordinates.domain, f := p.map] \as Preimage;
+\definition overlap[t: Barycentric.Carrier one]: AxisSets.Member Preimage.domain.points (SourceEdges.parameter p.domain p.within t) :=
+  Preimage.intro (SourceEdges.parameter p.domain p.within t)
+    (Coordinates.intro (p.map.apply (SourceEdges.parameter p.domain p.within t))
+      (\idelim tau t = (SourceCharts.point p.chart (p.map.apply (SourceEdges.parameter p.domain p.within t)) \of M.Point)
+        \with x: M.Point => TargetCharts.Contains right (f.apply x) \by {
+          base: inside t, equality: sym!{M.Point} _ _ (p.agrees t)
+        }));
+\definition within[x: Axis.Point][given: AxisSets.Member Edge.points x]: AxisSets.Member Preimage.domain.points x :=
+  \block {
+    \let bounds: Logic.And[Edge.Nonnegative x, R.Le (Sums.sum one x) Real.one] := Edge.inequalities x given \then
+    \let t: Barycentric.Carrier one := Edge.lift x bounds.left bounds.right \then
+    \return \idelim Edge.project t = x \with y: Axis.Point => AxisSets.Member Preimage.domain.points y \by {
+      base: overlap t, equality: Edge.projectLift x bounds.left bounds.right
+    }
+  };
+\import EdgeMaps.Composition[U := Preimage.domain, V := Coordinates.domain, f := Preimage.map]
+  .After[l := m, W := right.image, g := Patch.coordinateMap] \as Transport;
+\definition agrees[t: Barycentric.Carrier one]:
+    (TargetCharts.point right (Transport.compose.apply (TargetEdges.parameter Preimage.domain within t)) \of N.Point) = image one tau t :=
+  trans!{N.Point} _ _ _ (Coordinates.returnsPoint (Preimage.map.apply (TargetEdges.parameter Preimage.domain within t)))
+    (congr!{M.Point N.Point} f.apply _ _ (p.agrees t));
+\definition presentation: TargetEdges.Presentation[image one tau] := TargetEdges.Presentation[image one tau] {
+  chart := right, domain := Preimage.domain, within := within, map := Transport.compose, agrees := agrees
+};
+\import Edge.On[U := p.domain, within := p.within] \as Original;
+\import Edge.On[U := Preimage.domain, within := within] \as Piece;
+\import Piece.Along[m := n, V := Coordinates.domain, sigma := Preimage.map] \as RestrictedIntegral;
+\import euclidean_forms.Euclidean[n := n].Restriction[U := Coordinates.domain, V := p.chart.image] \as Restrict;
+\import euclidean_forms.Euclidean[n := n].Pullback[m := m, U := Coordinates.domain, V := right.image, f := Patch.coordinateMap] \as ChartPull;
+\import euclidean_forms.Euclidean[n := one].Pullback[m := n, U := p.domain, V := p.chart.image, f := p.map] \as FirstPull;
+\import euclidean_forms.Euclidean[n := one].Pullback[m := n, U := Preimage.domain, V := Coordinates.domain, f := Preimage.map] \as RestrictedPull;
+\import euclidean_forms.Euclidean[n := one].Pullback[m := m, U := Preimage.domain, V := right.image, f := Transport.compose] \as TransportedPull;
+\import RestrictedPull.After[l := m, W := right.image, g := Patch.coordinateMap] \as PullComposition;
+\import euclidean_forms.Euclidean[n := n].On[U := Coordinates.domain] \as RestrictedForms;
+\import euclidean_forms.Euclidean[n := one].On[U := Preimage.domain] \as PieceForms;
+\import Edge.ExtensionIndependence[U := p.domain, V := Preimage.domain, inU := p.within, inV := within] \as Integrals;
+\import calculus.Vector[n := one, m := n] \as Vectors;
+\import calculus.Real[].Multivariable[n := n] \as SourceModel;
+\definition restricted[omega: TargetForms.Form one]: RestrictedForms.Form one :=
+  Restrict.apply one (\fun (a: SourceModel.Point)(member: \In[SourceModel.Point] Coordinates.domain.points a) =>
+    Coordinates.inLeftImage (\into[SourceModel.Point](a, Coordinates.domain.points) \by { member })) (PullOne.apply omega p.chart);
+\definition evaluation[omega: TargetForms.Form one][x: EdgeRegion.Carrier][arguments: One.Index -> Axis.Point]:
+    FirstPull.apply one (PullOne.apply omega p.chart) (Original.coordinate x) arguments =
+      RestrictedPull.apply one (restricted omega) (Piece.coordinate x) arguments :=
+  \block {
+    \let q: LineOpen.Carrier Preimage.domain := Piece.coordinate x \then
+    \return congr!{{Vectors.LinearMap} Real.Real}
+      (\fun (d: Vectors.LinearMap) => PullOne.apply omega p.chart (p.map.apply (Preimage.input q))
+        (\fun (i: One.Index) => d.apply (arguments i)))
+      (FirstPull.jacobian (Preimage.input q)) (RestrictedPull.jacobian q)
+      (sym!{{Vectors.LinearMap}} _ _ (Preimage.differential q))
+  };
+\definition law[omega: TargetForms.Form one]:
+    SourceEdges.integral (PullOne.apply omega) tau p = TargetEdges.integral omega (image one tau) presentation :=
+  eq_reason_in!{Real.Real _
+    "=" {RestrictedIntegral.cochain (restricted omega)} "by" {
+      Integrals.agrees (FirstPull.apply one (PullOne.apply omega p.chart)) (RestrictedPull.apply one (restricted omega)) (evaluation omega) }
+    "=" {RestrictedIntegral.cochain (ChartPull.apply one (omega right))} "by" {
+      congr!{{RestrictedForms.Form one} Real.Real} RestrictedIntegral.cochain _ _ (Local.law omega) }
+    "=" {Piece.integral (TransportedPull.apply one (omega right))} "by" {
+      congr!{{PieceForms.Form one} Real.Real} Piece.integral _ _
+        (sym!{{PieceForms.Form one}} _ _ (PullComposition.law one (omega right))) }
+    "=" _ "by" { \refl(Piece.integral (TransportedPull.apply one (omega right))) }
+  };
