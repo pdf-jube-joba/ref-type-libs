@@ -1,0 +1,80 @@
+\import \parent.Patch[chart := left, U := U, included := leftIncluded, convex := leftConvex] \as Left;
+\import \parent.Patch[chart := right, U := V, included := rightIncluded, convex := rightConvex] \as Right;
+\import Left.Domain[] \as LeftRegion;
+\import Right.Domain[] \as RightRegion;
+\import TargetOpen.Topology[] \as OpenTopology;
+\import topology.Topology[Carrier := Coordinates.Point] \as Ambient;
+\import Ambient.Subspace[S := U.points].Open[] \as OpenTrace;
+\import Ambient.Subspace[S := left.image.points] \as ChartTrace;
+\import topological_algebra.Euclidean[].Dimension[n := m].Topology[] \as Euclidean;
+\import topological_algebra.Euclidean[].Dimension[n := m].Norm[] \as Norm;
+\import topology.Continuity[A := Left.Coordinate, B := M.Point] \as IntoManifold;
+\import topology.Continuity[A := Left.Coordinate, B := TargetOpen.Carrier left.image] \as IntoChart;
+\import topology.Continuity[A := Left.Coordinate, B := Coordinates.Point] \as IntoAmbient;
+\import Manifold.Chart[chart := left] \as Chart;
+\import topology.Composition[A := Left.Coordinate, B := TargetOpen.Carrier left.image, C := M.Point] \as Compose;
+\import topology.Topology[Carrier := Left.Coordinate] \as LeftSpace;
+\import topology.Topology[Carrier := M.Point] \as Space;
+\definition inclusionContinuous: IntoChart.Continuous (Charts.imageTopology U) (Charts.imageTopology left.image) Left.toChart :=
+  IntoAmbient.Corestriction[S := left.image.points].corestrictContinuous (Charts.imageTopology U) Euclidean.topology Left.toChart
+    (topology.Continuity[A := Left.Coordinate, B := Coordinates.Point].Corestriction[S := U.points].inclusionContinuous Euclidean.topology);
+\definition pointContinuous: IntoManifold.Continuous (Charts.imageTopology U) M.space Left.point :=
+  Compose.composeContinuous (Charts.imageTopology U) (Charts.imageTopology left.image) M.space Left.toChart Chart.intoManifold inclusionContinuous Chart.continuous;
+\definition preimage: \Pow Left.Coordinate := IntoManifold.Preimage Left.point RightRegion.points;
+\definition preimageOpen: LeftSpace.IsOpenIn (Charts.imageTopology U) preimage :=
+  pointContinuous RightRegion.points RightRegion.open;
+\definition points: \Pow Coordinates.Point := OpenTrace.image preimage;
+\definition coordinates: TargetOpen.OpenSet :=
+  OpenTopology.ofOpen points (OpenTrace.imageOpen Euclidean.topology (OpenTopology.open U) preimage preimageOpen);
+\definition Coordinate: \Set := TargetOpen.Carrier coordinates;
+\definition leftPoint[x: Coordinate]: Left.Coordinate :=
+  \into[Coordinates.Point](x, U.points) \by { OpenTrace.imageIncluded preimage x (\bysub(Coordinates.Point, points, x)) };
+\import boundary_manifolds.Refinement[A := Coordinates.Point] \as Refine;
+\definition rightMember[x: Coordinate]: Space.Member RightRegion.points (Left.point (leftPoint x)) :=
+  OpenTrace.imageElim preimage x (Space.Member RightRegion.points (Left.point (leftPoint x)))
+    (\fun (a: Left.Coordinate)(member: LeftSpace.Member preimage a)(same: a = x) =>
+      \idelim a = leftPoint x \with p: Left.Coordinate => Space.Member RightRegion.points (Left.point p) \by {
+        base: member, equality: same
+      }) (\bysub(Coordinates.Point, points, x));
+\definition toRight[x: Coordinate]: RightRegion.Point :=
+  \into[M.Point](Left.point (leftPoint x), RightRegion.points) \by { rightMember x };
+\definition difference[z: Cycle][a: Left.Coordinate][b: Right.Coordinate][x: Coordinate]: Real.Real :=
+  Real.sub (Left.potential z a (leftPoint x)) (Right.potential z b (RightRegion.coordinate (toRight x)));
+\definition increment[x,y: Coordinates.Point][s: Real.Real]:
+    Vector.subPoint (blend x y s) x = Vector.scale s (Vector.subPoint y x) :=
+  \axiom:funext(Vector.subPoint (blend x y s) x, Vector.scale s (Vector.subPoint y x), \fun (i: Fin.Fin m) =>
+    Laws.addCancelRight _ _ (x i)
+      (trans!{Real.Real} _ _ _ (Distance.subAddCancel (blend x y s i) (x i))
+        (Laws.addComm (x i) (Real.mul s (Real.sub (y i) (x i))))));
+\definition close[x,y: Coordinates.Point][s: Real.Real][lower: R.Le Real.zero s][upper: R.Le s Real.one]:
+    R.Le (Vector.pointDistance (blend x y s) x) (Vector.pointDistance y x) :=
+  \block {
+    \let distance: Real.Real := Vector.pointDistance y x \then
+    \let norm: Vector.pointDistance (blend x y s) x = Real.mul s distance :=
+      eq_reason_in!{Real.Real _
+        "=" {Vector.norm (Vector.scale s (Vector.subPoint y x))} "by" {
+          congr!{{Coordinates.Point} Real.Real} Vector.norm _ _ (increment x y s) }
+        "=" {Real.mul (Product.abs s) distance} "by" { Norm.homogeneous s (Vector.subPoint y x) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (q: Real.Real) => Real.mul q distance) _ _ (Product.absOfNonnegative s lower) }
+      } \then
+    \return R.leReplaceLeft (Real.mul s distance) _ _ (sym!{Real.Real} _ _ norm)
+      (R.leReplace (Real.mul distance s) _ (Real.mul distance Real.one) _
+        (Laws.fieldMulComm distance s) (Algebra.mulOneRight distance)
+        (Estimates.mulMonotone distance s Real.one (Norm.nonnegative (Vector.subPoint y x)) upper))
+  };
+\module Near(x,y: Coordinate, r: Real.Real, ball: TargetOpen.BallInside[coordinates.points, x, r],
+  near: R.Lt (Vector.pointDistance y x) r);
+\definition locallyConstant[z: Cycle][a: Left.Coordinate][b: Right.Coordinate][x: Coordinate]:
+    \exists ( r: Real.Real \where Logic.And[R.Lt Real.zero r,
+      \forall (y: Coordinate) -> R.Lt (Vector.pointDistance y x) r -> difference z a b y = difference z a b x] ) :=
+  \block {
+    \takefrom r: \Cast[Real.Real] ({ r: Real.Real \where TargetOpen.BallInside[coordinates.points, x, r] })
+      \by coordinates.open x (\bysub(Coordinates.Point, coordinates.points, x)) \then
+    \let ball: TargetOpen.BallInside[coordinates.points, x, r] :=
+      \bysub(Real.Real, { r: Real.Real \where TargetOpen.BallInside[coordinates.points, x, r] }, r) \then
+    \return Logic.existsIntro[Real.Real, { r: Real.Real \where Logic.And[R.Lt Real.zero r,
+      \forall (y: Coordinate) -> R.Lt (Vector.pointDistance y x) r -> difference z a b y = difference z a b x] }] r
+      (Logic.And[_, _]::# ball.positive
+        (\fun (y: Coordinate)(near: R.Lt (Vector.pointDistance y x) r) =>
+          Near[x := x, y := y, r := r, ball := ball, near := near].law z a b))
+  };
