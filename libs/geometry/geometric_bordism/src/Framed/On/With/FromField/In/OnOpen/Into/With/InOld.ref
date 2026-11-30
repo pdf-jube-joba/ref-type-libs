@@ -1,0 +1,98 @@
+\import Morphisms.Coordinates[f := f, left := chart, right := d] \as Coord;
+\import calculus.Maps[n := n, m := n] \as Calculus;
+\definition coordinateMap: Calculus.Map Coord.domain d.image :=
+  Coord.map ((\bysub(Morphisms.ContinuousMap, Morphisms.Map, f)) chart d
+    (\bysub(PatchCharts.Chart, source.atlas.charts, chart)) (\bysub(OldCharts.Chart, Z.atlas.charts, d)));
+\definition domain: Open.OpenSet := Coord.domain;
+\definition included: Open.Included domain c.image := \fun (u: Vectors.Vector)(inside: _) =>
+  \bysub(Vectors.Vector, c.image.points, Restrict.oldCoordinate (Coord.leftCoordinate (\into[Vectors.Vector](u, domain.points) \by { inside })));
+\definition full[u: Open.Carrier domain]: Open.Carrier c.image := Open.inclusion domain c.image included u;
+\definition here[u: Open.Carrier domain]: PatchCharts.LocalPoint chart := PatchCharts.point chart (Coord.leftCoordinate u);
+\definition there[u: Open.Carrier domain]: OldCharts.LocalPoint d := Coord.point u;
+\definition enters[u: Open.Carrier c.image][inPatch: \In[M.Point] U (parameter u)][inTarget: OldCharts.Contains d (f.apply
+  (\into[M.Point](parameter u, U) \by { inPatch }))]: \In[Vectors.Vector] domain.points u := \block {
+  \let x: PatchCharts.LocalPoint chart := \into[source.Point](
+    \into[M.Point](parameter u, U) \by { inPatch }, chart.domain) \by { \bysub(M.Point, c.domain, parameter u) } \then
+  \let v: Open.Carrier chart.image := PatchCharts.coordinate chart x \then
+  \let same: v = u := Charts.Of[chart := c].coordinatePoint u \then
+  \return \idelim (v \of Vectors.Vector) = u \with q: Vectors.Vector => \In[Vectors.Vector] domain.points q \by {
+    base: Coord.intro v
+      (\idelim x = PatchCharts.point chart v \with z: source.Point => OldCharts.Contains d (f.apply z) \by {
+        base: inTarget, equality: sym!{{source.Point}} _ _ (PatchCharts.Of[chart := chart].pointCoordinate x)
+      }), equality: same
+  }
+};
+\import Original.Coordinates[c := d] \as OldRead;
+\import OldRead.Of[s := t] \as OldSmooth;
+\import calculus.MatrixFamily[d := n, p := rank, q := rank] \as Matrices;
+\import calculus.InverseFamily[d := n, r := rank] \as Inverse;
+\import linear_algebra.Euclidean[n := k] \as Extra;
+\definition oldBackward[u: Open.Carrier domain]: GL.Map := (OldRead.matrix t (Coord.apply u)).backward;
+\import Calculus.Composition[U := domain, V := d.image, f := coordinateMap] \as Reparametrize;
+\definition oldRegular: Matrices.Regular domain oldBackward :=
+  \fun (i, j: Fin.Fin rank) => Reparametrize.smooth
+    (\into[Open.ScalarFunction d.image]((\fun (v: Open.Carrier d.image) => (OldRead.matrix t v).backward.apply (Stable.basis j) i),
+      Open.Smooth[].Derivative[].Function d.image) \by { OldSmooth.forwardRegular i j });
+\module At(u: Open.Carrier domain);
+\module OnVector(w: Stable.Vector) {
+  \import Calculus.FixedDifferential[U := domain, V := d.image, f := coordinateMap, v := Blocks.left w] \as Jacobian;
+  \import calculus.Real[].Multivariable[n := k].Open[] \as ExtraOpen;
+  \import calculus.Maps[n := n, m := k] \as Keep;
+  \definition first[u: Open.Carrier domain]: Open.Carrier Open.whole :=
+    \into[Vectors.Vector]((\fun (i: Fin.Fin n) => Jacobian.value i u), Open.whole.points) \by {
+      \refl(\fun (i: Fin.Fin n) => Jacobian.value i u)
+    };
+  \definition extra[u: Open.Carrier domain]: ExtraOpen.Carrier ExtraOpen.whole :=
+    \into[Extra.Vector](Blocks.right w, ExtraOpen.whole.points) \by { \refl(Blocks.right w) };
+  \definition firstMap: Calculus.Map domain Open.whole :=
+    \into[Calculus.Data[domain, Open.whole]](Calculus.Data[domain, Open.whole] { apply := first }, Calculus.Map domain Open.whole) \by {
+      Calculus.Laws[domain, Open.whole, Calculus.Data[domain, Open.whole] { apply := first }] { smooth := Jacobian.smooth }
+    };
+  \definition extraMap: Keep.Map domain ExtraOpen.whole :=
+    \into[Keep.Data[domain, ExtraOpen.whole]](Keep.Data[domain, ExtraOpen.whole] { apply := extra }, Keep.Map domain ExtraOpen.whole) \by {
+      Keep.Laws[domain, ExtraOpen.whole, Keep.Data[domain, ExtraOpen.whole] { apply := extra }] {
+        smooth := \fun (i: Fin.Fin k) => Open.Smooth[].Operations[].constantSmooth domain (Blocks.right w i)
+      }
+    };
+  \import Blocks.Pair[d := n].On[U := domain, V := Open.whole, W := ExtraOpen.whole, f := firstMap, g := extraMap] \as Joined;
+  \definition vector[u: Open.Carrier domain]: Stable.Vector := Joined.value u;
+  \definition value[u: Open.Carrier domain]: Stable.Vector := (oldBackward u).apply (vector u);
+  \definition smooth: Matrices.VectorSmooth domain value := Matrices.action domain oldBackward oldRegular vector Joined.smooth;
+}
+\definition backward[u: Open.Carrier domain]: GL.Map := (group (full u)).backward;
+\definition forward[u: Open.Carrier domain]: GL.Map := (group (full u)).forward;
+\definition regularBackward[agrees: Agrees]: Matrices.Regular domain backward :=
+  \fun (i,j: Fin.Fin rank) =>
+    \idelim (\fun (u: Open.Carrier domain) => OnVector[w := Stable.basis j].value u i) =
+      (\fun (u: Open.Carrier domain) => (backward u).apply (Stable.basis j) i)
+    \with g: (Open.Carrier domain -> R.Real) => Open.Smooth[].SmoothOn domain g \by {
+      base: OnVector[w := Stable.basis j].smooth i,
+      equality: \axiom:funext(
+        (\fun (u: Open.Carrier domain) => OnVector[w := Stable.basis j].value u i),
+        (\fun (u: Open.Carrier domain) => (backward u).apply (Stable.basis j) i),
+        \fun (u: Open.Carrier domain) => congr!{{Stable.Vector} {R.Real}} (\fun (v: Stable.Vector) => v i) _ _
+          (sym!{{Stable.Vector}} _ _ (At[u := u].evaluates agrees (Stable.basis j))))
+    };
+\definition regularForward[agrees: Agrees]: Matrices.Regular domain forward :=
+  Inverse.regular domain backward forward (\fun (u: Open.Carrier domain) => (group (full u)).rightInverse)
+    (\fun (u: Open.Carrier domain) => (group (full u)).leftInverse) (regularBackward agrees);
+\import bundle_operations.Operations[].Over[K := R.Real, field := R.Algebra[].field,
+  conjugation := linear_algebra.Hermitian[].Real[].scalar, scalar := vector_bundles.Bundles[].Real[].scalar].FiniteIndex[
+  A := Indices.Pair, S := Indices.Whole, enumeration := enumeration] \as Listing;
+\module Entry(j: Fin.Fin Matrix.size) {
+  \definition i: Fin.Fin rank := Columns.row (Listing.enumerate j);
+  \definition h: Fin.Fin rank := Columns.column (Listing.enumerate j);
+  \definition law[u: Open.Carrier domain]: (forward u).apply (Stable.basis h) i = flat (full u) j :=
+    congr!{{Stable.Vector} {R.Real}} (\fun (v: Stable.Vector) => (forward u).apply v i) _ _ (Read.sameBasis h);
+  \definition smooth[agrees: Agrees]: Open.Smooth[].SmoothOn domain (\fun (u: Open.Carrier domain) => flat (full u) j) :=
+    \idelim (\fun (u: Open.Carrier domain) => (forward u).apply (Stable.basis h) i) =
+      (\fun (u: Open.Carrier domain) => flat (full u) j)
+    \with g: (Open.Carrier domain -> R.Real) => Open.Smooth[].SmoothOn domain g \by {
+      base: regularForward agrees i h,
+      equality: \axiom:funext((\fun (u: Open.Carrier domain) => (forward u).apply (Stable.basis h) i),
+        (\fun (u: Open.Carrier domain) => flat (full u) j), law)
+    };
+}
+\definition smooth[agrees: Agrees][j: Fin.Fin Matrix.size]:
+  Open.Smooth[].SmoothOn domain (\fun (u: Open.Carrier domain) => flat (full u) j) :=
+  Entry[j := j].smooth agrees;

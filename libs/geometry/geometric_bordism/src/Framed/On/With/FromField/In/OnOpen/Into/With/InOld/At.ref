@@ -1,0 +1,68 @@
+\definition p: PatchCharts.LocalPoint chart := here u;
+\definition q: OldCharts.LocalPoint d := there u;
+\import PatchTangent.At[x := p] \as X;
+\import FullTangent.At[x := p] \as Y;
+\import OldTangent.At[x := q] \as ZT;
+\import Read.AtPoint[x := parameter (full u)] \as YRead;
+\import OldRead.AtPoint[x := q] \as ZRead;
+\import Region.Inclusion[].Differential[].At[x := p].InCharts[chart := YRead.tangentChart] \as Include;
+\import X.Coordinate[chart := Include.sourceChart] \as Source;
+\import D.At[f := f, x := p] \as Tangent;
+\import Tangent.InCharts[left := Include.sourceChart, right := ZRead.tangentChart] \as Direction;
+\definition coordinate: Direction.point = u :=
+  PatchCharts.Of[chart := chart].coordinatePoint (Coord.leftCoordinate u);
+\definition includedVector[a: Vectors.Vector]: inserted p (Source.encode a) = YRead.encode a :=
+  eq_reason_in!{{Y.Vector} _
+    "=" { YRead.encode (YRead.decode (inserted p (Source.encode a))) } "by" {
+      sym!{{Y.Vector}} _ _ (YRead.reconstruct (inserted p (Source.encode a))) }
+    "=" { YRead.encode (Source.decode (Source.encode a)) } "by" {
+      congr!{{Vectors.Vector} {Y.Vector}} YRead.encode _ _ (Include.coordinates (Source.encode a)) }
+    "=" _ "by" { congr!{{Vectors.Vector} {Y.Vector}} YRead.encode _ _ (Source.decodeEncode a) }
+  };
+\definition transformed[a: Vectors.Vector]: ZRead.decode (Tangent.value.apply (Source.encode a)) =
+  Calculus.Differential[U := domain, V := d.image, f := coordinateMap, a := u].value.apply a :=
+  eq_reason_in!{{Vectors.Vector} _
+    "=" { Direction.jacobian.apply (Source.decode (Source.encode a)) } "by" {
+      Tangent.coordinates Include.sourceChart ZRead.tangentChart (Source.encode a) }
+    "=" { Direction.jacobian.apply a } "by" {
+      congr!{{Vectors.Vector} {Vectors.Vector}} Direction.jacobian.apply _ _ (Source.decodeEncode a) }
+    "=" _ "by" {
+      congr!{{Open.Carrier domain} {Vectors.Vector}}
+        (\fun (v: Open.Carrier domain) => (Calculus.Differential[U := domain, V := d.image, f := coordinateMap, a := v].value).apply a)
+        _ _ coordinate }
+  };
+\definition applyRead[w: Stable.Vector]: (Read.frame (parameter (full u))).backward.apply w =
+  frameInput p (Source.encode (Blocks.left w)) (Blocks.right w) :=
+  trans!{{Sum.SumFiber p}} _ _ _ (YRead.read w)
+    (congr!{{Y.Vector} {Sum.SumFiber p}}
+      (\fun (v: Y.Vector) => Spaces.DirectSum[V := Y.Vector, W := Euclidean.Vector, left := Y.space, right := Euclidean.space].make v (Blocks.right w))
+      _ _ (sym!{{Y.Vector}} _ _ (includedVector (Blocks.left w))));
+\definition oldCoordinates[w: Stable.Vector]: (OldRead.frame q).forward.apply (targetInput p (Source.encode (Blocks.left w)) (Blocks.right w)) =
+  \parent.OnVector[w := w].vector u :=
+  trans!{{Stable.Vector}} _ _ _
+    (ZRead.writes (Tangent.value.apply (Source.encode (Blocks.left w))) (Blocks.right w))
+    (congr!{{Vectors.Vector} {Stable.Vector}} (\fun (v: Vectors.Vector) => Blocks.join v (Blocks.right w))
+      _ _ (transformed (Blocks.left w)));
+\definition evaluateOld[w: Stable.Vector]: (Original.at t q).forward.apply (targetInput p (Source.encode (Blocks.left w)) (Blocks.right w)) =
+  \parent.OnVector[w := w].value u :=
+  eq_reason_in!{{Stable.Vector} _
+    "=" { (OldRead.encoding q (Original.at t q)).backward.apply
+      ((OldRead.frame q).forward.apply (targetInput p (Source.encode (Blocks.left w)) (Blocks.right w))) } "by" {
+      congr!{{Spaces.DirectSum[V := ZT.Vector, W := Euclidean.Vector, left := ZT.space, right := Euclidean.space].Carrier} {Stable.Vector}}
+        (Original.at t q).forward.apply _ _
+        (sym!{{Spaces.DirectSum[V := ZT.Vector, W := Euclidean.Vector, left := ZT.space, right := Euclidean.space].Carrier}} _ _
+          ((OldRead.frame q).leftInverse (targetInput p (Source.encode (Blocks.left w)) (Blocks.right w)))) }
+    "=" { (OldRead.encoding q (Original.at t q)).backward.apply (\parent.OnVector[w := w].vector u) } "by" {
+      congr!{{Stable.Vector} {Stable.Vector}} (OldRead.encoding q (Original.at t q)).backward.apply _ _ (oldCoordinates w) }
+    "=" _ "by" {
+      congr!{{GL.Carrier} {Stable.Vector}} (\fun (g: GL.Carrier) => g.backward.apply (\parent.OnVector[w := w].vector u))
+        _ _ (sym!{{GL.Carrier}} _ _ (OldRead.onPoint t q)) }
+  };
+\definition evaluates[agrees: Agrees][w: Stable.Vector]: (group (full u)).backward.apply w = \parent.OnVector[w := w].value u :=
+  eq_reason_in!{{Stable.Vector} _
+    "=" { (s p).forward.apply (frameInput p (Source.encode (Blocks.left w)) (Blocks.right w)) } "by" {
+      congr!{{Sum.SumFiber p} {Stable.Vector}} (s p).forward.apply _ _ (applyRead w) }
+    "=" { (Original.at t q).forward.apply (targetInput p (Source.encode (Blocks.left w)) (Blocks.right w)) } "by" {
+      agrees p (Source.encode (Blocks.left w)) (Blocks.right w) }
+    "=" _ "by" { evaluateOld w }
+  };
