@@ -20,4 +20,6 @@ For one bundle trivialization, the [local construction](../libs/analysis/bundle_
 
 The [local energy](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Chart/Energy.ref) is the Lebesgue integral of the density times the sum of squared coordinate moduli, extended by zero. It equals the sum of the squared norms of the Euclidean \(L^2\) classes. Its square root gives the local \(L^2\) length in the chosen frame.
 
-Comparison across charts, metrics, densities, and partitions of unity, the global norm and its completion, and positive-order and compactness results remain open.
+For two strictly positive smooth densities in the same chart and frame, [energy comparison](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Chart/CompareDensity.ref) gives constants \(m,M>0\) such that \(mE_1(s)\le E_2(s)\le ME_1(s)\) for every smooth section supported in the fixed compact set. Compactness bounds the density ratio and its reciprocal on the coordinate image. The pointwise inequalities then pass to the actual local energies by monotonicity of the integral.
+
+Comparison across charts, metrics, and partitions of unity, the global norm and its completion, and positive-order and compactness results remain open.
