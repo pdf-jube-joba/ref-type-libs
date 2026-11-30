@@ -1,5 +1,4 @@
 \import Lists.Membership[A := Patch] \as Members;
-\import topology.Topology[Carrier := N.Point] \as TargetSets;
 \definition outside[patch: Patch]: \Pow Graph.CarrierSet :=
   { z: Graph.CarrierSet \where Space.Member (Space.Complement patch.domain) (Pair.first M.Point N.Point z) };
 \definition inside[patch: Patch]: \Pow Graph.CarrierSet :=
@@ -14,6 +13,29 @@
     | cons: \fun (patch: Patch)(tail: Schedule)(opened: GraphSets.IsOpenIn graphTopology (nested tail)) =>
       (GraphSets.topologyLaws graphTopology).intersectionOpen (guard patch) (nested tail) Guard[patch := patch].opened opened
   };
+\definition inNested: \forall (steps: Schedule)(z: Graph.CarrierSet) -> GraphSets.Member W z ->
+  (\forall (p: Patch) -> Members.Occurs p steps -> GraphSets.Member (guard p) z) -> GraphSets.Member (nested steps) z :=
+  \induction (steps: Schedule) \return \forall (z: Graph.CarrierSet) -> GraphSets.Member W z ->
+    (\forall (p: Patch) -> Members.Occurs p steps -> GraphSets.Member (guard p) z) -> GraphSets.Member (nested steps) z \with {
+    | nil: \fun (z: Graph.CarrierSet)(inWindow: GraphSets.Member W z)(fits: _) => inWindow
+    | cons: \fun (head: Patch)(tail: Schedule)
+      (prior: \forall (z: Graph.CarrierSet) -> GraphSets.Member W z ->
+        (\forall (p: Patch) -> Members.Occurs p tail -> GraphSets.Member (guard p) z) -> GraphSets.Member (nested tail) z)
+      (z: Graph.CarrierSet)(inWindow: GraphSets.Member W z)
+      (fits: \forall (p: Patch) -> Members.Occurs p (Lists.List[Patch]::cons head tail) -> GraphSets.Member (guard p) z) =>
+      Logic.And[_, _]::# (fits head (Logic.Or[_, _]::left (\refl(head))))
+        (prior z inWindow (\fun (p: Patch)(member: Members.Occurs p tail) => fits p (Logic.Or[_, _]::right member)))
+  };
+\definition initialInNested[steps: Schedule][before: Map]
+  [charts: \forall (p: Patch) -> Members.Occurs p steps -> \parent.Step[patch := p, before := before].InChart]
+  [x: M.Point]: GraphSets.Member (nested steps) (graph x (before.apply x)) :=
+  inNested steps (graph x (before.apply x)) (before.inWindow x)
+    (\fun (p: Patch)(member: Members.Occurs p steps) =>
+      Logic.orElim (Space.Member p.domain x) (Space.Member (Space.Complement p.domain) x)
+        (GraphSets.Member (guard p) (graph x (before.apply x))) (Classical.excludedMiddle (Space.Member p.domain x))
+        (\fun (inside: Space.Member p.domain x) => Logic.Or[_, _]::right
+          (charts p member (\into[M.Point](x, p.domain) \by { inside })))
+        (\fun (outside: Space.Member (Space.Complement p.domain) x) => Logic.Or[_, _]::left outside));
 \definition chartOfMember: \forall (steps: Schedule)(patch: Patch) -> Members.Occurs patch steps -> GraphSets.Subset (nested steps) (guard patch) :=
   \induction (steps: Schedule) \return \forall (patch: Patch) -> Members.Occurs patch steps -> GraphSets.Subset (nested steps) (guard patch) \with {
     | nil: \fun (patch: Patch)(missing: Logic.False) => Logic.falseElim (GraphSets.Subset W (guard patch)) missing
