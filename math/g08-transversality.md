@@ -41,3 +41,15 @@ corestricts the resulting smooth map to the chart model. The replacement
 agrees with the original on an open neighborhood of the protected set
 in the patch and off the allowed support in the ambient source. Its
 full graph belongs to the prescribed window.
+
+`Window.Approximate.existsSmooth` also supplies local smoothness on the
+first patch and preserves smoothness wherever the input map is smooth.
+`Window.Approximate.Then.Approximate.exists` takes that first result and
+constructs the second approximation from its actual map. The second
+patch must lie in its chosen target chart for the first map and satisfy
+the compactness and relative approximation conditions there.
+
+The final graph lies in the same window. The final map agrees with the
+original outside the union of the supports and on the intersection of
+the two protected neighborhoods viewed as open sets in the source. It
+is smooth on both patches and wherever the first map was smooth.
