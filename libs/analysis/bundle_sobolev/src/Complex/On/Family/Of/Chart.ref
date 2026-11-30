@@ -1,0 +1,87 @@
+\import BaseSets.Subspace[S := K] \as Carrier;
+\import Carrier.Properties[] \as CarrierProperties;
+\import topology.Topology[Carrier := Carrier.CarrierSet] \as CarrierSets;
+\import topology.Maps[A := Carrier.CarrierSet, B := Point] \as Image;
+\import topology.Homeomorphism[A := Charts.LocalPoint (chart i), B := Open.Carrier (chart i).image] \as Homeomorphism;
+\import \parent.Algebra[] \as SectionAlgebra;
+\import Smooth.SquareRoot[U := (chart i).image, f := density, positive := positive] \as DensityRoot;
+
+\definition U: Open.OpenSet := (chart i).image;
+\definition toChart[x: Carrier.CarrierSet]: Charts.LocalPoint (chart i) :=
+  \into[M.Point](x, (chart i).domain) \by { contained x (\bysub(M.Point, K, x)) };
+\definition toPoint[x: Carrier.CarrierSet]: Point := Charts.coordinate (chart i) (toChart x);
+\definition toChartContinuous: topology.Continuity[A := Carrier.CarrierSet, B := Charts.LocalPoint (chart i)].Continuous
+  (Carrier.topology M.space) (Charts.domainTopology (chart i).domain) toChart :=
+  topology.Continuity[A := Carrier.CarrierSet, B := M.Point].Corestriction[S := (chart i).domain].corestrictContinuous
+    (Carrier.topology M.space) M.space toChart
+    (topology.Continuity[A := Carrier.CarrierSet, B := M.Point].Corestriction[S := K].inclusionContinuous M.space);
+\definition toPointContinuous: topology.Continuity[A := Carrier.CarrierSet, B := Point].Continuous
+  (Carrier.topology M.space) Ambient.topology toPoint :=
+  topology.Composition[A := Carrier.CarrierSet, B := Open.Carrier U, C := Point].composeContinuous
+    (Carrier.topology M.space) (Charts.imageTopology U) Ambient.topology
+    (\fun (x: Carrier.CarrierSet) => Charts.coordinate (chart i) (toChart x)) (\fun (y: Open.Carrier U) => y)
+    (topology.Composition[A := Carrier.CarrierSet, B := Charts.LocalPoint (chart i), C := Open.Carrier U].composeContinuous
+      (Carrier.topology M.space) (Charts.domainTopology (chart i).domain) (Charts.imageTopology U)
+      toChart (Charts.coordinate (chart i)) toChartContinuous
+      (Homeomorphism.laws (Charts.domainTopology (chart i).domain) (Charts.imageTopology U) (chart i).coordinates).forwardContinuous)
+    (topology.Continuity[A := Open.Carrier U, B := Point].Corestriction[S := U.points].inclusionContinuous Ambient.topology);
+
+\definition coordinateSupport: \Pow Point := Image.Image toPoint CarrierSets.Whole;
+\definition coordinateCompact: PointSets.IsCompactIn Ambient.topology coordinateSupport :=
+  topology.Compactness[A := Carrier.CarrierSet, B := Point].continuousImage
+    (Carrier.topology M.space) Ambient.topology toPoint toPointContinuous CarrierSets.Whole
+    (CarrierProperties.compact M.space compact);
+\definition coordinateClosed: PointSets.IsClosedIn Ambient.topology coordinateSupport :=
+  PointSets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff coordinateSupport coordinateCompact;
+\definition coordinateWithin: PointSets.Subset coordinateSupport U.points :=
+  \fun (a: Point)(member: _) => Image.imageElim toPoint CarrierSets.Whole a (PointSets.Member U.points a)
+    (\fun (x: Carrier.CarrierSet)(whole: _)(same: toPoint x = a) =>
+      \idelim toPoint x = a \with y: Point => PointSets.Member U.points y \by {
+        base: \bysub(Point, U.points, Charts.coordinate (chart i) (toChart x)), equality: same
+      }) member;
+\definition chartOutside[x: Open.Carrier U]: Logic.Not (PointSets.Member coordinateSupport x) ->
+  Logic.Not (BaseSets.Member K (Charts.point (chart i) x)) :=
+  \fun (outside: _)(member: _) => \block {
+    \let a: Carrier.CarrierSet := \into[M.Point](Charts.point (chart i) x, K) \by { member } \then
+    \let same: toPoint a = (x \of Point) := Charts.Of[chart := chart i].coordinatePoint x \then
+    \return outside (\idelim toPoint a = (x \of Point) \with b: Point => PointSets.Member coordinateSupport b \by {
+      base: Image.imageMember toPoint CarrierSets.Whole a (\refl(a)), equality: same
+    })
+  };
+
+\definition Supported[s: Sections.Section]: \Prop :=
+  \forall (x: M.Point) -> Logic.Not (BaseSets.Member K x) -> s.value x = (space x).zero;
+\definition Section: \Set := \Cast[Sections.Section] ({ s: Sections.Section \where Supported s });
+\definition supported[s: Section]: Supported s := \bysub(Sections.Section, { s: Sections.Section \where Supported s }, s);
+\definition zero: Section := \into[Sections.Section](Sections.zero, Section) \by {
+  \fun (x: M.Point)(outside: _) => \refl((space x).zero)
+};
+\definition plus[s, t: Section]: Section := \into[Sections.Section](SectionAlgebra.add s t, Section) \by {
+  \fun (x: M.Point)(outside: _) => trans!{{F x}} _ _ _
+    (congr!{{F x} {F x} {F x}} (space x).add _ _ _ _ (supported s x outside) (supported t x outside))
+    (Spaces.Laws[V := F x, space := space x].zeroLeft ((space x).zero))
+};
+\definition scale[c: C.Complex][s: Section]: Section := \into[Sections.Section](SectionAlgebra.scale c s, Section) \by {
+  \fun (x: M.Point)(outside: _) => trans!{{F x}} _ _ _
+    (congr!{{F x} {F x}} ((space x).smul c) _ _ (supported s x outside))
+    (Spaces.Laws[V := F x, space := space x].scaleZero c)
+};
+\definition component[s: Section][a: Fin.Fin r][x: Open.Carrier U]: C.Complex := coordinate s i x a;
+\definition componentOutside[s: Section][a: Fin.Fin r][x: Open.Carrier U]:
+  Logic.Not (PointSets.Member coordinateSupport x) -> component s a x = Op.zero :=
+  \fun (outside: _) => \block {
+    \let p: Charts.LocalPoint (chart i) := Charts.point (chart i) x \then
+    \let frame: BundleFamily.FrameAt p := (bundle.atlas.local i).frame p \then
+    \return congr!{{Vectors.Vector} {C.Complex}} (\fun (v: Vectors.Vector) => v a) _ _
+      (trans!{Vectors.Vector} _ _ _
+        (congr!{{F p} {Vectors.Vector}} frame.forward.apply _ _ (supported s p (chartOutside x outside)))
+        frame.forward.preservesZero)
+  };
+
+\module Extension(f: Open.ScalarFunction U, regular: Smooth.SmoothOn U f,
+  vanishes: \forall (x: Open.Carrier U) -> Logic.Not (PointSets.Member coordinateSupport x) -> f x = R.zero);
+\module Component(s: Section, a: Fin.Fin r);
+\definition representative[s: Section][a: Fin.Fin r]: L2.Representatives := Component[s := s, a := a].representative;
+\definition value[s: Section][a: Fin.Fin r]: L2.Space := L2.ofFunction (representative s a);
+\module Linearity;
+\module Energy;

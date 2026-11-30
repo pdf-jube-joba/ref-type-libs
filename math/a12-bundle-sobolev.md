@@ -13,3 +13,11 @@
 - [A09 Sobolev estimates on Euclidean spaces](a09-euclidean-sobolev.md)
 - [A10 Rellich compactness](a10-rellich.md)
 - [A04 Change of variables in multiple integrals](../libs/analysis/change_of_variables/README.md)
+
+## Status
+
+For one bundle trivialization, the [local construction](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Chart.ref) takes a compact subset of its domain and a strictly positive smooth coordinate density. A smooth section supported in that compact set gives one Euclidean complex \(L^2\) class per fiber coordinate. Each representative is the coordinate component multiplied by the square root of the density and extended by zero. The representatives vanish outside the compact coordinate image, and the coordinate map respects addition and complex scalar multiplication.
+
+The [local energy](../libs/analysis/bundle_sobolev/src/Complex/On/Family/Of/Chart/Energy.ref) is the Lebesgue integral of the density times the sum of squared coordinate moduli, extended by zero. It equals the sum of the squared norms of the Euclidean \(L^2\) classes. Its square root gives the local \(L^2\) length in the chosen frame.
+
+Comparison across charts, metrics, densities, and partitions of unity, the global norm and its completion, and positive-order and compactness results remain open.
