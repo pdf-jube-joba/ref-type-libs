@@ -1,0 +1,111 @@
+\import Cutoff.With[c := c] \as Multiplier;
+
+\definition realMultiplier[a,b: Fin.Fin r]: Transport.Coefficient :=
+  Multiplier.coefficient (Functions.product ratio (realEntry a b));
+\definition imaginaryMultiplier[a,b: Fin.Fin r]: Transport.Coefficient :=
+  Multiplier.coefficient (Functions.product ratio (imaginaryEntry a b));
+\definition amplitude[x: Open.Carrier Forward.domain]: R.Real := R.mul (c.value x) (leftFactor x);
+\definition scalar[x: Open.Carrier Forward.domain]: R.Real := R.mul (c.value x) (ratio x);
+\definition coefficientValue[a,b: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  C.make (realMultiplier a b x) (imaginaryMultiplier a b x) = Op.scale (scalar x) (Matrices.entry (Frame.backward x) a b) :=
+  ComplexLaws.ext _ _
+    (trans!{R.Real} _ _ _ (Multiplier.inside (Functions.product ratio (realEntry a b)) x)
+      (sym!{R.Real} _ _ (Laws.fieldMulAssoc (c.value x) (ratio x) (realEntry a b x))))
+    (trans!{R.Real} _ _ _ (Multiplier.inside (Functions.product ratio (imaginaryEntry a b)) x)
+      (sym!{R.Real} _ _ (Laws.fieldMulAssoc (c.value x) (ratio x) (imaginaryEntry a b x))));
+\definition cancels[x: Open.Carrier Forward.domain]: R.mul (scalar x) (pulledRoot x) = amplitude x :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { Laws.fieldMulAssoc (c.value x) (ratio x) (pulledRoot x) }
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul (c.value x)) _ _ (Laws.fieldMulAssoc (leftFactor x) (inverseRoot x) (pulledRoot x)) }
+    "=" _ "by" { congr!{R.Real R.Real} (\fun (v: R.Real) => R.mul (c.value x) (R.mul (leftFactor x) v)) _ _
+      (Laws.fieldInverseNonzero (pulledRoot x) (rootNonzero x)) }
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul (c.value x)) _ _ (RealAlgebra.mulOneRight (leftFactor x)) }
+  };
+\definition term[s: Sections.Section][a,b: Fin.Fin r]: Schwartz.Function :=
+  Transport.Weighted[a := realMultiplier a b, b := imaginaryMultiplier a b].value (sourceFunction s b);
+\definition raw[s: Sections.Section][a,b: Fin.Fin r][x: Open.Carrier Forward.domain]: C.Complex :=
+  Op.mul (coordinate (Right.localize s) right.index (rightPoint x) b) (Matrices.entry (Frame.backward x) a b);
+\definition termValue[s: Sections.Section][a,b: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  Schwartz.value (term s a b) x = Op.scale (amplitude x) (raw s a b x) := \block {
+  \let z: C.Complex := coordinate (Right.localize s) right.index (rightPoint x) b \then
+  \let w: C.Complex := Matrices.entry (Frame.backward x) a b \then
+  \return eq_reason_in!{C.Complex _
+    "=" _ "by" { Transport.Weighted[a := realMultiplier a b, b := imaginaryMultiplier a b].inside (sourceFunction s b) x }
+    "=" _ "by" { congr!{C.Complex C.Complex C.Complex} Op.mul _ _ _ _ (coefficientValue a b x) (sourceValue s b x) }
+    "=" _ "by" { ComplexLaws.scaleMulLeft (scalar x) w (Op.scale (pulledRoot x) z) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (scalar x)) _ _ (ScalarLaws.scaleRight (pulledRoot x) w z) }
+    "=" _ "by" { ScalarLaws.scaleCompose (scalar x) (pulledRoot x) (Op.mul w z) }
+    "=" _ "by" { congr!{R.Real C.Complex C.Complex} Op.scale _ _ _ _ (cancels x) (ComplexLaws.mulComm w z) }
+  }
+};
+\definition scaleSum[m: N.Nat^][v: R.Real][f: Fin.Fin m -> C.Complex]:
+  ComplexSums.sum m (\fun (b: Fin.Fin m) => Op.scale v (f b)) = Op.scale v (ComplexSums.sum m f) :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { ComplexSums.congruent m (\fun (b: Fin.Fin m) => Op.scale v (f b)) (\fun (b: Fin.Fin m) => Op.mul (Op.ofReal v) (f b)) (\fun (b: Fin.Fin m) => sym!{C.Complex} _ _ (ScalarLaws.realProduct v (f b))) }
+    "=" _ "by" { ComplexSums.scaleSum m (Op.ofReal v) f }
+    "=" _ "by" { ScalarLaws.realProduct v (ComplexSums.sum m f) }
+  };
+\definition targetOutside[s: Sections.Section][a: Fin.Fin r][x: Point][absent: Logic.Not (PointSets.Member TargetChart.coordinateSupport x)]:
+  Schwartz.value (targetFunction s a) x = Op.zero :=
+  trans!{C.Complex} _ _ _ (TargetChart.Component[s := RefinedLeft.localize s, a := a].Sobolev[k := k].functionValue x)
+    (TargetChart.Component[s := RefinedLeft.localize s, a := a].outside x absent);
+\definition removesCutoff[s: Sections.Section][a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  Op.scale (c.value x) (Schwartz.value (targetFunction s a) x) = Schwartz.value (targetFunction s a) x :=
+  Logic.orElim (PointSets.Member TargetChart.coordinateSupport x) (Logic.Not (PointSets.Member TargetChart.coordinateSupport x))
+    (Op.scale (c.value x) (Schwartz.value (targetFunction s a) x) = Schwartz.value (targetFunction s a) x)
+    (Classical.excludedMiddle (PointSets.Member TargetChart.coordinateSupport x))
+    (\fun (present: _) => trans!{C.Complex} _ _ _
+      (congr!{R.Real C.Complex} (\fun (v: R.Real) => Op.scale v (Schwartz.value (targetFunction s a) x)) _ _ (c.oneOn x present))
+      (ScalarLaws.scaleOne (Schwartz.value (targetFunction s a) x)))
+    (\fun (absent: _) => eq_reason_in!{C.Complex _
+      "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (c.value x)) _ _ (targetOutside s a x absent) }
+      "=" _ "by" { ComplexLaws.scaleZero (c.value x) }
+      "=" _ "by" { sym!{C.Complex} _ _ (targetOutside s a x absent) }
+    });
+\definition inside[s: Sections.Section][a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  Schwartz.value (SchwartzSums.sum r (term s a)) x = Schwartz.value (targetFunction s a) x :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { Sobolev.sumValue r (term s a) x }
+    "=" _ "by" { ComplexSums.congruent r (\fun (b: Fin.Fin r) => Schwartz.value (term s a b) x) (\fun (b: Fin.Fin r) => Op.scale (amplitude x) (raw s a b x)) (\fun (b: Fin.Fin r) => termValue s a b x) }
+    "=" _ "by" { scaleSum r (amplitude x) (\fun (b: Fin.Fin r) => raw s a b x) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (amplitude x)) _ _
+      (sym!{C.Complex} _ _ (Matrices.rowFormula (Frame.backward x) a (coordinate (Right.localize s) right.index (rightPoint x)))) }
+    "=" _ "by" { congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => Op.scale (amplitude x) (v a)) _ _
+      (inverseAction (Right.localize s) x) }
+    "=" _ "by" { sym!{C.Complex} _ _ (ScalarLaws.scaleCompose (c.value x) (leftFactor x) (coordinate (Right.localize s) left.index (leftPoint x) a)) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (c.value x)) _ _ (sym!{C.Complex} _ _ (targetValue s a x)) }
+    "=" _ "by" { removesCutoff s a x }
+  };
+\definition pointwise[s: Sections.Section][a: Fin.Fin r][x: Point]:
+  Schwartz.value (SchwartzSums.sum r (term s a)) x = Schwartz.value (targetFunction s a) x :=
+  Logic.orElim (PointSets.Member Forward.domain.points x) (Logic.Not (PointSets.Member Forward.domain.points x))
+    (Schwartz.value (SchwartzSums.sum r (term s a)) x = Schwartz.value (targetFunction s a) x)
+    (Classical.excludedMiddle (PointSets.Member Forward.domain.points x))
+    (\fun (present: _) => inside s a (\into[Point](x, Forward.domain.points) \by { present }))
+    (\fun (absent: _) => eq_reason_in!{C.Complex _
+      "=" _ "by" { Sobolev.sumValue r (term s a) x }
+      "=" _ "by" { ComplexSums.congruent r (\fun (b: Fin.Fin r) => Schwartz.value (term s a b) x) (\fun (_: Fin.Fin r) => Op.zero) (\fun (b: Fin.Fin r) =>
+        Transport.Weighted[a := realMultiplier a b, b := imaginaryMultiplier a b].outside (sourceFunction s b) x absent) }
+      "=" _ "by" { ComplexSums.zeroSum r }
+      "=" _ "by" { sym!{C.Complex} _ _ (targetOutside s a x (\fun (present: _) => absent (Overlap.within x present))) }
+    });
+\definition EntryConstant[a,b: Fin.Fin r]: \Set := \Cast[R.Real] ({ t: R.Real \where
+  Transport.Weighted[a := realMultiplier a b, b := imaginaryMultiplier a b].Bound[t] });
+\definition entryBound[a,b: Fin.Fin r][t: EntryConstant a b]:
+  Transport.Weighted[a := realMultiplier a b, b := imaginaryMultiplier a b].Bound[t] :=
+  \bysub(R.Real, { z: R.Real \where Transport.Weighted[a := realMultiplier a b, b := imaginaryMultiplier a b].Bound[z] }, t);
+\definition constants[a: Fin.Fin r]: \exists (\forall (b: Fin.Fin r) -> EntryConstant a b) :=
+  \axiom:classicalIndefiniteChoice(Fin.Fin r, EntryConstant a,
+    (\fun (b: Fin.Fin r) => Transport.Weighted[a := realMultiplier a b, b := imaginaryMultiplier a b].existsBound));
+\definition comparison[a: Fin.Fin r][t: \forall (b: Fin.Fin r) -> EntryConstant a b][s: Sections.Section][q: R.Real]
+  [bounded: \forall (b: Fin.Fin r) -> RealOrder.Le (SobolevEnergy.norm k (sourceFunction s b)) q]:
+  RealOrder.Le (SobolevEnergy.norm k (targetFunction s a)) (R.mul (Sums.sum r (\fun (b: Fin.Fin r) => t b)) q) :=
+  RealOrder.leReplace _ _ _ _
+    (SobolevEnergy.pointwise k _ _ (pointwise s a))
+    (trans!{R.Real} _ _ _
+      (Sums.congruent r _ _ (\fun (b: Fin.Fin r) => Laws.fieldMulComm (t b) q))
+      (trans!{R.Real} _ _ _ (Sums.scalar r q (\fun (b: Fin.Fin r) => t b)) (Laws.fieldMulComm q _)))
+    (RealOrder.leTrans _ _ _ (SobolevEnergy.sumBound k r (term s a))
+      (Sums.comparison r _ (\fun (b: Fin.Fin r) => R.mul (t b) q) (\fun (b: Fin.Fin r) =>
+        RealOrder.leTrans _ _ _ ((entryBound a b (t b)).estimate (sourceFunction s b))
+          (R.Estimates[].mulMonotone (t b) _ _ (entryBound a b (t b)).nonnegative (bounded b)))));
