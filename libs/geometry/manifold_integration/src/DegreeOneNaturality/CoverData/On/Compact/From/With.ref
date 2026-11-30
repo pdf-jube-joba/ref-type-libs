@@ -1,0 +1,56 @@
+\definition balls[i: Nats.Nat^]: Balls.Data := (patches i).ball;
+\definition patch[i: Nats.Nat^]: Potentials.PatchData := Balls.patch (balls i);
+\definition weight[i: Nats.Nat^]: Functions.Function := Sequence.part i;
+\definition subordinate[i: Nats.Nat^]: Space.Subset (Potentials.support (weight i)) (Balls.region (balls i)) :=
+  Space.subsetTrans _ _ _ (Sequence.partSupport i) (patches i).support;
+\definition onOneRegion[i: Nats.Nat^][x: L.Point][inside: Space.Member (bumps.values i).oneRegion x]: Space.Member (Balls.region (balls i)) x :=
+  (patches i).support x (Closure.contains L.space (Weights.Nonzero (bumps.values i).value) x
+    (\fun (zero: (bumps.values i).value x = Real.zero) => RealLaws.zeroNeOne
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ zero) ((bumps.values i).oneOn x inside))));
+\definition CoveredAt[size: Nats.Nat^][x: L.Point]: \Prop :=
+  \exists (i: Fin.Fin size \where Space.Member (Balls.region (balls (Fin.value size i))) x);
+\module ExtendPrefix(size: Nats.Nat^) {
+  \definition earlier[x: L.Point][cover: CoveredAt size x]: CoveredAt (Nats.Nat^::succ size) x :=
+    \block {
+      \takefrom i: \Cast[Fin.Fin size] ({ i: Fin.Fin size \where Space.Member (Balls.region (balls (Fin.value size i))) x }) \by cover \then
+      \return Logic.existsIntro[Fin.Fin (Nats.Nat^::succ size),
+        { j: Fin.Fin (Nats.Nat^::succ size) \where Space.Member (Balls.region (balls (Fin.value (Nats.Nat^::succ size) j))) x }]
+        (Fin.widen size i) (\bysub(Fin.Fin size, { j: Fin.Fin size \where Space.Member (Balls.region (balls (Fin.value size j))) x }, i))
+    };
+  \definition last: Fin.Fin (Nats.Nat^::succ size) :=
+    \into[Nats.Nat^](size, { j: Nats.Nat^ \where Nat.Lt j (Nats.Nat^::succ size) }) \by { Order.ltSelfSucc size };
+  \definition added[x: L.Point][inside: Space.Member (bumps.values size).oneRegion x]: CoveredAt (Nats.Nat^::succ size) x :=
+    Logic.existsIntro[Fin.Fin (Nats.Nat^::succ size),
+      { j: Fin.Fin (Nats.Nat^::succ size) \where Space.Member (Balls.region (balls (Fin.value (Nats.Nat^::succ size) j))) x }]
+      last (onOneRegion size x inside);
+}
+\definition covers: \forall (size: Nats.Nat^)(x: L.Point) -> Space.Member (Prefix.region size) x -> CoveredAt size x :=
+  \induction (size: Nats.Nat^) \return \forall (x: L.Point) -> Space.Member (Prefix.region size) x -> CoveredAt size x \with {
+    | zero: \fun (x: L.Point)(impossible: Logic.False) => Logic.falseElim (CoveredAt Nats.Nat^::zero x) impossible
+    | succ: \fun (size: Nats.Nat^)(previous: _)(x: L.Point)(member: _) =>
+      either!{member {CoveredAt (Nats.Nat^::succ size) x}
+        {\fun (earlier: Space.Member (Prefix.region size) x) => ExtendPrefix[size := size].earlier x (previous x earlier)}
+        {\fun (added: Space.Member (bumps.values size).oneRegion x) => ExtendPrefix[size := size].added x added}
+      }
+  };
+\import Sequence.Partition[covering := \fun (x: L.Point) => bumps.covers x (\refl(x))] \as Partition;
+\module AtSize(size: Nats.Nat^, covered: Space.Subset Space.Whole (Prefix.region size)) {
+  \import Sequence.Finite[k := size, covered := covered] \as Finite;
+  \definition value: Data := Data {
+    count := size, patches := patch, weights := weight, subordinate := subordinate,
+    total := Finite.total,
+    covers := \fun (x: L.Point) => covers size x (covered x (\refl(x))),
+  };
+  \definition data: BallData := BallData { data := value, balls := balls,
+    patches := \fun (i: Nats.Nat^) => \refl(patch i),
+    lower := Finite.partition.lower, upper := Finite.partition.upper, compactSupport := Partition.compactSupport,
+  };
+}
+\definition existsData[compact: Space.IsCompact L.space]: \exists BallData :=
+  \block {
+    \takefrom size: \Cast[Nats.Nat^] ({ size: Nats.Nat^ \where Space.Subset Space.Whole (Prefix.region size) })
+      \by Prefix.prefixExists compact bumps.covers \then
+    \let covered: Space.Subset Space.Whole (Prefix.region size) :=
+      \bysub(Nats.Nat^, { n: Nats.Nat^ \where Space.Subset Space.Whole (Prefix.region n) }, size) \then
+    \return \exact(AtSize[size := size, covered := covered].data, BallData)
+  };
