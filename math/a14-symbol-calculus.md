@@ -48,4 +48,10 @@ For a smooth diffeomorphism between open sets of any finite Euclidean dimension,
 
 The multidimensional expansion intertwines with pullback on smooth functions and on compact complex A08 tests. Its certified order is bounded by the original order, and its A13 left quantization at that bound satisfies the pointwise intertwining identity.
 
-General asymptotic composition and adjoint expansions, coordinate changes for nonpolynomial symbols, bundle frame changes, and manifold symbol gluing remain open in A14.
+In a fixed Euclidean chart, a smooth complex frame change of finite rank has matrices $G$ from new to old coordinates and $H=G^{-1}$ from old to new coordinates. For $P=A_0+\sum_j A_j D_j$ with smooth matrix coefficients, the transformed operator has coefficients
+$$
+B_j=HA_jG,\qquad B_0=HA_0G+\sum_j HA_j(D_jG).
+$$
+The entrywise Leibniz rule proves $P_{\mathrm{new}}u=H P(Gu)$ on smooth coordinate vectors and on finite vectors of compact complex A08 tests. The degree-one coefficients transform by matrix conjugation. Derivatives of $G$ occur in the zeroth-order coefficient.
+
+General asymptotic composition and adjoint expansions, coordinate changes for nonpolynomial symbols, frame changes for higher-order operators, and manifold symbol gluing remain open in A14.
