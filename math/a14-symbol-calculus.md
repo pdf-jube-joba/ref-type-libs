@@ -82,4 +82,8 @@ The total space of the bundle pulled back to $T^*M$ is modeled by the real direc
 
 For every real $a$, the action at $a\xi$ is $a^m$ times the action at $\xi$. The degree-zero power is one, including at $a=0$. The homogeneity proof uses the degree grading and applies to all finite word expansions with the given order bound.
 
-Gluing the differential operators as global section maps, general asymptotic composition and adjoint expansions, and coordinate and frame changes for nonpolynomial symbols remain open in A14.
+The same overlap hypotheses define a complex-linear operator on the bundle's actual smooth sections. Restrict the section's smooth chart components to the overlap. The inverse frame transition applied to the pulled-back target components recovers the source components, so the assumed overlap identity compares the two local differential outputs of this very section. Decoding the outputs gives the same value in the bundle fiber. These fiber values give a section whose chart components are the original smooth local differential actions. Ordered differentiation and matrix multiplication give additivity and complex homogeneity.
+
+If an input section agrees on a chart neighborhood with the normalized degree-$m$ probe for $(x,\xi,v)$, the value of the global operator at $x$ is the smooth principal endomorphism applied to $v$. This uses locality of each differential word and the same finite probe calculation as in the Euclidean chart.
+
+General asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and order reduction for commutators remain open in A14.
