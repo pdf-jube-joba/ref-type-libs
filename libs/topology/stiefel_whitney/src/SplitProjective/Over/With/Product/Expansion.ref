@@ -1,0 +1,123 @@
+\import Projective.Classes[] \as Canonical;
+\import Canonical.PowerLaws[] \as CanonicalLaws;
+\import \root.SplitPolynomial[A := X, source := base].Expansion[] \as BasePoly;
+\import \root.SplitPolynomial[A := Space, source := topology] \as Polynomial;
+\import Polynomial.Graded[] \as Graded;
+\import Polynomial.Expansion[] \as Coefficients;
+\import Polynomial.Pullback[B := X, target := base, f := projection, continuous := continuous] \as Pull;
+\import Pull.Coefficients[] \as PullCoefficients;
+\import Coefficients.At[u := Canonical.generator] \as Evaluate;
+\import Evaluate.Powers[] \as Powers;
+\definition canonicalPower: \forall (j: N.Nat^) -> Powers.power j = Canonical.power j :=
+  \induction (j: N.Nat^) \return Powers.power j = Canonical.power j \with {
+    | zero: sym!{{Graded.Carrier N.Nat^::zero}} _ _ Canonical.powerZero
+    | succ: \fun (j: N.Nat^)(previous: _) =>
+      trans!{{Graded.Carrier (N.Nat^::succ j)}} _ _ _
+        (congr!{{Graded.Carrier j} {Graded.Carrier (N.Nat^::succ j)}}
+          (\fun (x: Graded.Carrier j) => Coefficients.multiplyByLine j x Canonical.generator) _ _ previous)
+        (sym!{{Graded.Carrier (N.Nat^::succ j)}} _ _ (CanonicalLaws.advance j))
+  };
+\definition euler[i: Index]: BasePoly.LineClass := \parent.\parent.At[i := i].Factor[].lineEuler;
+\definition pulledEuler[i: Index]: Coefficients.LineClass := Pull.apply Degrees.one (euler i);
+\definition rootList: \forall (n: N.Nat^) -> (Fin.Fin n -> BasePoly.LineClass) -> Lists.List[BasePoly.LineClass] :=
+  \induction (n: N.Nat^) \return (Fin.Fin n -> BasePoly.LineClass) -> Lists.List[BasePoly.LineClass] \with {
+    | zero: \fun (a: Fin.Fin N.Nat^::zero -> BasePoly.LineClass) => Lists.List[BasePoly.LineClass]::nil
+    | succ: \fun (n: N.Nat^)(previous: _)(a: Fin.Fin (N.Nat^::succ n) -> BasePoly.LineClass) =>
+      Lists.List[BasePoly.LineClass]::cons (a (Fin.zero n)) (previous (\fun (i: Fin.Fin n) => a (Fin.succ n i)))
+  };
+\definition rootLength: \forall (n: N.Nat^)(a: Fin.Fin n -> BasePoly.LineClass) ->
+  Lists.length BasePoly.LineClass (rootList n a) = n :=
+  \induction (n: N.Nat^) \return \forall (a: Fin.Fin n -> BasePoly.LineClass) ->
+    Lists.length BasePoly.LineClass (rootList n a) = n \with {
+      | zero: \fun (a: Fin.Fin N.Nat^::zero -> BasePoly.LineClass) => \refl(N.Nat^::zero)
+      | succ: \fun (n: N.Nat^)(previous: _)(a: Fin.Fin (N.Nat^::succ n) -> BasePoly.LineClass) =>
+        congr!{N.Nat^ N.Nat^} N.Nat^::succ _ _ (previous (\fun (i: Fin.Fin n) => a (Fin.succ n i)))
+    };
+\definition roots: Lists.List[BasePoly.LineClass] := rootList rank euler;
+\definition basePolynomial: BasePoly.Polynomial := BasePoly.elementary roots;
+\definition rankDegree: basePolynomial.degree = rank :=
+  trans!{N.Nat^} _ _ _ (BasePoly.degreeLaw roots) (rootLength rank euler);
+\definition baseCoefficients: BasePoly.Coefficients rank :=
+  Regrade.cast BasePoly.Coefficients basePolynomial.degree rank rankDegree basePolynomial.coefficients;
+\definition pulled: Coefficients.Coefficients rank := PullCoefficients.map rank baseCoefficients;
+\definition normalized: Coefficients.Polynomial := Coefficients.Polynomial { degree := rank, coefficients := pulled };
+\definition asPolynomial[p: BasePoly.Polynomial][d: N.Nat^][same: p.degree = d]:
+  PullCoefficients.polynomial p = Coefficients.Polynomial { degree := d,
+    coefficients := PullCoefficients.map d (Regrade.cast BasePoly.Coefficients p.degree d same p.coefficients) } :=
+  (\idelim p.degree = d \with n: N.Nat^ => \forall (eq: p.degree = n) ->
+    PullCoefficients.polynomial p = Coefficients.Polynomial { degree := n,
+      coefficients := PullCoefficients.map n (Regrade.cast BasePoly.Coefficients p.degree n eq p.coefficients) }
+    \by {
+      base: \fun (eq: p.degree = p.degree) =>
+        sym!{Coefficients.Polynomial} _ _
+          (congr!{{BasePoly.Coefficients p.degree} Coefficients.Polynomial}
+            (\fun (c: BasePoly.Coefficients p.degree) =>
+              Coefficients.Polynomial { degree := p.degree, coefficients := PullCoefficients.map p.degree c })
+            _ _ (Regrade.castRefl BasePoly.Coefficients p.degree p.coefficients)),
+      equality: same
+    }) same;
+\definition pulledPolynomial: normalized = Coefficients.elementary (PullCoefficients.lists roots) :=
+  trans!{Coefficients.Polynomial} _ _ _ (sym!{Coefficients.Polynomial} _ _ (asPolynomial basePolynomial rank rankDegree))
+    (PullCoefficients.elementary roots);
+
+\structure Aligned[s: Support.Term, w: Evaluate.Value]: \Prop := {
+  grade: s.degree = w.degree,
+  equal: Regrade.cast Total.Group s.degree w.degree grade s.value = w.value,
+};
+\definition factor[i: Index]: Coefficients.LineClass := Graded.add Degrees.one Canonical.generator (pulledEuler i);
+\definition factorLaw[i: Index]: (term i).value = factor i := \parent.\parent.At[i := i].Factor[].factorLaw;
+\module Extend(s: Support.Term, w: Evaluate.Value, i: Index, aligned: Aligned[s, w]) {
+  \definition d: N.Nat^ := Nat.add s.degree Degrees.one;
+  \definition k: N.Nat^ := N.Nat^::succ w.degree;
+  \definition grade: d = k :=
+    congr!{N.Nat^ N.Nat^} (\fun (p: N.Nat^) => Nat.add p Degrees.one) _ _ aligned.grade;
+  \definition equal: Regrade.cast Total.Group d k grade (Support.combine s (term i)).value =
+    (Evaluate.multiplyFactor w (pulledEuler i)).value :=
+    trans!{{Total.Group k}} _ _ _
+      (sym!{{Total.Group k}} _ _ (Graded.rawLeft s.degree Degrees.one s.value (term i).value w.degree aligned.grade))
+      (congr!{{Graded.Carrier w.degree} {Graded.Carrier Degrees.one} {Total.Group k}}
+        (Graded.multiply w.degree Degrees.one) _ _ _ _ aligned.equal (factorLaw i));
+  \definition result: Aligned[Support.combine s (term i), Evaluate.multiplyFactor w (pulledEuler i)] :=
+    Aligned[_, _] { grade := grade, equal := equal };
+}
+\definition start[i: Index]: Aligned[term i, Evaluate.multiplyFactor Evaluate.unit (pulledEuler i)] :=
+  Aligned[_, _] {
+    grade := \refl(Degrees.one),
+    equal := eq_reason_in!{{Graded.Carrier Degrees.one} _
+      "=" _ "by" { Regrade.castRefl Total.Group Degrees.one (term i).value }
+      "=" _ "by" { factorLaw i }
+      "=" _ "by" { sym!{{Graded.Carrier Degrees.one}} _ _
+        (trans!{{Graded.Carrier Degrees.one}} _ _ _
+          (Total.Unit[].Left[p := Degrees.one].law (factor i))
+          (Regrade.castRefl Total.Group Degrees.one (factor i))) }
+    },
+  };
+\definition rootsOnTotal[n: N.Nat^][indices: Fin.Fin n -> Index]: Lists.List[Coefficients.LineClass] :=
+  PullCoefficients.lists (rootList n (\fun (i: Fin.Fin n) => euler (indices i)));
+\definition fold: \forall (n: N.Nat^)(indices: Fin.Fin n -> Index)(s: Support.Term)(w: Evaluate.Value) ->
+  Aligned[s, w] ->
+  Aligned[Support.product s (factors n (\fun (i: Fin.Fin n) => term (indices i))),
+    Lists.foldl Coefficients.LineClass Evaluate.Value Evaluate.multiplyFactor w (rootsOnTotal n indices)] :=
+  \induction (n: N.Nat^) \return \forall (indices: Fin.Fin n -> Index)(s: Support.Term)(w: Evaluate.Value) ->
+    Aligned[s, w] ->
+    Aligned[Support.product s (factors n (\fun (i: Fin.Fin n) => term (indices i))),
+      Lists.foldl Coefficients.LineClass Evaluate.Value Evaluate.multiplyFactor w (rootsOnTotal n indices)] \with {
+      | zero: \fun (indices: Fin.Fin N.Nat^::zero -> Index)(s: Support.Term)(w: Evaluate.Value)(aligned: Aligned[s, w]) => aligned
+      | succ: \fun (n: N.Nat^)(previous: _)(indices: Fin.Fin (N.Nat^::succ n) -> Index)(s: Support.Term)(w: Evaluate.Value)(aligned: Aligned[s, w]) =>
+        previous (\fun (i: Fin.Fin n) => indices (Fin.succ n i))
+          (Support.combine s (term (indices (Fin.zero n)))) (Evaluate.multiplyFactor w (pulledEuler (indices (Fin.zero n))))
+          Extend[s := s, w := w, i := indices (Fin.zero n), aligned := aligned].result
+    };
+\definition alignedProduct: Aligned[Cup.result, Evaluate.product (PullCoefficients.lists roots)] :=
+  fold dimension (Fin.succ dimension) first (Evaluate.multiplyFactor Evaluate.unit (pulledEuler (Fin.zero dimension))) (start (Fin.zero dimension));
+\definition expansion: Evaluate.product (PullCoefficients.lists roots) = Powers.inPowers normalized :=
+  trans!{Evaluate.Value} _ _ _
+    (sym!{Evaluate.Value} _ _ (Powers.expandInPowers (PullCoefficients.lists roots)))
+    (congr!{Coefficients.Polynomial Evaluate.Value} Powers.inPowers _ _
+      (sym!{Coefficients.Polynomial} _ _ pulledPolynomial));
+\definition inPowers: Aligned[Cup.result, Powers.inPowers normalized] :=
+  \idelim Evaluate.product (PullCoefficients.lists roots) = Powers.inPowers normalized
+    \with w: Evaluate.Value => Aligned[Cup.result, w] \by { base: alignedProduct, equality: expansion };
+\definition zeroEquation: Powers.Sum[n := rank].total pulled = Graded.zero rank :=
+  trans!{{Graded.Carrier rank}} _ _ _ (sym!{{Graded.Carrier rank}} _ _ inPowers.equal) law;
+\module Compare(complex: algebraic_topology.CW[A := X].FiniteComplex[base]);
