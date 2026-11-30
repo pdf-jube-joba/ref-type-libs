@@ -80,5 +80,35 @@ identifies \(w_j(E)\) with this elementary symmetric class of
 \(e_2(L_1),\ldots,e_2(L_r)\) for every \(j\). It uses the vanishing
 product, the characteristic-two additive inverse law, and C05
 coefficient uniqueness. This includes the degree-zero unit and
-vanishing above the rank. The general Whitney sum formula still
-requires descent along flag towers.
+vanishing above the rank.
+
+## Whitney sum formula
+
+For two positive-rank real projector bundles \(E\) and \(F\) over a
+finite CW base, `CommonFlags.Over` takes a finite CW model of the full
+flag space of \(E\). It pulls \(F\) back to this model and takes a finite
+CW model of the second full flag space. The composite map to the
+original base induces an injection in every mod-two cohomology degree.
+The first ordered line splitting pulls back to the common model, and
+the second ordered line splitting is defined there.
+
+The Grassmannian block classifier represents \(E\oplus F\).
+`BlockSplit` constructs the ordered splitting of its pullback using the
+two lists of lines, embedded in their respective coordinate blocks.
+The certificate proves the projector sum, containment, and pairwise
+orthogonality. The real projective calibration proves that the
+coordinate embeddings preserve the mod-two Euler classes of the lines.
+
+`BlockSplit.Over.With.Whitney.formula` proves the all-degree formula for
+two ordered split bundles. The common model has the block-sum splitting
+and the naturality laws for the three classes.
+
+`CommonFlags.Over.Whitney.formula` uses split convolution on the common
+model, identifies both sides as pullbacks from the original base, and
+applies injectivity to obtain
+\[
+  w_j(E\oplus F)=\sum_{i=0}^{j} w_i(E)\smile w_{j-i}(F)
+  \quad\text{in }H^j(X;\mathbb F_2)
+\]
+for every \(j\). The projector-class construction used here takes
+positive ranks for both inputs.
