@@ -218,4 +218,6 @@ A chart piece multiplies the input section by a compact chart test, applies the 
 
 The nonzero cotangent vectors define an open submanifold of the total space of the pulled-back complex bundle. In any bundle chart, a smooth matrix on the punctured frequencies acts smoothly on the complex fiber and preserves the base point and covector. Compatible chart matrices determine a unique complex linear endomorphism on each actual fiber. The resulting total-space map is smooth on the open submanifold and agrees with the original matrix action in every chart. This construction takes compatibility of the chart matrices as data. The identification of those matrices from arbitrary-rank local quantizations remains to be linked to it.
 
+For two smooth sections with one supported in a compact chart overlap, the real and imaginary parts of their Hermitian pairing give compact smooth coordinate densities. The metric pairing is computed from the actual intrinsic fibers via the chart frames and the metric Riesz map. When two positive coordinate densities have the Jacobian transition law, the two complex pairing integrals agree by change of variables.
+
 Intrinsic gluing of the chart adjoints in general bundle rank and the chart symbol compatibility of the assembled operators remain open.

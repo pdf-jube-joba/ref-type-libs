@@ -1,0 +1,74 @@
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as SmoothOps;
+\import Open.Restriction[] \as Restrict;
+\import dedekind_reals.DedekindReal[] \as Ordered;
+\import Ordered.Arithmetic[].Prop[] \as RealLaws;
+\import std.Logic[].Classical[] \as Classical;
+\import topology.Topology[Carrier := Point] \as EuclideanSets;
+\import smooth_partitions.Euclidean[n := n] \as SupportInChart;
+\import change_of_variables.Euclidean[n := n] \as Change;
+\import Change.Compact[] \as CompactIntegral;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as Integral;
+\import lp_spaces.On[A := Point, mu := Lebesgue.measure].One[].Norm[] \as Integrals;
+\import \root.PrincipalBundle[n := n, r := r].On[M := M].Overlap[left := Geometry.chart i, right := Geometry.chart j] \as Overlap;
+\import Charts.Transition[left := Geometry.chart i, right := Geometry.chart j] \as Forward;
+\import Charts.Transition[left := Geometry.chart j, right := Geometry.chart i] \as Backward;
+\import Change.Diffeomorphism[U := Forward.domain, V := Backward.domain, e := Overlap.atlasChange] \as CoordinateChange;
+\import Change.Jacobian[U := Forward.domain, V := Backward.domain, f := Overlap.atlasChange.forward] \as Jacobian;
+\import Extension.Chart[i := i, K := K, compact := compact, contained := inLeft, density := leftDensity, positive := leftPositive] \as Left;
+\import Extension.Chart[i := j, K := K, compact := compact, contained := inRight, density := rightDensity, positive := rightPositive] \as Right;
+\import Left.Overlap[other := Geometry.chart j, alsoContained := inRight] \as LeftOverlap;
+\import Right.Overlap[other := Geometry.chart i, alsoContained := inLeft] \as RightOverlap;
+\definition left[x: Open.Carrier Left.U]: Real.Real :=
+  Real.mul (leftDensity x) (f (Charts.point (Geometry.chart i) x));
+\definition right[x: Open.Carrier Right.U]: Real.Real :=
+  Real.mul (rightDensity x) (f (Charts.point (Geometry.chart j) x));
+\definition leftRegular: Smooth.SmoothOn Left.U left :=
+  SmoothOps.mulSmooth Left.U leftDensity (Scalars.coordinates (Geometry.chart i) f)
+    (\bysub(Open.ScalarFunction Left.U, Smooth.SmoothFunction Left.U, leftDensity)) leftSmooth;
+\definition rightRegular: Smooth.SmoothOn Right.U right :=
+  SmoothOps.mulSmooth Right.U rightDensity (Scalars.coordinates (Geometry.chart j) f)
+    (\bysub(Open.ScalarFunction Right.U, Smooth.SmoothFunction Right.U, rightDensity)) rightSmooth;
+\definition leftVanishes[x: Open.Carrier Left.U][outside: Logic.Not (EuclideanSets.Member Left.coordinateSupport x)]: left x = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (Real.mul (leftDensity x)) _ _ (vanishes (Charts.point (Geometry.chart i) x) (Left.chartOutside x outside)))
+    (RealLaws.fieldMulZeroRight (leftDensity x));
+\definition rightVanishes[x: Open.Carrier Right.U][outside: Logic.Not (EuclideanSets.Member Right.coordinateSupport x)]: right x = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (Real.mul (rightDensity x)) _ _ (vanishes (Charts.point (Geometry.chart j) x) (Right.chartOutside x outside)))
+    (RealLaws.fieldMulZeroRight (rightDensity x));
+\import Left.Extension[f := left, regular := leftRegular, vanishes := leftVanishes] \as LeftCompact;
+\import Right.Extension[f := right, regular := rightRegular, vanishes := rightVanishes] \as RightCompact;
+\definition source: Integral.Representatives := CompactIntegral.representative LeftCompact.value;
+\definition target: Integral.Representatives := CompactIntegral.representative RightCompact.value;
+\definition within[x: Point][member: EuclideanSets.Member (SupportInChart.support RightCompact.value) x]:
+  EuclideanSets.Member Backward.domain.points x :=
+  RightOverlap.within x (RightCompact.supportWithin x member);
+\import CoordinateChange.Compact[f := RightCompact.value, within := within] \as Pull;
+\definition DensityLaw: \Prop := \forall (x: Open.Carrier Forward.domain) ->
+  leftDensity (Forward.leftCoordinate x) = Real.mul (Jacobian.absolute x) (rightDensity (Forward.apply x));
+\definition compare[densityLaw: DensityLaw][x: Open.Carrier Forward.domain]:
+  Pull.representative x = source x :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Pull.inside x }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Jacobian.absolute x)) _ _ (RightCompact.inside (Forward.apply x)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc (Jacobian.absolute x) (rightDensity (Forward.apply x))
+        (f (Charts.point (Geometry.chart j) (Forward.apply x)))) }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ (sym!{Real.Real} _ _ (densityLaw x))
+        (congr!{{M.Point} Real.Real} f _ _ (Forward.returnsPoint x)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (LeftCompact.inside (Forward.leftCoordinate x)) }
+  };
+\definition pointwise[densityLaw: DensityLaw][x: Point]: Pull.representative x = source x :=
+  Logic.orElim (EuclideanSets.Member Forward.domain.points x) (Logic.Not (EuclideanSets.Member Forward.domain.points x))
+    (Pull.representative x = source x) (Classical.excludedMiddle (EuclideanSets.Member Forward.domain.points x))
+    (\fun (inside: EuclideanSets.Member Forward.domain.points x) =>
+      compare densityLaw (\into[Point](x, Forward.domain.points) \by { inside }))
+    (\fun (outside: Logic.Not (EuclideanSets.Member Forward.domain.points x)) =>
+      trans!{Real.Real} _ _ _ (Pull.outside x outside)
+        (sym!{Real.Real} _ _ (LeftCompact.outside x
+          (\fun (inside: EuclideanSets.Member Left.coordinateSupport x) => outside (LeftOverlap.within x inside)))));
+\definition invariant[densityLaw: DensityLaw]: Integral.integral source = Integral.integral target :=
+  trans!{Real.Real} _ _ _
+    (Integrals.integralPointwise source Pull.representative (\fun (x: Point) => sym!{Real.Real} _ _ (pointwise densityLaw x)))
+    (change_of_variables.Change[].theorem n Forward.domain Backward.domain Overlap.atlasChange RightCompact.value within);
