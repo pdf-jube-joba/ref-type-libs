@@ -20,16 +20,32 @@
   .Composition[k := pair.leftOrder, a := pair.leftSymbol] \as Composition;
 \import calculus.Real[].Derivative[].Def[] \as Derivative;
 \import Step.For[axis := Base.axis direction, i := i, p := Base.position q] \as Integrated;
-\definition raw[p: Step.Position]: Complex.Complex := Composition.At[x := p.output, xi := p.frequency].value;
-\definition source[t: Real.Real]: Complex.Complex := raw (Step.replace i (Base.position q) t (Base.axis direction));
+\definition raw[p: Step.Position]: Calculation -> Complex.Complex :=
+  \induction (selection: Calculation) \return Complex.Complex \with {
+    | exact: Composition.At[x := p.output, xi := p.frequency].value
+    | residual: \fun (cut: N.Nat^) => Composition.Truncation[q := cut, x := p.output, xi := p.frequency].residual
+  };
+\definition curve[selection: Calculation][t: Real.Real]: Complex.Complex :=
+  raw (Step.replace i (Base.position q) t (Base.axis direction)) selection;
+\definition differentiated[selection: Calculation]: Complex.Complex :=
+  C.add (LeftTerm.valueAt q selection) (RightTerm.valueAt q selection);
+\definition integratedLaw: \forall (selection: Calculation) ->
+  Calculus.HasDerivativeAt (curve selection) (Step.coordinate i (Base.position q) (Base.axis direction)) (differentiated selection) :=
+  \induction (selection: Calculation) \return
+    Calculus.HasDerivativeAt (curve selection) (Step.coordinate i (Base.position q) (Base.axis direction)) (differentiated selection) \with {
+      | exact: Integrated.along
+      | residual: \fun (cut: N.Nat^) => Integrated.Remainder[cut := cut].along
+    };
+
+\definition source[t: Real.Real]: Complex.Complex := curve mode t;
 \definition actual[t: Real.Real]: Complex.Complex := Base.value (replace i q t direction);
 \definition target: Complex.Complex := C.add (LeftTerm.value q) (RightTerm.value q);
 \definition pointwise[t: Real.Real]: source t = actual t :=
-  congr!{Step.Position Complex.Complex} raw _ _ (sym!{Step.Position} _ _ (moving t direction));
+  congr!{Step.Position Complex.Complex} (\fun (w: Step.Position) => raw w mode) _ _ (sym!{Step.Position} _ _ (moving t direction));
 \definition base: Calculus.HasDerivativeAt source (coordinate i q direction) target :=
   \idelim Step.coordinate i (Base.position q) (Base.axis direction) = coordinate i q direction \with r: Real.Real =>
     Calculus.HasDerivativeAt source r target \by {
-      base: Integrated.along, equality: sym!{Real.Real} _ _ (center direction)
+      base: integratedLaw mode, equality: sym!{Real.Real} _ _ (center direction)
     };
 \definition transfer[part: Complex.Complex -> Real.Real]
   [law: Derivative.HasDerivativeAt (\fun (t: Real.Real) => part (source t)) (coordinate i q direction) (part target)]:
