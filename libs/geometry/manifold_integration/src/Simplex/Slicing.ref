@@ -1,7 +1,6 @@
 \import \root.Simplex[n := n] \as BaseSimplex;
 \import calculus.Real[].OneDimension[] \as One;
-\import Fin.Sum[m := n, n := One.dimension] \as Index;
-\definition dimension: N.Nat^ := Index.total;
+\definition dimension: N.Nat^ := N.Nat^::succ n;
 \import \root.Simplex[n := dimension] \as SolidSimplex;
 \import euclidean_measure.Euclidean[n := dimension] \as Solid;
 \import topology.Topology[Carrier := Solid.Point] \as SolidSets;
@@ -18,30 +17,35 @@
 \import euclidean_measure.RealLine[] \as Line;
 \import euclidean_measure.Euclidean[n := n] \as Base;
 \import topology.Topology[Carrier := Base.Point] \as BaseSets;
-\import change_of_variables.Bridge[n := n] \as Bridge;
-\import change_of_variables.OneCoordinate[n := n] \as Coordinates;
+\import \root.Simplex[n := n].Faces[].NormalProduct[] \as Product;
+\import Fin.Tuples[A := Real.Real] \as Tuple;
+\definition pivot: Fin.Fin dimension := Fin.zero n;
+\definition base[z: Solid.Point][i: Fin.Fin n]: Real.Real := z (Fin.succ n i);
+\definition normal[z: Solid.Point]: Real.Real := z pivot;
 \import \root.Region[n := n].On[K := BaseSimplex.points, compact := BaseSimplex.compact] \as BaseRegion;
 \import \root.Region[n := dimension].On[K := SolidSimplex.points, compact := SolidSimplex.compact] \as SolidRegion;
 \definition upper[x: Base.Point]: Real.Real := BaseSimplex.slack x;
-\definition join[x: Base.Point][t: Real.Real]: Solid.Point := Coordinates.join x t;
-\definition sumSplit[z: Solid.Point]: Sums.sum dimension z = Real.add (Sums.sum n (Bridge.base z)) (Bridge.normal z) :=
-  trans!{Real.Real} _ _ _ (Sums.blocks n One.dimension z)
-    (congr!{Real.Real Real.Real} (Real.add (Sums.sum n (Bridge.base z))) _ _ (Laws.addZeroRight (Bridge.normal z)));
+\definition join[x: Base.Point][t: Real.Real]: Solid.Point := Product.join x t;
+\definition baseJoin[x: Base.Point][t: Real.Real]: base (join x t) = x :=
+  \axiom:funext(base (join x t), x, Tuple.atSuccessor n t x);
+\definition normalJoin[x: Base.Point][t: Real.Real]: normal (join x t) = t := Tuple.atZero n t x;
+\definition sumSplit[z: Solid.Point]: Sums.sum dimension z = Real.add (Sums.sum n (base z)) (normal z) :=
+  Laws.addComm (normal z) (Sums.sum n (base z));
 \definition sumJoin[x: Base.Point][t: Real.Real]: Sums.sum dimension (join x t) = Real.add (Sums.sum n x) t :=
   trans!{Real.Real} _ _ _ (sumSplit (join x t))
     (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
-      (congr!{{Base.Point} Real.Real} (Sums.sum n) _ _ (Coordinates.baseJoin x t)) (Coordinates.normalJoin x t));
-\definition baseMember[z: Solid.Point][inside: SolidSets.Member SolidSimplex.points z]: BaseSets.Member BaseSimplex.points (Bridge.base z) :=
+      (congr!{{Base.Point} Real.Real} (Sums.sum n) _ _ (baseJoin x t)) (normalJoin x t));
+\definition baseMember[z: Solid.Point][inside: SolidSets.Member SolidSimplex.points z]: BaseSets.Member BaseSimplex.points (base z) :=
   \block {
     \let b: Logic.And[SolidSimplex.Nonnegative z, R.Le (Sums.sum dimension z) Real.one] := SolidSimplex.inequalities z inside \then
-    \return BaseSimplex.member (Bridge.base z) (\fun (i: Fin.Fin n) => b.left (Index.left i))
-      (R.leTrans _ _ _ (Algebra.leAddRight (Sums.sum n (Bridge.base z)) (Bridge.normal z) (b.left Coordinates.pivot))
+    \return BaseSimplex.member (base z) (\fun (i: Fin.Fin n) => b.left (Fin.succ n i))
+      (R.leTrans _ _ _ (Algebra.leAddRight (Sums.sum n (base z)) (normal z) (b.left pivot))
         (R.leReplaceLeft _ _ _ (sumSplit z) b.right))
   };
 \definition projectedMember[x: Base.Point][t: Real.Real][inside: SolidSets.Member SolidSimplex.points (join x t)]:
     BaseSets.Member BaseSimplex.points x :=
-  \idelim Bridge.base (join x t) = x \with y: Base.Point => BaseSets.Member BaseSimplex.points y \by {
-    base: baseMember (join x t) inside, equality: Coordinates.baseJoin x t
+  \idelim base (join x t) = x \with y: Base.Point => BaseSets.Member BaseSimplex.points y \by {
+    base: baseMember (join x t) inside, equality: baseJoin x t
   };
 \definition bounds[x: Base.Point][t: Real.Real][inside: SolidSets.Member SolidSimplex.points (join x t)]:
     Logic.And[R.Le Real.zero t, R.Le t (upper x)] :=
@@ -49,7 +53,7 @@
     \let b: Logic.And[SolidSimplex.Nonnegative (join x t), R.Le (Sums.sum dimension (join x t)) Real.one] :=
       SolidSimplex.inequalities (join x t) inside \then
     \return Logic.And[_, _]::#
-      (R.leReplaceRight _ _ _ (Coordinates.normalJoin x t) (b.left Coordinates.pivot))
+      (R.leReplaceRight _ _ _ (normalJoin x t) (b.left pivot))
       (Laws.leAddCancelLeft (Sums.sum n x) t (upper x)
         (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Estimates.addSubCancel Real.one (Sums.sum n x)))
           (R.leReplaceLeft _ _ _ (sumJoin x t) b.right)))
@@ -62,18 +66,25 @@
 \definition nonnegative[x: BaseRegion.Carrier][t: Real.Real][lower: R.Le Real.zero t]: SolidSimplex.Nonnegative (join x t) :=
   \block {
     \let plane: BaseSimplex.Nonnegative x := (BaseSimplex.inequalities x (\bysub(Base.Point, BaseSimplex.points, x))).left \then
-    \let case: \forall (j: Index.Index) -> R.Le Real.zero (join x t (Index.inflate j)) :=
-      \induction (j: Index.Index) \return R.Le Real.zero (join x t (Index.inflate j)) \with {
-        | inl: \fun (i: Fin.Fin n) => R.leReplaceRight _ _ _
-          (sym!{Real.Real} _ _ (congr!{{Base.Point} Real.Real} (\fun (z: Base.Point) => z i) _ _ (Coordinates.baseJoin x t))) (plane i)
-        | inr: \fun (i: One.Index) => R.leReplaceRight _ _ _
-          (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Coordinates.normalJoin x t))
-            (congr!{{One.Index} Real.Real} (\fun (k: One.Index) => join x t (Index.right k)) _ _
-              (sym!{{One.Index}} _ _ (Fin.singletonValue i)))) lower
-      } \then
-    \return \fun (j: Fin.Fin dimension) => R.leReplaceRight _ _ _
-      (congr!{{Fin.Fin dimension} Real.Real} (join x t) _ _ (Index.inflateSplit j)) (case (Index.split j))
+    \return Fin.cases n (\fun (i: Fin.Fin dimension) => R.Le Real.zero (join x t i))
+      (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (normalJoin x t)) lower)
+      (\fun (i: Fin.Fin n) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Tuple.atSuccessor n t x i)) (plane i))
   };
+\import calculus.Real[].Multivariable[n := dimension].Space[] \as Spatial;
+\import Spatial.Def[] \as PointOps;
+\import Spatial.Prop[] \as PointRules;
+\import N.Basic[].Prop[] \as Naturals;
+\definition replaceJoin[x: Base.Point][s, t: Real.Real]:
+    PointOps.replace (join x s) pivot t = join x t :=
+  Tuple.extensionality n _ _
+    (trans!{Real.Real} _ _ _ (PointRules.replaceSame (join x s) pivot t) (sym!{Real.Real} _ _ (normalJoin x t)))
+    (\fun (i: Fin.Fin n) => eq_reason_in!{Real.Real _
+      "=" {join x s (Fin.succ n i)} "by" {
+        PointRules.replaceDifferent (join x s) pivot (Fin.succ n i) t
+          (\fun (bad: pivot = Fin.succ n i) => Naturals.succNeZero i (sym!{{Fin.Fin dimension}} _ _ bad)) }
+      "=" {x i} "by" { Tuple.atSuccessor n s x i }
+      "=" _ "by" { sym!{Real.Real} _ _ (Tuple.atSuccessor n t x i) }
+    });
 \definition sliceMember[x: BaseRegion.Carrier][t: Real.Real][lower: R.Le Real.zero t][bounded: R.Le t (upper x)]:
     SolidSets.Member SolidSimplex.points (join x t) :=
   SolidSimplex.member (join x t) (nonnegative x t lower)
@@ -117,5 +128,6 @@
 \module Exterior(U: SolidOpen.OpenSet, within: SolidSets.Subset SolidSimplex.points U.points) {
   \import euclidean_forms.Euclidean[n := dimension].On[U := U] \as LocalForms;
   \module Of(omega: LocalForms.Form n);
+  \module Stokes(omega: LocalForms.Form n);
 }
 \module Slanted;
