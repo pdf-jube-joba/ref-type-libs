@@ -1,0 +1,71 @@
+\import \root.OrientationCover[E := E, X := X, upstairs := upstairs, base := base, projection := projection].SimplexPaths[n := N.Nat^::succ (N.Nat^::succ N.Nat^::zero)] \as Convex;
+\import algebraic_topology.Simplex[] \as Simplex;
+\import Simplex.Interval[] \as Segment;
+\import Simplex.Identities[] \as Identities;
+\import std.Data[].FinSet[] \as Fin;
+\import N.Basic[].Prop[] \as Bounds;
+\definition one: N.Nat^ := Segment.dimension;
+\definition two: N.Nat^ := N.Nat^::succ one;
+\definition D: \Set := Simplex.Carrier two;
+\import Simplex.At[n := two] \as TriangleSpace;
+\import Convex.Native.Concatenation[] \as TriangleJoin;
+\import Simplex.Faces[n := one] \as PlanarFaces;
+\definition firstFace: Fin.Fin (N.Nat^::succ two) := Fin.zero two;
+\definition middleFace: Fin.Fin (N.Nat^::succ two) := Fin.succ two Segment.first;
+\definition lastFace: Fin.Fin (N.Nat^::succ two) := Fin.succ two Segment.last;
+\definition start[f: Fin.Fin (N.Nat^::succ two)]: D :=
+  Simplex.face one f (Simplex.face N.Nat^::zero Segment.last Simplex.zeroPoint);
+\definition end[f: Fin.Fin (N.Nat^::succ two)]: D :=
+  Simplex.face one f (Simplex.face N.Nat^::zero Segment.first Simplex.zeroPoint);
+\definition beginning: D := start lastFace;
+\definition middle: D := end lastFace;
+\definition finish: D := end firstFace;
+\definition startsTogether: start middleFace = beginning :=
+  Identities.faceIdentity N.Nat^::zero Segment.last Segment.last Simplex.zeroPoint (Bounds.leRefl Segment.last);
+\definition meets: start firstFace = middle :=
+  Identities.faceIdentity N.Nat^::zero Segment.first Segment.last Simplex.zeroPoint
+    (Bounds.zeroLe Segment.last);
+\definition endsTogether: end middleFace = finish :=
+  sym!{D} _ _ (Identities.faceIdentity N.Nat^::zero Segment.first Segment.first Simplex.zeroPoint (Bounds.leRefl Segment.first));
+\definition raw[f: Fin.Fin (N.Nat^::succ two)][s: I.Carrier]: D := Simplex.face one f (Segment.embedding s);
+\definition edge[f: Fin.Fin (N.Nat^::succ two)][x, y: D][first: start f = x][last: end f = y]:
+  Convex.Native.Path x y :=
+  \into[Convex.Native.Function](raw f, Convex.Native.Path x y) \by {
+    Convex.Native.Laws[x, y, raw f] {
+      continuous := topology.Composition[A := I.Carrier, B := Simplex.Carrier one, C := D].composeContinuous
+        I.topology Simplex.At[n := one].topology TriangleSpace.topology Segment.embedding (Simplex.face one f)
+        Segment.embeddingContinuous (PlanarFaces.continuous f),
+      start := trans!{D} _ _ _ (congr!{{Simplex.Carrier one} D} (Simplex.face one f) _ _ Segment.startEndpoint) first,
+      end := trans!{D} _ _ _ (congr!{{Simplex.Carrier one} D} (Simplex.face one f) _ _ Segment.endEndpoint) last,
+    }
+  };
+\definition edge01: Convex.Native.Path beginning middle := edge lastFace beginning middle (\refl(beginning)) (\refl(middle));
+\definition edge12: Convex.Native.Path middle finish := edge firstFace middle finish meets (\refl(finish));
+\definition edge02: Convex.Native.Path beginning finish := edge middleFace beginning finish startsTogether endsTogether;
+\import singular_cohomology.Simplices[A := X, source := base] \as Simplices;
+\import Convex.Native.Maps[B := X, target := base] \as Map;
+\module On(sigma: Simplices.Carrier two, sheet: \forall (x: X) -> Fiber x) {
+  \definition continuous: _ := Simplices.At[n := two].continuous sigma;
+  \definition x: X := sigma beginning;
+  \definition y: X := sigma middle;
+  \definition z: X := sigma finish;
+  \definition path01: Paths.Path x y := Map.apply sigma continuous beginning middle edge01;
+  \definition path12: Paths.Path y z := Map.apply sigma continuous middle finish edge12;
+  \definition path02: Paths.Path x z := Map.apply sigma continuous beginning finish edge02;
+  \definition joined: Convex.Native.Path beginning finish := TriangleJoin.concatenate beginning middle finish edge01 edge12;
+  \import Convex.Between[x := beginning, y := finish, p := joined, q := edge02] \as Between;
+  \definition mapJoined: Paths.Path x z := Map.apply sigma continuous beginning finish joined;
+  \definition comparison: mapJoined = Join.concatenate x y z path01 path12 :=
+    Map.mapConcatenate sigma continuous beginning middle finish edge01 edge12;
+  \definition sameLift: along x z (Join.concatenate x y z path01 path12) (sheet x) = along x z path02 (sheet x) :=
+    trans!{E} _ _ _
+      (congr!{{Paths.Path x z} E} (\fun (p: Paths.Path x z) => along x z p (sheet x)) _ _
+        (sym!{{Paths.Path x z}} _ _ comparison))
+      (Transport.Homotopy[].invariant covering x z mapJoined path02
+        (Map.homotopy sigma continuous beginning finish joined edge02 Between.homotopy) (sheet x));
+  \definition law: sign sheet x z path02 = F2.add (sign sheet x y path01) (sign sheet y z path12) :=
+    trans!{F2.Carrier} _ _ _
+      (congr!{{Fiber z} F2.Carrier}
+        (\fun (e: Fiber z) => label z (sheet z) e) _ _ (sym!{{Fiber z}} _ _ sameLift))
+      (composition sheet x y z path01 path12);
+}
