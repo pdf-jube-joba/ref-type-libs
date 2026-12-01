@@ -1,0 +1,106 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import OtherMaps.Along[sigma := other] \as Other;
+\import differential_forms.Pullback[n := n, m := m].Between[M := OtherBulk.domain, N := target].Of[f := other].At[k := n] \as OtherPull;
+\import \root.Simplex[n := n].Interior[] \as Interior;
+\import manifolds.Dimension[n := m].Chart[M := target.Point, space := target.space] \as TargetCharts;
+\import calculus.Maps[n := n, m := m] \as Coordinates;
+\import calculus.Real[].Multivariable[n := m].Open[] \as TargetOpen;
+\import calculus.Vector[n := n, m := m] \as Vectors;
+\import Open.Topology[] \as OpenTopology;
+\import real.Analysis[].Algebra[] \as Algebra;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field]
+  .FiniteCoordinates[n := n].Top[] \as Volume;
+\definition Agreement: \Prop := \forall (x: Region.Carrier) -> Maps.apply sigma (coordinate x) = OtherSmooth.apply other (OtherBulk.coordinate x);
+\module InChart(right: TargetForms.Chart, same: Agreement) {
+  \import Maps.Coordinates[f := sigma, left := chart, right := right] \as Left;
+  \import OtherSmooth.Coordinates[f := other, left := OtherBulk.chart, right := right] \as Right;
+  \import Pullback.Local[chart := chart, right := right] \as LeftPull;
+  \import OtherPull.Local[chart := OtherBulk.chart, right := right] \as RightPull;
+  \import Pullback.Coordinates[chart := chart].Patch[right := right] \as LeftPatch;
+  \import OtherPull.Coordinates[chart := OtherBulk.chart].Patch[right := right] \as RightPatch;
+  \import euclidean_forms.Euclidean[n := n].Pullback[m := m, U := Left.domain, V := right.image, f := LeftPatch.coordinateMap] \as LeftEuclidean;
+  \import euclidean_forms.Euclidean[n := n].Pullback[m := m, U := Right.domain, V := right.image, f := RightPatch.coordinateMap] \as RightEuclidean;
+  \definition pointsInCommon: \Pow E.Point :=
+    Sets.Intersection Interior.strict (Sets.Intersection Left.domain.points Right.domain.points);
+  \definition common: Open.OpenSet :=
+    OpenTopology.ofOpen pointsInCommon
+      ((Sets.topologyLaws Topology.topology).intersectionOpen Interior.strict _ Interior.opened
+        ((Sets.topologyLaws Topology.topology).intersectionOpen Left.domain.points Right.domain.points
+          (OpenTopology.open Left.domain) (OpenTopology.open Right.domain)));
+  \definition intoLeft: Open.Included common Left.domain := \fun (x: E.Point)(h: Sets.Member pointsInCommon x) => h.right.left;
+  \definition intoRight: Open.Included common Right.domain := \fun (x: E.Point)(h: Sets.Member pointsInCommon x) => h.right.right;
+  \definition simplexPoint[x: Open.Carrier common]: Region.Carrier :=
+    \into[E.Point](x, points) \by { Interior.inside x (\bysub(E.Point, pointsInCommon, x)).left };
+  \import Coordinates.Restriction[U := common, V := Left.domain, W := right.image] \as RestrictLeft;
+  \import Coordinates.Restriction[U := common, V := Right.domain, W := right.image] \as RestrictRight;
+  \definition left: Coordinates.Map common right.image := RestrictLeft.input intoLeft LeftPatch.coordinateMap;
+  \definition rightMap: Coordinates.Map common right.image := RestrictRight.input intoRight RightPatch.coordinateMap;
+  \definition leftPoint[x: Open.Carrier common]: Open.Carrier Left.domain := Open.inclusion common Left.domain intoLeft x;
+  \definition rightPoint[x: Open.Carrier common]: Open.Carrier Right.domain := Open.inclusion common Right.domain intoRight x;
+  \definition values[x: Open.Carrier common]: left.apply x = rightMap.apply x :=
+    \block {
+      \let realized: Region.Carrier := simplexPoint x \then
+      \let p: TargetCharts.LocalPoint right := Left.point (leftPoint x) \then
+      \let q: TargetCharts.LocalPoint right := Right.point (rightPoint x) \then
+      \return congr!{{TargetCharts.LocalPoint right} {TargetOpen.Carrier right.image}} (TargetCharts.coordinate right) p q
+        (boundary_manifolds.Refinement[A := target.Point].equality right.domain p q (same realized))
+    };
+  \definition equalMaps: left = rightMap :=
+    Coordinates.ext common right.image left rightMap (\axiom:funext(left.apply, rightMap.apply, values));
+  \definition derivatives[x: Open.Carrier common]:
+      LeftEuclidean.jacobian (leftPoint x) = RightEuclidean.jacobian (rightPoint x) :=
+    eq_reason_in!{{Vectors.LinearMap} _
+      "=" {Coordinates.Differential[U := common, V := right.image, f := left, a := x].value}
+        "by" { sym!{{Vectors.LinearMap}} _ _ (RestrictLeft.differential intoLeft LeftPatch.coordinateMap x) }
+      "=" {Coordinates.Differential[U := common, V := right.image, f := rightMap, a := x].value}
+        "by" { congr!{{Coordinates.Map common right.image} {Vectors.LinearMap}}
+          (\fun (f: Coordinates.Map common right.image) => Coordinates.Differential[U := common, V := right.image, f := f, a := x].value)
+          left rightMap equalMaps }
+      "=" _ "by" { RestrictRight.differential intoRight RightPatch.coordinateMap x }
+    };
+  \definition evaluation[omega: TargetForms.Form n][x: Open.Carrier common]:
+      Pullback.apply omega chart (coordinate (simplexPoint x)) Volume.basisArguments =
+        OtherPull.apply omega OtherBulk.chart (OtherBulk.coordinate (simplexPoint x)) Volume.basisArguments :=
+    eq_reason_in!{Real.Real _
+      "=" {LeftEuclidean.apply n (omega right) (leftPoint x) Volume.basisArguments}
+        "by" { LeftPull.pointwise omega (leftPoint x) Volume.basisArguments }
+      "=" {RightEuclidean.apply n (omega right) (rightPoint x) Volume.basisArguments}
+        "by" { congr!{{TargetOpen.Carrier right.image} {Vectors.LinearMap} Real.Real}
+          (\fun (a: TargetOpen.Carrier right.image)(derivative: Vectors.LinearMap) =>
+            omega right a (\fun (i: Fin.Fin n) => derivative.apply (Volume.basisArguments i)))
+          _ _ _ _ (values x) (derivatives x) }
+      "=" _ "by" { sym!{Real.Real} _ _ (RightPull.pointwise omega (rightPoint x) Volume.basisArguments) }
+    };
+}
+\definition coefficients[omega: TargetForms.Form n][same: Agreement]
+    [x: Region.Carrier][h: Sets.Member Interior.strict x]:
+    coefficient (Pullback.apply omega chart) x =
+      OtherBulk.coefficient (OtherPull.apply omega OtherBulk.chart) x :=
+  \block {
+    \takefrom selected: \Cast[TargetCharts.Chart] ({ c: TargetCharts.Chart \where
+      Logic.And[\In[TargetCharts.Chart] target.atlas.charts c, TargetCharts.Contains c (Maps.apply sigma (coordinate x))] })
+      \by target.atlas.covers (Maps.apply sigma (coordinate x)) \then
+    \let witness: Logic.And[\In[TargetCharts.Chart] target.atlas.charts selected, TargetCharts.Contains selected (Maps.apply sigma (coordinate x))] :=
+      \bysub(TargetCharts.Chart, { c: TargetCharts.Chart \where
+        Logic.And[\In[TargetCharts.Chart] target.atlas.charts c, TargetCharts.Contains c (Maps.apply sigma (coordinate x))] }, selected) \then
+    \let right: TargetForms.Chart := \into[TargetCharts.Chart](selected, target.atlas.charts) \by { witness.left } \then
+    \let there: TargetCharts.Contains right (OtherSmooth.apply other (OtherBulk.coordinate x)) :=
+      \idelim Maps.apply sigma (coordinate x) = OtherSmooth.apply other (OtherBulk.coordinate x)
+        \with y: target.Point => TargetCharts.Contains right y \by {
+          base: witness.right,
+          equality: same x
+        } \then
+    \let evaluated: coefficient (Pullback.apply omega chart) x =
+      OtherBulk.coefficient (OtherPull.apply omega OtherBulk.chart) x :=
+      InChart[right := right, same := same].evaluation omega
+      (\into[E.Point](x, InChart[right := right, same := same].common.points) \by {
+        Logic.And[_, _]::# h (Logic.And[_, _]::#
+          (Maps.Coordinates[f := sigma, left := chart, right := right].intro (coordinate x)
+            witness.right)
+          (OtherSmooth.Coordinates[f := other, left := OtherBulk.chart, right := right].intro (OtherBulk.coordinate x) there))
+      }) \then
+    \return evaluated
+  };
+\definition law[omega: TargetForms.Form n][same: Agreement]: cochain omega = Other.cochain omega :=
+  Interior.Density[].Compare[f := coefficient (Pullback.apply omega chart),
+    g := OtherBulk.coefficient (OtherPull.apply omega OtherBulk.chart), agrees := coefficients omega same].law;
