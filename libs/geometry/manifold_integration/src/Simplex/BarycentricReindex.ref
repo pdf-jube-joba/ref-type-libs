@@ -1,0 +1,156 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import std.Logic[].Classical[] \as Classical;
+\import std.Data[].Bool[] \as Bool;
+\import N.Basic[].Def[] \as Nat;
+\import N.Basic[].Prop[] \as NatLaws;
+\import Real.Algebra[] \as RealAlgebra;
+\import Real.Estimates[].Product[] \as Absolute;
+\import Barycentric.Reindex[m := n, n := n] \as Reindex;
+\import Reindex.Composition[k := n] \as Compose;
+\import Barycentric.AffineIdentity[n := n] \as Identity;
+\definition size: N.Nat^ := N.Nat^::succ n;
+\definition Index: \Set := Fin.Fin size;
+\definition vertices: Affine.Vertices := Reindex.vertices p.backward;
+\import \parent.AffineExtension[vertices := vertices] \as Extension;
+\import Extension.Jacobian[] \as Jacobian;
+\import Jacobian.VertexMatrix[] \as VertexMatrix;
+\import Barycentric.Vertices[] \as Vertices;
+\import change_of_variables.Linear[n := size].Permutation[p := p] \as Permutation;
+\import Permutation.Determinant[] \as Determinant;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real RealAlgebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Index] \as Coordinates;
+\import Coordinates.Kronecker[] \as Kronecker;
+\import Spaces.FiniteCoordinates[n := n].Top[] \as OriginalVolume;
+\import Spaces.FiniteCoordinates[n := size].Top[] \as AugmentedVolume;
+\import matrix_invariants.Ring[K := Real.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing Real.Real RealAlgebra.field].At[n := size] \as Matrix;
+\import Matrix.Representation[] \as Representation;
+\import Matrix.Operations[] \as MatrixLaws;
+\definition vertexCoordinate[j,i: Index]: Vertices.vertex n j i = Kronecker.delta j i :=
+  Logic.orElim (j = i) (Logic.Not (j = i)) (Vertices.vertex n j i = Kronecker.delta j i)
+    (Classical.excludedMiddle (j = i))
+    (\fun (same: j = i) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Bool.Bool^ Real.Real} (\fun (b: Bool.Bool^) => Bool.ite Real.Real b Real.one Real.zero) _ _
+          (NatLaws.eqbTrueOfEq i j (sym!{{Index}} _ _ same)))
+        (sym!{Real.Real} _ _ (Kronecker.equal j i same)))
+    (\fun (distinct: Logic.Not (j = i)) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Bool.Bool^ Real.Real} (\fun (b: Bool.Bool^) => Bool.ite Real.Real b Real.one Real.zero) _ _
+          (NatLaws.eqbFalseOfNe i j (\fun (same: i = j) => distinct (sym!{{Index}} _ _ same))))
+        (sym!{Real.Real} _ _ (Kronecker.different j i distinct)));
+\definition matrixAt[i,j: Index]: VertexMatrix.barycentricEntries i j = Representation.entries Permutation.map i j :=
+  trans!{Real.Real} _ _ _ (vertexCoordinate (p.backward j) i)
+    (sym!{Real.Real} _ _ (congr!{{Coordinates.Vector} Real.Real} (\fun (v: Coordinates.Vector) => v i) _ _
+      (Determinant.basis j)));
+\definition reindexWeights[t: Standard.CarrierSet][i: Index]: Reindex.apply p.backward t i = t (p.forward i) :=
+  \block {
+    \let swapped: \forall (j: Index) -> vertices j i = Vertices.vertex n (p.forward i) j :=
+      \fun (j: Index) => trans!{Real.Real} _ _ _ (matrixAt i j)
+        (trans!{Real.Real} _ _ _ (Kronecker.symmetric j (p.forward i))
+          (sym!{Real.Real} _ _ (vertexCoordinate (p.forward i) j))) \then
+    \return trans!{Real.Real} _ _ _
+      (Sums.congruent size (\fun (j: Index) => Real.mul (t j) (vertices j i))
+        (\fun (j: Index) => Real.mul (Vertices.vertex n (p.forward i) j) (t j))
+        (\fun (j: Index) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (Real.mul (t j)) _ _ (swapped j))
+          (Laws.fieldMulComm (t j) (Vertices.vertex n (p.forward i) j))))
+      (Vertices.pairing n (p.forward i) t)
+  };
+\definition determinant: OriginalVolume.determinant Jacobian.linear = AugmentedVolume.determinant Permutation.map :=
+  trans!{Real.Real} _ _ _ VertexMatrix.determinant
+    (trans!{Real.Real} _ _ _
+      (congr!{Matrix.Matrix Real.Real} Matrix.determinant _ _
+        (MatrixLaws.ext VertexMatrix.barycentricEntries (Representation.entries Permutation.map) matrixAt))
+      (Representation.determinantComparison Permutation.map));
+\definition absolute: Absolute.abs (OriginalVolume.determinant Jacobian.linear) = Real.one :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} Absolute.abs _ _ determinant) Determinant.theorem;
+\definition nonsingular: Logic.Not (OriginalVolume.determinant Jacobian.linear = Real.zero) :=
+  \fun (zero: OriginalVolume.determinant Jacobian.linear = Real.zero) => Laws.zeroNotOne (sym!{Real.Real} Real.one Real.zero
+    (eq_reason_in!{Real.Real {Real.one}
+      "=" _ "by" { sym!{Real.Real} _ _ absolute }
+      "=" {Absolute.abs Real.zero} "by" { congr!{Real.Real Real.Real} Absolute.abs _ _ zero }
+      "=" _ "by" { Absolute.absOfNonnegative Real.zero (R.leRefl Real.zero) }
+    }));
+\import Jacobian.Transport[nonsingular := nonsingular] \as Transport;
+\definition forward[x: E.Point]: E.Point := Transport.forward x;
+\definition backward[x: E.Point]: E.Point := Transport.backward x;
+\definition onSimplex[t: Standard.CarrierSet]: forward (project t) = project (Reindex.apply p.backward t) := Extension.law t;
+\definition inverseSimplex[t: Standard.CarrierSet]: Reindex.apply p.backward (Reindex.apply p.forward t) = t :=
+  eq_reason_in!{{Standard.CarrierSet} _
+    "=" {Reindex.apply (\fun (i: Index) => p.backward (p.forward i)) t} "by" { Compose.law p.forward p.backward t }
+    "=" {Affine.apply (Vertices.vertex n) t} "by" {
+      congr!{{Affine.Vertices} {Standard.CarrierSet}} (\fun (v: Affine.Vertices) => Affine.apply v t) _ _
+        (\axiom:funext(Reindex.vertices (\fun (i: Index) => p.backward (p.forward i)), Vertices.vertex n,
+          \fun (i: Index) => congr!{Index {Standard.CarrierSet}} (Vertices.vertex n) _ _ ((BarycentricPermutations.laws p).leftInverse i))) }
+    "=" _ "by" { Identity.law t }
+  };
+\definition region: Transport.region = points :=
+  \axiom:setext(Transport.region, points, Transport.within,
+    \fun (z: E.Point)(here: Sets.Member points z) =>
+      Maps.imageElim project Source.Whole z (Sets.Member Transport.region z)
+        (\fun (t: Standard.CarrierSet)(_: _)(same: project t = z) => \block {
+          \let x: Standard.CarrierSet := Reindex.apply p.forward t \then
+          \let equation: project (Reindex.apply p.backward x) = z :=
+            trans!{E.Point} _ _ _ (congr!{{Standard.CarrierSet} {E.Point}} project _ _ (inverseSimplex t)) same \then
+          \return \idelim project (Reindex.apply p.backward x) = z \with y: E.Point => Sets.Member Transport.region y \by {
+            base: Maps.imageMember (\fun (b: Standard.CarrierSet) => project (Affine.apply vertices b)) Source.Whole x (\refl(x)),
+            equality: equation
+          }
+        }) here);
+\definition backwardOnSimplex[t: Standard.CarrierSet]: backward (project t) = project (Reindex.apply p.forward t) :=
+  eq_reason_in!{E.Point _
+    "=" {backward (project (Reindex.apply p.backward (Reindex.apply p.forward t)))} "by" {
+      congr!{{Standard.CarrierSet} {E.Point}} (\fun (x: Standard.CarrierSet) => backward (project x))
+        _ _ (sym!{{Standard.CarrierSet}} _ _ (inverseSimplex t)) }
+    "=" {backward (forward (project (Reindex.apply p.forward t)))} "by" {
+      congr!{{E.Point} {E.Point}} backward _ _ (sym!{{E.Point}} _ _ (onSimplex (Reindex.apply p.forward t))) }
+    "=" _ "by" { Transport.left (project (Reindex.apply p.forward t)) }
+  };
+\import \root.Region[n := n].On[K := points, compact := compact] \as Region;
+\definition forwardWithin[x: E.Point][inside: Sets.Member points x]: Sets.Member points (forward x) :=
+  Transport.within (forward x) (Transport.forwardInside x inside);
+\definition backwardWithin[x: E.Point][inside: Sets.Member points x]: Sets.Member points (backward x) :=
+  Transport.backwardInside x (\idelim points = Transport.region \with W: \Pow E.Point => Sets.Member W x \by {
+    base: inside, equality: sym!{{\Pow E.Point}} _ _ region
+  });
+\import calculus.Maps[n := n, m := n] \as Calculus;
+\import Open.Whole[] \as Whole;
+\import Open.Smooth[] \as Smooth;
+\import lp_spaces.Euclidean[n := n].Compact[p := lp_spaces.Powers[].one] \as CompactFunctions;
+\import metric_spaces.RealFunctions[A := E.Point] \as Functions;
+\definition coordinateContinuous[i: Fin.Fin n]:
+    Functions.Continuous Topology.topology (\fun (x: E.Point) => forward x i) :=
+  \block {
+    \let f: Smooth.SmoothFunction Open.whole := Calculus.coordinateFunction Open.whole Open.whole Extension.map i \then
+    \return CompactFunctions.smoothContinuous (\fun (x: E.Point) => forward x i)
+      (\bysub(Open.ScalarFunction Open.whole, Smooth.SmoothFunction Open.whole, f))
+  };
+\import topological_algebra.Coordinates[K := Real.Real, I := Fin.Fin n].Universal[A := E.Point] \as ProductTopology;
+\definition forwardContinuous: topology.Continuity[A := E.Point, B := E.Point].Continuous Topology.topology Topology.topology forward :=
+  \fun (U: \Pow E.Point)(opened: Sets.IsOpenIn Topology.topology U) =>
+    ProductTopology.continuous Topology.topology Line.topology forward coordinateContinuous U (Topology.metricOpen U opened);
+\definition onRegion[x: Region.Carrier]: Region.Carrier :=
+  \into[E.Point](forward x, points) \by { forwardWithin x (\bysub(E.Point, points, x)) };
+\definition corestricted: topology.Continuity[A := Region.Carrier, B := Region.Carrier].Continuous Region.topology Region.topology onRegion :=
+  topology.Continuity[A := Region.Carrier, B := E.Point].Corestriction[S := points].corestrictContinuous
+    Region.topology Topology.topology onRegion
+    (topology.Composition[A := Region.Carrier, B := E.Point, C := E.Point].composeContinuous
+      Region.topology Topology.topology Topology.topology (\fun (x: Region.Carrier) => x) forward
+      (topology.Continuity[A := Region.Carrier, B := E.Point].Corestriction[S := points].inclusionContinuous Topology.topology)
+      forwardContinuous);
+\import E.MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := E.Point] \as Measure;
+\import Measure.ValueLaws[] \as Values;
+\import Measure.Finite[mu := Lebesgue.measure] \as FiniteMeasure;
+\import product_integration.MeasureMap[A := E.Point, B := E.Point, source := Lebesgue.measure, target := Lebesgue.measure] \as PullMeasure;
+\definition measurePreserving: PullMeasure.Data := PullMeasure.Data {
+  function := backward,
+  measurable := Transport.measureMap.measurable,
+  value := \fun (S: \Pow E.Point)(h: Measure.Measurable Lebesgue.measure.sigma S) =>
+    trans!{Measure.Value} _ _ _ (Transport.measureMap.value S h)
+      (trans!{Measure.Value} _ _ _
+        (congr!{Real.Real Measure.Value} (\fun (a: Real.Real) => Measure.scale a (Lebesgue.measure.value S)) _ _ absolute)
+        (Values.oneScale (Lebesgue.measure.value S) (FiniteMeasure.laws.nonnegative S h))),
+};
+\module Of(f: Region.Coefficient);
