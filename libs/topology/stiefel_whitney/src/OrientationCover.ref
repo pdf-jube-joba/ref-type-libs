@@ -1,0 +1,151 @@
+\import std.Data[].Nat[] \as N;
+\import covering_spaces.Projection[E := E, B := X, total := upstairs, base := base, projection := projection] \as Cover;
+\import topology.Continuity[A := E, B := E] \as Continuity;
+\import std.Logic[].Proposition[] \as Logic;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.congr;
+\use Eq.trans;
+\use Eq.sym;
+\use Eq.eq_reason_in;
+\import algebra.Two[] \as F2;
+\import std.Data[].Bool[] \as Bool;
+\import algebraic_topology.Interval[] \as I;
+\import Cover.Transport[] \as Transport;
+\import Cover.Lifting[] \as Lifting;
+\import fundamental_groups.Paths[A := X, source := base] \as Paths;
+\import Paths.Concatenation[] \as Join;
+\definition Fiber[x: X]: \Set := Cover.Fiber x;
+\structure PairLaws[flip: E -> E]: \Prop := {
+  continuous: Continuity.Continuous upstairs upstairs flip,
+  over: \forall (e: E) -> projection (flip e) = projection e,
+  twice: \forall (e: E) -> flip (flip e) = e,
+  free: \forall (e: E) -> Logic.Not (flip e = e),
+  exhausts: \forall (x: X)(e, f: Fiber x) -> Logic.Or[f = e, f = flip e],
+};
+\module With(covering: Cover.Covering, flip: E -> E, laws: PairLaws[flip]) {
+  \definition opposite[x: X][e: Fiber x]: Fiber x :=
+    \into[E](flip e, Fiber x) \by { trans!{X} _ _ _ (laws.over e) (Cover.projectsTo x e) };
+  \definition shift[x: X][a: F2.Carrier][e: Fiber x]: Fiber x :=
+    (\induction (b: F2.Carrier) \return Fiber x \with { | false: e | true: opposite x e }) a;
+  \definition shifts[x: X][a, b: F2.Carrier][e: Fiber x]: shift x (F2.add a b) e = shift x b (shift x a e) :=
+    Bool.cases2 (\fun (c, d: F2.Carrier) => shift x (F2.add c d) e = shift x d (shift x c e))
+      (\refl(e)) (\refl(opposite x e)) (\refl(opposite x e)) (sym!{E} _ _ (laws.twice e)) a b;
+  \definition noFix[x: X][e: Fiber x]: Logic.Not (e = opposite x e) :=
+    \fun (same: e = opposite x e) => laws.free e (sym!{E} _ _ same);
+  \definition labelUnique[x: X][e, f: Fiber x][a, b: F2.Carrier]:
+    shift x a e = f -> shift x b e = f -> a = b :=
+    Bool.cases2 (\fun (c, d: F2.Carrier) => shift x c e = f -> shift x d e = f -> c = d)
+      (\fun (_: e = f)(_ : e = f) => \refl(F2.zero))
+      (\fun (left: e = f)(right: opposite x e = f) => Logic.falseElim _ (noFix x e (trans!{E} _ _ _ left (sym!{E} _ _ right))))
+      (\fun (left: opposite x e = f)(right: e = f) => Logic.falseElim _ (noFix x e (trans!{E} _ _ _ right (sym!{E} _ _ left))))
+      (\fun (_: opposite x e = f)(_ : opposite x e = f) => \refl(F2.one)) a b;
+  \definition Label[x: X][e, f: Fiber x]: \Set :=
+    \Cast[F2.Carrier] ({ a: F2.Carrier \where shift x a e = f });
+  \definition labelExists[x: X][e, f: Fiber x]: \exists Label x e f :=
+    Logic.orElim[f = e, f = opposite x e, \exists Label x e f] (laws.exhausts x e f)
+      (\fun (same: f = e) => \exact(\into[F2.Carrier](F2.zero, Label x e f) \by { sym!{E} _ _ same }, Label x e f))
+      (\fun (same: f = opposite x e) => \exact(\into[F2.Carrier](F2.one, Label x e f) \by { sym!{E} _ _ same }, Label x e f));
+  \definition label[x: X][e, f: Fiber x]: Label x e f := \choice Label x e f \by {
+    existence: labelExists x e f,
+    uniqueness: \fun (a, b: Label x e f) => labelUnique x e f a b
+      (\bysub(F2.Carrier, Label x e f, a)) (\bysub(F2.Carrier, Label x e f, b))
+  };
+  \definition labelLaw[x: X][e, f: Fiber x]: shift x (label x e f) e = f :=
+    \bysub(F2.Carrier, Label x e f, label x e f);
+  \definition along[x, y: X][p: Paths.Path x y][e: Fiber x]: Fiber y := Transport.along covering x y p e;
+  \module Along(x, y: X, p: Paths.Path x y, e: Fiber x) {
+    \definition lift: Lifting.PathLift x y p e := Transport.lift covering x y p e;
+    \definition flipped[t: I.Carrier]: E := flip (lift t);
+    \definition lifted: Lifting.PathLift x y p (opposite x e) :=
+      \into[I.Carrier -> E](flipped, Lifting.PathLift x y p (opposite x e)) \by {
+        Lifting.PathLiftLaws[x, y, p, opposite x e, flipped] {
+          continuous := topology.Composition[A := I.Carrier, B := E, C := E].composeContinuous
+            I.topology upstairs upstairs lift flip (Lifting.pathLaws x y p e lift).continuous laws.continuous,
+          projects := \fun (t: I.Carrier) => trans!{X} _ _ _ (laws.over (lift t)) ((Lifting.pathLaws x y p e lift).projects t),
+          starts := congr!{E E} flip _ _ (Lifting.pathLaws x y p e lift).starts,
+        }
+      };
+    \definition oppositeLaw: along x y p (opposite x e) = opposite y (along x y p e) :=
+      congr!{{I.Carrier -> E} E} (\fun (g: I.Carrier -> E) => g I.end) _ _
+        (Lifting.Uniqueness[].pathLiftUnique covering x y p (opposite x e) (Transport.lift covering x y p (opposite x e)) lifted);
+  }
+  \definition shiftLaw[x, y: X][p: Paths.Path x y][e: Fiber x][a: F2.Carrier]:
+    along x y p (shift x a e) = shift y a (along x y p e) :=
+    Bool.cases (\fun (b: F2.Carrier) => along x y p (shift x b e) = shift y b (along x y p e))
+      (\refl(along x y p e)) Along[x := x, y := y, p := p, e := e].oppositeLaw a;
+  \definition sign[sheet: \forall (x: X) -> Fiber x][x, y: X][p: Paths.Path x y]: F2.Carrier :=
+    label y (sheet y) (along x y p (sheet x));
+  \definition signLaw[sheet: \forall (x: X) -> Fiber x][x, y: X][p: Paths.Path x y]:
+    shift y (sign sheet x y p) (sheet y) = along x y p (sheet x) :=
+    labelLaw y (sheet y) (along x y p (sheet x));
+  \definition constant[sheet: \forall (x: X) -> Fiber x][x: X]: sign sheet x x (Paths.constant x) = F2.zero :=
+    labelUnique x (sheet x) (along x x (Paths.constant x) (sheet x)) (sign sheet x x (Paths.constant x)) F2.zero
+      (signLaw sheet x x (Paths.constant x)) (sym!{E} _ _ (Transport.constant covering x (sheet x)));
+  \definition composition[sheet: \forall (x: X) -> Fiber x][x, y, z: X][p: Paths.Path x y][q: Paths.Path y z]:
+    sign sheet x z (Join.concatenate x y z p q) = F2.add (sign sheet x y p) (sign sheet y z q) :=
+    labelUnique z (sheet z) (along x z (Join.concatenate x y z p q) (sheet x))
+      (sign sheet x z (Join.concatenate x y z p q)) (F2.add (sign sheet x y p) (sign sheet y z q))
+      (signLaw sheet x z (Join.concatenate x y z p q))
+      (eq_reason_in!{E _
+        "=" _ "by" { congr!{F2.Carrier E} (\fun (a: F2.Carrier) => shift z a (sheet z)) _ _
+          (F2.addCommutative (sign sheet x y p) (sign sheet y z q)) }
+        "=" _ "by" { shifts z (sign sheet y z q) (sign sheet x y p) (sheet z) }
+        "=" _ "by" { congr!{{Fiber z} E} (\fun (f: Fiber z) => shift z (sign sheet x y p) f) _ _ (signLaw sheet y z q) }
+        "=" _ "by" { sym!{E} _ _ (shiftLaw y z q (sheet y) (sign sheet x y p)) }
+        "=" _ "by" { congr!{{Fiber y} E} (\fun (f: Fiber y) => along y z q f) _ _ (signLaw sheet x y p) }
+        "=" _ "by" { sym!{E} _ _ (Transport.composition covering x y z p q (sheet x)) }
+      });
+
+  \module Agree(sheet: \forall (x: X) -> Fiber x, x, y, u, v: X, p: Paths.Path x y, q: Paths.Path u v,
+    equal: \forall (t: I.Carrier) -> p t = q t);
+  \module Triangle;
+  \module Class;
+  \module Cocycle(sheet: \forall (x: X) -> Fiber x);
+  \module Sheets(old, next: \forall (x: X) -> Fiber x);
+  \module Rebase(old, next: \forall (x: X) -> Fiber x) {
+    \definition change[x: X]: F2.Carrier := label x (old x) (next x);
+    \definition changes[x: X]: shift x (change x) (old x) = next x := labelLaw x (old x) (next x);
+    \definition pathLaw[x, y: X][p: Paths.Path x y]:
+      F2.add (change y) (sign next x y p) = F2.add (sign old x y p) (change x) :=
+      labelUnique y (old y) (along x y p (next x))
+        (F2.add (change y) (sign next x y p)) (F2.add (sign old x y p) (change x))
+        (eq_reason_in!{E _
+          "=" _ "by" { shifts y (change y) (sign next x y p) (old y) }
+          "=" _ "by" { congr!{{Fiber y} E} (\fun (e: Fiber y) => shift y (sign next x y p) e) _ _ (changes y) }
+          "=" _ "by" { signLaw next x y p }
+        })
+        (eq_reason_in!{E _
+          "=" _ "by" { shifts y (sign old x y p) (change x) (old y) }
+          "=" _ "by" { congr!{{Fiber y} E} (\fun (e: Fiber y) => shift y (change x) e) _ _ (signLaw old x y p) }
+          "=" _ "by" { sym!{E} _ _ (shiftLaw x y p (old x) (change x)) }
+          "=" _ "by" { congr!{{Fiber x} E} (\fun (e: Fiber x) => along x y p e) _ _ (changes x) }
+        });
+  }
+  \module PathwiseSection(sheet: \forall (x: X) -> Fiber x,
+    preserves: \forall (x, y: X)(p: Paths.Path x y) -> along x y p (sheet x) = sheet y,
+    localConnected: fundamental_groups.Neighborhoods[A := X, source := base].LocallyPathConnected);
+  \module Section(sheet: \forall (x: X) -> Fiber x,
+    continuous: topology.Continuity[A := X, B := E].Continuous base upstairs sheet) {
+    \module At(x, y: X, p: Paths.Path x y) {
+      \definition raw[t: I.Carrier]: E := sheet (p t);
+      \definition path: Lifting.PathLift x y p (sheet x) :=
+        \into[I.Carrier -> E](raw, Lifting.PathLift x y p (sheet x)) \by {
+          Lifting.PathLiftLaws[x, y, p, sheet x, raw] {
+            continuous := topology.Composition[A := I.Carrier, B := X, C := E].composeContinuous I.topology base upstairs
+              p sheet (Paths.laws x y p).continuous continuous,
+            projects := \fun (t: I.Carrier) => Cover.projectsTo (p t) (sheet (p t)),
+            starts := congr!{X E} sheet _ _ (Paths.laws x y p).start,
+          }
+        };
+      \definition endpoint: along x y p (sheet x) = sheet y :=
+        trans!{E} _ _ _
+          (congr!{{I.Carrier -> E} E} (\fun (g: I.Carrier -> E) => g I.end) _ _
+            (Lifting.Uniqueness[].pathLiftUnique covering x y p (sheet x) (Transport.lift covering x y p (sheet x)) path))
+          (congr!{X E} sheet _ _ (Paths.laws x y p).end);
+      \definition law: sign sheet x y p = F2.zero :=
+        labelUnique y (sheet y) (along x y p (sheet x)) (sign sheet x y p) F2.zero
+          (signLaw sheet x y p) (sym!{E} _ _ endpoint);
+    }
+  }
+}
+\module SimplexPaths(n: N.Nat^);

@@ -1,0 +1,72 @@
+\import algebraic_topology.Simplex[] \as Simplex;
+\import Simplex.At[n := n] \as Space;
+\import Simplex.Convex[n := n] \as Convex;
+\definition D: \Set := Simplex.Carrier n;
+\import fundamental_groups.Paths[A := D, source := Space.topology] \as Native;
+\import algebraic_topology.Cylinder[A := I.Carrier] \as Square;
+\import algebraic_topology.Homotopy[A := I.Carrier, B := D] \as Homotopies;
+\import std.Data[].FinSet[] \as Fin;
+\import real.Analysis[] \as R;
+\import dedekind_reals.DedekindReal[].Arithmetic[].Prop[] \as Scalar;
+\import metric_spaces.RealLine[] \as Line;
+\import metric_spaces.RealFunctions[A := Square.Carrier] \as Functions;
+\import Functions.Product[] \as Products;
+\definition count: N.Nat^ := N.Nat^::succ n;
+\definition Index: \Set := Fin.Fin count;
+\import topology.Composition[A := Square.Carrier, B := I.Carrier, C := R.Real] \as Parameter;
+\import topology.Composition[A := Square.Carrier, B := I.Carrier, C := D] \as Lift;
+\import topology.Composition[A := Square.Carrier, B := D, C := R.Real] \as Coordinate;
+\definition parameter: _ := Square.topology I.topology;
+\definition time[u: Square.Carrier]: R.Real := Square.time u;
+\definition reverse[u: Square.Carrier]: R.Real := I.reverse (Square.time u);
+\definition timeContinuous: Functions.Continuous parameter time :=
+  Parameter.composeContinuous parameter I.topology Line.topology Square.time (\fun (t: I.Carrier) => t)
+    (Square.timeContinuous I.topology) I.inclusionContinuous;
+\definition reverseContinuous: Functions.Continuous parameter reverse :=
+  Functions.subContinuous parameter (\fun (_: Square.Carrier) => R.one) time
+    (Functions.constantContinuous parameter R.one) timeContinuous;
+\definition fixed[t: I.Carrier][x: D]: Convex.blend t x x = x :=
+  \axiom:funext(Convex.blend t x x, x, \fun (j: Index) => eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (R.Algebra[].mulAddRight (I.reverse t) t (x j)) }
+    "=" _ "by" { congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (x j)) _ _
+      (R.Distance[].subAddCancel R.one t) }
+    "=" _ "by" { Scalar.fieldMulOneLeft (x j) }
+  });
+\module Between(x, y: D, p, q: Native.Path x y) {
+  \definition value[u: Square.Carrier]: D := Convex.blend (Square.time u) (p (Square.point u)) (q (Square.point u));
+  \definition liftedPath[path: Native.Path x y][j: Index][u: Square.Carrier]: R.Real := path (Square.point u) j;
+  \definition liftedContinuous[path: Native.Path x y][j: Index]: Functions.Continuous parameter (liftedPath path j) :=
+    Coordinate.composeContinuous parameter Space.topology Line.topology (\fun (u: Square.Carrier) => path (Square.point u))
+      (\fun (z: D) => z j) (Lift.composeContinuous parameter I.topology Space.topology Square.point path
+        (Square.pointContinuous I.topology) (Native.laws x y path).continuous) (Space.coordinateContinuous j);
+  \import topological_algebra.Coordinates[K := R.Real, I := Index].Universal[A := Square.Carrier] \as Coordinates;
+  \import topology.Continuity[A := Square.Carrier, B := Simplex.Coordinate count].Corestriction[S := Simplex.Points n] \as Into;
+  \definition continuous: topology.Continuity[A := Square.Carrier, B := D].Continuous parameter Space.topology value :=
+    Into.corestrictContinuous parameter Space.ambientTopology value
+      (Coordinates.continuous parameter Line.topology value (\fun (j: Index) =>
+        Functions.sumContinuous parameter _ _
+          (Products.continuous parameter reverse (liftedPath p j) reverseContinuous (liftedContinuous p j))
+          (Products.continuous parameter time (liftedPath q j) timeContinuous (liftedContinuous q j))));
+  \definition sameAtEnd[t: I.Carrier][boundary: \In[I.Carrier] Native.Boundary t]: p t = q t :=
+    Logic.orElim[t = I.start, t = I.end, p t = q t] boundary
+      (\fun (same: t = I.start) => \idelim I.start = t \with s: I.Carrier => p s = q s \by {
+        base: trans!{D} _ _ _ (Native.laws x y p).start (sym!{D} _ _ (Native.laws x y q).start),
+        equality: sym!{I.Carrier} _ _ same
+      })
+      (\fun (same: t = I.end) => \idelim I.end = t \with s: I.Carrier => p s = q s \by {
+        base: trans!{D} _ _ _ (Native.laws x y p).end (sym!{D} _ _ (Native.laws x y q).end),
+        equality: sym!{I.Carrier} _ _ same
+      });
+  \definition homotopy: Homotopies.RelativeHomotopy[I.topology, Space.topology, Native.Boundary, p, q] :=
+    \into[Homotopies.Family](value, Homotopies.RelativeHomotopy[I.topology, Space.topology, Native.Boundary, p, q]) \by {
+      Homotopies.RelativeLaws[I.topology, Space.topology, Native.Boundary, p, q, value] {
+        homotopy := Homotopies.Laws[I.topology, Space.topology, p, q, value] {
+          continuous := continuous,
+          start := \fun (t: I.Carrier) => Convex.atStart (p t) (q t),
+          end := \fun (t: I.Carrier) => Convex.atEnd (p t) (q t),
+        },
+        fixed := \fun (s, t: I.Carrier)(boundary: \In[I.Carrier] Native.Boundary t) =>
+          trans!{D} _ _ _ (congr!{D D} (Convex.blend s (p t)) _ _ (sym!{D} _ _ (sameAtEnd t boundary))) (fixed s (p t)),
+      }
+    };
+}
