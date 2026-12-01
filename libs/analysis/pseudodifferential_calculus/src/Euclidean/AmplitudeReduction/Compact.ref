@@ -1,0 +1,80 @@
+\import A13.TwoPointAmplitude[m := m, K := K, compact := compact] \as Source;
+\definition targetOrder: Real.Real := Product.abs m;
+\import A13.TwoPointAmplitude[m := targetOrder, K := K, compact := compact] \as Shifted;
+\import Shifted.InputSection[] \as Input;
+\import \parent.Weight[] \as Weight;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+\import Open.Analysis[] \as Analysis;
+\import Open.Whole[] \as Whole;
+\import lp_spaces.Powers[].Algebra[] \as Nonnegative;
+\import distributions.Euclidean[n := Blocks.dimension] \as JointTests;
+\definition shifted[xi: A13.Point][f: Source.Family]: Shifted.Family :=
+  \fun (frequency: A13.Point) => f (Weight.shift xi frequency);
+\definition shiftSupported[xi: A13.Point][f: Source.Family][given: Source.Supported f]: Shifted.Supported (shifted xi f) :=
+  \fun (eta: A13.Point) => given (Weight.shift xi eta);
+\definition factor[xi: A13.Point]: Tests.Nonnegative :=
+  \into[Real.Real](Weight.frequencyFactor m xi, Tests.Nonnegative) \by {
+    Order.leOfLt _ _ (Weight.factorPositive m xi)
+  };
+\definition shiftedBound[xi: A13.Point][f: Source.Family][q: N.Nat^][B: Tests.Nonnegative][bound: Source.Bound f q B]:
+  Shifted.Bound (shifted xi f) q (Nonnegative.product B (factor xi)) :=
+  \fun (eta: A13.Point)(d: JointTests.Directions)
+    (degree: _)(z: A13.JointPoint) =>
+    R.leTrans _ _ _ (bound (Weight.shift xi eta) d degree z)
+      (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc B (factor xi) (Shifted.growth eta)))
+        (Estimates.mulMonotone B _ _ (\bysub(Real.Real, { t: Real.Real \where R.Le Real.zero t }, B))
+          (Weight.polynomialBound m xi eta)));
+\definition shiftCommutes[xi,eta: A13.Point]: Weight.shift xi eta = Coordinates.addPoint xi eta :=
+  \axiom:funext(Weight.shift xi eta, Coordinates.addPoint xi eta, \fun (i: Coordinate) => RealLaws.addComm (eta i) (xi i));
+\definition shiftDistance[xi,eta,zeta: A13.Point]:
+  Geometry.metric.distance (Weight.shift xi eta) (Weight.shift xi zeta) = Geometry.metric.distance eta zeta :=
+  trans!{Real.Real} _ _ _
+    (congr!{A13.Point A13.Point Real.Real} Geometry.metric.distance _ _ _ _ (shiftCommutes xi eta) (shiftCommutes xi zeta))
+    (Geometry.translated xi eta zeta);
+\definition shiftContinuous[xi: A13.Point][f: Source.Family][given: Source.FrequencyContinuous f]:
+  Shifted.FrequencyContinuous (shifted xi f) :=
+  \fun (z: A13.JointPoint)(eta: Open.Carrier Open.whole)(epsilon: Real.Real)(positive: R.Lt Real.zero epsilon) => \block {
+    \let input: Open.ScalarFunction Open.whole := \fun (rho: Open.Carrier Open.whole) => f rho z \then
+    \let output: Open.ScalarFunction Open.whole := \fun (rho: Open.Carrier Open.whole) => shifted xi f rho z \then
+    \let center: Open.Carrier Open.whole := Whole.point (Weight.shift xi eta) \then
+    \takefrom R0: \Cast[Real.Real] ({ R0: Real.Real \where Analysis.ContinuityControl[Open.whole, input, center, epsilon, R0] })
+      \by given z center epsilon positive \then
+    \let ctl: Analysis.ContinuityControl[Open.whole, input, center, epsilon, R0] :=
+      \bysub(Real.Real, { d: Real.Real \where Analysis.ContinuityControl[Open.whole, input, center, epsilon, d] }, R0) \then
+    \return Logic.existsIntro[Real.Real, { d: Real.Real \where Analysis.ContinuityControl[Open.whole, output, eta, epsilon, d] }]
+      R0 (Analysis.ContinuityControl[Open.whole, output, eta, epsilon, R0] {
+        positive := ctl.positive,
+        estimate := \fun (rho: Open.Carrier Open.whole)(near: _) =>
+          ctl.estimate (Whole.point (Weight.shift xi rho))
+            (R.ltReplaceLeft _ _ _ (sym!{Real.Real} _ _ (shiftDistance xi rho eta)) near)
+      })
+  };
+\definition shiftBounds[xi: A13.Point][f: Source.Family]
+  [bounds: \forall (q: N.Nat^) -> \exists (B: Tests.Nonnegative \where Source.Bound f q B)][q: N.Nat^]:
+  \exists (B: Tests.Nonnegative \where Shifted.Bound (shifted xi f) q B) := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Source.Bound f q B }) \by bounds q \then
+  \return Logic.existsIntro[Tests.Nonnegative, { C: Tests.Nonnegative \where Shifted.Bound (shifted xi f) q C }]
+    (Nonnegative.product B (factor xi))
+    (shiftedBound xi f q B (\bysub(Tests.Nonnegative, { C: Tests.Nonnegative \where Source.Bound f q C }, B)))
+};
+\definition shiftedAdmissible[xi: A13.Point][f,g: Source.Family][laws: Source.Admissible[f,g]]:
+  Shifted.Admissible[shifted xi f, shifted xi g] :=
+  Shifted.Admissible[shifted xi f, shifted xi g] {
+    realSupport := shiftSupported xi f laws.realSupport,
+    imaginarySupport := shiftSupported xi g laws.imaginarySupport,
+    realBounds := shiftBounds xi f laws.realBounds,
+    imaginaryBounds := shiftBounds xi g laws.imaginaryBounds,
+    realContinuous := shiftContinuous xi f laws.realContinuous,
+    imaginaryContinuous := shiftContinuous xi g laws.imaginaryContinuous,
+  };
+\import Source.InputSection[] \as Original;
+\import A13.JointFourier[] \as Sections;
+\definition phased[f,g: Source.Family][x,theta,eta: A13.Point]: Complex.Complex :=
+  C.mul (Sections.frequency (Original.profile f g theta) x eta) (Original.phase x eta);
+\module Weighted(f,g: Source.Family, q: N.Nat^, B,D: Tests.Nonnegative,
+  supportedReal: Source.Supported f, supportedImag: Source.Supported g,
+  boundedReal: Source.Bound f (Source.Spatial[].Elliptic[].required q N.Nat^::zero) B,
+  boundedImag: Source.Bound g (Source.Spatial[].Elliptic[].required q N.Nat^::zero) D);
+\module Evaluation(xi: A13.Point, f,g: Source.Family, laws: Source.Admissible[f,g]);
+\module Uniform(f,g: Source.Family, laws: Source.Admissible[f,g]);
+\module TestInput(u: Tests.Test, f,g: Source.Family, laws: Source.Admissible[f,g]);
