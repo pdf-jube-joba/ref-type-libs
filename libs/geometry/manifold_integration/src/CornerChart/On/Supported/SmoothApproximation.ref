@@ -58,3 +58,44 @@
       (sym!{Real.Real} _ _ (Extend.inside (coefficient omega) Real.zero x)));
 \definition outsidePatch[x: Model.Point][away: Logic.Not (Sets.Member patch x)]: representative x = Real.zero :=
   outside x (\fun (inK: Sets.Member support.points x) => away (support.within x inK));
+
+\import metric_spaces.RealLine[].Rays[] \as Rays;
+\import topology.Topology[Carrier := Real.Real] \as RealSets;
+\import topology.Continuity[A := Model.Point, B := Real.Real] \as CoordinateMap;
+\import metric_spaces.RealLine[] \as RealLine;
+\definition halfspace[i: Model.Coordinate]: \Pow Model.Point :=
+  { x: Model.Point \where R.Le Mask.threshold (x i) };
+\definition rayClosed:
+    RealSets.IsClosedIn RealLine.topology ({ r: Real.Real \where R.Le Mask.threshold r }) :=
+  \idelim RealSets.Complement (Rays.Below Mask.threshold) = ({ r: Real.Real \where R.Le Mask.threshold r })
+    \with T: \Pow Real.Real => RealSets.IsClosedIn RealLine.topology T \by {
+      base: RealSets.Finite[].openComplementClosed RealLine.topology (Rays.Below Mask.threshold) (Rays.belowOpen Mask.threshold),
+      equality: \axiom:setext(RealSets.Complement (Rays.Below Mask.threshold), ({ r: Real.Real \where R.Le Mask.threshold r }),
+        (\fun (r: Real.Real)(away: Logic.Not (R.Lt r Mask.threshold)) => Order.leOfNotLtReverse Mask.threshold r away),
+        (\fun (r: Real.Real)(ge: R.Le Mask.threshold r)(lt: R.Lt r Mask.threshold) => R.ltNotLeReverse _ _ lt ge))
+    };
+\definition clippedClosed[i: Model.Coordinate]: Sets.IsClosedIn Euclidean.topology (halfspace i) :=
+  CoordinateMap.closedPreimage Euclidean.topology RealLine.topology (\fun (x: Model.Point) => x i)
+    (Euclidean.coordinateContinuous i) ({ r: Real.Real \where R.Le Mask.threshold r }) rayClosed;
+\definition awayFromHalfspace[i: Model.Coordinate][constrained: \In[Model.Coordinate] C i][x: Model.Point]
+    [away: Logic.Not (Sets.Member (halfspace i) x)]: function x = Real.zero :=
+  Logic.orElim (Sets.Member U.points x) (Logic.Not (Sets.Member U.points x))
+    (function x = Real.zero) (Classical.excludedMiddle (Sets.Member U.points x))
+    (\fun (inU: Sets.Member U.points x) => \block {
+      \let y: Open.Carrier U := \into[Model.Point](x,U.points) \by { inU } \then
+      \let small: R.Le (x i) Mask.threshold := Order.leOfLt _ _
+        (Order.byContradiction _ (\fun (notLess: Logic.Not (R.Lt (x i) Mask.threshold)) =>
+          away (Order.leOfNotLtReverse Mask.threshold (x i) notLess))) \then
+      \return eq_reason_in!{Real.Real _
+        "=" {local y} "by" { Extension.inside y }
+        "=" {Real.mul (Top.coefficient omega y) Real.zero} "by" {
+          congr!{Real.Real Real.Real} (Real.mul (Top.coefficient omega y)) _ _ (Mask.zeroNear y i constrained small) }
+        "=" _ "by" { Laws.fieldMulZeroRight (Top.coefficient omega y) }
+      }
+    })
+    (\fun (absent: Logic.Not (Sets.Member U.points x)) => Extension.outside x absent);
+\definition strictSupport[x: Model.Point][member: Sets.Member (SmoothFunctions.support function) x]: Model.interior C x :=
+  \fun (i: Model.Coordinate)(constrained: \In[Model.Coordinate] C i) =>
+    R.ltLeTrans Real.zero Mask.threshold (x i) Mask.thresholdPositive
+      (SupportOps.supportWithinClosed Euclidean.topology function (halfspace i) (clippedClosed i)
+        (awayFromHalfspace i constrained) x member);
