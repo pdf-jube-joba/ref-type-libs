@@ -1,0 +1,62 @@
+\import real.Analysis[] \as R;
+\import R.Algebra[] \as Algebra;
+\import R.Estimates[] \as Estimates;
+\import R.Distance[] \as Order;
+\import dedekind_reals.DedekindReal[] \as Real;
+\import Real.Arithmetic[].Prop[] \as Scalar;
+\import I.Convex[] \as TimeWeights;
+\import Euclidean.Dimension[n := n] \as Disk;
+\import Disk.Geometry[] \as Geometry;
+\import std.Data[].List[] \as Lists;
+\import std.Data[].FinSet[] \as Fin;
+\definition a[t: I.Carrier]: R.Real := I.reverse t;
+\definition b[t: I.Carrier]: R.Real := t;
+\definition sq[x: R.Real]: R.Real := R.mul x x;
+\definition twiceValue[x: R.Real]: R.Real := R.add x x;
+\definition weighted[t: I.Carrier][x, y: R.Real]: R.Real := R.add (R.mul (a t) x) (R.mul (b t) y);
+\definition weightFixed[t: I.Carrier][x: R.Real]: weighted t x x = x :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (Algebra.mulAddRight (a t) (b t) x) }
+    "=" _ "by" { congr!{R.Real R.Real} (\fun (u: R.Real) => R.mul u x) _ _ (TimeWeights.weight t) }
+    "=" _ "by" { Scalar.fieldMulOneLeft x }
+  };
+\definition monotone[t: I.Carrier][x, y, u, v: R.Real][left: Real.Le x u][right: Real.Le y v]:
+  Real.Le (weighted t x y) (weighted t u v) :=
+  Estimates.addLe _ _ _ _
+    (Estimates.mulMonotone (a t) x u (I.bounds (I.reverse t)).left left)
+    (Estimates.mulMonotone (b t) y v (I.bounds t).left right);
+\module Square(t: I.Carrier, x, y: R.Real);
+\definition blend[t: I.Carrier][x, y: Disk.Coordinate]: Disk.Coordinate :=
+  \fun (i: Disk.Index) => weighted t (x i) (y i);
+\definition squares[t: I.Carrier][x, y: Disk.Coordinate]:
+  \forall (indices: Lists.List[Disk.Index]) ->
+    Real.Le (Geometry.sumSquares indices (blend t x y))
+      (weighted t (Geometry.sumSquares indices x) (Geometry.sumSquares indices y)) :=
+  \induction (indices: Lists.List[Disk.Index]) \return
+    Real.Le (Geometry.sumSquares indices (blend t x y))
+      (weighted t (Geometry.sumSquares indices x) (Geometry.sumSquares indices y))
+    \with {
+      | nil: Real.leReplaceRight _ _ _ (sym!{R.Real} _ _ (weightFixed t R.zero)) (Real.leRefl R.zero)
+      | cons: \fun (i: Disk.Index)(rest: Lists.List[Disk.Index])(previous: _) => Real.leReplaceRight _ _ _
+        (eq_reason_in!{R.Real _
+          "=" _ "by" { Algebra.addFour (R.mul (a t) (sq (x i))) (R.mul (b t) (sq (y i)))
+            (R.mul (a t) (Geometry.sumSquares rest x)) (R.mul (b t) (Geometry.sumSquares rest y)) }
+          "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+            (sym!{R.Real} _ _ (Scalar.fieldMulAdd (a t) (sq (x i)) (Geometry.sumSquares rest x)))
+            (sym!{R.Real} _ _ (Scalar.fieldMulAdd (b t) (sq (y i)) (Geometry.sumSquares rest y))) }
+        }) (Estimates.addLe _ _ _ _ Square[t := t, x := x i, y := y i].law previous)
+    };
+\definition point[t: I.Carrier][x, y: Disk.Disk]: Disk.Disk :=
+  \into[Disk.Coordinate](blend t x y, Disk.ClosedBall) \by {
+    Real.leTrans _ _ _ (squares t x y (Fin.elements n))
+      (Real.leReplaceRight _ _ _ (weightFixed t R.one)
+        (monotone t (Disk.normSquared x) (Disk.normSquared y) R.one R.one
+          (\bysub(Disk.Coordinate, Disk.ClosedBall, x))
+          (\bysub(Disk.Coordinate, Disk.ClosedBall, y))))
+  };
+\module Window(U: \Pow Disk.Disk, open: topology.Topology[Carrier := Disk.Disk].IsOpenIn Disk.diskTopology U,
+  center: Disk.Disk, contains: \In[Disk.Disk] U center);
+\import fundamental_groups.Neighborhoods[A := Disk.Disk, source := Disk.diskTopology] \as Paths;
+\definition law: Paths.LocallyPathConnected :=
+  \fun (U: \Pow Disk.Disk)(open: _)(x: Disk.Disk)(member: \In[Disk.Disk] U x) =>
+    Window[U := U, open := open, center := x, contains := member].law;
