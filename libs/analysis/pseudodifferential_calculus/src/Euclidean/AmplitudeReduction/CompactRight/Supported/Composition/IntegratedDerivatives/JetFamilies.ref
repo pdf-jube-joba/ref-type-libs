@@ -1,0 +1,121 @@
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as Indices;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Open[] \as JointOpen;
+\import JointOpen.Whole[] \as JointWhole;
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import JointAnalysis.Operations[] \as JointOps;
+\import JointOpen.Smooth[] \as JointSmooth;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Space[].Prop[] \as JointSpace;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as JointCoordinates;
+\import A13Whole.Smoothing[].Separated[] \as Separated;
+\import Separated.Lift[pick := Indices.left, injective := Indices.leftInjective] \as SpatialLift;
+\import Separated.Lift[pick := Indices.right, injective := Indices.rightInjective] \as FrequencyLift;
+\import calculus.Real[].Derivative[].Def[] \as Derivative;
+\definition Word: \Set := JointSmooth.Directions;
+\structure Pair: \Set := {
+  leftOrder: Real.Real,
+  rightOrder: Real.Real,
+  leftSymbol: A13Whole.Symbol leftOrder,
+  rightSymbol: A13Whole.Symbol rightOrder,
+  support: \forall (y,theta: A13.Point) -> Logic.Not (Sets.Member H y) ->
+    A13.value A13Whole.domain rightSymbol (ProductDomain.joinPoint (Whole.point y) (Whole.point theta)) row column = C.zero,
+};
+\definition initial: Pair := Pair {
+  leftOrder := k, rightOrder := m, leftSymbol := a, rightSymbol := b, support := supported,
+};
+\definition pairOrder[pair: Pair]: Real.Real := Real.add pair.leftOrder pair.rightOrder;
+\module Term(pair: Pair);
+\inductive Expression: \Set :=
+  | term: Pair -> Expression
+  | sum: Expression -> Expression -> Expression;
+\definition evaluate[q: Position]: Expression -> Complex.Complex :=
+  \induction (e: Expression) \return Complex.Complex \with {
+    | term: \fun (p: Pair) => Term[pair := p].value q
+    | sum: \fun (l: Expression)(u: Complex.Complex)(r: Expression)(v: Complex.Complex) => C.add u v
+  };
+\definition change[i: Coordinate][axis: Axis]: Expression -> Expression :=
+  \induction (e: Expression) \return Expression \with {
+    | term: \fun (p: Pair) => Expression::sum (Expression::term (Term[pair := p].left i axis)) (Expression::term (Term[pair := p].right i axis))
+    | sum: \fun (l,u,r,v: Expression) => Expression::sum u v
+  };
+\definition position[q: A13.JointPoint]: Position :=
+  Position { output := Whole.point (Blocks.left q), frequency := Blocks.right q };
+\definition function[e: Expression][part: Complex.Complex -> Real.Real][q: JointOpen.Carrier JointOpen.whole]: Real.Real :=
+  part (evaluate (position q) e);
+\definition splitChange: Indices.Index -> Expression -> Expression :=
+  \induction (s: Indices.Index) \return Expression -> Expression \with {
+    | inl: \fun (i: Coordinate) => change i Axis::spatial
+    | inr: \fun (i: Coordinate) => change i Axis::frequency
+  };
+\definition partialChange[j: A13.JointCoordinate]: Expression -> Expression := splitChange (Indices.split j);
+\definition splitChangeAt[s: Indices.Index][e: Expression]:
+  partialChange (Indices.inflate s) e = splitChange s e :=
+  congr!{Indices.Index Expression} (\fun (index: Indices.Index) => splitChange index e) _ _ (Indices.splitInflate s);
+\definition jet[e: Expression]: Word -> Expression :=
+  \induction (d: Word) \return Expression \with {
+    | nil: e
+    | cons: \fun (j: A13.JointCoordinate)(rest: Word)(prior: Expression) => partialChange j prior
+  };
+\module LeafStep(pair: Pair, q: Position, i: Coordinate, direction: Axis);
+\definition along[q: Position][i: Coordinate][axis: Axis]: \forall (e: Expression) ->
+  Calculus.HasDerivativeAt (\fun (t: Real.Real) => evaluate (replace i q t axis) e) (coordinate i q axis)
+    (evaluate q (change i axis e)) :=
+  \induction (e: Expression) \return
+    Calculus.HasDerivativeAt (\fun (t: Real.Real) => evaluate (replace i q t axis) e) (coordinate i q axis)
+      (evaluate q (change i axis e)) \with {
+    | term: \fun (p: Pair) => LeafStep[pair := p, q := q, i := i, direction := axis].law
+    | sum: \fun (l: Expression)(u: _)(r: Expression)(v: _) =>
+      Calculus.add (\fun (t: Real.Real) => evaluate (replace i q t axis) l)
+        (\fun (t: Real.Real) => evaluate (replace i q t axis) r) (coordinate i q axis)
+        (evaluate q (change i axis l)) (evaluate q (change i axis r)) u v
+  };
+\module Partial(e: Expression, q: JointOpen.Carrier JointOpen.whole);
+\definition next[e: Expression][j: A13.JointCoordinate][part: Frequency.Component]:
+  JointAnalysis.HasPartialDerivative JointOpen.whole (function e (Frequency.project part)) j
+    (function (partialChange j e) (Frequency.project part)) :=
+  \fun (q: JointOpen.Carrier JointOpen.whole) => Partial[e := e, q := q].law j part;
+\definition uniform[s: Real.Real]: Expression -> \Prop :=
+  \induction (e: Expression) \return \Prop \with {
+    | term: \fun (p: Pair) => pairOrder p = s
+    | sum: \fun (l: Expression)(u: \Prop)(r: Expression)(v: \Prop) => Logic.And[u,v]
+  };
+\definition changeOrder[i: Coordinate][axis: Axis][s: Real.Real]: \forall (e: Expression) ->
+  uniform s e -> uniform (lower axis s) (change i axis e) :=
+  \induction (e: Expression) \return uniform s e -> uniform (lower axis s) (change i axis e) \with {
+    | term: \fun (p: Pair)(same: pairOrder p = s) => Logic.And[_, _]::#
+      (trans!{Real.Real} _ _ _ (Term[pair := p].orderLeft i axis) (congr!{Real.Real Real.Real} (lower axis) _ _ same))
+      (trans!{Real.Real} _ _ _ (Term[pair := p].orderRight i axis) (congr!{Real.Real Real.Real} (lower axis) _ _ same))
+    | sum: \fun (l: Expression)(u: uniform s l -> uniform (lower axis s) (change i axis l))
+        (r: Expression)(v: uniform s r -> uniform (lower axis s) (change i axis r))
+        (withOrders: Logic.And[uniform s l, uniform s r]) =>
+      Logic.And[_, _]::# (u withOrders.left) (v withOrders.right)
+  };
+\definition drop: Indices.Index -> Real.Real -> Real.Real :=
+  \induction (s: Indices.Index) \return Real.Real -> Real.Real \with {
+    | inl: \fun (i: Coordinate) => lower Axis::spatial
+    | inr: \fun (i: Coordinate) => lower Axis::frequency
+  };
+\definition decline[j: A13.JointCoordinate][m0: Real.Real]: Real.Real := drop (Indices.split j) m0;
+\definition stepOrder[s: Real.Real][e: Expression][within: uniform s e]: \forall (d: Indices.Index) ->
+  uniform (drop d s) (splitChange d e) :=
+  \induction (d: Indices.Index) \return uniform (drop d s) (splitChange d e) \with {
+    | inl: \fun (i: Coordinate) => changeOrder i Axis::spatial s e within
+    | inr: \fun (i: Coordinate) => changeOrder i Axis::frequency s e within
+  };
+\definition jetOrder[s: Real.Real]: Word -> Real.Real :=
+  \induction (d: Word) \return Real.Real \with {
+    | nil: s
+    | cons: \fun (j: A13.JointCoordinate)(tail: Word)(prior: Real.Real) => decline j prior
+  };
+\definition uniformJet[e: Expression][s: Real.Real][u: uniform s e]: \forall (d: Word) ->
+  uniform (jetOrder s d) (jet e d) :=
+  \induction (d: Word) \return uniform (jetOrder s d) (jet e d) \with {
+    | nil: u
+    | cons: \fun (j: A13.JointCoordinate)(tail: Word)(prior: _) =>
+      stepOrder (jetOrder s tail) (jet e tail) prior (Indices.split j)
+  };
+\module Bounds(J: \Pow A13.Point, compactWindow: A13Whole.CompactIn J);
+\module Continuity(e: Expression, s: Real.Real, hasOrder: uniform s e, part: Frequency.Component, a: JointOpen.Carrier JointOpen.whole);
+\definition family[e: Expression][part: Frequency.Component][d: Word]: JointOpen.ScalarFunction JointOpen.whole :=
+  function (jet e d) (Frequency.project part);
+\module Regularity(e: Expression, s: Real.Real, hasOrder: uniform s e);
+\module Certificate;

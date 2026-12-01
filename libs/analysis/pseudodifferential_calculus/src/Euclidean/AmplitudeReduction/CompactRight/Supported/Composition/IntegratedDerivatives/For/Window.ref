@@ -1,0 +1,79 @@
+\import Real.Distance[] \as Distance;
+\import lp_spaces.Euclidean[n := n].CompactBounds[] \as CompactBounds;
+\import lp_spaces.Euclidean[n := n].Compact[p := Exponents.one] \as CompactFunctions;
+\import Fourier.Integrability[] \as Integrability;
+\import \root.Euclidean[n := n].AmplitudeReduction[].Majorants[] \as Majorants;
+\import A13.UnrestrictedAmplitude[m := m] \as Windows;
+\import I.Scaling[] \as Scaling;
+\definition distance: A13.Point -> A13.Point -> Real.Real := Geometry.metric.distance;
+\definition common: Real.Real := Distance.max (distance Coordinates.origin p.output) (distance Coordinates.origin p.frequency);
+\definition cap: Tests.Nonnegative := \into[Real.Real](Real.add common Real.one, Tests.Nonnegative) \by {
+  RealLaws.addNonnegative _ _ (R.leTrans _ _ _ (Geometry.metric.nonnegative Coordinates.origin p.output) (Distance.maxLeft _ _))
+    RealLaws.oneNonnegative
+};
+\import Windows.Neighborhood[radius := cap] \as Ball;
+\definition within: A13Whole.CompactIn Ball.closed :=
+  Logic.And[_, _]::# Ball.compact (\fun (y: A13.Point)(member: _) => \refl(y));
+\import Left.Window[J := Ball.closed, within := within] \as L;
+\import Right.Window[J := Ball.closed, within := within] \as Q;
+\definition radius: Log.Positive := \into[Real.Real](Real.one, Log.Positive) \by { Product.onePositive };
+\definition baseDistance: \forall (kind: Axis)(t: Real.Real) ->
+  R.Le (distance (replace i p t kind).output p.output) (Real.distance t (coordinate i p kind)) :=
+  \induction (kind: Axis) \return \forall (t: Real.Real) ->
+    R.Le (distance (replace i p t kind).output p.output) (Real.distance t (coordinate i p kind)) \with {
+    | spatial: \fun (t: Real.Real) => Space.replaceDistanceUpper p.output i t
+    | frequency: \fun (t: Real.Real) => R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (Geometry.metric.self p.output)) (Distance.distanceNonnegative t (p.frequency i))
+  };
+\definition freqDistance: \forall (kind: Axis)(t: Real.Real) ->
+  R.Le (distance (replace i p t kind).frequency p.frequency) (Real.distance t (coordinate i p kind)) :=
+  \induction (kind: Axis) \return \forall (t: Real.Real) ->
+    R.Le (distance (replace i p t kind).frequency p.frequency) (Real.distance t (coordinate i p kind)) \with {
+    | spatial: \fun (t: Real.Real) => R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (Geometry.metric.self p.frequency)) (Distance.distanceNonnegative t (p.output i))
+    | frequency: \fun (t: Real.Real) => Space.replaceDistanceUpper p.frequency i t
+  };
+\definition included[y,z: A13.Point][r: Real.Real][near: R.Lt r radius]
+  [old: R.Le (distance Coordinates.origin y) common][travel: R.Le (distance z y) r]:
+  Sets.Member Ball.closed z :=
+  Ball.contained z (Ball.covers z
+    (R.leTrans _ _ _ (Geometry.metric.triangle Coordinates.origin y z)
+      (Estimates.addLe _ _ _ _ old
+        (R.leTrans _ _ _ (R.leReplaceLeft _ _ _ (Geometry.metric.symmetric z y) travel) (Order.leOfLt _ _ near)))));
+\definition xInside[t: Real.Real][near: R.Lt (Real.distance t center) radius]: Sets.Member Ball.closed (point t).output :=
+  included p.output (point t).output (Real.distance t center) near (Distance.maxLeft _ _) (baseDistance axis t);
+\definition xiInside[t: Real.Real][near: R.Lt (Real.distance t center) radius]: Sets.Member Ball.closed (point t).frequency :=
+  included p.frequency (point t).frequency (Real.distance t center) near (Distance.maxRight _ _) (freqDistance axis t);
+\definition WeightBound[B: Tests.Nonnegative]: \Prop :=
+  \forall (xi: A13.Point) -> Sets.Member Ball.closed xi -> R.Le (A13.weight Left.order xi) B;
+\definition PolynomialBound[B: Real.Real][l: N.Nat^]: \Prop :=
+  \forall (xi: A13.Point) -> Sets.Member Ball.closed xi -> R.Le (Fourier.weight l xi) B;
+\definition compactWeight: \exists (B: Tests.Nonnegative \where WeightBound B) := \block {
+  \let order: Real.Real := Real.mul Real.half Left.order \then
+  \takefrom l: \Cast[N.Nat^] ({ j: N.Nat^ \where R.Lt order (Powers.natural j) }) \by Exponents.naturalAbove order \then
+  \let large: R.Le order (Powers.natural l) := Order.leOfLt _ _
+    (\bysub(N.Nat^, { j: N.Nat^ \where R.Lt order (Powers.natural j) }, l)) \then
+  \takefrom B: \Cast[Real.Real] ({ b: Real.Real \where PolynomialBound b l })
+    \by CompactBounds.scalarBound Ball.closed (Fourier.weight l) Ball.compact
+      (CompactFunctions.smoothContinuous (Fourier.weight l) (Integrability.powerSmooth l)) \then
+  \let bound: PolynomialBound B l := \bysub(Real.Real, { b: Real.Real \where PolynomialBound b l }, B) \then
+  \let nonnegative: Tests.Nonnegative := \into[Real.Real](Distance.max Real.zero B, Tests.Nonnegative) \by { Distance.maxLeft _ _ } \then
+  \return Logic.existsIntro[Tests.Nonnegative, { w: Tests.Nonnegative \where WeightBound w }] nonnegative
+    (\fun (xi: A13.Point)(inside: _) => R.leTrans _ _ _ (A13.weightNaturalBound Left.order l xi large)
+      (R.leTrans _ _ _ (bound xi inside) (Distance.maxRight _ _)))
+};
+\definition Covers[value: I.Representatives]: \Prop :=
+  \forall (t: Real.Real)(near: R.Lt (Real.distance t center) radius)(eta: A13.Point) ->
+    R.Le (Absolute.abs (tangent t eta)) (value eta);
+\module Estimate(A,B,W: Tests.Nonnegative, leftBound: L.Tail Decay.degree A, rightBound: Q.Tail Decay.degree B, weightBound: WeightBound W);
+\definition exists: \exists (w: I.Representatives \where Covers w) := \block {
+  \takefrom A: \Cast[Tests.Nonnegative] ({ a: Tests.Nonnegative \where L.Tail Decay.degree a }) \by L.decay Decay.degree \then
+  \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Q.Tail Decay.degree b }) \by Q.decay Decay.degree \then
+  \takefrom W: \Cast[Tests.Nonnegative] ({ w: Tests.Nonnegative \where WeightBound w }) \by compactWeight \then
+  \let leftBound: L.Tail Decay.degree A := \bysub(Tests.Nonnegative, { a: Tests.Nonnegative \where L.Tail Decay.degree a }, A) \then
+  \let rightBound: Q.Tail Decay.degree B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where Q.Tail Decay.degree b }, B) \then
+  \let weightBound: WeightBound W := \bysub(Tests.Nonnegative, { w: Tests.Nonnegative \where WeightBound w }, W) \then
+  \return Logic.existsIntro[I.Representatives, { w: I.Representatives \where Covers w }]
+    Estimate[A := A, B := B, W := W, leftBound := leftBound, rightBound := rightBound, weightBound := weightBound].envelope
+    Estimate[A := A, B := B, W := W, leftBound := leftBound, rightBound := rightBound, weightBound := weightBound].covers
+};
