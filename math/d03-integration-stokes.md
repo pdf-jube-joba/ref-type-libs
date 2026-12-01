@@ -184,13 +184,13 @@ A smooth singular simplex with an extension to a neighborhood of its closed para
 
 This yields a canonical real integral on every smooth generator in every degree. The integral extends linearly in the chain to the free integer module on smooth simplices and hence gives a real cochain. Each actual singular face has a smooth extension obtained by precomposing with the corresponding affine parameter face. The signed face sum defines the restricted boundary, and inclusion intertwines it with the native singular boundary. Injectivity of inclusion then gives the square-zero law for this chain complex.
 
-The derivative and coboundary identity in degrees above the tetrahedral formula still requires Stokes on the standard parameter simplex in arbitrary dimension.
+The signed derivative and coboundary identity in every degree is established below.
 
 ## Simplex Endpoint Formula in Every Positive Dimension
 
-A projected simplex splits in each coordinate direction into intervals over the projected simplex of one lower dimension. In the final coordinate the interval is from zero to one minus the sum of the base coordinates. The compact-region integral of a continuous coefficient is identified with the iterated integral using the product measure bridge, including zero extension off the base. The fundamental theorem of calculus evaluates each smooth directional derivative as the upper trace integral minus the lower trace integral. Every coordinate direction follows by measure-preserving relabeling.
+A projected simplex splits in each coordinate direction into intervals over the projected simplex of one lower dimension. With the normal coordinate first, the interval is from zero to one minus the sum of the remaining coordinates. The compact-region integral of a continuous coefficient is identified with the iterated integral using the product measure bridge, including zero extension off the base. The fundamental theorem of calculus evaluates each smooth directional derivative as the upper trace integral minus the lower trace integral. Every coordinate direction follows by measure-preserving relabeling.
 
-For a smooth form of degree one below the ambient dimension, wedging it with each coordinate covector gives the scalar primitives for the respective directional derivatives. Their partials sum to the top coefficient of the exterior derivative. The simplex integral of the exterior derivative therefore equals the sum of the upper-minus-lower trace integrals. This formula still needs the common slanted-face parametrization and the signed comparison with the actual singular faces in general dimension.
+For a smooth form of degree one below the ambient dimension, wedging it with each coordinate covector gives the scalar primitives for the respective directional derivatives. Their partials sum to the top coefficient of the exterior derivative. The simplex integral of the exterior derivative therefore equals the sum of the upper-minus-lower trace integrals. The signed comparison with the actual singular faces uses the parametrizations below.
 
 ## Parameter Changes and Signs of the Simplex Faces
 
@@ -200,7 +200,9 @@ The actual first affine singular face has differential (v\mapsto(-\sum_j v_j,v))
 
 The other affine faces have derivatives given by inserting a zero coordinate. Their ordered tangent basis omits the corresponding coordinate vector. Moving that omitted vector to the first slot contributes its ordinary alternating sign. The computed pullback coefficient on coordinate face (i+1) is thus ((-1)^i) times the (i\)-th coordinate wedge coefficient. The native boundary contributes another factor of ((-1)^{i+1}), giving the negative lower-trace sign.
 
-The general Stokes identity still requires matching the parametrizations used by the endpoint integrals with these actual affine face integrals in a common ordered coordinate model, and applying the identity to the arbitrary-degree smooth singular integration cochain.
+The normal-first product identification preserves the native ordered simplex coordinates. For each coordinate direction, an explicit permutation brings that normal to the first slot and keeps all tangential coordinates in order. Its lower endpoint map is the actual insertion of zero at the omitted coordinate. The slanted graph with the normal first is the actual first affine face. The common upper traces combine into the integral on that face. The signed lower traces then give the remaining face integrals, so the integral of the exterior derivative is the native signed boundary sum in every positive dimension.
+
+For a smooth singular simplex in a smooth manifold, pull the form back along an extension on an open neighborhood of the closed parameter simplex. Exterior differentiation commutes with this pullback. The affine face extensions are the actual singular faces, and composition of pullbacks identifies their manifold integrals with the signed parameter face integrals. The alternating boundary evaluation agrees with the alternating sum of real integrals. Free linear extension proves \(I_{k+1}(d\omega)=\delta I_k(\omega)\) on the smooth singular chain complex for every \(k\geq 0\).
 
 ## Compact Support in Corner Charts
 
