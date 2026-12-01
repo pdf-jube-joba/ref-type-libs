@@ -1,0 +1,66 @@
+\import Decay.Envelope[] \as Envelope;
+\import I.Scaling[] \as Scaling;
+\import I.Absolute[] \as Abs;
+\import Symbols.Smoothing[].Separated[].Bounds[] \as ScalarBounds;
+\definition cap: Tests.Nonnegative := Nonnegative.product A (\into[Real.Real](A13.weight lower xi, Tests.Nonnegative) \by {
+  Order.leOfLt _ _ (A13.weightPositive lower xi)
+});
+\definition tail: I.Representatives := Scaling.scalarRepresentative cap Envelope.value;
+\definition projection: Component -> I.Representatives :=
+  \induction (c: Component) \return I.Representatives \with {
+    | real: CI.realPart integrated
+    | imaginary: CI.imaginaryPart integrated
+  };
+\definition projectionValue[eta: A13.Point]: \forall (c: Component) -> projection c eta = project c (integrated eta) :=
+  \induction (c: Component) \return projection c eta = project c (integrated eta) \with {
+    | real: \refl(Complex.re (integrated eta))
+    | imaginary: \refl(Complex.im (integrated eta))
+  };
+\definition envelopeData[c: Component]: Decay.Data := Decay.Data {
+  function := projection c,
+  coefficient := cap,
+  measurable := (I.integralLaw (projection c)).integrable.left,
+  bound := \fun (eta: A13.Point) => R.leReplaceLeft _ _ _
+    (congr!{Real.Real Real.Real} (\fun (w: Real.Real) => Real.mul (Fourier.weight Decay.degree eta) (Product.abs w)) _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ (projectionValue eta c)
+        (congr!{Complex.Complex Real.Real} (project c) _ _ (integrandValue eta))))) (rapidlyDecaying x xi eta c),
+};
+\definition dominated[c: Component][eta: A13.Point]: R.Le (Product.abs (projection c eta)) (tail eta) :=
+  Decay.Integrable[data := envelopeData c].dominated eta;
+\definition boundParts: Logic.And[R.Le (Product.abs (Complex.re (Integral.mass integrated))) (I.integral tail),
+  R.Le (Product.abs (Complex.im (Integral.mass integrated))) (I.integral tail)] :=
+  CI.componentBounds integrated tail (dominated Component::real) (dominated Component::imaginary);
+\definition envelopeMass: Real.Real := I.integral Envelope.value;
+\definition envelopePositive: R.Le Real.zero envelopeMass :=
+  Abs.integralNonnegative Envelope.value envelopeMass Envelope.nonnegative (I.integralLaw Envelope.value);
+\definition coefficient: Real.Real := Real.mul alpha (Real.add (Real.mul A envelopeMass) (Real.mul A envelopeMass));
+\definition coefficientNonnegative: R.Le Real.zero coefficient := \block {
+  \let positive: R.Le Real.zero (Real.mul A envelopeMass) :=
+    RealLaws.fieldMulNonnegative _ _ (\bysub(Real.Real, Tests.Nonnegative, A)) envelopePositive \then
+  \return RealLaws.fieldMulNonnegative _ _ (Order.leOfLt _ _ (Normalization.inversePositive n))
+    (RealLaws.addNonnegative _ _ positive positive)
+};
+\definition tailMass: I.integral tail = Real.mul (Real.mul A envelopeMass) (A13.weight lower xi) :=
+  trans!{Real.Real} _ _ _ (Scaling.integralScalar cap Envelope.value)
+    (trans!{Real.Real} _ _ _ (RealLaws.fieldMulAssoc A (A13.weight lower xi) envelopeMass)
+      (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul A) _ _ (RealLaws.fieldMulComm (A13.weight lower xi) envelopeMass))
+        (sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc A envelopeMass (A13.weight lower xi)))));
+\definition scaledMass: Real.mul alpha (Real.add (I.integral tail) (I.integral tail)) =
+  Real.mul coefficient (A13.weight lower xi) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.mul alpha (Real.add s s)) _ _ tailMass }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul alpha) _ _
+      (sym!{Real.Real} _ _ (Algebra.mulAddRight (Real.mul A envelopeMass) (Real.mul A envelopeMass) (A13.weight lower xi))) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc alpha (Real.add (Real.mul A envelopeMass) (Real.mul A envelopeMass)) (A13.weight lower xi)) }
+  };
+\definition estimate: R.Le (Absolute.abs remainder) (Real.mul coefficient (A13.weight lower xi)) :=
+  R.leReplace _ _ _ _
+    (eq_reason_in!{Real.Real { Real.mul alpha (Absolute.abs (Integral.mass integrated)) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.mul r (Absolute.abs (Integral.mass integrated))) _ _
+        (sym!{Real.Real} _ _ (Product.absOfNonnegative alpha (Order.leOfLt _ _ (Normalization.inversePositive n)))) }
+      "=" _ "by" { sym!{Real.Real} _ _ (ScalarBounds.absoluteScale alpha (Integral.mass integrated)) }
+      "=" _ "by" { congr!{Complex.Complex Real.Real} Absolute.abs _ _ mass }
+    }) scaledMass
+    (Estimates.mulMonotone alpha _ _ (Order.leOfLt _ _ (Normalization.inversePositive n))
+      (R.leTrans _ _ _ (Scalars.absComponents (Integral.mass integrated))
+        (Estimates.addLe _ _ _ _ boundParts.left boundParts.right)));
