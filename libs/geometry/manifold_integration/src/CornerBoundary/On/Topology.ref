@@ -1,0 +1,82 @@
+\import topology.Topology[Carrier := Point] \as Source;
+\module OnSheet(sheet: Sheet) {
+  \import \parent.\parent.In[sheet := sheet] \as SheetChart;
+  \import topology.Topology[Carrier := SheetChart.Parameter] \as Local;
+  \import topology.Continuity[A := SheetChart.Parameter, B := Point] \as Maps;
+  \definition toBoundary[u: SheetChart.Parameter]: Point := SheetChart.lift u;
+  \definition preimage[V: \Pow Point]: \Pow SheetChart.Parameter := Maps.Preimage toBoundary V;
+  \definition Open[V: \Pow Point]: \Prop := Local.IsOpenIn SheetChart.parameterTopology (preimage V);
+  \definition empty: Open Source.Empty := (Local.topologyLaws SheetChart.parameterTopology).emptyOpen;
+  \definition wholeLaw: Local.Whole = preimage Source.Whole :=
+    \axiom:setext(Local.Whole, preimage Source.Whole,
+      (\fun (u: SheetChart.Parameter)(_: Local.Member Local.Whole u) => \refl(toBoundary u)),
+      (\fun (u: SheetChart.Parameter)(_: Local.Member (preimage Source.Whole) u) => \refl(u)));
+  \definition whole: Open Source.Whole :=
+    \idelim Local.Whole = preimage Source.Whole
+      \with U: \Pow SheetChart.Parameter => Local.IsOpenIn SheetChart.parameterTopology U \by {
+        base: (Local.topologyLaws SheetChart.parameterTopology).wholeOpen, equality: wholeLaw
+      };
+  \definition unionOpen[family: \Pow (\Pow Point)]
+      [each: \forall (V: \Pow Point) -> Source.FamilyMember family V -> Open V]: Open (Source.Union family) :=
+    Local.openOfNeighborhoods SheetChart.parameterTopology (preimage (Source.Union family))
+      (\fun (x: SheetChart.Parameter)(inside: Local.Member (preimage (Source.Union family)) x) =>
+        Source.unionMemberElim family (toBoundary x)
+          (\exists (W: \Pow SheetChart.Parameter \where Local.OpenNeighborhood[SheetChart.parameterTopology, x, preimage (Source.Union family), W]))
+          (\fun (V: \Pow Point)(member: Source.FamilyMember family V)(here: Source.Member V (toBoundary x)) =>
+            Logic.existsIntro[\Pow SheetChart.Parameter,
+              { W: \Pow SheetChart.Parameter \where Local.OpenNeighborhood[SheetChart.parameterTopology, x, preimage (Source.Union family), W] }]
+              (preimage V)
+              (Local.OpenNeighborhood[SheetChart.parameterTopology, x, preimage (Source.Union family), preimage V] {
+                open := each V member, contains := here,
+                within := \fun (u: SheetChart.Parameter)(current: Local.Member (preimage V) u) =>
+                  Source.unionMemberOf family V (toBoundary u) member current,
+              })) inside);
+  \definition intersectionOpen[V,W: \Pow Point][first: Open V][second: Open W]: Open (Source.Intersection V W) :=
+    (Local.topologyLaws SheetChart.parameterTopology).intersectionOpen (preimage V) (preimage W) first second;
+}
+\definition Opens[V: \Pow Point]: \Prop := \forall (s: Sheet) -> OnSheet[sheet := s].Open V;
+\definition data: Source.TopologyData := Source.TopologyData { openSets := { V: \Pow Point \where Opens V } };
+\definition laws: Source.TopologyLaws[data] := Source.TopologyLaws[data] {
+  emptyOpen := \fun (s: Sheet) => OnSheet[sheet := s].empty,
+  wholeOpen := \fun (s: Sheet) => OnSheet[sheet := s].whole,
+  unionOpen := \fun (family: \Pow (\Pow Point))(opened: \forall (V: \Pow Point) -> Source.FamilyMember family V -> Opens V)(s: Sheet) =>
+    OnSheet[sheet := s].unionOpen family (\fun (V: \Pow Point)(member: Source.FamilyMember family V) => opened V member s),
+  intersectionOpen := \fun (V,W: \Pow Point)(first: Opens V)(second: Opens W)(s: Sheet) =>
+    OnSheet[sheet := s].intersectionOpen V W (first s) (second s),
+};
+\definition space: Source.Topology := \into[Source.TopologyData](data, Source.Topology) \by { laws };
+\definition sheetOpen[s: Sheet]: Source.IsOpenIn space \parent.In[sheet := s].points :=
+  \fun (t: Sheet) => \parent.Pair[left := t, right := s].open;
+\import topology.Continuity[A := Point, B := M.Point] \as Base;
+\definition baseContinuous: Base.Continuous space M.space base :=
+  \fun (V: \Pow M.Point)(opened: BaseSets.IsOpenIn M.space V)(s: Sheet) =>
+    \parent.In[sheet := s].Coordinates[].continuous V opened;
+\module ChartModel(sheet: Sheet) {
+  \import \parent.\parent.In[sheet := sheet] \as SheetChart;
+  \import topology.Continuity[A := SheetChart.Parameter, B := Point].Corestriction[S := SheetChart.points] \as IntoSheet;
+  \import Source.Subspace[S := SheetChart.points] \as Domain;
+  \import topology.Continuity[A := SheetChart.SheetPoint, B := Point].Corestriction[S := SheetChart.points] \as Include;
+  \definition liftContinuous: topology.Continuity[A := SheetChart.Parameter, B := SheetChart.SheetPoint].Continuous
+      SheetChart.parameterTopology (Domain.topology space) SheetChart.lift :=
+    IntoSheet.corestrictContinuous SheetChart.parameterTopology space SheetChart.lift
+      (\fun (V: \Pow Point)(opened: Source.IsOpenIn space V) => opened sheet);
+  \definition sourceBase: topology.Continuity[A := SheetChart.SheetPoint, B := M.Point].Continuous
+      (Domain.topology space) M.space (\fun (p: SheetChart.SheetPoint) => p.base) :=
+    topology.Composition[A := SheetChart.SheetPoint, B := Point, C := M.Point].composeContinuous
+      (Domain.topology space) space M.space (\fun (p: SheetChart.SheetPoint) => p) base
+      (Include.inclusionContinuous space) baseContinuous;
+  \definition lowerContinuous: topology.Continuity[A := SheetChart.SheetPoint, B := SheetChart.Parameter].Continuous
+      (Domain.topology space) SheetChart.parameterTopology SheetChart.lower :=
+    SheetChart.Coordinates[].Over[X := SheetChart.SheetPoint, source := Domain.topology space,
+      f := (\fun (p: SheetChart.SheetPoint) => p), continuousBase := sourceBase].lowerContinuous;
+  \import topology.Homeomorphism[A := SheetChart.SheetPoint, B := SheetChart.Parameter] \as Homeomorphisms;
+  \definition coordinates: Homeomorphisms.Homeomorphism[Domain.topology space, SheetChart.parameterTopology] :=
+    Homeomorphisms.Homeomorphism[Domain.topology space, SheetChart.parameterTopology] {
+      forward := SheetChart.lower, backward := SheetChart.lift, leftInverse := SheetChart.liftLower, rightInverse := SheetChart.lowerLift,
+      forwardContinuous := lowerContinuous, backwardContinuous := liftContinuous,
+    };
+  \import Low.Chart[M := Point, space := space] \as BoundaryCharts;
+  \definition chart: BoundaryCharts.Chart := BoundaryCharts.Chart {
+    domain := SheetChart.points, image := SheetChart.openImage, constraints := SheetChart.constraints, coordinates := coordinates, open := sheetOpen sheet,
+  };
+}
