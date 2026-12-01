@@ -1,0 +1,66 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import Fin.Tuples[A := Real.Real] \as BaseTuples;
+\import Fin.Tuples[A := Fin.Fin dimension] \as Tuples;
+\definition BarycentricIndex: \Set := Fin.Fin (N.Nat^::succ n);
+\definition coordinateIndex[slot: Index.Index]: BarycentricIndex :=
+  (\induction (s: Index.Index) \return BarycentricIndex \with {
+    | inl: Fin.succ n
+    | inr: \fun (_: One.Index) => Fin.zero n
+  }) slot;
+\definition encode[i: Fin.Fin dimension]: BarycentricIndex := coordinateIndex (Index.split i);
+\definition decode[j: BarycentricIndex]: Fin.Fin dimension := Tuples.extend n Coordinates.pivot Index.left j;
+\definition encodeLeft[j: Fin.Fin n]: encode (Index.left j) = Fin.succ n j :=
+  congr!{Index.Index BarycentricIndex} coordinateIndex _ _ (Index.splitInflate (std.Data[].Sum[].Sum[Fin.Fin n, One.Index]::inl j));
+\definition encodeRight[j: One.Index]: encode (Index.right j) = Fin.zero n :=
+  congr!{Index.Index BarycentricIndex} coordinateIndex _ _ (Index.splitInflate (std.Data[].Sum[].Sum[Fin.Fin n, One.Index]::inr j));
+\definition decodeZero: decode (Fin.zero n) = Coordinates.pivot := Tuples.atZero n Coordinates.pivot Index.left;
+\definition decodeSuccessor[j: Fin.Fin n]: decode (Fin.succ n j) = Index.left j :=
+  Tuples.atSuccessor n Coordinates.pivot Index.left j;
+\definition decodeTag[slot: Index.Index]: decode (coordinateIndex slot) = Index.inflate slot :=
+  (\induction (s: Index.Index) \return decode (coordinateIndex s) = Index.inflate s \with {
+    | inl: decodeSuccessor
+    | inr: \fun (j: One.Index) => trans!{{Fin.Fin dimension}} _ _ _ decodeZero
+        (congr!{{One.Index} {Fin.Fin dimension}} Index.right _ _ (sym!{{One.Index}} _ _ (Fin.singletonValue j)))
+  }) slot;
+\definition decodeEncode[i: Fin.Fin dimension]: decode (encode i) = i :=
+  trans!{{Fin.Fin dimension}} _ _ _ (decodeTag (Index.split i)) (Index.inflateSplit i);
+\definition encodeDecode[j: BarycentricIndex]: encode (decode j) = j :=
+  Fin.cases n (\fun (j: BarycentricIndex) => encode (decode j) = j)
+    (trans!{BarycentricIndex} _ _ _ (congr!{{Fin.Fin dimension} BarycentricIndex} encode _ _ decodeZero) (encodeRight One.index))
+    (\fun (i: Fin.Fin n) => trans!{BarycentricIndex} _ _ _
+      (congr!{{Fin.Fin dimension} BarycentricIndex} encode _ _ (decodeSuccessor i)) (encodeLeft i)) j;
+\definition weights[x: BaseRegion.Carrier]: Barycentric.Carrier n :=
+  BaseSimplex.lift x (BaseSimplex.inequalities x (\bysub(Base.Point, BaseSimplex.points, x))).left
+    (BaseSimplex.inequalities x (\bysub(Base.Point, BaseSimplex.points, x))).right;
+\definition projectWeights[x: BaseRegion.Carrier]: BaseSimplex.project (weights x) = (x \of Base.Point) :=
+  BaseSimplex.projectLift x (BaseSimplex.inequalities x (\bysub(Base.Point, BaseSimplex.points, x))).left
+    (BaseSimplex.inequalities x (\bysub(Base.Point, BaseSimplex.points, x))).right;
+\import \parent.Trace[height := (\fun (x: BaseRegion.Carrier) => upper x), continuousHeight := upperContinuous,
+  nonnegativeHeight := extent, boundedHeight := (\fun (x: BaseRegion.Carrier) => R.leRefl (upper x))] \as Graph;
+\definition leftAt[x: BaseRegion.Carrier][j: Fin.Fin n]: Graph.graph x (Index.left j) = weights x (encode (Index.left j)) :=
+  eq_reason_in!{Real.Real _
+    "=" {x j} "by" { congr!{Base.Point Real.Real} (\fun (b: Base.Point) => b j) _ _ (Coordinates.baseJoin x (upper x)) }
+    "=" {weights x (Fin.succ n j)} "by" { sym!{Real.Real} _ _ (BaseTuples.atSuccessor n (BaseSimplex.slack x) x j) }
+    "=" _ "by" { congr!{BarycentricIndex Real.Real} (weights x) _ _ (sym!{BarycentricIndex} _ _ (encodeLeft j)) }
+  };
+\definition rightAt[x: BaseRegion.Carrier][j: One.Index]: Graph.graph x (Index.right j) = weights x (encode (Index.right j)) :=
+  eq_reason_in!{Real.Real _
+    "=" {upper x} "by" { trans!{Real.Real} _ _ _
+      (congr!{{One.Index} Real.Real} (\fun (k: One.Index) => Graph.graph x (Index.right k)) _ _ (Fin.singletonValue j))
+      (Coordinates.normalJoin x (upper x)) }
+    "=" {weights x (Fin.zero n)} "by" { sym!{Real.Real} _ _ (BaseTuples.atZero n (BaseSimplex.slack x) x) }
+    "=" _ "by" { congr!{BarycentricIndex Real.Real} (weights x) _ _ (sym!{BarycentricIndex} _ _ (encodeRight j)) }
+  };
+\definition graphWeight[x: BaseRegion.Carrier][i: Fin.Fin dimension]:
+    Graph.graph x i = weights x (encode i) :=
+  \idelim Index.inflate (Index.split i) = i \with j: Fin.Fin dimension => Graph.graph x j = weights x (encode j) \by {
+    base: (\induction (s: Index.Index) \return Graph.graph x (Index.inflate s) = weights x (encode (Index.inflate s)) \with {
+      | inl: leftAt x
+      | inr: rightAt x
+    }) (Index.split i),
+    equality: Index.inflateSplit i
+  };
+\module Reorder(p: Permutations.Permutation);
+\definition integrand[f: SolidRegion.Coefficient]: BaseRegion.Coefficient := Graph.trace f;
+\definition integral[f: SolidRegion.Coefficient]: Real.Real := BaseRegion.Of[f := integrand f].integral;
+\definition point[x: BaseRegion.Carrier]: SolidRegion.Carrier := Graph.graph x;

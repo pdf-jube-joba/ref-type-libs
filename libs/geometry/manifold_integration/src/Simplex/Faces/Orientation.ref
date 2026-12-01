@@ -1,0 +1,80 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import Real.Algebra[] \as Algebra;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Sign[] \as Sign;
+\import Spaces.Coordinates[I := Fin.Fin dimension] \as Vectors;
+\import Spaces.Shuffle[I := Ambient] \as Shuffle;
+\import Shuffle.Alternation[] \as Alternating;
+\import Spaces.Exterior[V := Ambient, space := Vectors.space] \as Exterior;
+\import Spaces.Multilinear[V := Ambient, space := Vectors.space].ListSeries[k := dimension] \as FullSeries;
+\import std.Data[].List[] \as Lists;
+\import Fin.FromList[A := Ambient] \as Arguments;
+\import Fin.Tuples[A := Ambient] \as Tuples;
+\import Tuples.Omission[] \as Omission;
+\definition Tail[k: N.Nat^]: \Set := Fin.Fin k -> Ambient;
+\definition tail[k: N.Nat^][vectors: Tail (N.Nat^::succ k)]: Tail k := \fun (j: Fin.Fin k) => vectors (Fin.succ k j);
+\definition extended[k: N.Nat^][head: Ambient][vectors: Tail k]:
+    Arguments.list (N.Nat^::succ k) (Tuples.extend k head vectors) = Lists.List[Ambient]::cons head (Arguments.list k vectors) :=
+  congr!{Ambient {Tail k} {Lists.List[Ambient]}}
+    (\fun (v: Ambient)(z: Tail k) => Lists.List[Ambient]::cons v (Arguments.list k z))
+    _ _ _ _ (Tuples.atZero k head vectors)
+    (\axiom:funext(tail k (Tuples.extend k head vectors), vectors, Tuples.atSuccessor k head vectors));
+\definition omittedHead[k: N.Nat^][v: Tail (N.Nat^::succ k)]: Omission.omit k (Fin.zero k) v = tail k v :=
+  trans!{{Tail k}} _ _ _
+    (congr!{{Tail (N.Nat^::succ k)} {Tail k}} (Omission.omit k (Fin.zero k)) _ _ (sym!{{Tail (N.Nat^::succ k)}} _ _ (Tuples.recover k v)))
+    (Omission.firstExtended k (v (Fin.zero k)) (tail k v));
+\definition moved[k: N.Nat^][v: Tail (N.Nat^::succ k)][i: Fin.Fin (N.Nat^::succ k)]: Lists.List[Ambient] :=
+  Lists.List[Ambient]::cons (v i) (Arguments.list k (Omission.omit k i v));
+\definition atHead[k: N.Nat^][f: Shuffle.Function][v: Tail (N.Nat^::succ k)]:
+    f (moved k v (Fin.zero k)) = Sign.power (Fin.zero k) (f (Arguments.list (N.Nat^::succ k) v)) :=
+  congr!{{Tail k} Real.Real} (\fun (w: Tail k) => f (Lists.List[Ambient]::cons (v (Fin.zero k)) (Arguments.list k w)))
+    _ _ (omittedHead k v);
+\definition Moves[k: N.Nat^]: \Prop := \forall (f: Shuffle.Function)(laws: Alternating.Laws[f])
+    (v: Tail (N.Nat^::succ k))(i: Fin.Fin (N.Nat^::succ k)) ->
+    f (moved k v i) = Sign.power i (f (Arguments.list (N.Nat^::succ k) v));
+\definition step[k: N.Nat^][prior: Moves k][f: Shuffle.Function][laws: Alternating.Laws[f]]
+    [v: Tail (N.Nat^::succ (N.Nat^::succ k))][i: Fin.Fin (N.Nat^::succ k)]:
+    f (moved (N.Nat^::succ k) v (Fin.succ (N.Nat^::succ k) i)) =
+      Sign.power (Fin.succ (N.Nat^::succ k) i) (f (Arguments.list (N.Nat^::succ (N.Nat^::succ k)) v)) :=
+  \block {
+    \let head: Ambient := v (Fin.zero (N.Nat^::succ k)) \then
+    \let w: Tail (N.Nat^::succ k) := tail (N.Nat^::succ k) v \then
+    \let rest: Lists.List[Ambient] := Arguments.list k (Omission.omit k i w) \then
+    \return eq_reason_in!{Real.Real _
+      "=" {f (Lists.List[Ambient]::cons (w i) (Lists.List[Ambient]::cons head rest))} "by" {
+        congr!{{Lists.List[Ambient]} Real.Real} (\fun (l: Lists.List[Ambient]) => f (Lists.List[Ambient]::cons (w i) l))
+          _ _ (trans!{{Lists.List[Ambient]}} _ _ _
+            (congr!{{Tail (N.Nat^::succ k)} {Lists.List[Ambient]}} (Arguments.list (N.Nat^::succ k)) _ _ (Omission.successor k i v))
+            (extended k head (Omission.omit k i w))) }
+      "=" {Real.neg ((Shuffle.shift head f) (moved k w i))} "by" { laws.swap Lists.List[Ambient]::nil (w i) head rest }
+      "=" _ "by" { congr!{Real.Real Real.Real} Real.neg _ _ (prior (Shuffle.shift head f) (Alternating.shifted f laws head) w i) }
+    }
+  };
+\definition move: \forall (k: N.Nat^) -> Moves k :=
+  \induction (k: N.Nat^) \return Moves k \with {
+    | zero: \fun (f: Shuffle.Function)(laws: Alternating.Laws[f])(v: Tail (N.Nat^::succ N.Nat^::zero))
+      (i: Fin.Fin (N.Nat^::succ N.Nat^::zero)) =>
+        \idelim Fin.zero N.Nat^::zero = i \with j: Fin.Fin (N.Nat^::succ N.Nat^::zero) =>
+          f (moved N.Nat^::zero v j) = Sign.power j (f (Arguments.list (N.Nat^::succ N.Nat^::zero) v)) \by {
+            base: atHead N.Nat^::zero f v,
+            equality: sym!{{Fin.Fin (N.Nat^::succ N.Nat^::zero)}} _ _ (Fin.singletonValue i)
+          }
+    | succ: \fun (k: N.Nat^)(prior: Moves k)(f: Shuffle.Function)(laws: Alternating.Laws[f])(v: Tail (N.Nat^::succ (N.Nat^::succ k))) =>
+      Fin.cases (N.Nat^::succ k)
+        (\fun (i: Fin.Fin (N.Nat^::succ (N.Nat^::succ k))) =>
+          f (moved (N.Nat^::succ k) v i) = Sign.power i (f (Arguments.list (N.Nat^::succ (N.Nat^::succ k)) v)))
+        (atHead (N.Nat^::succ k) f v) (step k prior f laws v)
+  };
+\definition frame[v: Tail dimension][i: Fin.Fin dimension]: Tail dimension :=
+  Tuples.extend n (v i) (Omission.omit n i v);
+\definition law[volume: Exterior.Form dimension][v: Tail dimension][i: Fin.Fin dimension]:
+    volume (frame v i) = Sign.power i (volume v) :=
+  eq_reason_in!{Real.Real _
+    "=" {Exterior.component dimension volume (Arguments.list dimension (frame v i))} "by" {
+      sym!{Real.Real} _ _ (FullSeries.onArguments volume (frame v i)) }
+    "=" {Exterior.component dimension volume (moved n v i)} "by" {
+      congr!{{Lists.List[Ambient]} Real.Real} (Exterior.component dimension volume) _ _ (extended n (v i) (Omission.omit n i v)) }
+    "=" {Sign.power i (Exterior.component dimension volume (Arguments.list dimension v))} "by" {
+      move n (Exterior.component dimension volume) (Exterior.componentAlternating dimension volume) v i }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Sign.power i) _ _ (FullSeries.onArguments volume v) }
+  };
