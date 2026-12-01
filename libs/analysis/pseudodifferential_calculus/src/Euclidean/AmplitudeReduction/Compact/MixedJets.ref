@@ -1,0 +1,91 @@
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as Indices;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Open[] \as JointOpen;
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import JointAnalysis.Operations[] \as JointOps;
+\import JointOpen.Smooth[] \as JointSmooth;
+\import JointSmooth.Derivative[] \as JointDerivative;
+\import Source.Spatial[] \as Spatial;
+\import A13.On[U := Open.whole] \as Symbols;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as JointCoordinates;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Space[].Prop[] \as JointSpace;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Norm[] \as JointGeometry;
+\import Fourier.Integral[] \as Integral;
+\import Integral.Identities[] \as IntegralLaws;
+\import fourier_schwartz.Normalization[] \as Normalization;
+\import std.Data[].FinSet[].Choice[A := Tests.Nonnegative] \as Choice;
+\inductive Component: \Set :=
+  | real: Component
+  | imaginary: Component;
+\definition project: Component -> Complex.Complex -> Real.Real :=
+  \induction (p: Component) \return Complex.Complex -> Real.Real \with {
+    | real: Complex.re
+    | imaginary: Complex.im
+  };
+\definition ComponentAt[k: Real.Real]: \Set :=
+  Symbols.Quantization[].SpatialIntegrand[m := k].Component;
+\definition convert[k: Real.Real]: Component -> ComponentAt k :=
+  \induction (p: Component) \return ComponentAt k \with {
+    | real: Symbols.Quantization[].SpatialIntegrand[m := k].Component::real
+    | imaginary: Symbols.Quantization[].SpatialIntegrand[m := k].Component::imaginary
+  };
+\definition projectLaw[k: Real.Real][z: Complex.Complex]: \forall (p: Component) ->
+  Symbols.Quantization[].SpatialIntegrand[m := k].project (convert k p) z = project p z :=
+  \induction (p: Component) \return Symbols.Quantization[].SpatialIntegrand[m := k].project (convert k p) z = project p z \with {
+    | real: \refl(Complex.re z)
+    | imaginary: \refl(Complex.im z)
+  };
+\definition Word: \Set := JointSmooth.Directions;
+\definition toLeft[i: Coordinate]: Fin.Fin Blocks.dimension := Indices.left i;
+\definition toRight[i: Coordinate]: Fin.Fin Blocks.dimension := Indices.right i;
+\definition lowered: Word -> Real.Real :=
+  \induction (d: Word) \return Real.Real \with {
+    | nil: m
+    | cons: \fun (j: Fin.Fin Blocks.dimension)(tail: Word)(prior: Real.Real) =>
+      (\induction (s: Indices.Index) \return Real.Real \with {
+        | inl: \fun (i: Coordinate) => prior
+        | inr: \fun (i: Coordinate) => Real.sub prior Real.one
+      }) (Indices.split j)
+  };
+\definition loweredLeft[d: Word][i: Coordinate]: lowered (Word::cons (toLeft i) d) = lowered d :=
+  congr!{Indices.Index Real.Real} (\fun (s: Indices.Index) => \induction (u: Indices.Index) \return Real.Real \with {
+    | inl: \fun (k: Coordinate) => lowered d
+    | inr: \fun (k: Coordinate) => Real.sub (lowered d) Real.one
+  } s) _ _ (Indices.splitInflate (Indices.Index::inl i));
+\definition loweredRight[d: Word][i: Coordinate]: lowered (Word::cons (toRight i) d) = Real.sub (lowered d) Real.one :=
+  congr!{Indices.Index Real.Real} (\fun (s: Indices.Index) => \induction (u: Indices.Index) \return Real.Real \with {
+    | inl: \fun (k: Coordinate) => lowered d
+    | inr: \fun (k: Coordinate) => Real.sub (lowered d) Real.one
+  } s) _ _ (Indices.splitInflate (Indices.Index::inr i));
+\definition lowerThanSelf[k: Real.Real]: R.Le (Real.sub k Real.one) k :=
+  R.leReplaceRight _ _ _ (RealLaws.addZeroRight k)
+    (RealLaws.addMonotoneLeft (Real.neg Real.one) Real.zero k
+      (R.leReplaceRight _ _ _ (RealLaws.negZero) (RealLaws.negAntitone Real.zero Real.one RealLaws.oneNonnegative)));
+\definition loweredLe: \forall (d: Word) -> R.Le (lowered d) m :=
+  \induction (d: Word) \return R.Le (lowered d) m \with {
+    | nil: R.leRefl m
+    | cons: \fun (j: Fin.Fin Blocks.dimension)(tail: Word)(prior: R.Le (lowered tail) m) =>
+      (\induction (s: Indices.Index) \return
+        R.Le ((\induction (u: Indices.Index) \return Real.Real \with {
+          | inl: \fun (i: Coordinate) => lowered tail
+          | inr: \fun (i: Coordinate) => Real.sub (lowered tail) Real.one
+        }) s) m \with {
+          | inl: \fun (i: Coordinate) => prior
+          | inr: \fun (i: Coordinate) => R.leTrans _ _ _ (lowerThanSelf (lowered tail)) prior
+        }) (Indices.split j)
+  };
+\definition AdmissibleAt[k: Real.Real][f,g: Source.Family]: \Prop :=
+  A13.TwoPointAmplitude[m := k, K := K, compact := compact].Admissible[f,g];
+\definition diagonal[f: Source.Family][i: Coordinate]: Source.Family :=
+  Spatial.add (Spatial.partial f (Indices.left i)) (Spatial.partial f (Indices.right i));
+\structure Profiles: \Set := {
+  real: Word -> Source.Family,
+  imaginary: Word -> Source.Family,
+  admissible: \forall (d: Word) -> AdmissibleAt (lowered d) (real d) (imaginary d),
+  realSpatial: \forall (d: Word)(i: Coordinate) -> real (Word::cons (toLeft i) d) = diagonal (real d) i,
+  imaginarySpatial: \forall (d: Word)(i: Coordinate) -> imaginary (Word::cons (toLeft i) d) = diagonal (imaginary d) i,
+  realFrequency: \forall (d: Word)(i: Coordinate) -> FrequencyPartial (real d) (real (Word::cons (toRight i) d)) i,
+  imaginaryFrequency: \forall (d: Word)(i: Coordinate) -> FrequencyPartial (imaginary d) (imaginary (Word::cons (toRight i) d)) i,
+};
+\module Comparison(m0,m1: Real.Real, f,g,h,k: Source.Family, leftLaw: AdmissibleAt m0 f g, rightLaw: AdmissibleAt m1 h k,
+  re: f = h, im: g = k);
+\module For(data: Profiles);
