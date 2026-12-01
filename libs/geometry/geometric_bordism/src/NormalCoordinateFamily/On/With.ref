@@ -1,0 +1,49 @@
+\import Rank.Projections[A := A,factors := factors] \as Split;
+\import calculus.MatrixFamily[d := dimension,p := dimension,q := m] \as DerivativeMatrix;
+\import calculus.MatrixFamily[d := dimension,p := m,q := dimension] \as LiftMatrix;
+\import calculus.MatrixFamily[d := dimension,p := m,q := m] \as Projectors;
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as Math;
+\import Collar.SmoothJoin[l := dimension,m := k] \as JoinInput;
+\import Collar.SmoothJoin[l := m,m := k] \as JoinOutput;
+\import Fin.Sum[m := dimension,n := k] \as InputIndices;
+\import Fin.Sum[m := m,n := k] \as OutputIndices;
+\definition frameInverse[q: FrameVector.Vector][x: Point]: FrameVector.Vector := (backwardFrame x).apply q;
+\definition first[q: FrameVector.Vector][x: Point]: Tangent.Vector := Input.left (frameInverse q x);
+\definition last[q: FrameVector.Vector][x: Point]: Extra.Vector := Input.right (frameInverse q x);
+\definition firstRegular[q: FrameVector.Vector][i: Fin.Fin dimension]:
+  Smooth.SmoothOn U (\fun (x: Point) => first q x i) :=
+  FramingMatrix.evaluate U backwardFrame backwardRegular q (InputIndices.left i);
+\definition lastRegular[q: FrameVector.Vector][i: Fin.Fin k]:
+  Smooth.SmoothOn U (\fun (x: Point) => last q x i) :=
+  FramingMatrix.evaluate U backwardFrame backwardRegular q (InputIndices.right i);
+\definition forward[q: FrameVector.Vector][w: Ambient.Vector][x: Point]: TotalVector.Vector :=
+  Output.join (Ambient.space.add ((A x).apply (first q x)) w) (last q x);
+\module Forward(q: FrameVector.Vector,w: Ambient.Vector) {
+  \definition tangentRegular: DerivativeMatrix.VectorSmooth U (\fun (x: Point) => (A x).apply (first q x)) :=
+    DerivativeMatrix.action U A regular (first q) (firstRegular q);
+  \definition ambientRegular: \forall (i: Fin.Fin m) -> Smooth.SmoothOn U
+    (\fun (x: Point) => Ambient.space.add ((A x).apply (first q x)) w i) :=
+    \fun (i: Fin.Fin m) => Math.addSmooth U
+      (\fun (x: Point) => (A x).apply (first q x) i) (\fun (x: Point) => w i)
+      (tangentRegular i) (Math.constantSmooth U (w i));
+  \definition regular: \forall (i: Fin.Fin Output.dimension) -> Smooth.SmoothOn U (\fun (x: Point) => forward q w x i) :=
+    JoinOutput.With[U := U,a := \fun (x: Point) => Ambient.space.add ((A x).apply (first q x)) w,
+      b := last q,left := ambientRegular,right := lastRegular q].smooth;
+}
+\definition inverse[a: Ambient.Vector][x: Point]: Tangent.Vector := (Split.inverse x).apply a;
+\definition projected[a: Ambient.Vector][x: Point]: Ambient.Vector := (Split.normal x).map.apply a;
+\definition decoded[ a: Ambient.Vector][z: Extra.Vector][x: Point]: FrameVector.Vector :=
+  (forwardFrame x).apply (Input.join (inverse a x) z);
+\module Backward(a: Ambient.Vector,z: Extra.Vector) {
+  \definition coordinates: \forall (i: Fin.Fin Input.dimension) -> Smooth.SmoothOn U
+    (\fun (x: Point) => Input.join (inverse a x) z i) :=
+    JoinInput.With[U := U,a := inverse a,b := \fun (x: Point) => z,
+      left := LiftMatrix.evaluate U Split.inverse Split.inverseRegular a,
+      right := \fun (i: Fin.Fin k) => Math.constantSmooth U (z i)].smooth;
+  \definition framing: FramingMatrix.VectorSmooth U (decoded a z) :=
+    FramingMatrix.action U forwardFrame forwardRegular
+      (\fun (x: Point) => Input.join (inverse a x) z) coordinates;
+  \definition normal: Projectors.VectorSmooth U (projected a) :=
+    Projectors.evaluate U (\fun (x: Point) => (Split.normal x).map) Split.normalRegular a;
+}
