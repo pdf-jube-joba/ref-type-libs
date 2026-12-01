@@ -1,0 +1,55 @@
+\import IntegrationPath.Slice[W := W, b := center, Z := domain, inside := samples, h := coordinatePath g] \as Samples;
+\import Samples.Curve[x := z] \as Curve;
+\definition shift[i: Coordinate]: Real.Real := Real.sub (pointX z i) (pointY z i);
+\definition weighted[i: Coordinate]: Integral.Function := Laws.scaling (shift i) (\parent.Entry[g := g, i := i].section z);
+\definition integrand: Integral.Function := Laws.summation n weighted;
+\import IntegrationPath.Fundamental[g := Curve.value, h := integrand] \as FTC;
+\definition atRight: Curve.value Real.zero = Maps.apply U V f (rightEnd z) g :=
+  trans!{Real.Real} _ _ _ (Curve.agreement zeroTime)
+    (congr!{{Open.Carrier U} Real.Real} (Maps.coordinateFunction U V f g) (Along.apply domain U pathMapOn (sample z zeroTime)) (rightEnd z)
+      (trans!{{Open.Carrier U}} _ (linePoint z zeroTime) (rightEnd z) (sampled z zeroTime) (start z)));
+\definition atLeft: Curve.value Real.one = Maps.apply U V f (leftEnd z) g :=
+  trans!{Real.Real} _ _ _ (Curve.agreement oneTime)
+    (congr!{{Open.Carrier U} Real.Real} (Maps.coordinateFunction U V f g) (Along.apply domain U pathMapOn (sample z oneTime)) (leftEnd z)
+      (trans!{{Open.Carrier U}} _ (linePoint z oneTime) (leftEnd z) (sampled z oneTime) (finish z)));
+\definition integralLaw: Integral.value integrand = Sums.sum n (\fun (i: Coordinate) => Real.mul (shift i) (averaged g i z)) :=
+  trans!{Real.Real} _ _ _ (Laws.sumLaw n weighted)
+    (Sums.congruent n (\fun (i: Coordinate) => Integral.value (weighted i)) (\fun (i: Coordinate) => Real.mul (shift i) (averaged g i z))
+      (\fun (i: Coordinate) => trans!{Real.Real} _ _ _ (Laws.scaleLaw (shift i) (\parent.Entry[g := g, i := i].section z))
+        (congr!{Real.Real Real.Real} (Real.mul (shift i)) _ _ (sym!{Real.Real} _ _ (\parent.Entry[g := g, i := i].formula z)))));
+\definition finishSecant[derivative: FTC.Derivative]:
+  Maps.apply U V f (leftEnd z) g = Real.add (Maps.apply U V f (rightEnd z) g)
+    (Sums.sum n (\fun (i: Coordinate) => Real.mul (shift i) (averaged g i z))) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sym!{Real.Real} _ _ atLeft }
+    "=" _ "by" { FTC.law Curve.continuous derivative }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ atRight integralLaw }
+  };
+\definition pointwise[t: Integral.Time]: speed g (sample z t) = integrand t :=
+  Sums.congruent n
+    (\fun (i: Coordinate) => Real.mul (jacobian g i (Along.apply domain U pathMapOn (sample z t))) (difference (sample z t) i))
+    (\fun (i: Coordinate) => weighted i t)
+    (\fun (i: Coordinate) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+        (trans!{Real.Real} _ _ _ (congr!{{Open.Carrier U} Real.Real} (jacobian g i) _ _ (sampled z t))
+          (sym!{Real.Real} _ _ (\parent.Entry[g := g, i := i].value z t)))
+        (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (atTimeX z t i) (atTimeY z t i)) }
+      "=" _ "by" { RealLaws.fieldMulComm (\parent.Entry[g := g, i := i].section z t) (shift i) }
+    });
+\definition partial: TotalAnalysis.HasPartialDerivative domain (coordinatePath g) clock (speed g) :=
+  \fun (p: Total.Carrier domain) => \parent.\parent.PathDerivative[z := p].Component[g := g].derivative;
+\import dedekind_reals.DedekindReal[].Order[] \as Orders;
+\definition derivative: FTC.Derivative := \block {
+  \fun (t: Real.Real)(a: R.Lt Real.zero t)(b: R.Lt t Real.one) \then
+  \let s: Integral.Time := \into[Real.Real](t, Line.ClosedInterval Real.zero Real.one) \by {
+    Logic.And[_, _]::# (Orders.leOfLt _ _ a) (Orders.leOfLt _ _ b)
+  } \then
+  \return \idelim speed g (sample z s) = Integral.extend integrand t \with v: Real.Real => Differential1.HasDerivativeAt Curve.value t v \by {
+    base: Curve.derivative (speed g) partial s,
+    equality: trans!{Real.Real} _ _ _ (pointwise s) (sym!{Real.Real} _ _ (Integral.extensionLaw integrand s))
+  }
+};
+\definition secant:
+  Maps.apply U V f (leftEnd z) g = Real.add (Maps.apply U V f (rightEnd z) g)
+    (Sums.sum n (\fun (i: Coordinate) => Real.mul (shift i) (averaged g i z))) :=
+  finishSecant derivative;

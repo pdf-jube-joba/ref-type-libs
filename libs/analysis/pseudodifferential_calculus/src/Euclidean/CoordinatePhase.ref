@@ -1,0 +1,125 @@
+\import calculus.Real[].OneDimension[] \as One;
+\import calculus.Blocks[n := n, m := n] \as Pair;
+\import calculus.Blocks[n := Pair.dimension, m := One.dimension] \as SpaceTime;
+\import calculus.Real[].Multivariable[n := Pair.dimension].Open[] \as Joint;
+\import calculus.Real[].Multivariable[n := SpaceTime.dimension] \as TotalCalculus;
+\import TotalCalculus.Open[] \as Total;
+\import calculus.Maps[n := SpaceTime.dimension, m := n] \as Along;
+\import Joint.Smooth[] \as JointSmooth;
+\import Total.Smooth[] \as TotalSmooth;
+\import TotalSmooth.Operations[] \as Ops;
+\import TotalSmooth.Algebra[U := Total.whole] \as Functions;
+\import Open.Smooth[].Derivative[] \as Partials;
+\import Joint.Whole[] \as WholeJoint;
+\import Total.Whole[] \as WholeTotal;
+\import Open.Whole[] \as Whole;
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as SpatialIndices;
+\import std.Data[].FinSet[].Sum[m := Pair.dimension, n := One.dimension] \as TimeIndices;
+\import topological_algebra.Euclidean[].Dimension[n := Pair.dimension].Def[] \as JointCoordinates;
+\import TotalCalculus.Space[].Def[] \as TotalCoordinates;
+\import TotalCalculus.Space[].Prop[] \as TotalLaws;
+\import std.Logic[].Proposition[] \as Logic;
+\import dedekind_reals.DedekindReal[] \as R;
+\import real.Analysis[].Estimates[] \as Bounds;
+\import real.Analysis[].FiniteSums[] \as Sums;
+\definition JointPoint: \Set := Fin.Fin Pair.dimension -> Real.Real;
+\definition TotalPoint: \Set := Fin.Fin SpaceTime.dimension -> Real.Real;
+\definition clock: Fin.Fin SpaceTime.dimension := TimeIndices.right One.index;
+\definition xIndex[i: Coordinate]: Fin.Fin SpaceTime.dimension := TimeIndices.left (SpatialIndices.left i);
+\definition yIndex[i: Coordinate]: Fin.Fin SpaceTime.dimension := TimeIndices.left (SpatialIndices.right i);
+\definition projection[j: Fin.Fin SpaceTime.dimension]: Functions.Function :=
+  Total.Projection[U := Total.whole].function j;
+\definition minus[f0,g0: Functions.Function]: Functions.Function :=
+  \into[Total.ScalarFunction Total.whole]((\fun (z: Total.Carrier Total.whole) => Real.sub (f0 z) (g0 z)), Functions.Predicate)
+    \by { Ops.subSmooth Total.whole f0 g0
+      (\bysub(Total.ScalarFunction Total.whole, Functions.Predicate, f0))
+      (\bysub(Total.ScalarFunction Total.whole, Functions.Predicate, g0)) };
+\definition segment[i: Coordinate]: Functions.Function :=
+  Functions.plus (projection (yIndex i)) (Functions.product (projection clock) (minus (projection (xIndex i)) (projection (yIndex i))));
+\definition pathData: Along.Data[Total.whole, Open.whole] := Along.Data[Total.whole, Open.whole] {
+  apply := \fun (z: Total.Carrier Total.whole) => Whole.point (\fun (i: Coordinate) => segment i z),
+};
+\definition pathMap: Along.Map Total.whole Open.whole :=
+  \into[Along.Data[Total.whole, Open.whole]](pathData, { data: Along.Data[Total.whole, Open.whole] \where Along.Laws[Total.whole, Open.whole, data] })
+    \by { Along.Laws[Total.whole, Open.whole, pathData] {
+      smooth := \fun (i: Coordinate) => \bysub(Total.ScalarFunction Total.whole, Functions.Predicate, segment i),
+    } };
+\import Along.Preimage[U := Total.whole, W := Open.whole, V := U, f := pathMap] \as Domain;
+\definition domain: Total.OpenSet := Domain.domain;
+\definition pathMapOn: Along.Map domain U := Domain.map;
+\definition tau[t: Real.Real]: One.Index -> Real.Real := \fun (j: One.Index) => t;
+\definition atTime[z: JointPoint][t: Real.Real]: TotalPoint := SpaceTime.join z (tau t);
+\definition pointX[z: JointPoint]: A13.Point := Pair.left z;
+\definition pointY[z: JointPoint]: A13.Point := Pair.right z;
+\definition line[z: JointPoint][t: Real.Real]: A13.Point :=
+  \fun (i: Coordinate) => Real.add (pointY z i) (Real.mul t (Real.sub (pointX z i) (pointY z i)));
+\definition atTimeClock[z: JointPoint][t: Real.Real]: atTime z t clock = t :=
+  congr!{{One.Index -> Real.Real} Real.Real} (\fun (s: One.Index -> Real.Real) => s One.index)
+    _ _ (SpaceTime.rightJoin z (tau t));
+\definition atTimeX[z: JointPoint][t: Real.Real][i: Coordinate]: atTime z t (xIndex i) = pointX z i :=
+  congr!{JointPoint Real.Real} (\fun (s: JointPoint) => s (SpatialIndices.left i)) _ _ (SpaceTime.leftJoin z (tau t));
+\definition atTimeY[z: JointPoint][t: Real.Real][i: Coordinate]: atTime z t (yIndex i) = pointY z i :=
+  congr!{JointPoint Real.Real} (\fun (s: JointPoint) => s (SpatialIndices.right i)) _ _ (SpaceTime.leftJoin z (tau t));
+\definition timeFormula[z: JointPoint][t: Real.Real][i: Coordinate]:
+  segment i (WholeTotal.point (atTime z t)) = line z t i :=
+  congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ (atTimeY z t i)
+    (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ (atTimeClock z t)
+      (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (atTimeX z t i) (atTimeY z t i)));
+\definition pathRaw[z: JointPoint][t: Real.Real]: A13.Point :=
+  Along.apply Total.whole Open.whole pathMap (WholeTotal.point (atTime z t));
+\definition pathFormula[z: JointPoint][t: Real.Real]: pathRaw z t = line z t :=
+  \axiom:funext(pathRaw z t, line z t, timeFormula z t);
+\definition enter[z: JointPoint][t: Real.Real]:
+  \In[A13.Point] U.points (line z t) -> \In[TotalPoint] domain.points (atTime z t) :=
+  \fun (inside: _) => Domain.intro (WholeTotal.point (atTime z t))
+    (\idelim line z t = Along.apply Total.whole Open.whole pathMap (WholeTotal.point (atTime z t)) \with q: A13.Point =>
+      \In[A13.Point] U.points q \by { base: inside, equality: sym!{A13.Point} _ _ (pathFormula z t) });
+\definition start[z: JointPoint]: line z Real.zero = pointY z :=
+  \axiom:funext(line z Real.zero, pointY z, \fun (i: Coordinate) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.add (pointY z i)) _ _ (RealLaws.fieldMulZeroLeft (Real.sub (pointX z i) (pointY z i))))
+      (RealLaws.addZeroRight (pointY z i)));
+\definition finish[z: JointPoint]: line z Real.one = pointX z :=
+  \axiom:funext(line z Real.one, pointX z, \fun (i: Coordinate) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.add (pointY z i)) _ _ (RealLaws.fieldMulOneLeft (Real.sub (pointX z i) (pointY z i))))
+      (Bounds.addSubCancel (pointX z i) (pointY z i)));
+\definition samePoint[z: JointPoint][same: pointX z = pointY z][t: Real.Real]: line z t = pointY z :=
+  \axiom:funext(line z t, pointY z, \fun (i: Coordinate) => eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.add (pointY z i) (Real.mul t (Real.sub v (pointY z i))))
+      _ _ (congr!{A13.Point Real.Real} (\fun (p: A13.Point) => p i) _ _ same) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.add (pointY z i) (Real.mul t v)) _ _ (RealLaws.subSelf (pointY z i)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (pointY z i)) _ _ (RealLaws.fieldMulZeroRight t) }
+    "=" _ "by" { RealLaws.addZeroRight (pointY z i) }
+  });
+\definition jacobian[g: Coordinate][i: Coordinate]: Partials.Function U :=
+  Partials.derivative U (Maps.coordinateFunction U V f g) i;
+\import Along.Composition[U := domain, V := U, f := pathMapOn] \as Pull;
+\definition coordinatePath[g: Coordinate]: TotalSmooth.SmoothFunction domain := Pull.function (Maps.coordinateFunction U V f g);
+\definition alongJacobian[g,i: Coordinate]: TotalSmooth.SmoothFunction domain := Pull.function (jacobian g i);
+\import JointSmooth.Algebra[U := Joint.whole] \as Dummy;
+\import morse_lemma.Hadamard[n := Pair.dimension, U := Joint.whole, f := Dummy.constant Real.zero,
+  a := WholeJoint.point JointCoordinates.origin] \as Averaging;
+\import Averaging.Integral[] \as Integral;
+\import Averaging.Path[] \as IntegrationPath;
+\import Integral.Algebra[] \as Laws;
+\import metric_spaces.RealLine[] \as Line;
+\definition zeroTime: Integral.Time := \into[Real.Real](Real.zero, Line.ClosedInterval Real.zero Real.one) \by {
+  Logic.And[_, _]::# (R.leRefl Real.zero) Integral.interval.ordered
+};
+\definition oneTime: Integral.Time := \into[Real.Real](Real.one, Line.ClosedInterval Real.zero Real.one) \by {
+  Logic.And[_, _]::# Integral.interval.ordered (R.leRefl Real.one)
+};
+\import Total.Analysis[] \as TotalAnalysis;
+\import TotalAnalysis.Operations[] \as Analytic;
+\import calculus.Real[].Derivative[].Def[] \as Differential1;
+\import calculus.Real[].Derivative[].Prop[] \as Derivatives;
+\import calculus.Real[].Derivative[].Operations[] \as Operations1;
+\import calculus.Vector[n := SpaceTime.dimension, m := n] \as Vector;
+\import Open.Smooth[].Differential[] \as Outer;
+\definition pathCoordinate[i: Coordinate][z: Total.Carrier domain]: Real.Real := Along.apply domain U pathMapOn z i;
+\definition difference[z: Total.Carrier domain][i: Coordinate]: Real.Real := Real.sub (z (xIndex i)) (z (yIndex i));
+\definition speed[g: Coordinate][z: Total.Carrier domain]: Real.Real :=
+  Sums.sum n (\fun (i: Coordinate) => Real.mul (jacobian g i (Along.apply domain U pathMapOn z)) (difference z i));
+\module PathDerivative(z: Total.Carrier domain);
+\module OnWindow(W: Joint.OpenSet, center: Joint.Carrier W,
+  inside: \forall (z: Joint.Carrier W)(t: Integral.Time) -> \In[A13.Point] U.points (line z t));
+\module Around(a: Open.Carrier U, radius: Real.Real, ball: Open.BallInside[U.points, a, radius]);
