@@ -185,3 +185,9 @@ A smooth singular simplex with an extension to a neighborhood of its closed para
 This yields a canonical real integral on every smooth generator in every degree. The integral extends linearly in the chain to the free integer module on smooth simplices and hence gives a real cochain. Each actual singular face has a smooth extension obtained by precomposing with the corresponding affine parameter face. The signed face sum defines the restricted boundary, and inclusion intertwines it with the native singular boundary. Injectivity of inclusion then gives the square-zero law for this chain complex.
 
 The derivative and coboundary identity in degrees above the tetrahedral formula still requires Stokes on the standard parameter simplex in arbitrary dimension.
+
+## Simplex Endpoint Formula in Every Positive Dimension
+
+A projected simplex splits in each coordinate direction into intervals over the projected simplex of one lower dimension. In the final coordinate the interval is from zero to one minus the sum of the base coordinates. The compact-region integral of a continuous coefficient is identified with the iterated integral using the product measure bridge, including zero extension off the base. The fundamental theorem of calculus evaluates each smooth directional derivative as the upper trace integral minus the lower trace integral. Every coordinate direction follows by measure-preserving relabeling.
+
+For a smooth form of degree one below the ambient dimension, wedging it with each coordinate covector gives the scalar primitives for the respective directional derivatives. Their partials sum to the top coefficient of the exterior derivative. The simplex integral of the exterior derivative therefore equals the sum of the upper-minus-lower trace integrals. This formula still needs the common slanted-face parametrization and the signed comparison with the actual singular faces in general dimension.
