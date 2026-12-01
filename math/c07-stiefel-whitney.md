@@ -65,6 +65,16 @@ model classifies \(\gamma^1\), so the normalization of the first class
 reduces to the identity pullback of \(x\). The degree-zero class is the
 unit and all degrees above one vanish.
 
+## Locally path-connected finite CW bases
+
+`FiniteCWPaths.local` proves local path connectedness for the finite CW
+base used by the orientation obstruction. A segment between two points
+of a characteristic disk stays in the disk by the convexity inequality
+for squares. In the disk subspace topology, its intersection with a
+small sup-metric ball is a path-connected open neighborhood. The CW weak
+topology makes each path component of an open set open because its
+preimage in every characteristic disk is open.
+
 ## Split real projective bundles
 
 For a real projector bundle with an ordered orthogonal decomposition
