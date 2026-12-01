@@ -1,0 +1,44 @@
+\import N.Basic[].Def[] \as Natural;
+\import N.Basic[].Prop[] \as Nat;
+\import \root.Euclidean[n := n].AmplitudeReduction[].Taylor[] \as Taylor;
+\import Taylor.Sums[] \as FiniteDerivative;
+\import calculus.Real[].Derivative[].Operations[] \as DerivativeOps;
+\definition value: N.Nat^ -> Word -> Taylor.Function :=
+  \induction (q: N.Nat^) \return Word -> Taylor.Function \with {
+    | zero: \fun (d: Word)(t: Real.Real) => Real.mul w (curve d t)
+    | succ: \fun (q: N.Nat^)(prior: Word -> Taylor.Function)(d: Word)(t: Real.Real) =>
+      Sums.sum n (\fun (i: Coordinate) => Real.mul (eta i) (prior (next d i) t))
+  };
+\definition first[d: Word][t: Real.Real]: Real.mul w (directional d t) = value (N.Nat^::succ N.Nat^::zero) d t :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sym!{Real.Real} _ _ (Sums.scalar n w (\fun (i: Coordinate) => Real.mul (curve (next d i) t) (eta i))) }
+    "=" _ "by" { Sums.congruent n _ _ (\fun (i: Coordinate) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.mul w) _ _ (RealLaws.fieldMulComm (curve (next d i) t) (eta i)))
+      (Algebra.mulSwap w (eta i) (curve (next d i) t))) }
+  };
+\definition jet: \forall (q: N.Nat^)(d: Word)(t: Real.Real) ->
+  Derivative.HasDerivativeAt (value q d) t (value (N.Nat^::succ q) d t) :=
+  \induction (q: N.Nat^) \return \forall (d: Word)(t: Real.Real) ->
+    Derivative.HasDerivativeAt (value q d) t (value (N.Nat^::succ q) d t) \with {
+      | zero: \fun (d: Word)(t: Real.Real) =>
+        \idelim Real.mul w (directional d t) = value (N.Nat^::succ N.Nat^::zero) d t \with e: Real.Real =>
+          Derivative.HasDerivativeAt (value N.Nat^::zero d) t e \by {
+            base: DerivativeOps.scaleDerivative w (curve d) t (directional d t) (derivative d t),
+            equality: first d t
+          }
+      | succ: \fun (q: N.Nat^)(prior: _)(d: Word)(t: Real.Real) =>
+        FiniteDerivative.derivative n (\fun (i: Coordinate)(s: Real.Real) => Real.mul (eta i) (value q (next d i) s))
+          t (\fun (i: Coordinate) => Real.mul (eta i) (value (N.Nat^::succ q) (next d i) t))
+          (\fun (i: Coordinate) => DerivativeOps.scaleDerivative (eta i) (value q (next d i)) t _ (prior (next d i) t))
+    };
+\module At(d: Word) {
+  \import Taylor.Asymptotic[f := \fun (q: N.Nat^) => value q d, derivatives := \fun (q: N.Nat^)(t: Real.Real) => jet q d t] \as Expansion;
+  \definition residual[q: N.Nat^][t: Real.Real]: Real.Real := Expansion.residual N.Nat^::zero q t;
+  \definition forwardBound[q: N.Nat^][A: Tests.Nonnegative]
+    [bounded: Expansion.EstimateOnUnit (value q d) A]: Expansion.EstimateOnUnit (residual q) A :=
+    Expansion.estimate q N.Nat^::zero A
+      (\idelim q = Natural.add N.Nat^::zero q \with k: N.Nat^ =>
+        Expansion.EstimateOnUnit (value k d) A \by {
+          base: bounded, equality: sym!{N.Nat^} _ _ (Nat.addZeroLeft q)
+        });
+}
