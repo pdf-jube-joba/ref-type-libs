@@ -1,0 +1,60 @@
+\import JointSmooth.Mixed[] \as Mixed;
+\import JointSmooth.Algebra[U := JointOpen.whole] \as Functions;
+\import JointAnalysis.Properties[] \as Uniqueness;
+\definition value[d: Word][x,xi: A13.Point]: Complex.Complex := phased (data.real d) (data.imaginary d) x xi eta;
+\definition function[d: Word][part: Component]: JointOpen.ScalarFunction JointOpen.whole := localValue value d part;
+\definition frequency[d: Word]: FrequencyStep value d :=
+  \fun (j: Coordinate)(x: A13.Point)(part: Component) =>
+    \parent.\parent.ParameterSpectrum[x := x, eta := eta, part := part].partial d j;
+\module Spatial(d: Word, i: Coordinate, theta: A13.Point, part: Component);
+\definition spatial[d: Word]: SpatialStep value d :=
+  \fun (i: Coordinate)(theta: A13.Point)(part: Component) => Spatial[d := d, i := i, theta := theta, part := part].partial;
+\definition partials: JointStep value :=
+  \fun (d: Word)(part: Component)(j: A13.JointCoordinate) => \parent.\parent.JointPartial[d := d, part := part, g := value,
+    spatialLaw := spatial d, frequencyLaw := frequency d].partial j;
+\definition bounds: Bounded value lowered := \fun (d: Word) => \block {
+  \takefrom A: \Cast[Tests.Nonnegative] ({ A: Tests.Nonnegative \where RawBound d N.Nat^::zero A })
+    \by \parent.Base[d := d, p := N.Nat^::zero].rawResult \then
+  \let got: RawBound d N.Nat^::zero A := \bysub(Tests.Nonnegative, { C: Tests.Nonnegative \where RawBound d N.Nat^::zero C }, A) \then
+  \return Logic.existsIntro[Tests.Nonnegative,
+    { C: Tests.Nonnegative \where \forall (x,xi: A13.Point) ->
+      R.Le (Absolute.abs (value d x xi)) (Real.mul C (A13.weight (lowered d) xi)) }]
+    A (\fun (x,xi: A13.Point) => R.leReplaceLeft _ _ _ (RealLaws.fieldMulOneLeft (Absolute.abs (value d x xi))) (got x xi eta))
+};
+\definition continuous[d: Word][part: Component]: JointAnalysis.ContinuousOn JointOpen.whole (function d part) :=
+  \fun (q: JointOpen.Carrier JointOpen.whole) =>
+    \parent.\parent.Continuity[d := d, part := part, a := q, g := value, orders := lowered, below := loweredLe,
+      derivatives := partials, estimates := bounds].continuous;
+\definition family[base: Word][part: Component][e: Word]: JointOpen.ScalarFunction JointOpen.whole := function (extend base e) part;
+\definition smooth[d: Word][part: Component]: JointSmooth.SmoothOn JointOpen.whole (function d part) :=
+  \fun (k: N.Nat^) => Logic.existsIntro[JointSmooth.PartialFamily JointOpen.whole,
+    { p: JointSmooth.PartialFamily JointOpen.whole \where JointSmooth.ContDiffLaws[JointOpen.whole, function d part, k, p] }]
+    (family d part)
+    (JointSmooth.ContDiffLaws[JointOpen.whole, function d part, k, family d part] {
+      partials := JointSmooth.PartialFamilyLaws[JointOpen.whole, function d part, k, family d part] {
+        function := \refl(function d part),
+        derivative := \fun (e: Word)(below: _)(j: A13.JointCoordinate) => partials (extend d e) part j,
+      },
+      continuous := \fun (e: Word)(below: _) => continuous (extend d e) part,
+    });
+\definition component[d: Word][part: Component]: Functions.Function :=
+  \into[JointOpen.ScalarFunction JointOpen.whole](function d part, Functions.Function) \by { smooth d part };
+\definition componentDerivative[d: Word][part: Component][j: A13.JointCoordinate]:
+  JointDerivative.derivative JointOpen.whole (component d part) j = component (Word::cons j d) part :=
+  Functions.ext (JointDerivative.derivative JointOpen.whole (component d part) j) (component (Word::cons j d) part) (\fun (q: JointOpen.Carrier JointOpen.whole) =>
+    Uniqueness.partialUnique JointOpen.whole (component d part) j q _ _
+      (JointDerivative.partialLaw JointOpen.whole (component d part) j q)
+      (partials d part j q));
+\definition commute[d: Word][part: Component][i,j: A13.JointCoordinate]:
+  component (Word::cons i (Word::cons j d)) part = component (Word::cons j (Word::cons i d)) part :=
+  eq_reason_in!{Functions.Function _
+    "=" _ "by" { sym!{Functions.Function} _ _ (componentDerivative (Word::cons j d) part i) }
+    "=" _ "by" { congr!{Functions.Function Functions.Function} (\fun (f: Functions.Function) =>
+      JointDerivative.derivative JointOpen.whole f i) _ _ (sym!{Functions.Function} _ _ (componentDerivative d part j)) }
+    "=" _ "by" { Mixed.commute JointOpen.whole (component d part) j i }
+    "=" _ "by" { congr!{Functions.Function Functions.Function} (\fun (f: Functions.Function) =>
+      JointDerivative.derivative JointOpen.whole f j) _ _ (componentDerivative d part i) }
+    "=" _ "by" { componentDerivative (Word::cons i d) part j }
+  };
+\module Contractions;
+\module Translated;
