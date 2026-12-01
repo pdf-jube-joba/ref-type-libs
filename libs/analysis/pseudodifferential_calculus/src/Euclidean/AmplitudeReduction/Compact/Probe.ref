@@ -1,0 +1,81 @@
+\import A13.On[U := Open.whole] \as A13Whole;
+\import A13Whole.FourierInput[] \as Inputs;
+\import A13Whole.Quantization[].Left[].Reconstruction[] \as Reconstruction;
+\import A13Whole.Quantization[].Left[].Polynomial[].ComplexCombination[] \as Combination;
+\import Tests.On[U := Open.whole] \as WholeTests;
+\import Fourier.Kernel[] \as Kernel;
+\import Fourier.Integral[] \as Integral;
+\import Integral.Identities[] \as IntegralLaws;
+\import Fourier.Transform[] \as Transform;
+\import Fourier.Integrability[] \as Integrability;
+\import Fourier.Complex[] \as Schwartz;
+\import fourier_schwartz.Normalization[] \as Normalization;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Measure;
+\import measure_convergence.On[A := A13.Point, mu := Measure.measure].Complex[] \as CI;
+\import smooth_partitions.Euclidean[n := Blocks.dimension] \as JointBumps;
+\import functional_analysis.Support[A := A13.JointPoint] \as JointSupport;
+\import \parent.Evaluation[xi := xi, f := f, g := g, laws := laws] \as Reduced;
+\definition realWave: Fourier.Function := Reconstruction.realKernel (Coordinates.negPoint xi);
+\definition imaginaryWave: Fourier.Function := Reconstruction.imaginaryKernel (Coordinates.negPoint xi);
+\import WholeTests.SmoothRegular[f := realWave, smooth := Reconstruction.smoothLaw realWave] \as RealCrop;
+\import WholeTests.SmoothRegular[f := imaginaryWave, smooth := Reconstruction.smoothLaw imaginaryWave] \as ImaginaryCrop;
+\definition realTest: Tests.Test := RealCrop.function (Reconstruction.wholeTest window);
+\definition imaginaryTest: Tests.Test := ImaginaryCrop.function (Reconstruction.wholeTest window);
+\definition test: Inputs.ComplexTest := Inputs.ComplexTest {
+  realPart := Reconstruction.wholeTest realTest, imaginaryPart := Reconstruction.wholeTest imaginaryTest
+};
+\definition wave[y: A13.Point]: Complex.Complex := Kernel.value y (Coordinates.negPoint xi);
+\definition inputValue[y: A13.Point]:
+  Complex.make (realTest y) (imaginaryTest y) = C.scale (window y) (wave y) :=
+  ComplexLaws.ext _ _
+    (trans!{Real.Real} _ _ _ (RealCrop.inside (Reconstruction.wholeTest window) (Whole.point y))
+      (RealLaws.fieldMulComm (Fourier.value realWave y) (window y)))
+    (trans!{Real.Real} _ _ _ (ImaginaryCrop.inside (Reconstruction.wholeTest window) (Whole.point y))
+      (RealLaws.fieldMulComm (Fourier.value imaginaryWave y) (window y)));
+\import Source.RegularInput[u := realTest, f := f, g := g, laws := laws] \as RealAction;
+\import Source.RegularInput[u := imaginaryTest, f := f, g := g, laws := laws] \as ImaginaryAction;
+\definition branch[a,b: Integral.Input]: Integral.Input := CI.addRepresentative a (CI.complexScalarRepresentative C.i b);
+\definition branchMass[a,b: Integral.Input]:
+  Integral.mass (branch a b) = Combination.join (Integral.mass a) (Integral.mass b) :=
+  trans!{Complex.Complex} _ _ _ (CI.integralAdd a (CI.complexScalarRepresentative C.i b))
+    (congr!{Complex.Complex Complex.Complex} (C.add (Integral.mass a)) _ _ (CI.integralComplexScalar C.i b));
+\definition full: Integral.Input := branch (RealAction.frequencyDensity x) (ImaginaryAction.frequencyDensity x);
+\definition norm: Real.Real := Normalization.inverse n;
+\definition fullMass: C.scale norm (Integral.mass full) =
+  Combination.join (RealAction.value x) (ImaginaryAction.value x) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.scale norm) _ _ (branchMass (RealAction.frequencyDensity x) (ImaginaryAction.frequencyDensity x)))
+    (Combination.scalar norm (Integral.mass (RealAction.frequencyDensity x)) (Integral.mass (ImaginaryAction.frequencyDensity x)));
+\definition oldPhase: Complex.Complex := Original.phase x xi;
+\definition sumPhase[eta: A13.Point]: Original.phase x (Coordinates.addPoint xi eta) =
+  C.mul oldPhase (Original.phase x eta) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{A13.Point Complex.Complex} (Kernel.value x) _ _
+      (\axiom:funext(Coordinates.negPoint (Coordinates.addPoint xi eta),
+        Coordinates.addPoint (Coordinates.negPoint xi) (Coordinates.negPoint eta),
+        \fun (i: Coordinate) => RealLaws.negAdd (xi i) (eta i))) }
+    "=" _ "by" { Kernel.secondAddition x (Coordinates.negPoint xi) (Coordinates.negPoint eta) }
+  };
+\definition spatial[z: A13.JointPoint][inside: JointSets.Member K z]: ProbeSets.Member Original.window (Blocks.right z) :=
+  topology.Maps[A := A13.JointPoint, B := A13.Point].imageMember Blocks.right K z inside;
+\definition cutoffPlateau[y: A13.Point][inside: ProbeSets.Member Original.window y]:
+  Complex.make (realTest y) (imaginaryTest y) = wave y :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { inputValue y }
+    "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (s: Real.Real) => C.scale s (wave y)) _ _ (oneOn y inside) }
+    "=" _ "by" { Scalars.scaleOne (wave y) }
+  };
+\module Shift(eta: A13.Point);
+\import Integral.Translate[a := xi, f := full] \as Translation;
+\definition integrals: Integral.mass Translation.value = Integral.mass (Integral.scaleInput oldPhase (Reduced.integrand x)) :=
+  IntegralLaws.integralPointwise Translation.value (Integral.scaleInput oldPhase (Reduced.integrand x))
+    (\fun (eta: A13.Point) => Shift[eta := eta].law);
+\definition agreement: Combination.join (RealAction.value x) (ImaginaryAction.value x) =
+  C.mul oldPhase (Reduced.value x) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { sym!{Complex.Complex} _ _ fullMass }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale norm) _ _ (sym!{Complex.Complex} _ _ Translation.integral) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale norm) _ _ integrals }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale norm) _ _ (CI.integralComplexScalar oldPhase (Reduced.integrand x)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.scaleRight norm oldPhase (Integral.mass (Reduced.integrand x))) }
+  };
