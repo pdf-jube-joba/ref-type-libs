@@ -1,0 +1,117 @@
+\import Open.Smooth[] \as Smoothness;
+\import Smoothness.Algebra[U := Open.whole] \as Smooth;
+\import Fourier.Decay[] \as Decay;
+\import Fourier.Decay[].WeightBounds[] \as WeightBounds;
+\import Fourier.Integrability[] \as Integrability;
+\import Fourier.Complex[] \as Schwartz;
+\import A13.On[U := Open.whole].Classical[] \as Classical;
+\import fourier_schwartz.NaturalPowers[] \as Numeric;
+\import functional_analysis.Powers[] \as Powers;
+\import N.Basic[].Def[] \as Natural;
+\import lp_spaces.Euclidean[n := n].Compact[p := lp_spaces.Powers[].one] \as Compact;
+\import lp_spaces.Euclidean[n := n].BorelMeasure[] \as Borel;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := A13.Point] \as Measure;
+\import Measure.Integral[mu := Lebesgue.measure] \as I;
+\import I.Linear[] \as Linear;
+\definition base: Smooth.Function := Smooth.plus (Smooth.constant Real.one) Classical.radiusSquared;
+\definition naturalWeight: N.Nat^ -> Smooth.Function :=
+  \induction (k: N.Nat^) \return Smooth.Function \with {
+    | zero: Smooth.constant Real.one
+    | succ: \fun (k: N.Nat^)(prior: Smooth.Function) => Smooth.product base prior
+  };
+\definition weightValue[eta: Open.Carrier Open.whole]: \forall (k: N.Nat^) ->
+  naturalWeight k eta = Fourier.weight k eta :=
+  \induction (k: N.Nat^) \return naturalWeight k eta = Fourier.weight k eta \with {
+    | zero: \refl(Real.one)
+    | succ: \fun (k: N.Nat^)(prior: _) => congr!{Real.Real Real.Real} (Real.mul (Fourier.weightBase eta)) _ _ prior
+  };
+\definition weightPositive[k: N.Nat^][eta: A13.Point]: R.Lt Real.zero (Fourier.weight k eta) :=
+  R.ltLeTrans _ _ _ Product.onePositive (WeightBounds.weightOne k eta);
+\definition nonzero[eta: Open.Carrier Open.whole]: Logic.Not (naturalWeight Decay.degree eta = Real.zero) :=
+  \fun (same: naturalWeight Decay.degree eta = Real.zero) =>
+    Order.ltNotEq Real.zero (naturalWeight Decay.degree eta)
+      (R.ltReplaceRight _ _ _ (sym!{Real.Real} _ _ (weightValue eta Decay.degree)) (weightPositive Decay.degree eta))
+      (sym!{Real.Real} _ _ same);
+\import Smoothness.Reciprocal[U := Open.whole, f := naturalWeight Decay.degree, nonzero := nonzero] \as Reciprocal;
+\definition inverseWeight[eta: A13.Point]: Real.Real := RealLaws.fieldInv (Fourier.weight Decay.degree eta);
+\definition reciprocalValue[eta: Open.Carrier Open.whole]: Reciprocal.value eta = inverseWeight eta :=
+  congr!{Real.Real Real.Real} RealLaws.fieldInv _ _ (weightValue eta Decay.degree);
+\definition smoothInverse: Smoothness.SmoothOn Open.whole (\fun (eta: Open.Carrier Open.whole) => inverseWeight eta) :=
+  smooth_partitions.Euclidean[n := n].smoothCongruent Open.whole Reciprocal.value
+    (\fun (eta: Open.Carrier Open.whole) => inverseWeight eta) reciprocalValue Reciprocal.smooth;
+\definition positiveInverse[eta: A13.Point]: R.Lt Real.zero (inverseWeight eta) :=
+  Product.invPositive (Fourier.weight Decay.degree eta) (weightPositive Decay.degree eta);
+\definition inverseLaw[eta: A13.Point]: Real.mul (Fourier.weight Decay.degree eta) (inverseWeight eta) = Real.one :=
+  trans!{Real.Real} _ _ _ (RealLaws.fieldMulComm (Fourier.weight Decay.degree eta) (inverseWeight eta))
+    (RealLaws.fieldInverseNonzero (Fourier.weight Decay.degree eta) (\fun (same: Fourier.weight Decay.degree eta = Real.zero) =>
+      Order.ltNotEq _ _ (weightPositive Decay.degree eta) (sym!{Real.Real} _ _ same)));
+\definition inverseContinuous: metric_spaces.RealFunctions[A := A13.Point].Continuous
+  topological_algebra.Euclidean[].Dimension[n := n].Topology[].topology inverseWeight :=
+  Compact.smoothContinuous inverseWeight smoothInverse;
+\definition inverseBorel: Measure.IsMeasurable Borel.borel inverseWeight :=
+  Compact.continuousBorel inverseWeight inverseContinuous;
+\definition inverseData: Decay.Data := Decay.Data {
+  function := inverseWeight,
+  coefficient := \into[Real.Real](Real.one, Tests.Nonnegative) \by { RealLaws.oneNonnegative },
+  measurable := Compact.continuousMeasurable inverseWeight inverseContinuous,
+  bound := \fun (eta: A13.Point) => R.leReplaceLeft _ _ _
+    (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.mul (Fourier.weight Decay.degree eta)) _ _
+        (Product.absOfNonnegative (inverseWeight eta) (Order.leOfLt _ _ (positiveInverse eta))))
+      (inverseLaw eta))) (R.leRefl Real.one),
+};
+\definition inverse: I.Representatives := Decay.Integrable[data := inverseData].value;
+\definition weighted[l: N.Nat^][h: Fourier.Schwartz][eta: A13.Point]: Real.Real :=
+  Real.mul (Fourier.weight l eta) (Fourier.value h eta);
+\definition smoothWeighted[l: N.Nat^][h: Fourier.Schwartz]:
+  Smoothness.SmoothOn Open.whole (\fun (eta: Open.Carrier Open.whole) => weighted l h eta) := \block {
+  \let input: Smooth.Function := \into[Open.ScalarFunction Open.whole](
+    (\fun (eta: Open.Carrier Open.whole) => Fourier.value h eta), Smooth.Predicate) \by { Integrability.regular h } \then
+  \let product: Smooth.Function := Smooth.product (naturalWeight l) input \then
+  \return smooth_partitions.Euclidean[n := n].smoothCongruent Open.whole product
+    (\fun (eta: Open.Carrier Open.whole) => weighted l h eta)
+    (\fun (eta: Open.Carrier Open.whole) => congr!{Real.Real Real.Real}
+      (\fun (a: Real.Real) => Real.mul a (Fourier.value h eta)) _ _ (weightValue eta l))
+    (\bysub(Open.ScalarFunction Open.whole, Smooth.Predicate, product))
+};
+\definition tailOrder[l: N.Nat^]: N.Nat^ := Natural.add Decay.degree l;
+\definition weightedBound[l: N.Nat^][h: Fourier.Schwartz][eta: A13.Point]:
+  R.Le (Real.mul (Fourier.weight Decay.degree eta) (Product.abs (weighted l h eta)))
+    (Fourier.seminorm h (tailOrder l) Fourier.Directions::nil) :=
+  R.leReplaceLeft _ _ _
+    (sym!{Real.Real} _ _ (eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Fourier.weight Decay.degree eta)) _ _
+        (Product.positiveAbsProduct (Fourier.weight l eta) (Fourier.value h eta) (Fourier.weightNonnegative l eta)) }
+      "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc (Fourier.weight Decay.degree eta) (Fourier.weight l eta)
+        (Product.abs (Fourier.value h eta))) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Product.abs (Fourier.value h eta))) _ _
+        (sym!{Real.Real} _ _ (Numeric.addition (Fourier.weightBase eta) Decay.degree l)) }
+    })) (Fourier.pointBound h (tailOrder l) Fourier.Directions::nil eta);
+\definition weightedData[l: N.Nat^][h: Fourier.Schwartz]: Decay.Data := Decay.Data {
+  function := weighted l h,
+  coefficient := \into[Real.Real](Fourier.seminorm h (tailOrder l) Fourier.Directions::nil, Tests.Nonnegative) \by {
+    Fourier.seminormNonnegative h (tailOrder l) Fourier.Directions::nil
+  },
+  measurable := Compact.continuousMeasurable (weighted l h)
+    (Compact.smoothContinuous (weighted l h) (smoothWeighted l h)),
+  bound := weightedBound l h,
+};
+\definition weightedRepresentative[l: N.Nat^][h: Fourier.Schwartz]: I.Representatives :=
+  Decay.Integrable[data := weightedData l h].value;
+\definition size[l: N.Nat^][h: Schwartz.Function]: I.Representatives :=
+  Linear.addRepresentative (I.Absolute[].representative (weightedRepresentative l h.real))
+    (I.Absolute[].representative (weightedRepresentative l h.imaginary));
+\definition sizeNonnegative[l: N.Nat^][h: Schwartz.Function][eta: A13.Point]: R.Le Real.zero (size l h eta) :=
+  RealLaws.addNonnegative _ _ (Product.absNonnegative (weighted l h.real eta)) (Product.absNonnegative (weighted l h.imaginary eta));
+\definition sizeBound[l: N.Nat^][h: Schwartz.Function][eta: A13.Point]:
+  R.Le (Real.mul (Fourier.weight l eta) (Absolute.abs (Schwartz.value h eta))) (size l h eta) :=
+  R.leReplaceRight _ _ _
+    (eq_reason_in!{Real.Real _
+      "=" _ "by" { RealLaws.fieldMulAdd (Fourier.weight l eta) (Product.abs (Complex.re (Schwartz.value h eta)))
+        (Product.abs (Complex.im (Schwartz.value h eta))) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (sym!{Real.Real} _ _ (Product.positiveAbsProduct (Fourier.weight l eta) (Fourier.value h.real eta) (Fourier.weightNonnegative l eta)))
+        (sym!{Real.Real} _ _ (Product.positiveAbsProduct (Fourier.weight l eta) (Fourier.value h.imaginary eta) (Fourier.weightNonnegative l eta))) }
+    })
+    (Estimates.mulMonotone (Fourier.weight l eta) _ _ (Fourier.weightNonnegative l eta) (Scalars.absComponents (Schwartz.value h eta)));
