@@ -1,0 +1,110 @@
+\import \parent.\parent.\parent.Composition[].Principal[x := x, z := ones] \as Product;
+\import calculus.Diffeomorphism[n := n, m := n].Identity[] \as Identity;
+\import \root.Euclidean[n := n].MatrixOverlap[U := U, V := U, e := Identity.value U, r := r].Principal[] \as Grades;
+\import Grades.WordGrade[z := Grades.realCovector ones] \as Words;
+\import Grades.ScalarSums[] \as Scalar;
+\import linear_algebra.Hermitian[].Over[K := Complex.Complex, field := Complex.Algebra[].field,
+  scalar := linear_algebra.Hermitian[].Complex[].scalar].Sums[] \as Finite;
+\definition sigma[p: Expansion][a,b: Index]: Complex.Complex := Product.sigma d p a b;
+\definition wordOne: \forall (w: Word) -> Words.wordValue w = C.one :=
+  \induction (w: Word) \return Words.wordValue w = C.one \with {
+    | nil: \refl(C.one)
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _) => trans!{Complex.Complex} _ _ _
+      (ComplexLaws.mulOneRight (Words.wordValue tail)) prior
+  };
+\definition exact[t: Term][same: length t.word = d]:
+  Product.component t.word d = C.one :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{N.Nat^ Complex.Complex} (Product.component t.word) _ _ (sym!{N.Nat^} _ _ same))
+    (trans!{Complex.Complex} _ _ _ (Words.exactWord t.word) (wordOne t.word));
+\definition residual[A: Product.FiberMatrix][u: Vector][a: Index]: Complex.Complex :=
+  Finite.sum r (\fun (b: Index) => C.mul (A a b) (Local.value (differentiateWord standard u b) x));
+\definition residualZero[u: Vector][a: Index]: residual (\fun (i,j: Index) => C.zero) u a = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (Finite.congruent r
+      (\fun (b: Index) => C.mul C.zero (Local.value (differentiateWord standard u b) x))
+      (\fun (b: Index) => C.zero) (\fun (b: Index) => ComplexLaws.mulZeroLeft (Local.value (differentiateWord standard u b) x)))
+    (Finite.zeroSum r);
+\definition residualCongruent[A,B: Product.FiberMatrix][same: \forall (i,j: Index) -> A i j = B i j][u: Vector][a: Index]:
+  residual A u a = residual B u a :=
+  Finite.congruent r (\fun (b: Index) => C.mul (A a b) (Local.value (differentiateWord standard u b) x))
+    (\fun (b: Index) => C.mul (B a b) (Local.value (differentiateWord standard u b) x))
+    (\fun (b: Index) => congr!{Complex.Complex Complex.Complex}
+      (\fun (z: Complex.Complex) => C.mul z (Local.value (differentiateWord standard u b) x)) _ _ (same a b));
+\definition residualAdd[A,B: Product.FiberMatrix][u: Vector][a: Index]:
+  residual (\fun (i,j: Index) => C.add (A i j) (B i j)) u a = C.add (residual A u a) (residual B u a) :=
+  trans!{Complex.Complex} _ _ _
+    (Finite.congruent r
+      (\fun (b: Index) => C.mul (C.add (A a b) (B a b)) (Local.value (differentiateWord standard u b) x))
+      (\fun (b: Index) => C.add (C.mul (A a b) (Local.value (differentiateWord standard u b) x))
+        (C.mul (B a b) (Local.value (differentiateWord standard u b) x)))
+      (\fun (b: Index) => ComplexLaws.mulAddRight (A a b) (B a b) (Local.value (differentiateWord standard u b) x)))
+    (Finite.addition r (\fun (b: Index) => C.mul (A a b) (Local.value (differentiateWord standard u b) x))
+      (\fun (b: Index) => C.mul (B a b) (Local.value (differentiateWord standard u b) x)));
+\definition termSymbol[t: Term][a,b: Index]: Complex.Complex :=
+  C.mul (Local.value (t.matrix a b) x) (Product.component t.word d);
+\definition discard[t: Term][same: length t.word = d][u: Vector][a: Index]:
+  Local.value (termAction t u a) x = residual (termSymbol t) u a :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Matrices.value t.matrix (differentiateWord t.word u) x a }
+    "=" _ "by" { congr!{Word Complex.Complex}
+      (\fun (w: Word) => fiberApply t.matrix x (\fun (b: Index) => Local.value (differentiateWord w u b) x) a)
+      _ _ (uniqueWord t.word same) }
+    "=" _ "by" { residualCongruent (Product.evaluate t.matrix) (termSymbol t)
+      (\fun (i,j: Index) => sym!{Complex.Complex} _ _
+        (trans!{Complex.Complex} _ _ _
+          (congr!{Complex.Complex Complex.Complex} (C.mul (Product.evaluate t.matrix i j)) _ _ (exact t same))
+          (ComplexLaws.mulOneRight (Product.evaluate t.matrix i j)))) u a }
+  };
+\definition shortSymbol[t: Term][lt: Short d t][a,b: Index]: termSymbol t a b = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.mul (Local.value (t.matrix a b) x)) _ _ (Words.shortWord t.word d lt))
+    (ComplexLaws.mulZeroRight (Local.value (t.matrix a b) x));
+\definition splitStep[t: Term][tail: Expansion][u: Vector][a: Index][fits: Bounds.TermBound d t]
+  [prior: Local.value (action u tail a) x =
+    C.add (Local.value (action u (below d tail) a) x) (residual (sigma tail) u a)]:
+  \forall (test: Bool.Bool^) -> Natural.ltb (length t.word) d = test ->
+  Local.value (action u (Lists.List[Term]::cons t tail) a) x =
+    C.add (Local.value (action u (keep t (below d tail) test) a) x)
+      (residual (sigma (Lists.List[Term]::cons t tail)) u a) :=
+  Bool.cases[\fun (test: Bool.Bool^) => Natural.ltb (length t.word) d = test ->
+    Local.value (action u (Lists.List[Term]::cons t tail) a) x =
+      C.add (Local.value (action u (keep t (below d tail) test) a) x)
+        (residual (sigma (Lists.List[Term]::cons t tail)) u a)]
+    (\fun (no: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+        (discard t (Nat.leAntisym (length t.word) d fits (Nat.leOfLtbFalse (length t.word) d no)) u a) prior }
+      "=" _ "by" { Scalar.exchangeHead (residual (termSymbol t) u a)
+        (Local.value (action u (below d tail) a) x) (residual (sigma tail) u a) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add (Local.value (action u (below d tail) a) x)) _ _
+        (sym!{Complex.Complex} _ _ (residualAdd (termSymbol t) (sigma tail) u a)) }
+    })
+    (\fun (yes: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add (Local.value (termAction t u a) x)) _ _ prior }
+      "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.addAssoc (Local.value (termAction t u a) x)
+        (Local.value (action u (below d tail) a) x) (residual (sigma tail) u a)) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+        (C.add (Local.value (action u (Lists.List[Term]::cons t (below d tail)) a) x)) _ _
+        (residualCongruent (sigma tail) (sigma (Lists.List[Term]::cons t tail))
+          (\fun (i,j: Index) => sym!{Complex.Complex} _ _ (trans!{Complex.Complex} _ _ _
+            (congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.add z (sigma tail i j)) _ _ (shortSymbol t yes i j))
+            (ComplexLaws.addZeroLeft (sigma tail i j)))) u a) }
+    });
+\definition split[u: Vector][a: Index]: \forall (p: Expansion) -> Bounds.OrderBound d p ->
+  Local.value (action u p a) x = C.add (Local.value (action u (below d p) a) x) (residual (sigma p) u a) :=
+  \induction (p: Expansion) \return Bounds.OrderBound d p ->
+    Local.value (action u p a) x = C.add (Local.value (action u (below d p) a) x) (residual (sigma p) u a) \with {
+    | nil: \fun (bound: _) => sym!{Complex.Complex} _ _ (trans!{Complex.Complex} _ _ _
+      (congr!{Complex.Complex Complex.Complex} (C.add C.zero) _ _ (residualZero u a)) (ComplexLaws.addZeroRight C.zero))
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(bound: Logic.And[Bounds.TermBound d t, Bounds.OrderBound d tail]) =>
+      splitStep t tail u a bound.left (prior bound.right) (Natural.ltb (length t.word) d) (\refl(Natural.ltb (length t.word) d))
+  };
+\definition removed[p: Expansion][bound: Bounds.OrderBound d p][vanishes: \forall (a,b: Index) -> sigma p a b = C.zero][u: Vector][a: Index]:
+  Local.value (action u p a) x = Local.value (action u (below d p) a) x :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { split u a p bound }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add (Local.value (action u (below d p) a) x)) _ _
+      (trans!{Complex.Complex} _ _ _
+        (residualCongruent (sigma p) (\fun (i,j: Index) => C.zero) vanishes u a) (residualZero u a)) }
+    "=" _ "by" { ComplexLaws.addZeroRight (Local.value (action u (below d p) a) x) }
+  };

@@ -1,0 +1,52 @@
+\import \parent.Composition[] \as Composition;
+\import Composition.Order[] \as Order;
+\import \parent.Algebra[] \as Algebra;
+\import \parent.Bounds[] \as Bounds;
+\import N.Basic[].Def[] \as Natural;
+\import Lists.All[A := Term] \as All;
+\import All.Mapping[B := Term] \as Map;
+\import \parent.\parent.FiniteSums[] \as Sums;
+\definition scaleTerm[c: Real.Real][t: Term]: Term :=
+  Term { matrix := \fun (a,b: Index) => Smooth.complexScale (C.ofReal c) (t.matrix a b), word := t.word };
+\definition scale[c: Real.Real][q: Expansion]: Expansion := Lists.map Term Term (scaleTerm c) q;
+\definition value[p,q: Expansion]: Expansion :=
+  Lists.append Term (Composition.compose q p) (scale (Real.neg Real.one) (Composition.compose p q));
+\definition termScaleAction[c: Real.Real][t: Term][u: Vector][a: Index]:
+  termAction (scaleTerm c t) u a = Smooth.complexScale (C.ofReal c) (termAction t u a) :=
+  trans!{Local.Function} _ _ _
+    (Sums.congruent r
+      (\fun (b: Index) => Local.product (Smooth.complexScale (C.ofReal c) (t.matrix a b)) (differentiateWord t.word u b))
+      (\fun (b: Index) => Smooth.complexScale (C.ofReal c) (Local.product (t.matrix a b) (differentiateWord t.word u b)))
+      (\fun (b: Index) => Smooth.mulAssoc (Smooth.constant (C.ofReal c)) (t.matrix a b) (differentiateWord t.word u b)))
+    (sym!{Local.Function} _ _ (Sums.multiplyLeft (Smooth.constant (C.ofReal c)) r
+      (\fun (b: Index) => Local.product (t.matrix a b) (differentiateWord t.word u b))));
+\definition scaledAction[c: Real.Real][u: Vector][a: Index]: \forall (p: Expansion) ->
+  action u (scale c p) a = Smooth.complexScale (C.ofReal c) (action u p a) :=
+  \induction (p: Expansion) \return action u (scale c p) a = Smooth.complexScale (C.ofReal c) (action u p a) \with {
+    | nil: sym!{Local.Function} _ _ (Smooth.mulZeroRight (Smooth.constant (C.ofReal c)))
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => trans!{Local.Function} _ _ _
+      (congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _ (termScaleAction c t u a) prior)
+      (sym!{Local.Function} _ _ (Smooth.mulAdd (Smooth.constant (C.ofReal c)) (termAction t u a) (action u tail a)))
+  };
+\definition actionLaw[p,q: Expansion][u: Vector][a: Index]:
+  action u (value p q) a = Local.add (action (action u q) p a) (Smooth.scale (Real.neg Real.one) (action (action u p) q a)) :=
+  eq_reason_in!{Local.Function _
+    "=" _ "by" { Algebra.appendAction u (scale (Real.neg Real.one) (Composition.compose p q)) a (Composition.compose q p) }
+    "=" _ "by" { congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+      (Composition.actionLaw q u a p)
+      (trans!{Local.Function} _ _ _ (scaledAction (Real.neg Real.one) u a (Composition.compose p q))
+        (congr!{Local.Function Local.Function} (Smooth.complexScale (C.ofReal (Real.neg Real.one))) _ _ (Composition.actionLaw p u a q))) }
+    "=" _ "by" { congr!{Local.Function Local.Function} (Local.add (action (action u q) p a)) _ _
+      (sym!{Local.Function} _ _ (Smooth.scaleAsProduct (Real.neg Real.one) (action (action u p) q a))) }
+  };
+\definition scaleBound[c: Real.Real][d: N.Nat^][p: Expansion]: Bounds.OrderBound d p -> Bounds.OrderBound d (scale c p) :=
+  Map.mapAll (Bounds.TermBound d) (Bounds.TermBound d) (scaleTerm c) p (\fun (t: Term)(bound: Bounds.TermBound d t) => bound);
+\definition bound[m,k: N.Nat^][p,q: Expansion][left: Bounds.OrderBound m p][right: Bounds.OrderBound k q]:
+  Bounds.OrderBound (Natural.add m k) (value p q) :=
+  All.appendAll (Bounds.TermBound (Natural.add m k)) (Composition.compose q p) (scale (Real.neg Real.one) (Composition.compose p q))
+    (Order.composed m k q right p left)
+    (scaleBound (Real.neg Real.one) (Natural.add m k) (Composition.compose p q)
+      (\idelim Natural.add k m = Natural.add m k \with d: N.Nat^ => Bounds.OrderBound d (Composition.compose p q)
+        \by { base: Order.composed k m p left q right, equality: Nat.addComm k m }));
+\module Tests;
+\module Principal(x: Position, z: A13.Point);
