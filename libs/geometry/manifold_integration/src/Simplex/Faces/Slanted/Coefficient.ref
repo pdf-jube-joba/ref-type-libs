@@ -1,0 +1,147 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import N.Basic[].Def[] \as Nat;
+\import calculus.Real[].OneDimension[] \as One;
+\import std.Data[].List[] \as Lists;
+\import Fin.FromList[A := Ambient] \as Arguments;
+\import Fin.Tuples[A := Ambient] \as FrameTuples;
+\import Spaces.FiniteCoordinates[n := n] \as BaseBasis;
+\import Spaces.FiniteCoordinates[n := dimension].Top[] \as Top;
+\import Spaces.Multilinear[V := Ambient, space := Vectors.space] \as Multilinear;
+\import Multilinear.ListSeries[k := n] \as TailSeries;
+\import Multilinear.ListSeries[k := dimension] \as FullSeries;
+\import Multilinear.ListSeries[k := One.dimension] \as OneSeries;
+\import Spaces.Exterior[V := Ambient, space := Vectors.space] \as Exterior;
+\import Spaces.Shuffle[I := Ambient] \as Shuffle;
+\import Shuffle.Boundary[] \as Boundary;
+\import Boundary.OneCovector[] \as Covectors;
+\import Boundary.Sums[J := Fin.Fin dimension] \as CovectorSum;
+\import Spaces.FiniteCoordinateEnumeration[] \as Enumeration;
+\import change_of_variables.Triangular[n := n].Block[] \as Block;
+\import matrix_invariants.Ring[K := Real.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Matrices;
+\import Matrices.At[n := n] \as BaseMatrix;
+\import BaseMatrix.Operations[] \as BaseMatrixLaws;
+\import Matrices.At[n := dimension] \as Matrix;
+\import euclidean_forms.Euclidean[n := dimension].On[U := TargetOpen.whole].ExteriorDerivative[k := n] \as D;
+\import Exterior.Degrees[p := One.dimension, q := n] \as Product;
+\import Exterior.Regrade[k := Nat.add One.dimension n, l := dimension] \as Regrade;
+\definition tangentBasis[j: Fin.Fin n]: Ambient := tangent (BaseBasis.vectors j);
+\definition frame: Top.Arguments := FrameTuples.extend n shift tangentBasis;
+\definition matrix: Matrix.Matrix := \fun (i,j: Fin.Fin dimension) => frame j i;
+\definition frameHead: frame (Fin.zero n) = shift := FrameTuples.atZero n shift tangentBasis;
+\definition frameTail[j: Fin.Fin n]: frame (Fin.succ n j) = tangentBasis j := FrameTuples.atSuccessor n shift tangentBasis j;
+\definition firstValue: matrix (Fin.zero n) (Fin.zero n) = Real.one :=
+  trans!{Real.Real} _ _ _ (congr!{Ambient Real.Real} (\fun (r: Ambient) => r (Fin.zero n)) _ _ frameHead)
+    (Tuples.atZero n Real.one (\fun (_: Fin.Fin n) => Real.zero));
+\definition firstColumn[j: Fin.Fin n]: matrix (Fin.succ n j) (Fin.zero n) = Real.zero :=
+  trans!{Real.Real} _ _ _ (congr!{Ambient Real.Real} (\fun (r: Ambient) => r (Fin.succ n j)) _ _ frameHead)
+    (Tuples.atSuccessor n Real.one (\fun (_: Fin.Fin n) => Real.zero) j);
+\definition minor: Block.minor matrix = BaseMatrix.identity :=
+  BaseMatrixLaws.ext _ _ (\fun (i,j: Fin.Fin n) =>
+    trans!{Real.Real} _ _ _
+      (congr!{Ambient Real.Real} (\fun (r: Ambient) => r (Fin.succ n i)) _ _ (frameTail j))
+      (tangentTail (BaseBasis.vectors j) i));
+\definition frameVolume: Top.volume frame = Real.one :=
+  eq_reason_in!{Real.Real _
+    "=" {Matrix.determinant matrix} "by" {
+      congr!{Top.Arguments Real.Real} Top.volume frame (Matrix.columns matrix)
+        (\axiom:funext(frame, Matrix.columns matrix, \fun (j: Fin.Fin dimension) =>
+          \axiom:funext(frame j, Matrix.columns matrix j, \fun (i: Fin.Fin dimension) => \refl(frame j i)))) }
+    "=" {Real.mul (matrix (Fin.zero n) (Fin.zero n)) (BaseMatrix.determinant (Block.minor matrix))}
+      "by" { Block.firstColumn matrix firstColumn }
+    "=" {Real.mul Real.one (BaseMatrix.determinant BaseMatrix.identity)} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ firstValue
+        (congr!{BaseMatrix.Matrix Real.Real} BaseMatrix.determinant _ _ minor) }
+    "=" _ "by" { trans!{Real.Real} _ _ _
+      (Laws.fieldMulOneLeft (BaseMatrix.determinant BaseMatrix.identity)) BaseMatrix.atIdentity }
+  };
+\definition coordinate[i: Fin.Fin dimension]: Exterior.Form One.dimension :=
+  euclidean_forms.Euclidean[n := dimension].Covector[i := i].form;
+\definition normal[i: Fin.Fin dimension][v: Ambient]: Real.Real := v i;
+\definition total[v: Ambient]: Real.Real := Sums.sum dimension v;
+\definition coordinateSeries[i: Fin.Fin dimension]:
+    Exterior.component One.dimension (coordinate i) = Covectors.value (normal i) :=
+  trans!{Shuffle.Function} _ _ _
+    (Covectors.normalForm (Exterior.component One.dimension (coordinate i)) (OneSeries.outside (coordinate i)))
+    (congr!{{Ambient -> Real.Real} Shuffle.Function} Covectors.value _ _
+      (\axiom:funext((\fun (v: Ambient) => Exterior.component One.dimension (coordinate i) (Covectors.singleton v)), normal i,
+        \fun (v: Ambient) => OneSeries.onArguments (coordinate i) (\fun (_: One.Index) => v))));
+\definition totalAtHead: total shift = Real.one :=
+  trans!{Real.Real} _ _ _
+    (Barycentric.extendSum n Real.one (\fun (_: Fin.Fin n) => Real.zero))
+    (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add Real.one) _ _ (Sums.zeroSum n))
+      (Laws.addZeroRight Real.one));
+\definition listFrame: Arguments.list dimension frame = Lists.List[Ambient]::cons shift (Arguments.list n tangentBasis) :=
+  congr!{Ambient {Fin.Fin n -> Ambient} {Lists.List[Ambient]}}
+    (\fun (head: Ambient)(tail: Fin.Fin n -> Ambient) => Lists.List[Ambient]::cons head (Arguments.list n tail))
+    _ _ _ _ frameHead (\axiom:funext((\fun (j: Fin.Fin n) => frame (Fin.succ n j)), tangentBasis, frameTail));
+\definition wedge[i: Fin.Fin dimension][omega: Exterior.Form n]: Exterior.Form dimension :=
+  Regrade.cast (Product.wedge (coordinate i) omega) D.degree;
+\definition wedgeAtFrame[i: Fin.Fin dimension][omega: Exterior.Form n]:
+    wedge i omega frame = wedge i omega Top.basisArguments :=
+  trans!{Real.Real} _ _ _
+    (congr!{{Exterior.Form dimension} Real.Real} (\fun (u: Exterior.Form dimension) => u frame) _ _
+      (Top.reconstruction (wedge i omega)))
+    (trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.mul (wedge i omega Top.basisArguments)) _ _ frameVolume)
+      (Algebra.mulOneRight (wedge i omega Top.basisArguments)));
+\definition wedgeFormula[i: Fin.Fin dimension][omega: Exterior.Form n]:
+    wedge i omega frame =
+      Boundary.apply (\fun (v: Ambient) => Shuffle.scale (v i) (Exterior.component n omega)) (Arguments.list dimension frame) :=
+  eq_reason_in!{Real.Real _
+    "=" {Exterior.component dimension (wedge i omega) (Arguments.list dimension frame)} "by" {
+      sym!{Real.Real} _ _ (FullSeries.onArguments (wedge i omega) frame) }
+    "=" {Exterior.component (Nat.add One.dimension n) (Product.wedge (coordinate i) omega) (Arguments.list dimension frame)} "by" {
+      congr!{Shuffle.Function Real.Real} (\fun (f: Shuffle.Function) => f (Arguments.list dimension frame)) _ _
+        (Regrade.series (Product.wedge (coordinate i) omega) D.degree) }
+    "=" {Shuffle.product (Exterior.component One.dimension (coordinate i)) (Exterior.component n omega) (Arguments.list dimension frame)} "by" {
+      congr!{Shuffle.Function Real.Real} (\fun (f: Shuffle.Function) => f (Arguments.list dimension frame)) _ _
+        (Product.componentWedge (coordinate i) omega) }
+    "=" {Shuffle.product (Covectors.value (normal i)) (Exterior.component n omega) (Arguments.list dimension frame)} "by" {
+      congr!{Shuffle.Function Real.Real} (\fun (f: Shuffle.Function) => Shuffle.product f (Exterior.component n omega) (Arguments.list dimension frame))
+        _ _ (coordinateSeries i) }
+    "=" _ "by" { Covectors.law (Arguments.list dimension frame) (normal i) (Exterior.component n omega) }
+  };
+\definition appended[omega: Exterior.Form n][v: Ambient][xs: Lists.List[Ambient]]:
+    CovectorSum.family (Fin.elements dimension) (\fun (i: Fin.Fin dimension)(x: Ambient) => Shuffle.scale (x i) (Exterior.component n omega)) v xs =
+      Shuffle.scale (total v) (Exterior.component n omega) xs :=
+  eq_reason_in!{Real.Real _
+    "=" {Sums.sum dimension (\fun (i: Fin.Fin dimension) => Real.mul (v i) (Exterior.component n omega xs))} "by" {
+      Enumeration.sumLaw dimension (\fun (i: Fin.Fin dimension) => Real.mul (v i) (Exterior.component n omega xs)) }
+    "=" {Sums.sum dimension (\fun (i: Fin.Fin dimension) => Real.mul (Exterior.component n omega xs) (v i))} "by" {
+      Sums.congruent dimension _ _ (\fun (i: Fin.Fin dimension) => Laws.fieldMulComm (v i) (Exterior.component n omega xs)) }
+    "=" {Real.mul (Exterior.component n omega xs) (total v)} "by" {
+      trans!{Real.Real} _ _ _ (Sums.scalar dimension (Exterior.component n omega xs) (\fun (i: Fin.Fin dimension) => v i))
+        (congr!{Real.Real Real.Real} (Real.mul (Exterior.component n omega xs)) _ _
+          (Sums.congruent dimension (\fun (i: Fin.Fin dimension) => v i) v (\fun (i: Fin.Fin dimension) => \refl(v i)))) }
+    "=" _ "by" { Laws.fieldMulComm (Exterior.component n omega xs) (total v) }
+  };
+\definition standardLaw[omega: Exterior.Form n]:
+    Sums.sum dimension (\fun (i: Fin.Fin dimension) => wedge i omega Top.basisArguments) = omega tangentBasis :=
+  eq_reason_in!{Real.Real _
+    "=" {Sums.sum dimension (\fun (i: Fin.Fin dimension) => wedge i omega frame)} "by" {
+      Sums.congruent dimension _ _ (\fun (i: Fin.Fin dimension) => sym!{Real.Real} _ _ (wedgeAtFrame i omega)) }
+    "=" {Sums.sum dimension (\fun (i: Fin.Fin dimension) => Boundary.apply
+      (\fun (v: Ambient) => Shuffle.scale (v i) (Exterior.component n omega)) (Arguments.list dimension frame))} "by" {
+      Sums.congruent dimension _ _ (\fun (i: Fin.Fin dimension) => wedgeFormula i omega) }
+    "=" {Spaces.Sums[I := Fin.Fin dimension].sum (Fin.elements dimension) (\fun (i: Fin.Fin dimension) => Boundary.apply
+      (\fun (v: Ambient) => Shuffle.scale (v i) (Exterior.component n omega)) (Arguments.list dimension frame))} "by" {
+      sym!{Real.Real} _ _ (Enumeration.sumLaw dimension (\fun (i: Fin.Fin dimension) => Boundary.apply
+        (\fun (v: Ambient) => Shuffle.scale (v i) (Exterior.component n omega)) (Arguments.list dimension frame))) }
+    "=" {Boundary.apply (CovectorSum.family (Fin.elements dimension)
+      (\fun (i: Fin.Fin dimension)(v: Ambient) => Shuffle.scale (v i) (Exterior.component n omega))) (Arguments.list dimension frame)} "by" {
+      sym!{Real.Real} _ _ (CovectorSum.law (Fin.elements dimension)
+        (\fun (i: Fin.Fin dimension)(v: Ambient) => Shuffle.scale (v i) (Exterior.component n omega)) (Arguments.list dimension frame)) }
+    "=" {Boundary.apply (\fun (v: Ambient) => Shuffle.scale (total v) (Exterior.component n omega)) (Arguments.list dimension frame)} "by" {
+      Boundary.congruent (Arguments.list dimension frame) _ _ (appended omega) }
+    "=" {Shuffle.product (Covectors.value total) (Exterior.component n omega) (Arguments.list dimension frame)} "by" {
+      sym!{Real.Real} _ _ (Covectors.law (Arguments.list dimension frame) total (Exterior.component n omega)) }
+    "=" {Shuffle.product (Covectors.value total) (Exterior.component n omega) (Lists.List[Ambient]::cons shift (Arguments.list n tangentBasis))} "by" {
+      congr!{{Lists.List[Ambient]} Real.Real} (Shuffle.product (Covectors.value total) (Exterior.component n omega)) _ _ listFrame }
+    "=" {Real.mul (total shift) (Exterior.component n omega (Arguments.list n tangentBasis))} "by" {
+      Covectors.atHead shift (Arguments.list n tangentBasis) total (Exterior.component n omega)
+        (Arguments.all n tangentBasis (\fun (v: Ambient) => total v = Real.zero)
+          (\fun (j: Fin.Fin n) => tangentSum (BaseBasis.vectors j))) }
+    "=" {Real.mul Real.one (omega tangentBasis)} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ totalAtHead (TailSeries.onArguments omega tangentBasis) }
+    "=" _ "by" { Laws.fieldMulOneLeft (omega tangentBasis) }
+  };
