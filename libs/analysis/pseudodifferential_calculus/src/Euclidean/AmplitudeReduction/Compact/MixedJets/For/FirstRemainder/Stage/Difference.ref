@@ -1,0 +1,146 @@
+\import calculus.Real[].Derivative[].Operations[] \as DerivativeOps;
+\import calculus.Real[].Multivariable[n := n].Space[].Prop[] \as Space;
+\import Real.Inverse[] \as Inverse;
+\definition center: Open.Carrier Open.whole := Whole.point xi;
+\definition shifted: Open.Carrier Open.whole := Whole.point (Weight.shift xi eta);
+\definition deg: N.Nat^ := degree k;
+\definition weight: Real.Real := Fourier.weight deg eta;
+\definition weightedValue[theta: Open.Carrier Open.whole]: Real.Real := Real.mul weight (project part (base x theta eta));
+\definition gradient[j: Coordinate][theta: Open.Carrier Open.whole]: Real.Real := Real.mul weight (project part (derivative j x theta eta));
+\definition curve[j: Coordinate][theta: Open.Carrier Open.whole][t: Real.Real]: Real.Real :=
+  weightedValue (Whole.point (Coordinates.replace theta j t));
+\definition partial[j: Coordinate]: Analysis.HasPartialDerivative Open.whole weightedValue j (gradient j) :=
+  \fun (theta: Open.Carrier Open.whole) => Ops.sectionPartial Open.whole weightedValue theta j (curve j theta) (gradient j theta)
+    (congr!{A13.Point Real.Real} (\fun (p: A13.Point) => weightedValue (Whole.point p)) _ _ (Space.replaceOriginal theta j))
+    (\fun (t: Real.Real)(p: Open.Carrier Open.whole)(same: _) =>
+      congr!{A13.Point Real.Real} (\fun (v: A13.Point) => weightedValue (Whole.point v)) _ _ (sym!{A13.Point} _ _ same))
+    (DerivativeOps.scaleDerivative weight (\fun (t: Real.Real) => project part (base x (Coordinates.replace theta j t) eta))
+      (theta j) (project part (derivative j x theta eta)) (\parent.\parent.Along[j := j, x := x, theta := theta, eta := eta, part := part].exact));
+\definition norm: Real.Real := Coordinates.norm eta;
+\import Fourier.Convolution[] \as Convolution;
+\definition endpointPoint: Coordinates.subPoint shifted center = eta :=
+  trans!{A13.Point} _ _ _
+    (sym!{A13.Point} _ _ (Convolution.subtract shifted center))
+    (trans!{A13.Point} _ _ _
+      (congr!{A13.Point A13.Point} (Coordinates.addPoint (Coordinates.negPoint xi)) _ _ (shiftCommutes xi eta))
+      (Fourier.Translation[].recover xi eta));
+\definition endpointDistance: Coordinates.pointDistance shifted center = norm :=
+  congr!{A13.Point Real.Real} Coordinates.norm _ _ endpointPoint;
+\definition rho: Real.Real := Real.add Real.one norm;
+\definition rhoPositive: R.Lt Real.zero rho :=
+  R.ltLeTrans _ _ _ Product.onePositive (Algebra.leAddRight Real.one norm (Geometry.nonnegative eta));
+\definition near: R.Lt (Coordinates.pointDistance shifted center) rho :=
+  R.ltReplaceLeft _ _ _ (sym!{Real.Real} _ _ endpointDistance)
+    (R.ltReplaceLeft _ _ _ (RealLaws.addZeroLeft norm) (RealLaws.ltAddRight Real.zero Real.one norm Product.onePositive));
+\definition ball: Open.BallInside[Open.whole.points, center, rho] := Open.BallInside[Open.whole.points, center, rho] {
+  positive := rhoPositive,
+  included := \fun (theta: A13.Point)(near: _) => \refl(theta)
+};
+\definition common: Real.Real := Real.mul (Weight.frequencyFactor lower xi) (Real.mul growthConstant (Fourier.weight (Natural.add k k) eta));
+\definition commonNonnegative: R.Le Real.zero common :=
+  RealLaws.fieldMulNonnegative _ _
+    (Order.leOfLt _ _ (Weight.factorPositive lower xi))
+    (RealLaws.fieldMulNonnegative _ _ growthConstantNonnegative (Fourier.weightNonnegative (Natural.add k k) eta));
+\definition projected[z: Complex.Complex]: \forall (part: Component) -> R.Le (Product.abs (project part z)) (Absolute.abs z) :=
+  \induction (part: Component) \return R.Le (Product.abs (project part z)) (Absolute.abs z) \with {
+    | real: Scalars.realAbsolute z
+    | imaginary: Scalars.imaginaryAbsolute z
+  };
+\definition projectedBound[theta: Open.Carrier Open.whole][j: Coordinate]:
+  R.Le (Real.distance (gradient j theta) Real.zero)
+    (Real.mul (B j) (A13.weight lower theta)) :=
+  R.leReplaceLeft _ _ _
+    (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _
+      (Product.positiveAbsProduct weight (project part (derivative j x theta eta)) (Fourier.weightNonnegative deg eta)))
+      (Distance.distanceSymmetric Real.zero (gradient j theta)))
+    (R.leTrans _ _ _ (Estimates.mulMonotone weight _ _ (Fourier.weightNonnegative deg eta)
+      (projected (derivative j x theta eta) part)) (bounds j x theta eta));
+\definition cap: Real.Real := Real.mul sum common;
+\definition capNonnegative: R.Le Real.zero cap := RealLaws.fieldMulNonnegative _ _ sumNonnegative commonNonnegative;
+\definition pointwiseBound[theta: Open.Carrier Open.whole][j: Coordinate]
+  [within: R.Le (Coordinates.pointDistance theta center) (Coordinates.pointDistance shifted center)]:
+  R.Le (Real.distance (gradient j theta) Real.zero) cap :=
+  R.leTrans _ _ _ (projectedBound theta j)
+    (R.leTrans _ (Real.mul (B j) common) _
+      (Estimates.mulMonotone (B j) _ _ (nonnegative (B j))
+        (BallWeights.bound lower k xi theta eta large (R.leReplaceRight _ _ _ endpointDistance within)))
+      (R.leReplace _ _ _ _ (RealLaws.fieldMulComm _ _) (RealLaws.fieldMulComm _ _)
+        (Estimates.mulMonotone common _ _ commonNonnegative (sumBound j))));
+\import C1.Bounded[U := Open.whole, f := weightedValue, g := gradient, a := center, x := shifted] \as MeanValue;
+\definition estimated: R.Le (Real.distance (weightedValue shifted) (weightedValue center))
+  (Real.mul (Real.mul count cap) norm) :=
+  R.leReplaceRight _ _ _
+    (congr!{Real.Real Real.Real} (Real.mul (Real.mul count cap)) _ _ endpointDistance)
+    (MeanValue.estimate rho cap ball near capNonnegative partial pointwiseBound);
+\definition left: Real.Real := Product.abs (project part (difference x xi eta));
+\definition factor: Real.Real := Real.mul constant (A13.weight lower xi);
+\definition extra: Real.Real := Fourier.weight (extras k) eta;
+\definition positiveExtra: R.Lt Real.zero extra := R.ltLeTrans _ _ _ Product.onePositive (DecayBounds.weightOne (extras k) eta);
+\definition absDifference: Real.mul weight left = Real.distance (weightedValue shifted) (weightedValue center) := \block {
+  \let a: Real.Real := project part (base x (Weight.shift xi eta) eta) \then
+  \let b: Real.Real := project part (base x xi eta) \then
+  \return eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul weight (Product.abs v)) _ _
+      (projectSub (base x (Weight.shift xi eta) eta) (base x xi eta) part) }
+    "=" _ "by" { sym!{Real.Real} _ _ (Product.positiveAbsProduct weight (Real.sub a b) (Fourier.weightNonnegative deg eta)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _ (Algebra.mulSub weight a b) }
+    "=" _ "by" { Distance.distanceSymmetric Real.zero (Real.sub (Real.mul weight a) (Real.mul weight b)) }
+    "=" _ "by" { Geometry.distanceDifference (Real.mul weight a) (Real.mul weight b) }
+  }
+};
+\definition capCoefficient: Real.mul count cap =
+  Real.mul factor (Fourier.weight (Natural.add k k) eta) := \block {
+  \let w: Real.Real := A13.weight lower xi \then
+  \let c: Real.Real := Weight.translationConstant lower \then
+  \let v: Real.Real := Fourier.weight (Natural.add k k) eta \then
+  \let g: Real.Real := growthConstant \then
+  \let a: Real.Real := Real.mul count sum \then
+  \return eq_reason_in!{Real.Real { Real.mul count (Real.mul sum (Real.mul (Real.mul w c) (Real.mul g v))) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc count sum (Real.mul (Real.mul w c) (Real.mul g v))) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul a) _ _
+      (eq_reason_in!{Real.Real { Real.mul (Real.mul w c) (Real.mul g v) }
+        "=" _ "by" { RealLaws.fieldMulAssoc w c (Real.mul g v) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul w) _ _ (sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc c g v)) }
+        "=" _ "by" { Algebra.mulSwap w (Real.mul c g) v }
+      }) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc a (Real.mul c g) (Real.mul w v)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc (Real.mul a (Real.mul c g)) w v) }
+  }
+};
+\definition factorNonnegative: R.Le Real.zero factor :=
+  RealLaws.fieldMulNonnegative _ _ (nonnegative constant) (Order.leOfLt _ _ (A13.weightPositive lower xi));
+\definition main: R.Le (Real.mul weight left) (Real.mul factor extra) :=
+  R.leTrans _ (Real.mul (Real.mul count cap) norm) _
+    (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ absDifference) estimated)
+    (R.leReplace _ _ _ _
+      (eq_reason_in!{Real.Real { Real.mul factor (Real.mul norm (Fourier.weight (Natural.add k k) eta)) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul factor) _ _
+          (RealLaws.fieldMulComm norm (Fourier.weight (Natural.add k k) eta)) }
+        "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc factor (Fourier.weight (Natural.add k k) eta) norm) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a norm) _ _ (sym!{Real.Real} _ _ capCoefficient) }
+      })
+      (\refl(Real.mul factor extra))
+      (Estimates.mulMonotone factor _ _ factorNonnegative
+        (R.leReplace _ _ _ _ (RealLaws.fieldMulComm _ _) (RealLaws.fieldMulComm _ _)
+          (Estimates.mulMonotone (Fourier.weight (Natural.add k k) eta) _ _
+            (Fourier.weightNonnegative (Natural.add k k) eta) (DecayBounds.normBase eta)))));
+\definition separateWeight: Real.mul weight left =
+  Real.mul extra (Real.mul (Fourier.weight Decay.degree eta) left) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a left) _ _
+      (Numeric.addition (Fourier.weightBase eta) Decay.degree (extras k)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a left) _ _
+      (RealLaws.fieldMulComm (Fourier.weight Decay.degree eta) extra) }
+    "=" _ "by" { RealLaws.fieldMulAssoc extra (Fourier.weight Decay.degree eta) left }
+  };
+\definition weighted: R.Le (Real.mul (Fourier.weight Decay.degree eta) left) factor := \block {
+  \let inv: Real.Real := RealLaws.fieldInv extra \then
+  \let h: Real.Real := Real.mul (Fourier.weight Decay.degree eta) left \then
+  \let cancel: Real.mul inv extra = Real.one := RealLaws.fieldInverseNonzero extra (Inverse.positiveNonzero extra positiveExtra) \then
+  \let recover: \forall (r: Real.Real) -> Real.mul inv (Real.mul extra r) = r :=
+    \fun (r: Real.Real) => trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc inv extra r))
+      (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a r) _ _ cancel) (RealLaws.fieldMulOneLeft r)) \then
+  \return R.leReplace _ _ _ _ (recover h) (recover factor)
+    (Estimates.mulMonotone inv _ _ (Order.leOfLt _ _ (Product.invPositive extra positiveExtra))
+      (R.leReplace _ _ _ _ separateWeight (RealLaws.fieldMulComm factor extra) main))
+};

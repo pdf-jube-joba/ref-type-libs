@@ -1,0 +1,70 @@
+\import Open.C1[] \as C1;
+\import Open.Analysis[].Operations[] \as Ops;
+\import calculus.Real[].Derivative[].Def[] \as Derivative;
+\import Real.FiniteSums[] \as Sums;
+\import Real.Distance[] \as Distance;
+\import functional_analysis.Powers[] \as Powers;
+\import lp_spaces.Powers[] \as Exponents;
+\import fourier_schwartz.NaturalPowers[] \as Numeric;
+\import Fourier.Decay[] \as Decay;
+\import Decay.WeightBounds[] \as DecayBounds;
+\import N.Basic[].Def[] \as Natural;
+\import \root.Euclidean[n := n].AmplitudeReduction[].BallWeight[] \as BallWeights;
+\import std.Data[].FinSet[].Choice[A := Tests.Nonnegative] \as FiniteChoice;
+\definition lower: Real.Real := Real.sub (lowered d) Real.one;
+\import A13.TwoPointAmplitude[m := lower, K := K, compact := compact] \as SourceDerivative;
+\import SourceDerivative.Spatial[].Elliptic[] \as Elliptic;
+\import \root.Euclidean[n := n].AmplitudeReduction[].Compact[K := K, compact := compact, m := lower] \as ReducedDerivative;
+\definition next[j: Coordinate]: Word := Word::cons (toRight j) d;
+\definition lowerLaws[j: Coordinate]: SourceDerivative.Admissible[data.real (next j), data.imaginary (next j)] :=
+  \idelim lowered (next j) = lower \with k: Real.Real => AdmissibleAt k (data.real (next j)) (data.imaginary (next j)) \by {
+    base: data.admissible (next j), equality: loweredRight d j
+  };
+\definition base[x,theta,eta: A13.Point]: Complex.Complex := phased (data.real d) (data.imaginary d) x theta eta;
+\definition derivative[j: Coordinate][x,theta,eta: A13.Point]: Complex.Complex :=
+  phased (data.real (next j)) (data.imaginary (next j)) x theta eta;
+\definition Weighted[j: Coordinate][q: N.Nat^][A: Tests.Nonnegative]: \Prop :=
+  \forall (x,theta,eta: A13.Point) -> R.Le (Real.mul (Fourier.weight q eta) (Absolute.abs (derivative j x theta eta)))
+    (Real.mul A (A13.weight lower theta));
+\module Along(j: Coordinate, x,theta,eta: A13.Point, part: Component);
+\module FourierBound(j: Coordinate, q: N.Nat^);
+\definition allBounds[q: N.Nat^]:
+  \exists (B: Coordinate -> Tests.Nonnegative \where \forall (j: Coordinate) -> Weighted j q (B j)) :=
+  FiniteChoice.exists n (\fun (j: Coordinate)(B: Tests.Nonnegative) => Weighted j q B)
+    (\fun (j: Coordinate) => FourierBound[j := j, q := q].existsBound);
+\definition extras[k: N.Nat^]: N.Nat^ := N.Nat^::succ (Natural.add k k);
+\definition degree[k: N.Nat^]: N.Nat^ := Natural.add Decay.degree (extras k);
+\definition difference[x,xi,eta: A13.Point]: Complex.Complex := C.sub (base x (Weight.shift xi eta) eta) (base x xi eta);
+\definition TailBound[B: Tests.Nonnegative]: \Prop :=
+  \forall (x,xi,eta: A13.Point)(part: Component) -> R.Le
+    (Real.mul (Fourier.weight Decay.degree eta) (Product.abs (project part (difference x xi eta))))
+    (Real.mul B (A13.weight lower xi));
+\module Stage(k: N.Nat^, large: R.Le (Real.mul Real.half (Product.abs lower)) (Powers.natural k),
+  B: Coordinate -> Tests.Nonnegative, bounds: \forall (j: Coordinate) -> Weighted j (degree k) (B j));
+
+\definition tailBound: \exists (A: Tests.Nonnegative \where TailBound A) := \block {
+  \let target: Real.Real := Real.mul Real.half (Product.abs lower) \then
+  \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where R.Lt target (Powers.natural k) }) \by Exponents.naturalAbove target \then
+  \takefrom B: \Cast[Coordinate -> Tests.Nonnegative] ({ T: Coordinate -> Tests.Nonnegative \where
+    \forall (j: Coordinate) -> Weighted j (degree k) (T j) }) \by allBounds (degree k) \then
+  \return Stage[k := k, large := Order.leOfLt target (Powers.natural k)
+    (\bysub(N.Nat^, { h: N.Nat^ \where R.Lt target (Powers.natural h) }, k)), B := B,
+    bounds := \bysub(Coordinate -> Tests.Nonnegative, { T: Coordinate -> Tests.Nonnegative \where
+      \forall (j: Coordinate) -> Weighted j (degree k) (T j) }, B)].existsBound
+};
+\module IntegralAt(x,xi: A13.Point);
+\definition remainder[x,xi: A13.Point]: Complex.Complex := IntegralAt[x := x, xi := xi].remainder;
+\definition LowerBound[A: Tests.Nonnegative]: \Prop := \forall (x,xi: A13.Point) ->
+  R.Le (Absolute.abs (remainder x xi)) (Real.mul A (A13.weight lower xi));
+\module Result(A: Tests.Nonnegative, bounded: TailBound A) {
+  \import \parent.IntegralAt[x := Coordinates.origin, xi := Coordinates.origin].Bounded[A := A, rapidlyDecaying := bounded] \as AtOrigin;
+  \definition cap: Tests.Nonnegative := \into[Real.Real](AtOrigin.coefficient, Tests.Nonnegative) \by { AtOrigin.coefficientNonnegative };
+  \definition bound: LowerBound cap := \fun (x,xi: A13.Point) =>
+    \parent.IntegralAt[x := x, xi := xi].Bounded[A := A, rapidlyDecaying := bounded].estimate;
+  \definition result: \exists (B: Tests.Nonnegative \where LowerBound B) :=
+    Logic.existsIntro[Tests.Nonnegative, { B: Tests.Nonnegative \where LowerBound B }] cap bound;
+}
+\definition orderBound: \exists (B: Tests.Nonnegative \where LowerBound B) := \block {
+  \takefrom A: \Cast[Tests.Nonnegative] ({ A: Tests.Nonnegative \where TailBound A }) \by tailBound \then
+  \return Result[A := A, bounded := \bysub(Tests.Nonnegative, { A: Tests.Nonnegative \where TailBound A }, A)].result
+};

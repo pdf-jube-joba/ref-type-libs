@@ -1,0 +1,65 @@
+\import JointOpen.Restriction[] \as Restriction;
+\import JointAnalysis.Properties[] \as Uniqueness;
+\import JointSmooth.Algebra[U := Symbols.domain] \as Functions;
+\import calculus.Blocks[n := n, m := n].On[U := Open.whole, V := Open.whole] \as ProductDomain;
+\import \parent.\parent.Symbol[] \as ReducedSymbol;
+\definition inside: JointOpen.Included Symbols.domain JointOpen.whole :=
+  \fun (q: A13.JointPoint)(member: _) => \refl(q);
+\definition component[d: Word][part: Component]: Functions.Function :=
+  \into[JointOpen.ScalarFunction Symbols.domain](JointOpen.restrict Symbols.domain JointOpen.whole inside (function d part), Functions.Function)
+    \by { Restriction.localSmooth Symbols.domain JointOpen.whole inside (function d part) (smooth d part) };
+\definition componentDerivative[d: Word][part: Component][j: A13.JointCoordinate]:
+  JointDerivative.derivative Symbols.domain (component d part) j = component (Word::cons j d) part :=
+  Functions.ext (JointDerivative.derivative Symbols.domain (component d part) j) (component (Word::cons j d) part) (\fun (q: JointOpen.Carrier Symbols.domain) =>
+    Uniqueness.partialUnique Symbols.domain (component d part) j q _ _
+      (JointDerivative.partialLaw Symbols.domain (component d part) j q)
+      (Restriction.localPartial Symbols.domain JointOpen.whole inside (function d part) (function (Word::cons j d) part) j
+        (joint d part j) q));
+\definition matrix[d: Word]: Symbols.Amplitude :=
+  \fun (r: A13.Row)(c: A13.Column) => A13.Entry[Symbols.domain] {
+    realPart := component d Component::real,
+    imaginaryPart := component d Component::imaginary,
+  };
+\definition partialMatrix[d: Word][j: A13.JointCoordinate]:
+  A13.partial Symbols.domain (matrix d) j = matrix (Word::cons j d) :=
+  A13.ext Symbols.domain (A13.partial Symbols.domain (matrix d) j) (matrix (Word::cons j d)) (\fun (r: A13.Row)(c: A13.Column) =>
+    congr!{Functions.Function Functions.Function {A13.Entry[Symbols.domain]}} (A13.Entry[Symbols.domain]::#) _ _ _ _
+      (componentDerivative d Component::real j) (componentDerivative d Component::imaginary j));
+\definition iteration[pick: Coordinate -> A13.JointCoordinate][base: Word]: \forall (d: A13.Directions) ->
+  A13.iterate Symbols.domain pick (matrix base) d = matrix (ReducedSymbol.lifted pick base d) :=
+  \induction (d: A13.Directions) \return A13.iterate Symbols.domain pick (matrix base) d = matrix (ReducedSymbol.lifted pick base d) \with {
+    | nil: \refl(matrix base)
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(prior: _) => trans!{Symbols.Amplitude} _ _ _
+      (congr!{Symbols.Amplitude Symbols.Amplitude} (\fun (a: Symbols.Amplitude) => A13.partial Symbols.domain a (pick i)) _ _ prior)
+      (partialMatrix (ReducedSymbol.lifted pick base tail) (pick i))
+  };
+\definition word[dx,df: A13.Directions]: Word := ReducedSymbol.lifted toLeft (ReducedSymbol.lifted toRight Word::nil df) dx;
+\definition mixed[dx,df: A13.Directions]: A13.jet Symbols.domain (matrix Word::nil) dx df = matrix (word dx df) :=
+  trans!{Symbols.Amplitude} _ _ _
+    (congr!{Symbols.Amplitude Symbols.Amplitude} (\fun (a: Symbols.Amplitude) => A13.iterate Symbols.domain toLeft a dx) _ _
+      (iteration toRight Word::nil df)) (iteration toLeft (ReducedSymbol.lifted toRight Word::nil df) dx);
+\import functional_analysis.Powers[] \as Powers;
+\definition order[dx,df: A13.Directions]: orders (word dx df) = A13.decrease initialOrder df :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.sub a Real.one) _ _ (ReducedSymbol.order dx df) }
+    "=" _ "by" { RealLaws.addAssoc m (Real.neg (Powers.natural (Tests.order df))) (Real.neg Real.one) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add m) _ _ (RealLaws.addComm (Real.neg (Powers.natural (Tests.order df))) (Real.neg Real.one)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.addAssoc m (Real.neg Real.one) (Real.neg (Powers.natural (Tests.order df)))) }
+  };
+\definition matrixValue[d: Word][x: Symbols.Position][xi: Symbols.FrequencyPoint][r: A13.Row][c: A13.Column]:
+  A13.value Symbols.domain (matrix d) (ProductDomain.joinPoint x xi) r c = value d x xi :=
+  trans!{Complex.Complex} _ _ _
+    (ComplexLaws.ext _ _
+      (\refl(Complex.re (value d (Blocks.left (Blocks.join x xi)) (Blocks.right (Blocks.join x xi)))))
+      (\refl(Complex.im (value d (Blocks.left (Blocks.join x xi)) (Blocks.right (Blocks.join x xi))))))
+    (congr!{A13.Point A13.Point Complex.Complex} (value d) _ _ _ _ (Blocks.leftJoin x xi) (Blocks.rightJoin x xi));
+\definition jetValue[dx,df: A13.Directions][x: Symbols.Position][xi: Symbols.FrequencyPoint][r: A13.Row][c: A13.Column]:
+  A13.value Symbols.domain (A13.jet Symbols.domain (matrix Word::nil) dx df) (ProductDomain.joinPoint x xi) r c = value (word dx df) x xi :=
+  trans!{Complex.Complex} _ _ _ (congr!{Symbols.Amplitude Complex.Complex}
+    (\fun (a: Symbols.Amplitude) => A13.value Symbols.domain a (ProductDomain.joinPoint x xi) r c) _ _ (mixed dx df))
+    (matrixValue (word dx df) x xi r c);
+\module Estimate(dx,df: A13.Directions, r: A13.Row, c: A13.Column, window: \Pow A13.Point);
+\definition certificate: Symbols.HasOrder initialOrder (matrix Word::nil) :=
+  \fun (window: \Pow A13.Point)(compactWindow: Symbols.CompactIn window)(dx,df: A13.Directions)(r: A13.Row)(c: A13.Column) =>
+    Estimate[dx := dx, df := df, r := r, c := c, window := window].existsBound;
+\definition symbol: Symbols.Symbol initialOrder := \into[Symbols.Amplitude](matrix Word::nil, Symbols.Symbol initialOrder) \by { certificate };
