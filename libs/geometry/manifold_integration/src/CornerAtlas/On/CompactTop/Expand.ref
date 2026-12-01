@@ -1,0 +1,87 @@
+\import \parent.\parent.TopOn[c := piece.chart] \as Coordinates;
+\import \root.CornerChart[n := n].On[C := piece.chart.constraints, U := piece.chart.image].Supported[] \as Supported;
+\import Coordinates.Localized[omega := omega.interior, chartData := omega.charts piece.chart, weight := piece.weight,
+  sign := orientation.sign piece.chart, K := piece.carrier, compact := piece.compact, within := piece.within,
+  supported := piece.vanishes] \as Parent;
+\definition refined[i: Fin.Fin partition.size]: Piece := \parent.Refine[first := piece, second := partition.pieces i].left;
+\module Term(i: Fin.Fin partition.size) {
+  \definition cut: Piece := refined i;
+  \import Coordinates.Localized[omega := omega.interior, chartData := omega.charts piece.chart, weight := cut.weight,
+    sign := orientation.sign piece.chart, K := cut.carrier, compact := cut.compact, within := cut.within,
+    supported := cut.vanishes] \as Value;
+  \definition representative: Values.Representatives := Value.representative;
+  \definition inside[a: Supported.Point]:
+      representative a = Real.mul (Parent.representative a) ((partition.pieces i).weight (Coordinates.point (Coordinates.fromSupported a))) :=
+    \block {
+      \let x: Coordinates.Coordinates := Coordinates.fromSupported a \then
+      \let p: M.Point := Coordinates.point x \then
+      \let r: Real.Real := orientation.sign piece.chart \then
+      \let f: Real.Real := piece.weight p \then
+      \let g: Real.Real := (partition.pieces i).weight p \then
+      \let c: Real.Real := (omega.charts piece.chart).value x \then
+      \return eq_reason_in!{Real.Real _
+        "=" {Real.mul (Real.mul r (Real.mul f g)) c} "by" { Value.onPatch a }
+        "=" {Real.mul (Real.mul (Real.mul r f) g) c} "by" {
+          congr!{Real.Real Real.Real} (\fun (w: Real.Real) => Real.mul w c) _ _
+            (sym!{Real.Real} _ _ (Laws.fieldMulAssoc r f g)) }
+        "=" {Real.mul (Real.mul r f) (Real.mul g c)} "by" { Laws.fieldMulAssoc (Real.mul r f) g c }
+        "=" {Real.mul (Real.mul r f) (Real.mul c g)} "by" {
+          congr!{Real.Real Real.Real} (Real.mul (Real.mul r f)) _ _ (Laws.fieldMulComm g c) }
+        "=" {Real.mul (Real.mul (Real.mul r f) c) g} "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc (Real.mul r f) c g) }
+        "=" _ "by" {
+          congr!{Real.Real Real.Real} (\fun (w: Real.Real) => Real.mul w g) _ _ (sym!{Real.Real} _ _ (Parent.onPatch a)) }
+      }
+    };
+  \definition outside[x: Model.Point][away: Logic.Not (CoordinateSets.Member Supported.patch x)]: representative x = Real.zero :=
+    Value.offPatch x away;
+}
+\definition terms[i: Fin.Fin partition.size]: Values.Representatives := Term[i := i].representative;
+\definition onPatch[a: Supported.Point]: FiniteIntegral.representative partition.size terms a = Parent.representative a :=
+  \block {
+    \let p: M.Point := Coordinates.point (Coordinates.fromSupported a) \then
+    \let weights: Fin.Fin partition.size -> Real.Real := \fun (i: Fin.Fin partition.size) => (partition.pieces i).weight p \then
+    \let sumWeights: Real.Real := Sums.sum partition.size weights \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Sums.sum partition.size (\fun (i: Fin.Fin partition.size) => terms i a)} "by" {
+        FiniteIntegral.pointwise partition.size terms a }
+      "=" {Sums.sum partition.size (\fun (i: Fin.Fin partition.size) => Real.mul (Parent.representative a) (weights i))} "by" {
+        Sums.congruent partition.size _ _ (\fun (i: Fin.Fin partition.size) => Term[i := i].inside a) }
+      "=" {Real.mul (Parent.representative a) sumWeights} "by" { Sums.scalar partition.size (Parent.representative a) weights }
+      "=" _ "by" {
+        Logic.orElim (BaseSets.Member K p) (Logic.Not (BaseSets.Member K p)) (Real.mul (Parent.representative a) sumWeights = Parent.representative a)
+          (Classical.excludedMiddle (BaseSets.Member K p))
+          (\fun (member: BaseSets.Member K p) => trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (Real.mul (Parent.representative a)) _ _ (partition.total p member))
+            (Algebra.mulOneRight (Parent.representative a)))
+          (\fun (away: Logic.Not (BaseSets.Member K p)) => \block {
+            \let zero: Parent.representative a = Real.zero := trans!{Real.Real} _ _ _ (Parent.onPatch a)
+              (trans!{Real.Real} _ _ _
+                (congr!{Real.Real Real.Real} (Real.mul (Real.mul (orientation.sign piece.chart) (piece.weight p))) _ _
+                  (vanishes piece.chart (Coordinates.fromSupported a) away))
+                (Laws.fieldMulZeroRight (Real.mul (orientation.sign piece.chart) (piece.weight p)))) \then
+            \return trans!{Real.Real} _ _ _
+              (congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul z sumWeights) _ _ zero)
+              (trans!{Real.Real} _ _ _ (Laws.fieldMulZeroLeft sumWeights) (sym!{Real.Real} _ _ zero))
+          }) }
+    }
+  };
+\definition pointwise[x: Model.Point]: FiniteIntegral.representative partition.size terms x = Parent.representative x :=
+  Logic.orElim (CoordinateSets.Member Supported.patch x) (Logic.Not (CoordinateSets.Member Supported.patch x))
+    (FiniteIntegral.representative partition.size terms x = Parent.representative x)
+    (Classical.excludedMiddle (CoordinateSets.Member Supported.patch x))
+    (\fun (inside: CoordinateSets.Member Supported.patch x) => onPatch (\into[Model.Point](x, Supported.patch) \by { inside }))
+    (\fun (away: Logic.Not (CoordinateSets.Member Supported.patch x)) =>
+      eq_reason_in!{Real.Real _
+        "=" {Sums.sum partition.size (\fun (i: Fin.Fin partition.size) => terms i x)} "by" {
+          FiniteIntegral.pointwise partition.size terms x }
+        "=" {Sums.sum partition.size (\fun (_: Fin.Fin partition.size) => Real.zero)} "by" {
+          Sums.congruent partition.size _ _ (\fun (i: Fin.Fin partition.size) => Term[i := i].outside x away) }
+        "=" {Real.zero} "by" { Sums.zeroSum partition.size }
+        "=" _ "by" { sym!{Real.Real} _ _ (Parent.offPatch x away) }
+      });
+\definition law: \parent.PieceIntegral[piece := piece].integral =
+    Sums.sum partition.size (\fun (i: Fin.Fin partition.size) => \parent.PieceIntegral[piece := refined i].integral) :=
+  trans!{Real.Real} _ _ _
+    (Equality.integralPointwise Parent.representative (FiniteIntegral.representative partition.size terms)
+      (\fun (x: Model.Point) => sym!{Real.Real} _ _ (pointwise x)))
+    (FiniteIntegral.integral partition.size terms);
