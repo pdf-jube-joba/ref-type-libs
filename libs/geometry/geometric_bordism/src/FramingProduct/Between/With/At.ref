@@ -1,0 +1,70 @@
+\import Tangent.At[x := x] \as Total;
+\import LeftTangent.At[x := Product.first x] \as A;
+\import RightTangent.At[x := Product.second x] \as B;
+\import Split.At[x := x] \as Components;
+\import manifold_gluing.ProductMaps[n := n,m := m].Of[M := M,N := N] \as Projections;
+\import boundary_manifolds.Differential[n := degree,m := n].Between[M := Product.manifold,N := M].At[f := Projections.First[].map,x := x] \as DLeft;
+\import boundary_manifolds.Differential[n := degree,m := m].Between[M := Product.manifold,N := N].At[f := Projections.Second[].map,x := x] \as DRight;
+\import Spaces.DirectSum[V := A.Vector,W := B.Vector,left := A.space,right := B.space] \as ProductTangent;
+\import Spaces.DirectSum[V := Total.Vector,W := Trivial.Vector,left := Total.space,right := Trivial.space] \as Input;
+\import Spaces.DirectSum[V := A.Vector,W := LeftTrivial.Vector,left := A.space,right := LeftTrivial.space] \as LeftInput;
+\import Spaces.DirectSum[V := B.Vector,W := RightTrivial.Vector,left := B.space,right := RightTrivial.space] \as RightInput;
+\import Spaces.DirectSum[V := LeftInput.Carrier,W := RightInput.Carrier,left := LeftInput.space,right := RightInput.space] \as Factors;
+\import Spaces.DirectSum[V := ProductTangent.Carrier,W := UnpackedTrivial.Carrier,left := ProductTangent.space,right := UnpackedTrivial.space] \as Unpacked;
+\import Pair.Prop[A := A.Vector,B := B.Vector] \as TangentPairs;
+\import Spaces.Linear[V := Total.Vector,W := ProductTangent.Carrier,source := Total.space,target := ProductTangent.space] \as Partition;
+\import Spaces.Linear[V := ProductTangent.Carrier,W := Total.Vector,source := ProductTangent.space,target := Total.space] \as Rejoin;
+\definition partition: Partition.Map := Partition.Map {
+  apply := \fun (v: Total.Vector) => ProductTangent.make (Components.first v) (Components.second v),
+  preservesAdd := \fun (v,w: Total.Vector) => TangentPairs.pairCong _ _ _ _
+    (DLeft.value.preservesAdd v w) (DRight.value.preservesAdd v w),
+  preservesScale := \fun (a: R.Real)(v: Total.Vector) => TangentPairs.pairCong _ _ _ _
+    (DLeft.value.preservesScale a v) (DRight.value.preservesScale a v),
+};
+\definition rejoin: Rejoin.Map := Rejoin.Map {
+  apply := \fun (v: ProductTangent.Carrier) => Components.pair (ProductTangent.first v) (ProductTangent.second v),
+  preservesAdd := \fun (v,w: ProductTangent.Carrier) => Components.pairAdd
+    (ProductTangent.first v) (ProductTangent.first w) (ProductTangent.second v) (ProductTangent.second w),
+  preservesScale := \fun (a: R.Real)(v: ProductTangent.Carrier) => Components.pairScale a (ProductTangent.first v) (ProductTangent.second v),
+};
+\import Spaces.Isomorphism[V := Total.Vector,W := ProductTangent.Carrier,source := Total.space,target := ProductTangent.space] \as TangentIso;
+\definition tangentIso: TangentIso.Isomorphism := TangentIso.Isomorphism {
+  forward := partition, backward := rejoin,
+  leftInverse := Components.recover,
+  rightInverse := \fun (v: ProductTangent.Carrier) => TangentPairs.ext (partition.apply (rejoin.apply v)) v
+    (Components.firstPair (ProductTangent.first v) (ProductTangent.second v))
+    (Components.secondPair (ProductTangent.first v) (ProductTangent.second v)),
+};
+\import Spaces.Isomorphism[V := UnpackedTrivial.Carrier,W := Trivial.Vector,source := UnpackedTrivial.space,target := Trivial.space] \as TrivialIso;
+\import \root.FramingProduct[n := n,m := m,k := k,l := l].PairLinear[A := Total.Vector,B := Trivial.Vector,C := ProductTangent.Carrier,D := UnpackedTrivial.Carrier,
+  a := Total.space,b := Trivial.space,c := ProductTangent.space,d := UnpackedTrivial.space] \as SplitInput;
+\import \root.FramingProduct[n := n,m := m,k := k,l := l].Transpose[A := A.Vector,B := B.Vector,C := LeftTrivial.Vector,D := RightTrivial.Vector,
+  a := A.space,b := B.space,c := LeftTrivial.space,d := RightTrivial.space] \as RegroupInput;
+\import Spaces.Isomorphism[V := Unpacked.Carrier,W := Factors.Carrier,source := Unpacked.space,target := Factors.space] \as RegroupIso;
+\definition factors: Spaces.Isomorphism[V := Input.Carrier,W := Factors.Carrier,source := Input.space,target := Factors.space].Isomorphism :=
+  RegroupIso.Composition[U := Input.Carrier,domain := Input.space].compose RegroupInput.isomorphism
+    (SplitInput.isomorphism tangentIso (TrivialIso.inverse PackTrivial.isomorphism));
+\import \root.FramingProduct[n := n,m := m,k := k,l := l].PairLinear[A := LeftInput.Carrier,B := RightInput.Carrier,C := LeftOutput.Carrier,D := RightOutput.Carrier,
+  a := LeftInput.space,b := RightInput.space,c := LeftOutput.space,d := RightOutput.space] \as FactorFrames;
+\import Spaces.Isomorphism[V := Factors.Carrier,W := FactorOutput.Carrier,source := Factors.space,target := FactorOutput.space] \as FactorIso;
+\import Spaces.Isomorphism[V := FactorOutput.Carrier,W := Output.Carrier,source := FactorOutput.space,target := Output.space] \as PackIso;
+\definition frame: Frames.Frame x :=
+  PackIso.Composition[U := Input.Carrier,domain := Input.space].compose pack
+    (FactorIso.Composition[U := Input.Carrier,domain := Input.space].compose
+      (FactorFrames.isomorphism (left (Product.first x)) (right (Product.second x))) factors);
+\definition value[v: Total.Vector][z: Trivial.Vector]: frame.forward.apply (Input.make v z) =
+  packed ((left (Product.first x)).forward.apply (LeftInput.make (Components.first v) (TrivialCoordinates.left z)))
+    ((right (Product.second x)).forward.apply (RightInput.make (Components.second v) (TrivialCoordinates.right z))) :=
+  \refl(frame.forward.apply (Input.make v z));
+\definition onSplit[u: A.Vector][v: B.Vector][a: LeftTrivial.Vector][b: RightTrivial.Vector]:
+  frame.forward.apply (Input.make (Components.pair u v) (TrivialCoordinates.join a b)) =
+    packed ((left (Product.first x)).forward.apply (LeftInput.make u a))
+      ((right (Product.second x)).forward.apply (RightInput.make v b)) :=
+  trans!{{Output.Carrier}} _ _ _ (value (Components.pair u v) (TrivialCoordinates.join a b))
+    (congr!{{LeftOutput.Carrier} {RightOutput.Carrier} {Output.Carrier}} packed _ _ _ _
+      (congr!{{LeftInput.Carrier} {LeftOutput.Carrier}} (left (Product.first x)).forward.apply _ _
+        (congr!{{A.Vector} {LeftTrivial.Vector} {LeftInput.Carrier}} LeftInput.make _ _ _ _
+          (Components.firstPair u v) (TrivialCoordinates.leftJoin a b)))
+      (congr!{{RightInput.Carrier} {RightOutput.Carrier}} (right (Product.second x)).forward.apply _ _
+        (congr!{{B.Vector} {RightTrivial.Vector} {RightInput.Carrier}} RightInput.make _ _ _ _
+          (Components.secondPair u v) (TrivialCoordinates.rightJoin a b))));

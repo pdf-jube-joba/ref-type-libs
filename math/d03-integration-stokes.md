@@ -177,3 +177,17 @@ Precomposing a smooth real two-cocycle with the triangle replacement gives an or
 If an ordinary two-cocycle restricts to the coboundary of a smooth edge cochain, the primitive on ordinary edges is the sum of that cochain evaluated on the edge replacements and the ordinary cocycle evaluated on the edge tracks. The signed homotopy gives the original cocycle as its coboundary. These constructions prove that restriction is a real-linear isomorphism on the actual degree-two cohomology quotients.
 
 Smooth pushforward commutes with the inclusion of smooth triangles into ordinary triangles. This gives naturality of restriction for smooth maps, and injectivity of restriction gives naturality of its inverse. Composing the smooth de Rham comparison with this inverse gives a natural degree-two map into ordinary real singular cohomology.
+
+## Smooth Singular Integration in Every Degree
+
+A smooth singular simplex with an extension to a neighborhood of its closed parameter simplex can be integrated by pulling back the form and integrating its top coefficient in standard simplex coordinates. Two extensions of the same simplex agree on the strict interior. In a common target chart, their coordinate maps agree on the open intersection of that interior and the two chart preimages. The differentials of the restricted maps are therefore equal, and the local formula for pullback gives equal coefficients there. Moving from any parameter point toward the barycenter gives interior points arbitrarily close to it. Continuity extends coefficient equality to the closed simplex.
+
+This yields a canonical real integral on every smooth generator in every degree. The integral extends linearly in the chain to the free integer module on smooth simplices and hence gives a real cochain. Each actual singular face has a smooth extension obtained by precomposing with the corresponding affine parameter face. The signed face sum defines the restricted boundary, and inclusion intertwines it with the native singular boundary. Injectivity of inclusion then gives the square-zero law for this chain complex.
+
+The derivative and coboundary identity in degrees above the tetrahedral formula still requires Stokes on the standard parameter simplex in arbitrary dimension.
+
+## Simplex Endpoint Formula in Every Positive Dimension
+
+A projected simplex splits in each coordinate direction into intervals over the projected simplex of one lower dimension. In the final coordinate the interval is from zero to one minus the sum of the base coordinates. The compact-region integral of a continuous coefficient is identified with the iterated integral using the product measure bridge, including zero extension off the base. The fundamental theorem of calculus evaluates each smooth directional derivative as the upper trace integral minus the lower trace integral. Every coordinate direction follows by measure-preserving relabeling.
+
+For a smooth form of degree one below the ambient dimension, wedging it with each coordinate covector gives the scalar primitives for the respective directional derivatives. Their partials sum to the top coefficient of the exterior derivative. The simplex integral of the exterior derivative therefore equals the sum of the upper-minus-lower trace integrals. This formula still needs the common slanted-face parametrization and the signed comparison with the actual singular faces in general dimension.
