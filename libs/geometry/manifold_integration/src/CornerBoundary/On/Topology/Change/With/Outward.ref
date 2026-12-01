@@ -1,0 +1,81 @@
+\import Tangent.At[x := x.base] \as T;
+\import Incidences.At[x := x.base] \as Labels;
+\import \root.CornerFaces[n := dimension] \as Faces;
+\definition c: T.Chart := at x.base left.chart inLeft.inChart;
+\definition d: T.Chart := at x.base right.chart inRight.inChart;
+\definition i: Faces.Active c.constraints (T.coordinate c) :=
+  \into[Fin.Fin dimension](left.axis, Faces.Active c.constraints (T.coordinate c)) \by {
+    Logic.And[_, _]::# (\bysub(Fin.Fin dimension, left.chart.constraints, left.axis)) inLeft.active
+  };
+\definition j: Faces.Active d.constraints (T.coordinate d) :=
+  \into[Fin.Fin dimension](right.axis, Faces.Active d.constraints (T.coordinate d)) \by {
+    Logic.And[_, _]::# (\bysub(Fin.Fin dimension, right.chart.constraints, right.axis)) inRight.active
+  };
+\definition equivalent: Labels.Equivalent (Labels.local c i) (Labels.local d j) :=
+  Labels.sameFace (Labels.local c i) (Labels.local d j)
+    (trans!{Labels.Face} _ _ _ inLeft.label (sym!{Labels.Face} _ _ inRight.label));
+\import Faces.Between[C := c.constraints, D := d.constraints,
+  a := T.coordinate c, b := T.coordinate d, f := T.jacobian c d, g := T.jacobian d c,
+  left := Labels.In[c := c].leftInverse d, right := Labels.In[c := c].rightInverse d,
+  forward := Labels.Transition[left := c, right := d].preserves,
+  backward := Labels.Transition[left := d, right := c].preserves] \as Pair;
+\definition matched: Pair.LeftOf j := \into[Faces.Active c.constraints (T.coordinate c)](i, Pair.LeftOf j) \by { equivalent };
+\import Pair.Row[j := j, i := matched] \as Row;
+\import real.Analysis[].Algebra[] \as Algebra;
+\import dedekind_reals.DedekindReal[].Arithmetic[].Prop[] \as Laws;
+\import Real.Estimates[].Product[] \as Absolute;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin n] \as Vectors;
+\import Spaces.Linear[V := ModelLow.Point, W := ModelLow.Point, source := Vectors.space, target := Vectors.space] \as TangentMap;
+\import Spaces.FiniteCoordinates[n := dimension].Top[] \as UpperVolume;
+\import Spaces.FiniteCoordinates[n := n].Top[] \as LowerVolume;
+\import Spaces.Sign[] \as Signs;
+\import \parent.Derivative[] \as LowerDerivative;
+\definition coefficient: Real.Real := Faces.Coefficient (T.jacobian c d) j i;
+\definition normal[v: Model.Point]: (T.jacobian c d).apply v j = Real.mul coefficient (v i) :=
+  trans!{Real.Real} _ _ _ (Row.law v) (Laws.fieldMulComm (v i) coefficient);
+\import Parameters.TangentMinor[i := i, j := j, L := T.jacobian c d, a := coefficient, normal := normal] \as Minor;
+\import Charts.At[x := x.base, left := c, right := d, inLeft := T.contains c] \as Native;
+\definition nativeExtension: Native.Extension := Native.Extension {
+  neighborhood := e.neighborhood, included := e.included, contains := e.contains,
+  map := e.map, inside := e.inside, agrees := e.agrees,
+};
+\definition nativeAmbient: T.jacobian c d = Upper.Using[extension := e].jacobian :=
+  Native.ofExtension (T.Pair[left := c, right := d].compatible) nativeExtension;
+\definition restricted: TangentMap.Map := LowerDerivative.restrictedJacobian (T.jacobian c d);
+\definition restrictedLaw[v: ModelLow.Point]: restricted.apply v = Minor.tangent.apply v :=
+  \axiom:funext(restricted.apply v, Minor.tangent.apply v, \fun (k: Fin.Fin n) => \refl(Minor.tangent.apply v k));
+\definition restrictionEquality: restricted = Minor.tangent :=
+  TangentMap.ext restricted Minor.tangent
+    (\axiom:funext(restricted.apply, Minor.tangent.apply, restrictedLaw));
+\definition tangentJacobian: Changing.Using[extension := extension].jacobian = Minor.tangent :=
+  trans!{{calculus.Vector[n := n, m := n].LinearMap}} _ _ _
+    LowerDerivative.law
+    (trans!{{calculus.Vector[n := n, m := n].LinearMap}} _ _ _
+      (congr!{{calculus.Vector[n := dimension, m := dimension].LinearMap} {calculus.Vector[n := n, m := n].LinearMap}}
+        LowerDerivative.restrictedJacobian _ _
+        (sym!{{calculus.Vector[n := dimension, m := dimension].LinearMap}} _ _ nativeAmbient))
+      restrictionEquality);
+\definition ambientSigned: Real.Real := UpperVolume.determinant (T.jacobian c d);
+\definition extensionSigned: Real.Real := UpperVolume.determinant Upper.Using[extension := e].jacobian;
+\definition ambientSignedLaw: ambientSigned = extensionSigned :=
+  congr!{{calculus.Vector[n := dimension, m := dimension].LinearMap} Real.Real} UpperVolume.determinant _ _ nativeAmbient;
+\definition inducedSign[s: Real.Real][a: Fin.Fin dimension]: Real.Real := Real.neg (Real.mul s (Signs.value a));
+\definition signed[compatible: \exists Changing.Extension]: Real.Real :=
+  LowerVolume.determinant (Changing.derivative compatible);
+\definition oriented[sourceSign,targetSign: Real.Real][compatible: \exists Changing.Extension]
+    [oriented: Real.mul sourceSign ambientSigned =
+      Real.mul (Absolute.abs ambientSigned) targetSign]:
+    Real.mul (inducedSign sourceSign i) (signed compatible) =
+      Real.mul (Absolute.abs (signed compatible)) (inducedSign targetSign j) :=
+  \block {
+    \let lower: signed compatible = LowerVolume.determinant Minor.tangent :=
+      congr!{{calculus.Vector[n := n, m := n].LinearMap} Real.Real} LowerVolume.determinant _ _
+        (trans!{{calculus.Vector[n := n, m := n].LinearMap}} _ _ _
+          (Changing.ofExtension compatible extension) tangentJacobian) \then
+    \return \idelim LowerVolume.determinant Minor.tangent = signed compatible
+      \with r: Real.Real => Real.mul (inducedSign sourceSign i) r = Real.mul (Absolute.abs r) (inducedSign targetSign j) \by {
+        base: Minor.Orientation[sourceSign := sourceSign, targetSign := targetSign, positive := Row.at, oriented := oriented].law,
+        equality: sym!{Real.Real} _ _ lower
+      }
+  };
