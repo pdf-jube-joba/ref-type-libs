@@ -1,0 +1,171 @@
+\import \parent.Order[] \as Order;
+\import \parent.\parent.Entries[] \as Entries;
+\import \parent.\parent.Uniqueness[x := x, xi := z] \as Recovery;
+\import calculus.Diffeomorphism[n := n, m := n].Identity[] \as Identity;
+\import \root.Euclidean[n := n].MatrixOverlap[U := U, V := U, e := Identity.value U, r := r].Principal[] \as Grades;
+\import Grades.WordGrade[z := Grades.realCovector z] \as Words;
+\import Grades.ScalarSums[] \as Scalar;
+\import Symbols.Quantization[] \as Values;
+\import std.Logic[].Classical[] \as Classical;
+\import N.Order[].Prop[] \as NatOrder;
+\definition FiberMatrix: \Set := Index -> Index -> Complex.Complex;
+\definition evaluate[A: Matrix][a,b: Index]: Complex.Complex := Local.value (A a b) x;
+\definition sigma[k: N.Nat^][q: Expansion]: FiberMatrix := Recovery.sigma k q;
+\definition times[A,B: FiberMatrix][a,b: Index]: Complex.Complex :=
+  Values.complexSum r (\fun (j: Index) => C.mul (A a j) (B j b));
+\definition component[w: Word][k: N.Nat^]: Complex.Complex := Grades.component (Grades.realCovector z) (Entries.frequency w) k;
+\definition append[q: Expansion][k: N.Nat^][a,b: Index]: \forall (p: Expansion) ->
+  sigma k (Lists.append Term p q) a b = C.add (sigma k p a b) (sigma k q a b) :=
+  \induction (p: Expansion) \return sigma k (Lists.append Term p q) a b = C.add (sigma k p a b) (sigma k q a b) \with {
+    | nil: sym!{Complex.Complex} _ _ (ComplexLaws.addZeroLeft (sigma k q a b))
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => trans!{Complex.Complex} _ _ _
+      (congr!{Complex.Complex Complex.Complex} (C.add (C.mul (evaluate t.matrix a b) (component t.word k))) _ _ prior)
+      (sym!{Complex.Complex} _ _ (ComplexLaws.addAssoc (C.mul (evaluate t.matrix a b) (component t.word k)) (sigma k tail a b) (sigma k q a b)))
+  };
+\definition strict[k: N.Nat^][t: Term]: \Prop := Nat.Lt (length t.word) k;
+\definition short[k: N.Nat^][a,b: Index]: \forall (q: Expansion) -> All.Holds (strict k) q -> sigma k q a b = C.zero :=
+  \induction (q: Expansion) \return All.Holds (strict k) q -> sigma k q a b = C.zero \with {
+    | nil: \fun (bound: _) => \refl(C.zero)
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(bound: Logic.And[strict k t, All.Holds (strict k) tail]) =>
+      eq_reason_in!{Complex.Complex _
+        "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+          (trans!{Complex.Complex} _ _ _
+            (congr!{Complex.Complex Complex.Complex} (C.mul (evaluate t.matrix a b)) _ _ (Words.shortWord t.word k bound.left))
+            (ComplexLaws.mulZeroRight (evaluate t.matrix a b))) (prior bound.right) }
+        "=" _ "by" { ComplexLaws.addZeroLeft C.zero }
+      }
+  };
+\definition evaluatedProduct[A,B: Matrix][a,b: Index]:
+  evaluate (product A B) a b = times (evaluate A) (evaluate B) a b :=
+  Matrices.value A (\fun (j: Index) => B j b) x a;
+\import linear_algebra.Hermitian[].Over[K := Complex.Complex, field := Complex.Algebra[].field,
+  scalar := linear_algebra.Hermitian[].Complex[].scalar].Sums[] \as Finite;
+\definition timesRightAdd[A,B,D: FiberMatrix][a,b: Index]:
+  times A (\fun (j,k: Index) => C.add (B j k) (D j k)) a b = C.add (times A B a b) (times A D a b) :=
+  trans!{Complex.Complex} _ _ _
+    (Finite.congruent r (\fun (j: Index) => C.mul (A a j) (C.add (B j b) (D j b))) (\fun (j: Index) => C.add (C.mul (A a j) (B j b)) (C.mul (A a j) (D j b))) (\fun (j: Index) => ComplexLaws.mulAddLeft (A a j) (B j b) (D j b)))
+    (Finite.addition r (\fun (j: Index) => C.mul (A a j) (B j b)) (\fun (j: Index) => C.mul (A a j) (D j b)));
+\definition timesLeftAdd[A,B,D: FiberMatrix][a,b: Index]:
+  times (\fun (j,k: Index) => C.add (A j k) (B j k)) D a b = C.add (times A D a b) (times B D a b) :=
+  trans!{Complex.Complex} _ _ _
+    (Finite.congruent r (\fun (j: Index) => C.mul (C.add (A a j) (B a j)) (D j b)) (\fun (j: Index) => C.add (C.mul (A a j) (D j b)) (C.mul (B a j) (D j b))) (\fun (j: Index) => ComplexLaws.mulAddRight (A a j) (B a j) (D j b)))
+    (Finite.addition r (\fun (j: Index) => C.mul (A a j) (D j b)) (\fun (j: Index) => C.mul (B a j) (D j b)));
+\definition timesLeftZero[B: FiberMatrix][a,b: Index]: times (\fun (j,k: Index) => C.zero) B a b = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (Finite.congruent r (\fun (j: Index) => C.mul C.zero (B j b)) (\fun (j: Index) => C.zero) (\fun (j: Index) => ComplexLaws.mulZeroLeft (B j b))) (Finite.zeroSum r);
+\definition timesRightZero[A: FiberMatrix][a,b: Index]: times A (\fun (j,k: Index) => C.zero) a b = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (Finite.congruent r (\fun (j: Index) => C.mul (A a j) C.zero) (\fun (j: Index) => C.zero) (\fun (j: Index) => ComplexLaws.mulZeroRight (A a j))) (Finite.zeroSum r);
+\definition timesCongruent[A,A1,B,B1: FiberMatrix]
+  [left: \forall (j,k: Index) -> A j k = A1 j k][right: \forall (j,k: Index) -> B j k = B1 j k][a,b: Index]:
+  times A B a b = times A1 B1 a b :=
+  Finite.congruent r (\fun (j: Index) => C.mul (A a j) (B j b)) (\fun (j: Index) => C.mul (A1 a j) (B1 j b)) (\fun (j: Index) => congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _ (left a j) (right j b));
+\definition multipliedTerm[A: Matrix][k: N.Nat^][t: Term][a,b: Index]:
+  C.mul (evaluate (product A t.matrix) a b) (component t.word k) =
+    times (evaluate A) (\fun (i,j: Index) => C.mul (evaluate t.matrix i j) (component t.word k)) a b :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v (component t.word k)) _ _
+      (evaluatedProduct A t.matrix a b) }
+    "=" _ "by" { Scalar.rightProduct r (\fun (j: Index) => C.mul (evaluate A a j) (evaluate t.matrix j b)) (component t.word k) }
+    "=" _ "by" { Finite.congruent r (\fun (j: Index) => C.mul (C.mul (evaluate A a j) (evaluate t.matrix j b)) (component t.word k)) (\fun (j: Index) => C.mul (evaluate A a j) (C.mul (evaluate t.matrix j b) (component t.word k))) (\fun (j: Index) => ComplexLaws.mulAssoc (evaluate A a j) (evaluate t.matrix j b) (component t.word k)) }
+  };
+\definition multiplied[A: Matrix][k: N.Nat^][a,b: Index]: \forall (q: Expansion) ->
+  sigma k (multiply A q) a b = times (evaluate A) (sigma k q) a b :=
+  \induction (q: Expansion) \return sigma k (multiply A q) a b = times (evaluate A) (sigma k q) a b \with {
+    | nil: sym!{Complex.Complex} _ _ (timesRightZero (evaluate A) a b)
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => trans!{Complex.Complex} _ _ _
+      (congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (multipliedTerm A k t a b) prior)
+      (sym!{Complex.Complex} _ _ (timesRightAdd (evaluate A) (\fun (i,j: Index) => C.mul (evaluate t.matrix i j) (component t.word k)) (sigma k tail) a b))
+  };
+\definition differentiated[i: Coordinate][k: N.Nat^][a,b: Index]: \forall (q: Expansion) -> Bounds.OrderBound k q ->
+  sigma (N.Nat^::succ k) (differentiate i q) a b = C.mul (sigma k q a b) (Grades.realCovector z i) :=
+  \induction (q: Expansion) \return Bounds.OrderBound k q ->
+    sigma (N.Nat^::succ k) (differentiate i q) a b = C.mul (sigma k q a b) (Grades.realCovector z i) \with {
+    | nil: \fun (bound: _) => sym!{Complex.Complex} _ _ (ComplexLaws.mulZeroLeft (Grades.realCovector z i))
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(bound: Logic.And[Bounds.TermBound k t, Bounds.OrderBound k tail]) => \block {
+      \let c: Complex.Complex := Grades.realCovector z i \then
+      \let d: Complex.Complex := component t.word k \then
+      \let v: Complex.Complex := evaluate t.matrix a b \then
+      \return eq_reason_in!{Complex.Complex _
+        "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+          (trans!{Complex.Complex} _ _ _
+            (congr!{Complex.Complex Complex.Complex} (C.mul (evaluate (hitMatrix i t).matrix a b)) _ _
+              (Words.shortWord t.word (N.Nat^::succ k) (Nat.ltOfSuccLe _ _ (Nat.leSuccSucc _ _ bound.left))))
+            (ComplexLaws.mulZeroRight (evaluate (hitMatrix i t).matrix a b)))
+          (congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+            (sym!{Complex.Complex} _ _ (ComplexLaws.mulAssoc v d c)) (prior bound.right)) }
+        "=" _ "by" { ComplexLaws.addZeroLeft (C.add (C.mul (C.mul v d) c) (C.mul (sigma k tail a b) c)) }
+        "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAddRight (C.mul v d) (sigma k tail a b) c) }
+      }
+    }
+  };
+\definition iterated[q: Expansion][k: N.Nat^][bound: Bounds.OrderBound k q][a,b: Index]: \forall (w: Word) ->
+  sigma (Natural.add (length w) k) (differentiateExpansion w q) a b = C.mul (sigma k q a b) (Words.wordValue w) :=
+  \induction (w: Word) \return
+    sigma (Natural.add (length w) k) (differentiateExpansion w q) a b = C.mul (sigma k q a b) (Words.wordValue w) \with {
+    | nil: trans!{Complex.Complex} _ _ _
+      (congr!{N.Nat^ Complex.Complex} (\fun (j: N.Nat^) => sigma j q a b) _ _ (Nat.addZeroLeft k))
+      (sym!{Complex.Complex} _ _ (ComplexLaws.mulOneRight (sigma k q a b)))
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{N.Nat^ Complex.Complex} (\fun (j: N.Nat^) => sigma j (differentiateExpansion (Lists.List[Coordinate]::cons i tail) q) a b)
+        _ _ (Nat.addSuccLeft (length tail) k) }
+      "=" _ "by" { differentiated i (Natural.add (length tail) k) a b (differentiateExpansion tail q) (Order.iterated q k bound tail) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v (Grades.realCovector z i)) _ _ prior }
+      "=" _ "by" { ComplexLaws.mulAssoc (sigma k q a b) (Words.wordValue tail) (Grades.realCovector z i) }
+    }
+  };
+\definition exactTerm[k: N.Nat^][t: Term][q: Expansion][bound: Bounds.OrderBound k q][a,b: Index]:
+  sigma (Natural.add (length t.word) k) (composeTerm t q) a b =
+    times (\fun (i,j: Index) => C.mul (evaluate t.matrix i j) (component t.word (length t.word))) (sigma k q) a b :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { multiplied t.matrix (Natural.add (length t.word) k) a b (differentiateExpansion t.word q) }
+    "=" _ "by" { Finite.congruent r (\fun (j: Index) => C.mul (evaluate t.matrix a j) (sigma (Natural.add (length t.word) k) (differentiateExpansion t.word q) j b)) (\fun (j: Index) => C.mul (evaluate t.matrix a j) (C.mul (sigma k q j b) (Words.wordValue t.word))) (\fun (j: Index) => congr!{Complex.Complex Complex.Complex} (C.mul (evaluate t.matrix a j))
+      _ _ (iterated q k bound j b t.word)) }
+    "=" _ "by" { Finite.congruent r (\fun (j: Index) => C.mul (evaluate t.matrix a j) (C.mul (sigma k q j b) (Words.wordValue t.word))) (\fun (j: Index) => C.mul (C.mul (evaluate t.matrix a j) (component t.word (length t.word))) (sigma k q j b)) (\fun (j: Index) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (evaluate t.matrix a j)) _ _
+        (ComplexLaws.mulComm (sigma k q j b) (Words.wordValue t.word)) }
+      "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAssoc (evaluate t.matrix a j) (Words.wordValue t.word) (sigma k q j b)) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul (C.mul (evaluate t.matrix a j) v) (sigma k q j b))
+        _ _ (sym!{Complex.Complex} _ _ (Words.exactWord t.word)) }
+    }) }
+  };
+\definition shortTerm[m,k: N.Nat^][t: Term][q: Expansion][bound: Bounds.OrderBound k q][lt: strict m t][a,b: Index]:
+  sigma (Natural.add m k) (composeTerm t q) a b =
+    times (\fun (i,j: Index) => C.mul (evaluate t.matrix i j) (component t.word m)) (sigma k q) a b := \block {
+  \let small: N.Nat^ := Natural.add (length t.word) k \then
+  \let target: N.Nat^ := Natural.add m k \then
+  \let fits: Bounds.OrderBound small (composeTerm t q) := Order.term (length t.word) k t q (Nat.leRefl (length t.word)) bound \then
+  \return eq_reason_in!{Complex.Complex _
+    "=" _ "by" { short target a b (composeTerm t q)
+      (All.transform (Bounds.TermBound small) (strict target) (composeTerm t q)
+        (\fun (s: Term)(le: Bounds.TermBound small s) => Nat.leLtTrans (length s.word) small target le (NatOrder.ltAddRight (length t.word) m k lt)) fits) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (timesLeftZero (sigma k q) a b) }
+    "=" _ "by" { Finite.congruent r (\fun (j: Index) => C.mul C.zero (sigma k q j b)) (\fun (j: Index) => C.mul (C.mul (evaluate t.matrix a j) (component t.word m)) (sigma k q j b)) (\fun (j: Index) => congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v (sigma k q j b)) _ _
+      (sym!{Complex.Complex} _ _ (trans!{Complex.Complex} _ _ _
+        (congr!{Complex.Complex Complex.Complex} (C.mul (evaluate t.matrix a j)) _ _ (Words.shortWord t.word m lt))
+        (ComplexLaws.mulZeroRight (evaluate t.matrix a j))))) }
+  }
+};
+\definition term[m,k: N.Nat^][t: Term][q: Expansion][left: Bounds.TermBound m t][right: Bounds.OrderBound k q][a,b: Index]:
+  sigma (Natural.add m k) (composeTerm t q) a b =
+    times (\fun (i,j: Index) => C.mul (evaluate t.matrix i j) (component t.word m)) (sigma k q) a b :=
+  Logic.orElim[_, _, _]
+    (Classical.excludedMiddle (length t.word = m))
+    (\fun (same: length t.word = m) => \idelim length t.word = m \with d: N.Nat^ =>
+      sigma (Natural.add d k) (composeTerm t q) a b =
+        times (\fun (i,j: Index) => C.mul (evaluate t.matrix i j) (component t.word d)) (sigma k q) a b
+      \by { base: exactTerm k t q right a b, equality: same })
+    (\fun (different: Logic.Not (length t.word = m)) => shortTerm m k t q right (Nat.ltOfLeDifferent _ _ left different) a b);
+\definition law[m,k: N.Nat^][q: Expansion][right: Bounds.OrderBound k q][a,b: Index]: \forall (p: Expansion) ->
+  Bounds.OrderBound m p -> sigma (Natural.add m k) (compose q p) a b = times (sigma m p) (sigma k q) a b :=
+  \induction (p: Expansion) \return Bounds.OrderBound m p ->
+    sigma (Natural.add m k) (compose q p) a b = times (sigma m p) (sigma k q) a b \with {
+    | nil: \fun (left: _) => sym!{Complex.Complex} _ _ (timesLeftZero (sigma k q) a b)
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(left: Logic.And[Bounds.TermBound m t, Bounds.OrderBound m tail]) =>
+      eq_reason_in!{Complex.Complex _
+        "=" _ "by" { append (compose q tail) (Natural.add m k) a b (composeTerm t q) }
+        "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (term m k t q left.left right a b) (prior left.right) }
+        "=" _ "by" { sym!{Complex.Complex} _ _
+          (timesLeftAdd (\fun (i,j: Index) => C.mul (evaluate t.matrix i j) (component t.word m)) (sigma m tail) (sigma k q) a b) }
+      }
+  };

@@ -86,4 +86,10 @@ The same overlap hypotheses define a complex-linear operator on the bundle's act
 
 If an input section agrees on a chart neighborhood with the normalized degree-$m$ probe for $(x,\xi,v)$, the value of the global operator at $x$ is the smooth principal endomorphism applied to $v$. This uses locality of each differential word and the same finite probe calculation as in the Euclidean chart.
 
-General asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and order reduction for commutators remain open in A14.
+For finite matrix differential expansions the iterated Leibniz rule constructs an exact composition on smooth vectors and compact complex A08 tests. The composed word lengths are bounded by the sum of the two input bounds. At that degree the principal symbol is the pointwise matrix product of the input principal symbols. Each coefficient derivative disappears from the highest degree, and each input derivative contributes its covector coordinate. The commutator is represented by the difference of the two compositions and has the matrix commutator as its symbol at the sum of the input bounds. The degree-sum symbol vanishes when the principal symbols commute, including rank one in every dimension.
+
+On a one-dimensional chart, the derivative words of any one length coincide. When the two input principal matrices commute at the unit covector at every point, the degree-sum coefficient can be deleted from the commutator expansion without changing its action. The retained list has order at most one less than the sum when the sum is positive. When the sum is zero the retained list is empty and the commutator acts by zero. More generally in any dimension an order-zero expansion with zero symbol acts by zero.
+
+The commutator of two glued finite differential operators on smooth bundle sections acts in each chart by the checked local commutator expansion. This holds for two possibly different finite order bounds on the same bundle.
+
+General asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and the construction of reduced-order representatives from commuting principal symbols in general dimension remain open in A14.
