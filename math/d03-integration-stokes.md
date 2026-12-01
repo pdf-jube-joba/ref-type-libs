@@ -201,3 +201,13 @@ The actual first affine singular face has differential (v\mapsto(-\sum_j v_j,v))
 The other affine faces have derivatives given by inserting a zero coordinate. Their ordered tangent basis omits the corresponding coordinate vector. Moving that omitted vector to the first slot contributes its ordinary alternating sign. The computed pullback coefficient on coordinate face (i+1) is thus ((-1)^i) times the (i\)-th coordinate wedge coefficient. The native boundary contributes another factor of ((-1)^{i+1}), giving the negative lower-trace sign.
 
 The general Stokes identity still requires matching the parametrizations used by the endpoint integrals with these actual affine face integrals in a common ordered coordinate model, and applying the identity to the arbitrary-degree smooth singular integration cochain.
+
+## Compact Support in Corner Charts
+
+In a corner chart, a smooth ambient top form with compact support relative to the quadrant patch is integrated by extending its coefficient by zero off the patch. The same coefficient is obtained from any compact support carrier in the patch and from any ambient representative with the same values there.
+
+Smooth cutoffs in each constrained coordinate vanish near its zero hyperplane and tend to one on the strict interior. Their product gives smooth compactly supported ambient approximations with the same compact support bound. The coordinate hyperplanes are null, so dominated convergence recovers the quadrant integral.
+
+An orientation-preserving smooth ambient diffeomorphism whose forward and inverse maps both preserve the given quadrant patches preserves these integrals. The tangent-cone isomorphism carries the strict interior to the strict interior. Compact smooth change of variables applies to each interior approximation in the target and its Jacobian-weighted pullback. The pulled-back representatives vanish off the source patch and are bounded by the absolute value of the original source coefficient. Both sequences converge to the respective quadrant coefficients, with the positive signed Jacobian giving the pulled-back form coefficient.
+
+Global integration on corner atlases still needs localization to smooth ambient transitions and gluing over partitions. Stokes on manifolds with corners also needs the local signed face formula and a boundary construction that counts the incident faces at corners.

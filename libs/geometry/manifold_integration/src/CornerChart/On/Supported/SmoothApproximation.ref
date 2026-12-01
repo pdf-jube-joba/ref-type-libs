@@ -1,0 +1,60 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import std.Data[].FinSet[] \as Fin;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import R.Order[] \as Order;
+\import Real.Estimates[].Product[] \as Product;
+\import Open.Smooth[].Algebra[U := U] \as Scalar;
+\import \parent.Mask[scale := scale, positive := positive] \as Mask;
+\import \parent.From[omega := omega, support := support] \as Original;
+\import smooth_partitions.Euclidean[n := n] \as SmoothFunctions;
+\import functional_analysis.Support[A := Model.Point] \as SupportOps;
+\import change_of_variables.Euclidean[n := n].Localization[U := U] \as Localization;
+\import lp_spaces.Euclidean[n := n] \as Compact;
+\definition local: Smooth.SmoothFunction U := Scalar.product (Top.coefficient omega) Mask.value;
+\import SmoothFunctions.ZeroExtension[U := U, f := local] \as Extension;
+\definition included[x: Model.Point][inK: Sets.Member support.points x]: Sets.Member U.points x := (support.within x inK).left;
+\definition nonnegative[x: Open.Carrier U][present: Logic.Not (Mask.value x = Real.zero)]: Model.Nonnegative C x :=
+  \fun (i: Model.Coordinate)(active: \In[Model.Coordinate] C i) =>
+    Order.leOfLt Real.zero (x i) (Order.byContradiction (R.Lt Real.zero (x i))
+      (\fun (notPositive: Logic.Not (R.Lt Real.zero (x i))) =>
+        present (Mask.zero x i active (Order.leOfNotLtReverse (x i) Real.zero notPositive))));
+\definition localOutside[x: Open.Carrier U][outside: Logic.Not (Sets.Member support.points x)]: local x = Real.zero :=
+  Logic.orElim (Mask.value x = Real.zero) (Logic.Not (Mask.value x = Real.zero)) (local x = Real.zero)
+    (Classical.excludedMiddle (Mask.value x = Real.zero))
+    (\fun (zero: Mask.value x = Real.zero) =>
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul (Top.coefficient omega x)) _ _ zero)
+        (Laws.fieldMulZeroRight (Top.coefficient omega x)))
+    (\fun (present: Logic.Not (Mask.value x = Real.zero)) => \block {
+      \let point: Point := \into[Model.Point](x, patch) \by {
+        Logic.And[_, _]::# (\bysub(Model.Point, U.points, x)) (nonnegative x present)
+      } \then
+      \return trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Mask.value x)) _ _ (support.vanishes point outside))
+        (Laws.fieldMulZeroLeft (Mask.value x))
+    });
+\definition outside[x: Model.Point][away: Logic.Not (Sets.Member support.points x)]: Extension.value x = Real.zero :=
+  Logic.orElim (Sets.Member U.points x) (Logic.Not (Sets.Member U.points x)) (Extension.value x = Real.zero)
+    (Classical.excludedMiddle (Sets.Member U.points x))
+    (\fun (here: Sets.Member U.points x) => \block {
+      \let p: Open.Carrier U := \into[Model.Point](x, U.points) \by { here } \then
+      \return trans!{Real.Real} _ _ _ (Extension.inside p) (localOutside p away)
+    })
+    (\fun (absent: Logic.Not (Sets.Member U.points x)) => Extension.outside x absent);
+\definition closed: Sets.IsClosedIn Euclidean.topology support.points :=
+  Sets.Compactness[].compactClosed Euclidean.topology Euclidean.hausdorff support.points support.compact;
+\definition localized: Sets.Subset (SmoothFunctions.support Extension.value) support.points :=
+  SupportOps.supportWithinClosed Euclidean.topology Extension.value support.points closed outside;
+\definition valid: Localization.Conditions[local] := Localization.Conditions[local] {
+  smooth := \bysub(Open.ScalarFunction U, Smooth.SmoothFunction U, local),
+  compact := SupportOps.compactSupportWithin Euclidean.topology Extension.value support.points support.compact localized,
+  within := \fun (x: Model.Point)(inSupport: Sets.Member (SmoothFunctions.support Extension.value) x) =>
+    included x (localized x inSupport),
+};
+\definition function: Compact.SmoothCompact := Localization.extend local valid;
+\definition representative: Integral.Representatives := Localization.representative local valid;
+\definition inside[x: Point]: representative x = Real.mul (zeroExtended omega x) (Mask.value (coordinate x)) :=
+  trans!{Real.Real} _ _ _ (Localization.inside local valid (coordinate x))
+    (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Mask.value (coordinate x))) _ _
+      (sym!{Real.Real} _ _ (Extend.inside (coefficient omega) Real.zero x)));
+\definition outsidePatch[x: Model.Point][away: Logic.Not (Sets.Member patch x)]: representative x = Real.zero :=
+  outside x (\fun (inK: Sets.Member support.points x) => away (support.within x inK));

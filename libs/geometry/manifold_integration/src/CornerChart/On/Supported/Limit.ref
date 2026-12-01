@@ -1,0 +1,198 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import std.Data[].FinSet[] \as Fin;
+\import N.Basic[].Prop[] \as Nat;
+\import N.Order[].Prop[] \as NatOrder;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import R.Order[] \as Order;
+\import Real.Distance[] \as Distance;
+\import Real.Estimates[] \as Estimates;
+\import Real.Estimates[].Product[] \as Product;
+\import Real.Inverse[] \as Inverse;
+\import Real.Algebra[] \as Algebra;
+\import Real.Geometric[q := Real.half] \as Dyadic;
+\import Real.Sequence[] \as Sequence;
+\import functional_analysis.ScalarLimits[] \as Limits;
+\import \parent.From[omega := omega, support := support] \as Original;
+\definition scale[k: N.Nat^]: Real.Real := Laws.fieldInv (Dyadic.value k);
+\definition positive[k: N.Nat^]: R.Lt Real.zero (scale k) := Product.invPositive (Dyadic.value k) (Limits.dyadicPositive k);
+\module Stage(k: N.Nat^) {
+  \import \parent.\parent.SmoothApproximation[omega := omega, support := support, scale := scale k, positive := positive k] \as Approximation;
+  \import \parent.\parent.Mask[scale := scale k, positive := positive k] \as Mask;
+  \definition representative: Integral.Representatives := Approximation.representative;
+  \definition absBound[x: Point]: R.Le (Product.abs (representative x)) (Product.abs (zeroExtended omega x)) :=
+    R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} Product.abs _ _ (Approximation.inside x))
+        (trans!{Real.Real} _ _ _
+          (Product.absProduct (zeroExtended omega x) (Mask.value (coordinate x)))
+          (congr!{Real.Real Real.Real} (Real.mul (Product.abs (zeroExtended omega x))) _ _
+            (Product.absOfNonnegative (Mask.value (coordinate x)) (Mask.lower (coordinate x)))))))
+      (R.leReplaceRight _ _ _ (Algebra.mulOneRight (Product.abs (zeroExtended omega x)))
+        (Estimates.mulMonotone (Product.abs (zeroExtended omega x)) _ Real.one
+          (Product.absNonnegative (zeroExtended omega x)) (Mask.upper (coordinate x))));
+  \definition insideLarge[x: Point]
+      [large: \forall (i: Model.Coordinate) -> \In[Model.Coordinate] C i -> R.Le (Dyadic.value k) (x i)]:
+      representative x = zeroExtended omega x :=
+    trans!{Real.Real} _ _ _ (Approximation.inside x)
+      (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (zeroExtended omega x)) _ _
+          (Mask.one (coordinate x) (\fun (i: Model.Coordinate)(member: \In[Model.Coordinate] C i) =>
+            R.leReplaceLeft _ _ _
+              (Laws.fieldInverseNonzero (Dyadic.value k) (Inverse.positiveNonzero (Dyadic.value k) (Limits.dyadicPositive k)))
+              (Estimates.mulMonotone (scale k) (Dyadic.value k) (x i) (Order.leOfLt _ _ (positive k)) (large i member)))))
+        (Algebra.mulOneRight (zeroExtended omega x)));
+  \definition outside[x: Model.Point][away: Logic.Not (Sets.Member patch x)]: representative x = zeroExtended omega x :=
+    trans!{Real.Real} _ _ _ (Approximation.outsidePatch x away)
+      (sym!{Real.Real} _ _ (Extend.outside (coefficient omega) Real.zero x away));
+}
+\definition representatives[k: N.Nat^]: Integral.Representatives := Stage[k := k].representative;
+\import Integral.Absolute[] \as Absolute;
+\definition bound: Integral.Representatives := Absolute.representative Original.representative;
+\definition dominates[k: N.Nat^][x: Model.Point]: R.Le (Product.abs (representatives k x)) (bound x) :=
+  Logic.orElim (Sets.Member patch x) (Logic.Not (Sets.Member patch x))
+    (R.Le (Product.abs (representatives k x)) (bound x)) (Classical.excludedMiddle (Sets.Member patch x))
+    (\fun (inside: Sets.Member patch x) =>
+      Stage[k := k].absBound (\into[Model.Point](x, patch) \by { inside }))
+    (\fun (away: Logic.Not (Sets.Member patch x)) => R.leReplaceLeft (bound x) _ _
+      (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (Stage[k := k].outside x away))) (R.leRefl (bound x)));
+\definition Thresholds[k: N.Nat^][P: Fin.Fin k -> N.Nat^ -> \Prop]: \Set :=
+  \Cast[N.Nat^] ({ t: N.Nat^ \where \forall (i: Fin.Fin k)(j: N.Nat^) -> Nat.Le t j -> P i j });
+\definition Individually[k: N.Nat^][P: Fin.Fin k -> N.Nat^ -> \Prop]: \Prop :=
+  \forall (i: Fin.Fin k) -> \exists (t: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le t j -> P i j);
+\definition Together[k: N.Nat^]: \Prop :=
+  \forall (P: Fin.Fin k -> N.Nat^ -> \Prop) -> Individually k P -> \exists Thresholds k P;
+\definition thresholds: \forall (k: N.Nat^) -> Together k :=
+  \induction (k: N.Nat^) \return Together k \with {
+    | zero: \fun (P: Fin.Fin N.Nat^::zero -> N.Nat^ -> \Prop)(given: Individually N.Nat^::zero P) =>
+      Logic.existsIntro[N.Nat^, { t: N.Nat^ \where \forall (i: Fin.Fin N.Nat^::zero)(j: N.Nat^) -> Nat.Le t j -> P i j }]
+        N.Nat^::zero (\fun (i: Fin.Fin N.Nat^::zero)(j: N.Nat^)(later: Nat.Le N.Nat^::zero j) => Logic.falseElim (P i j) (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i)))
+    | succ: \fun (k: N.Nat^)(earlier: Together k)(P: Fin.Fin (N.Nat^::succ k) -> N.Nat^ -> \Prop)(given: Individually (N.Nat^::succ k) P) => \block {
+      \let firstFamily: \Pow N.Nat^ := { t: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le t j -> P (Fin.zero k) j } \then
+      \let hasFirst: \exists \Cast[N.Nat^] firstFamily := given (Fin.zero k) \then
+      \takefrom first: \Cast[N.Nat^] firstFamily \by hasFirst \then
+      \let tail: Fin.Fin k -> N.Nat^ -> \Prop := \fun (i: Fin.Fin k)(j: N.Nat^) => P (Fin.succ k i) j \then
+      \let hasTail: Individually k tail := \fun (i: Fin.Fin k) => given (Fin.succ k i) \then
+      \let restProof: \exists Thresholds k tail := earlier tail hasTail \then
+      \takefrom rest: Thresholds k tail \by restProof \then
+      \let both: N.Nat^ := NatOrder.commonBound first rest \then
+      \return Logic.existsIntro[N.Nat^, { t: N.Nat^ \where \forall (i: Fin.Fin (N.Nat^::succ k))(j: N.Nat^) -> Nat.Le t j -> P i j }]
+        both (Fin.cases k (\fun (i: Fin.Fin (N.Nat^::succ k)) => \forall (j: N.Nat^) -> Nat.Le both j -> P i j)
+          (\fun (j: N.Nat^)(later: Nat.Le both j) => (\bysub(N.Nat^, firstFamily, first)) j
+            (Nat.leTrans first both j (NatOrder.leftLeCommonBound first rest) later))
+          (\fun (i: Fin.Fin k)(j: N.Nat^)(later: Nat.Le both j) =>
+            (\bysub(N.Nat^, Thresholds k tail, rest)) i j (Nat.leTrans rest both j (NatOrder.rightLeCommonBound first rest) later)))
+    }
+  };
+\definition large[x: Point][i: Model.Coordinate][k: N.Nat^]: \Prop :=
+  \In[Model.Coordinate] C i -> R.Le (Dyadic.value k) (x i);
+\definition coordinateThreshold[x: Point][i: Model.Coordinate][strict: Model.interior C x]:
+    \exists (t: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le t j -> large x i j) :=
+  Logic.orElim (\In[Model.Coordinate] C i) (Logic.Not (\In[Model.Coordinate] C i))
+    (\exists (t: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le t j -> large x i j))
+    (Classical.excludedMiddle (\In[Model.Coordinate] C i))
+    (\fun (member: \In[Model.Coordinate] C i) => \block {
+      \takefrom t: \Cast[N.Nat^] ({ b: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le b j -> R.Lt (Dyadic.value j) (x i) })
+        \by Limits.dyadicSmall (x i) (strict i member) \then
+      \return Logic.existsIntro[N.Nat^, { b: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le b j -> large x i j }]
+        t (\fun (j: N.Nat^)(later: Nat.Le t j)(_: \In[Model.Coordinate] C i) =>
+          Order.leOfLt _ _ ((\bysub(N.Nat^, { b: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le b j -> R.Lt (Dyadic.value j) (x i) }, t)) j later))
+    })
+    (\fun (inactive: Logic.Not (\In[Model.Coordinate] C i)) =>
+      Logic.existsIntro[N.Nat^, { b: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le b j -> large x i j }]
+        N.Nat^::zero (\fun (j: N.Nat^)(_: _)(member: \In[Model.Coordinate] C i) => Logic.falseElim _ (inactive member)));
+\definition fromThreshold[x: Model.Point][t: N.Nat^]
+    [eventually: \forall (j: N.Nat^) -> Nat.Le t j -> representatives j x = zeroExtended omega x]:
+    Sequence.Converges (\fun (j: N.Nat^) => representatives j x) (zeroExtended omega x) :=
+  \fun (epsilon: Real.Real)(positive: R.Lt Real.zero epsilon) =>
+    Logic.existsIntro[N.Nat^, { b: N.Nat^ \where Sequence.LimitControl (\fun (j: N.Nat^) => representatives j x) (zeroExtended omega x) epsilon b }]
+      t (\fun (j: N.Nat^)(later: Nat.Le t j) => R.ltReplaceLeft Real.zero _ epsilon
+        (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.distance a (zeroExtended omega x)) _ _ (eventually j later))
+          (Distance.distanceSelf (zeroExtended omega x)))) positive);
+\definition atInterior[x: Point][strict: Model.interior C x]:
+    Sequence.Converges (\fun (j: N.Nat^) => representatives j x) (zeroExtended omega x) :=
+  \block {
+    \takefrom t: Thresholds n (large x) \by thresholds n (large x) (\fun (i: Model.Coordinate) => coordinateThreshold x i strict) \then
+    \return fromThreshold x t (\fun (j: N.Nat^)(later: Nat.Le t j) =>
+      Stage[k := j].insideLarge x (\fun (i: Model.Coordinate) => (\bysub(N.Nat^, Thresholds n (large x), t)) i j later))
+  };
+\import functional_analysis.Measure[A := Model.Point] \as Measure;
+\import Measure.Sigma[] \as Sigma;
+\import Measure.AlmostEverywhere[mu := Lebesgue.measure] \as AE;
+\import Integral.Null[] \as Null;
+\import euclidean_measure.Hyperplane[n := n] \as Hyperplane;
+\definition union: \forall (k: N.Nat^) -> (Fin.Fin k -> \Pow Model.Point) -> \Pow Model.Point :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> \Pow Model.Point) -> \Pow Model.Point \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> \Pow Model.Point) => Sets.Empty
+    | succ: \fun (k: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ k) -> \Pow Model.Point) =>
+      Sigma.pairUnion (f (Fin.zero k)) (previous (\fun (i: Fin.Fin k) => f (Fin.succ k i)))
+  };
+\definition NullParts[k: N.Nat^][f: Fin.Fin k -> \Pow Model.Point]: \Prop :=
+  \forall (i: Fin.Fin k) -> Logic.And[Measure.Measurable Lebesgue.measure.sigma (f i), Lebesgue.measure.value (f i) = Measure.zero];
+\definition FiniteNull[k: N.Nat^]: \Prop := \forall (f: Fin.Fin k -> \Pow Model.Point) ->
+    NullParts k f -> Logic.And[Measure.Measurable Lebesgue.measure.sigma (union k f), Lebesgue.measure.value (union k f) = Measure.zero];
+\definition nullUnion: \forall (k: N.Nat^) -> FiniteNull k :=
+  \induction (k: N.Nat^) \return FiniteNull k \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> \Pow Model.Point)(_: _) =>
+      Logic.And[_, _]::# (Sigma.laws Lebesgue.measure.sigma).empty AE.laws.empty
+    | succ: \fun (k: N.Nat^)(previous: FiniteNull k)(f: Fin.Fin (N.Nat^::succ k) -> \Pow Model.Point)(each: NullParts (N.Nat^::succ k) f) => \block {
+      \let first: \Pow Model.Point := f (Fin.zero k) \then
+      \let family: Fin.Fin k -> \Pow Model.Point := \fun (i: Fin.Fin k) => f (Fin.succ k i) \then
+      \let tail: \Pow Model.Point := union k family \then
+      \let proofs: NullParts k family := \fun (i: Fin.Fin k) => each (Fin.succ k i) \then
+      \let rest: Logic.And[Measure.Measurable Lebesgue.measure.sigma tail, Lebesgue.measure.value tail = Measure.zero] :=
+        previous family proofs \then
+      \return Logic.And[_, _]::#
+        (Sigma.pairMeasurable Lebesgue.measure.sigma first tail (each (Fin.zero k)).left rest.left)
+        (AE.measurableNullUnion first tail (each (Fin.zero k)).left rest.left (each (Fin.zero k)).right rest.right)
+    }
+  };
+\definition touches: \forall (k: N.Nat^)(f: Fin.Fin k -> \Pow Model.Point)(x: Model.Point)(i: Fin.Fin k) ->
+    Sets.Member (f i) x -> Sets.Member (union k f) x :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> \Pow Model.Point)(x: Model.Point)(i: Fin.Fin k) ->
+    Sets.Member (f i) x -> Sets.Member (union k f) x \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> \Pow Model.Point)(x: Model.Point)(i: Fin.Fin N.Nat^::zero)(_: _) =>
+      Logic.falseElim _ (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))
+    | succ: \fun (k: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ k) -> \Pow Model.Point)(x: Model.Point) =>
+      Fin.cases k (\fun (i: Fin.Fin (N.Nat^::succ k)) => Sets.Member (f i) x -> Sets.Member (union (N.Nat^::succ k) f) x)
+        (\fun (here: _) => Logic.Or[_, _]::left here)
+        (\fun (i: Fin.Fin k)(here: _) =>
+          Logic.Or[_, _]::right (previous (\fun (j: Fin.Fin k) => f (Fin.succ k j)) x i here))
+  };
+\definition axes[i: Model.Coordinate]: \Pow Model.Point := Hyperplane.Plane i Real.zero;
+\definition planes: \Pow Model.Point := union n axes;
+\definition axisNull: Logic.And[Measure.Measurable Lebesgue.measure.sigma planes, Lebesgue.measure.value planes = Measure.zero] :=
+  nullUnion n axes (\fun (i: Model.Coordinate) => Logic.And[_, _]::# (Hyperplane.measurable i Real.zero) (Hyperplane.null i Real.zero));
+\definition exception: Null.NullSet := \into[\Pow Model.Point](planes, Null.NullSet) \by {
+  Null.NullSetLaw[planes] { measurable := axisNull.left, zeroMeasure := axisNull.right }
+};
+\definition offAxes[x: Point][away: Logic.Not (Sets.Member planes x)]: Model.interior C x :=
+  \fun (i: Model.Coordinate)(member: \In[Model.Coordinate] C i) =>
+    Order.ltOfLeNotEq Real.zero (x i) ((\bysub(Model.Point, patch, x)).right i member)
+      (\fun (zero: Real.zero = x i) => away (touches n axes x i (sym!{Real.Real} _ _ zero)));
+\definition converges[x: Model.Point][away: Logic.Not (Sets.Member exception x)]:
+    Sequence.Converges (\fun (k: N.Nat^) => representatives k x) (zeroExtended omega x) :=
+  Logic.orElim (Sets.Member patch x) (Logic.Not (Sets.Member patch x))
+    (Sequence.Converges (\fun (k: N.Nat^) => representatives k x) (zeroExtended omega x))
+    (Classical.excludedMiddle (Sets.Member patch x))
+    (\fun (here: Sets.Member patch x) => \block {
+      \let p: Point := \into[Model.Point](x, patch) \by { here } \then
+      \return atInterior p (offAxes p away)
+    })
+    (\fun (absent: Logic.Not (Sets.Member patch x)) => fromThreshold x N.Nat^::zero
+      (\fun (k: N.Nat^)(_: Nat.Le N.Nat^::zero k) => Stage[k := k].outside x absent));
+\definition approximation: Integral.AEDominatedSequence := Integral.AEDominatedSequence {
+  sequence := representatives,
+  limit := zeroExtended omega,
+  bound := bound,
+  exception := exception,
+  dominated := \fun (k: N.Nat^)(x: Model.Point)(_: _) => dominates k x,
+  converges := converges,
+};
+\import Integral.AEDominated[d := approximation] \as Limit;
+\definition law: Sequence.Converges (\fun (k: N.Nat^) => Integral.integral (representatives k)) Original.integral :=
+  \idelim Integral.integral Limit.representative = Original.integral
+    \with value: Real.Real => Sequence.Converges (\fun (k: N.Nat^) => Integral.integral (representatives k)) value \by {
+      base: Limit.convergence,
+      equality: Null.integralAlmost Limit.representative Original.representative Limit.almostLimit
+    };
