@@ -49,6 +49,16 @@ summand Euler class. The original projective relation can therefore be
 evaluated at each flag summand, with its coefficients pulled back along
 the flag projection.
 
+## Canonical real projective line
+
+For the canonical line \(\gamma^1\) on \(\mathbb{RP}^d\),
+`Line.Canonical.On.law` computes the total class \(w(\gamma^1)=1+x\)
+as a degree-indexed family. Here \(x\) is the degree-one class in the
+real projective cohomology ring. The identity map of the projector
+model classifies \(\gamma^1\), so the normalization of the first class
+reduces to the identity pullback of \(x\). The degree-zero class is the
+unit and all degrees above one vanish.
+
 ## Split real projective bundles
 
 For a real projector bundle with an ordered orthogonal decomposition
