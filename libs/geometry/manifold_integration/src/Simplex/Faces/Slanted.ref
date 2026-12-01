@@ -1,0 +1,79 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import \parent.Affine[i := Fin.zero dimension] \as FirstFace;
+\import calculus.Vector[n := n, m := dimension] \as Vector;
+\import Real.Algebra[] \as Algebra;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin n] \as BaseVectors;
+\import Spaces.Coordinates[I := Fin.Fin dimension] \as Vectors;
+\import Spaces.Linear[V := E.Point, W := Ambient, source := BaseVectors.space, target := Vectors.space] \as Linear;
+\import Open.Whole[] \as Whole;
+\definition face[x: E.Point]: Ambient := Tuples.extend n (slack x) x;
+\definition headLaw[x: E.Point]: FirstFace.ambient x = face x :=
+  \axiom:funext(FirstFace.ambient x, face x, \fun (i: Fin.Fin dimension) =>
+    trans!{Real.Real} _ _ _
+      (congr!{{Barycentric.Coordinate (N.Nat^::succ dimension)} Real.Real}
+        (\fun (b: Barycentric.Coordinate (N.Nat^::succ dimension)) => b (Fin.succ dimension i)) _ _
+        (Barycentric.insertHead n (face x)))
+      (Tuples.atSuccessor dimension Real.zero (face x) i));
+\definition shift: Ambient := Tuples.extend n Real.one (\fun (_: Fin.Fin n) => Real.zero);
+\definition tangent[v: E.Point]: Ambient := Tuples.extend n (Real.neg (Sums.sum n v)) v;
+\definition tangentHead[v: E.Point]: tangent v (Fin.zero n) = Real.neg (Sums.sum n v) :=
+  Tuples.atZero n (Real.neg (Sums.sum n v)) v;
+\definition tangentTail[v: E.Point][i: Fin.Fin n]: tangent v (Fin.succ n i) = v i :=
+  Tuples.atSuccessor n (Real.neg (Sums.sum n v)) v i;
+\definition tangentSum[v: E.Point]: Sums.sum dimension (tangent v) = Real.zero :=
+  trans!{Real.Real} _ _ _ (Barycentric.extendSum n (Real.neg (Sums.sum n v)) v)
+    (Laws.addNegLeft (Sums.sum n v));
+\definition addition[v,w: E.Point]: tangent (BaseVectors.plus v w) = Vectors.plus (tangent v) (tangent w) :=
+  Tuples.extensionality n _ _
+    (eq_reason_in!{Real.Real _
+      "=" {Real.neg (Sums.sum n (BaseVectors.plus v w))} "by" { tangentHead (BaseVectors.plus v w) }
+      "=" {Real.neg (Real.add (Sums.sum n v) (Sums.sum n w))} "by" {
+        congr!{Real.Real Real.Real} Real.neg _ _ (Sums.addition n v w) }
+      "=" {Real.add (Real.neg (Sums.sum n v)) (Real.neg (Sums.sum n w))} "by" { Laws.negAdd (Sums.sum n v) (Sums.sum n w) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (sym!{Real.Real} _ _ (tangentHead v)) (sym!{Real.Real} _ _ (tangentHead w)) }
+    })
+    (\fun (i: Fin.Fin n) => trans!{Real.Real} _ _ _
+      (tangentTail (BaseVectors.plus v w) i)
+      (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (sym!{Real.Real} _ _ (tangentTail v i)) (sym!{Real.Real} _ _ (tangentTail w i))));
+\definition scalar[a: Real.Real][v: E.Point]: tangent (BaseVectors.scale a v) = Vectors.scale a (tangent v) :=
+  Tuples.extensionality n _ _
+    (eq_reason_in!{Real.Real _
+      "=" {Real.neg (Sums.sum n (BaseVectors.scale a v))} "by" { tangentHead (BaseVectors.scale a v) }
+      "=" {Real.neg (Real.mul a (Sums.sum n v))} "by" {
+        congr!{Real.Real Real.Real} Real.neg _ _ (Sums.scalar n a v) }
+      "=" {Real.mul a (Real.neg (Sums.sum n v))} "by" { sym!{Real.Real} _ _ (Laws.fieldMulNegRight a (Sums.sum n v)) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul a) _ _ (sym!{Real.Real} _ _ (tangentHead v)) }
+    })
+    (\fun (i: Fin.Fin n) => trans!{Real.Real} _ _ _
+      (tangentTail (BaseVectors.scale a v) i)
+      (congr!{Real.Real Real.Real} (Real.mul a) _ _ (sym!{Real.Real} _ _ (tangentTail v i))));
+\definition linear: Linear.Map := Linear.Map { apply := tangent, preservesAdd := addition, preservesScale := scalar };
+\definition affine[x: Open.Carrier Open.whole]: FirstFace.ambient x = Vector.affine Open.whole shift linear x :=
+  trans!{Ambient} _ _ _ (headLaw x)
+    (Tuples.extensionality n _ _
+      (trans!{Real.Real} _ _ _ (Tuples.atZero n (slack x) x)
+        (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+          (sym!{Real.Real} _ _ (Tuples.atZero n Real.one (\fun (_: Fin.Fin n) => Real.zero)))
+          (sym!{Real.Real} _ _ (tangentHead x))))
+      (\fun (i: Fin.Fin n) =>
+        trans!{Real.Real} _ _ _ (Tuples.atSuccessor n (slack x) x i)
+          (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Laws.addZeroLeft (x i)))
+            (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+              (sym!{Real.Real} _ _ (Tuples.atSuccessor n Real.one (\fun (_: Fin.Fin n) => Real.zero) i))
+              (sym!{Real.Real} _ _ (tangentTail x i))))));
+\import calculus.Maps[n := n, m := dimension] \as Maps;
+\import calculus.Real[].Multivariable[n := dimension].Open[] \as TargetOpen;
+\definition differential[x: Open.Carrier Open.whole]:
+    Maps.Differential[U := Open.whole, V := TargetOpen.whole, f := FirstFace.global, a := x].value = linear :=
+  Vector.Differential[U := Open.whole, f := (\fun (y: Open.Carrier Open.whole) => FirstFace.ambient y), a := x,
+    d := Maps.Differential[U := Open.whole, V := TargetOpen.whole, f := FirstFace.global, a := x].value].uniqueness linear
+      (Maps.Differential[U := Open.whole, V := TargetOpen.whole, f := FirstFace.global, a := x].vectorLaw)
+      (\idelim Vector.affine Open.whole shift linear = (\fun (y: Open.Carrier Open.whole) => FirstFace.ambient y)
+        \with f: Vector.Function Open.whole => Vector.HasDifferentialAt Open.whole f x linear \by {
+          base: Vector.affineDifferential Open.whole shift linear x,
+          equality: \axiom:funext(Vector.affine Open.whole shift linear, (\fun (y: Open.Carrier Open.whole) => FirstFace.ambient y),
+            \fun (y: Open.Carrier Open.whole) => sym!{Ambient} _ _ (affine y))
+        });
