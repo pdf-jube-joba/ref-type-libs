@@ -1,3 +1,4 @@
+\use std.Logic[].Equality[].eq_reason_in;
 \import std.Data[].FinSet[] \as Fin;
 \import R.Arithmetic[].Prop[] \as Laws;
 \import R.Order[] \as Order;
@@ -16,9 +17,58 @@
 \import smooth_partitions.FiniteProducts[] \as Products;
 \import smooth_partitions.Euclidean[n := n].Products[] \as SmoothProducts;
 \definition argument[x: Open.Carrier U][i: Model.Coordinate]: Real.Real := Real.mul scale (x i);
-\definition cut[t: LineOpen.Carrier LineOpen.whole]: Real.Real := Step.value (t One.index);
-\definition cutSmooth: LineSmooth.SmoothFunction LineOpen.whole :=
-  \into[LineOpen.ScalarFunction LineOpen.whole](cut, LineSmooth.SmoothFunction LineOpen.whole) \by { Step.smooth };
+\definition kernelArgument[t: Real.Real]: Real.Real := Real.sub (Real.add t t) Real.one;
+\definition kernel[t: Real.Real]: Real.Real := Step.value (kernelArgument t);
+\definition lineFunction[t: LineOpen.Carrier LineOpen.whole]: Real.Real := kernelArgument (t One.index);
+\import calculus.Maps[n := One.dimension, m := One.dimension] \as LineMaps;
+\import LineSmooth.Operations[] \as LineOps;
+\import LineOpen.Examples[] \as LineExamples;
+\definition lineMap: LineMaps.Map LineOpen.whole LineOpen.whole := LineMaps.Map[LineOpen.whole, LineOpen.whole] {
+  apply := \fun (x: LineOpen.Carrier LineOpen.whole) => LineWhole.point (\fun (_: One.Index) => lineFunction x),
+  smooth := \fun (_: One.Index) => LineOps.subSmooth LineOpen.whole
+    (\fun (x: LineOpen.Carrier LineOpen.whole) => Real.add (x One.index) (x One.index))
+    (\fun (_: LineOpen.Carrier LineOpen.whole) => Real.one)
+    (LineOps.addSmooth LineOpen.whole (\fun (x: LineOpen.Carrier LineOpen.whole) => x One.index)
+      (\fun (x: LineOpen.Carrier LineOpen.whole) => x One.index)
+      (LineExamples.projectionSmooth LineOpen.whole One.index) (LineExamples.projectionSmooth LineOpen.whole One.index))
+    (LineOps.constantSmooth LineOpen.whole Real.one),
+};
+\import LineMaps.Composition[U := LineOpen.whole, V := LineOpen.whole, f := lineMap] \as Kernel;
+\definition step: LineSmooth.SmoothFunction LineOpen.whole :=
+  \into[LineOpen.ScalarFunction LineOpen.whole]((\fun (t: LineOpen.Carrier LineOpen.whole) => Step.value (t One.index)), LineSmooth.SmoothFunction LineOpen.whole) \by { Step.smooth };
+\definition cutSmooth: LineSmooth.SmoothFunction LineOpen.whole := Kernel.function step;
+\definition twiceHalf: Real.add Real.half Real.half = Real.one :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+      (sym!{Real.Real} _ _ (Algebra.mulOneRight Real.half)) (sym!{Real.Real} _ _ (Algebra.mulOneRight Real.half)))
+    (Estimates.halfTwice Real.one);
+\definition kernelZero[t: Real.Real][small: R.Le t Real.half]: kernel t = Real.zero :=
+  Step.zeroOn (kernelArgument t)
+    (R.leReplaceRight _ _ _
+      (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (u: Real.Real) => Real.sub u Real.one) _ _ twiceHalf) (Laws.subSelf Real.one))
+      (Laws.addMonotoneRight _ _ (Real.neg Real.one) (Estimates.addLe _ _ _ _ small small)));
+\definition kernelOne[t: Real.Real][large: R.Le Real.one t]: kernel t = Real.one :=
+  Step.oneOn (kernelArgument t)
+    (R.leReplaceLeft _ _ _
+      (trans!{Real.Real} _ _ _ (Laws.addAssoc Real.one Real.one (Real.neg Real.one))
+        (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add Real.one) _ _ (Laws.addNegRight Real.one))
+          (Laws.addZeroRight Real.one)))
+      (Laws.addMonotoneRight _ _ (Real.neg Real.one) (Estimates.addLe _ _ _ _ large large)));
+\definition halfPositive: R.Lt Real.zero Real.half :=
+  R.ltReplaceRight _ _ _ (Algebra.mulOneRight Real.half) (Estimates.halfOfPositive Real.one Product.onePositive);
+\definition threshold: Real.Real := Real.mul (Laws.fieldInv scale) Real.half;
+\definition thresholdPositive: R.Lt Real.zero threshold :=
+  Product.mulPositive _ _ (Product.invPositive scale positive) halfPositive;
+\definition thresholdValue: Real.mul scale threshold = Real.half :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.mul (Real.mul scale (Laws.fieldInv scale)) Real.half} "by" {
+      sym!{Real.Real} _ _ (Laws.fieldMulAssoc scale (Laws.fieldInv scale) Real.half) }
+    "=" {Real.mul Real.one Real.half} "by" {
+      congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.mul x Real.half) _ _
+        (trans!{Real.Real} _ _ _ (Laws.fieldMulComm scale (Laws.fieldInv scale))
+          (Laws.fieldInverseNonzero scale (Real.Inverse[].positiveNonzero scale positive))) }
+    "=" _ "by" { Laws.fieldMulOneLeft Real.half }
+  };
 \module Gate(i: Model.Coordinate) {
   \definition parameter: Maps.Map U LineOpen.whole := Maps.Map[U, LineOpen.whole] {
     apply := \fun (x: Open.Carrier U) => LineWhole.point (\fun (_: One.Index) => argument x i),
@@ -28,29 +78,30 @@
   \import std.Logic[].Classical[].Cases[A := Smooth.SmoothFunction U, P := \In[Model.Coordinate] C i] \as Cases;
   \definition one: Smooth.SmoothFunction U := Scalar.constant Real.one;
   \definition value: Smooth.SmoothFunction U := Cases.select (Pull.function cutSmooth) one;
-  \definition selected[x: Open.Carrier U][active: \In[Model.Coordinate] C i]: value x = Step.value (argument x i) :=
+  \definition selected[x: Open.Carrier U][active: \In[Model.Coordinate] C i]: value x = kernel (argument x i) :=
     congr!{{Smooth.SmoothFunction U} Real.Real} (\fun (f: Smooth.SmoothFunction U) => f x) _ _
       (Cases.whenTrue (Pull.function cutSmooth) one active);
   \definition free[x: Open.Carrier U][inactive: Logic.Not (\In[Model.Coordinate] C i)]: value x = Real.one :=
     congr!{{Smooth.SmoothFunction U} Real.Real} (\fun (f: Smooth.SmoothFunction U) => f x) _ _
       (Cases.whenFalse (Pull.function cutSmooth) one inactive);
-  \definition zero[x: Open.Carrier U][active: \In[Model.Coordinate] C i][nonpositive: R.Le (x i) Real.zero]: value x = Real.zero :=
+  \definition zeroNear[x: Open.Carrier U][active: \In[Model.Coordinate] C i][small: R.Le (x i) threshold]: value x = Real.zero :=
     trans!{Real.Real} _ _ _ (selected x active)
-      (Step.zeroOn (argument x i)
-        (R.leReplaceRight _ _ _ (Laws.fieldMulZeroRight scale)
-          (Estimates.mulMonotone scale (x i) Real.zero (Order.leOfLt _ _ positive) nonpositive)));
+      (kernelZero (argument x i) (R.leReplaceRight _ _ _ thresholdValue
+        (Estimates.mulMonotone scale (x i) threshold (Order.leOfLt _ _ positive) small)));
+  \definition zero[x: Open.Carrier U][active: \In[Model.Coordinate] C i][nonpositive: R.Le (x i) Real.zero]: value x = Real.zero :=
+    zeroNear x active (R.leTrans _ _ _ nonpositive (Order.leOfLt _ _ thresholdPositive));
   \definition lower[x: Open.Carrier U]: R.Le Real.zero (value x) :=
     Logic.orElim (\In[Model.Coordinate] C i) (Logic.Not (\In[Model.Coordinate] C i)) (R.Le Real.zero (value x))
       (Classical.excludedMiddle (\In[Model.Coordinate] C i))
       (\fun (active: \In[Model.Coordinate] C i) => R.leReplaceRight _ _ _
-        (sym!{Real.Real} _ _ (selected x active)) (Step.nonnegative (argument x i)))
+        (sym!{Real.Real} _ _ (selected x active)) (Step.nonnegative (kernelArgument (argument x i))))
       (\fun (inactive: Logic.Not (\In[Model.Coordinate] C i)) => R.leReplaceRight _ _ _
         (sym!{Real.Real} _ _ (free x inactive)) Laws.oneNonnegative);
   \definition upper[x: Open.Carrier U]: R.Le (value x) Real.one :=
     Logic.orElim (\In[Model.Coordinate] C i) (Logic.Not (\In[Model.Coordinate] C i)) (R.Le (value x) Real.one)
       (Classical.excludedMiddle (\In[Model.Coordinate] C i))
       (\fun (active: \In[Model.Coordinate] C i) => R.leReplaceLeft _ _ _
-        (sym!{Real.Real} _ _ (selected x active)) (Step.atMostOne (argument x i)))
+        (sym!{Real.Real} _ _ (selected x active)) (Step.atMostOne (kernelArgument (argument x i))))
       (\fun (inactive: Logic.Not (\In[Model.Coordinate] C i)) => R.leReplaceLeft _ _ _
         (sym!{Real.Real} _ _ (free x inactive)) (R.leRefl Real.one));
 }
@@ -67,6 +118,8 @@
     (\fun (i: Model.Coordinate) => Gate[i := i].lower x) (\fun (i: Model.Coordinate) => Gate[i := i].upper x);
 \definition zero[x: Open.Carrier U][i: Model.Coordinate][active: \In[Model.Coordinate] C i][small: R.Le (x i) Real.zero]: value x = Real.zero :=
   Products.zeroAt n (\fun (i: Model.Coordinate) => gates i x) i (Gate[i := i].zero x active small);
+\definition zeroNear[x: Open.Carrier U][i: Model.Coordinate][active: \In[Model.Coordinate] C i][small: R.Le (x i) threshold]: value x = Real.zero :=
+  Products.zeroAt n (\fun (j: Model.Coordinate) => gates j x) i (Gate[i := i].zeroNear x active small);
 \definition one[x: Open.Carrier U][large: \forall (i: Model.Coordinate) -> \In[Model.Coordinate] C i -> R.Le Real.one (argument x i)]:
     value x = Real.one :=
   Products.allOne n (\fun (i: Model.Coordinate) => gates i x)
@@ -74,5 +127,5 @@
       Logic.orElim (\In[Model.Coordinate] C i) (Logic.Not (\In[Model.Coordinate] C i)) (gates i x = Real.one)
         (Classical.excludedMiddle (\In[Model.Coordinate] C i))
         (\fun (active: \In[Model.Coordinate] C i) => trans!{Real.Real} _ _ _
-          (Gate[i := i].selected x active) (Step.oneOn (argument x i) (large i active)))
+          (Gate[i := i].selected x active) (kernelOne (argument x i) (large i active)))
         (Gate[i := i].free x));
