@@ -53,3 +53,71 @@
   congr!{Functions.Function Real.Real} (\fun (w: Functions.Function) => w q) _ _ (Partial.addition j f g);
 \module SpatialStep(i: Fin.Fin d);
 \module FrequencyStep(i: Coordinate);
+\definition SpatialWord: \Set := Lists.List[Fin.Fin d];
+\definition spatialWord[a: Functions.Function]: SpatialWord -> Functions.Function :=
+  \induction (w: SpatialWord) \return Functions.Function \with {
+    | nil: a
+    | cons: \fun (i: Fin.Fin d)(tail: SpatialWord)(previous: Functions.Function) =>
+      Partial.apply (SourceIndices.left i) previous
+  };
+\definition frequencyWord: \forall (w: A13.Directions) -> Functions.Function -> Functions.Function :=
+  \induction (w: A13.Directions) \return Functions.Function -> Functions.Function \with {
+    | nil: \fun (f: Functions.Function) => f
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(previous: _) (f: Functions.Function) =>
+      previous (Partial.apply (SourceIndices.right i) f)
+  };
+\definition spatialTerm[m: Real.Real][t: Term m]: SpatialWord -> Term m :=
+  \induction (w: SpatialWord) \return Term m \with {
+    | nil: t
+    | cons: \fun (i: Fin.Fin d)(tail: SpatialWord)(previous: Term m) =>
+      SpatialStep[i := i].derivative m previous
+  };
+\definition residual: \forall (w: A13.Directions) -> Real.Real -> Real.Real :=
+  \induction (w: A13.Directions) \return Real.Real -> Real.Real \with {
+    | nil: \fun (m: Real.Real) => m
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(previous: _)(m: Real.Real) => previous (Real.sub m Real.one)
+  };
+\definition frequencyTerm: \forall (w: A13.Directions)(m: Real.Real)(t: Term m) -> Term (residual w m) :=
+  \induction (w: A13.Directions) \return \forall (m: Real.Real)(t: Term m) -> Term (residual w m) \with {
+    | nil: \fun (m: Real.Real)(t: Term m) => t
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(previous: _)(m: Real.Real)(t: Term m) =>
+      previous (Real.sub m Real.one) (FrequencyStep[i := i].derivative m t)
+  };
+\definition order: \forall (w: A13.Directions)(m: Real.Real) -> residual w m = A13.decrease m w :=
+  \induction (w: A13.Directions) \return \forall (m: Real.Real) -> residual w m = A13.decrease m w \with {
+    | nil: \fun (m: Real.Real) => sym!{Real.Real} _ _ (A13.decreaseZero m)
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(previous: _)(m: Real.Real) =>
+      trans!{Real.Real} _ _ _ (previous (Real.sub m Real.one)) (sym!{Real.Real} _ _ (A13.decreaseStep m i tail))
+  };
+\definition spatialLaw[m: Real.Real][t: Term m]: \forall (w: SpatialWord) ->
+  spatialWord (value m t) w = value m (spatialTerm m t w) :=
+  \induction (w: SpatialWord) \return spatialWord (value m t) w = value m (spatialTerm m t w) \with {
+    | nil: \refl(value m t)
+    | cons: \fun (i: Fin.Fin d)(tail: SpatialWord)(previous: _) => trans!{Functions.Function} _ _ _
+      (congr!{Functions.Function Functions.Function} (Partial.apply (SourceIndices.left i)) _ _ previous)
+      (Functions.ext _ _ (SpatialStep[i := i].law m (spatialTerm m t tail)))
+  };
+\definition frequencyLaw: \forall (w: A13.Directions)(m: Real.Real)(t: Term m) ->
+  frequencyWord w (value m t) = value (residual w m) (frequencyTerm w m t) :=
+  \induction (w: A13.Directions) \return \forall (m: Real.Real)(t: Term m) ->
+    frequencyWord w (value m t) = value (residual w m) (frequencyTerm w m t) \with {
+      | nil: \fun (m: Real.Real)(t: Term m) => \refl(value m t)
+      | cons: \fun (i: Coordinate)(tail: A13.Directions)(previous: _)(m: Real.Real)(t: Term m) =>
+        trans!{Functions.Function} _ _ _
+          (congr!{Functions.Function Functions.Function} (frequencyWord tail) _ _
+            (Functions.ext _ _ (FrequencyStep[i := i].law m t)))
+          (previous (Real.sub m Real.one) (FrequencyStep[i := i].derivative m t))
+    };
+\definition mixedTerm[m: Real.Real][x: SpatialWord][xi: A13.Directions][t: Term m]: Term (residual xi m) :=
+  spatialTerm (residual xi m) (frequencyTerm xi m t) x;
+\definition mixedLaw[m: Real.Real][x: SpatialWord][xi: A13.Directions][t: Term m]:
+  spatialWord (frequencyWord xi (value m t)) x = value (residual xi m) (mixedTerm m x xi t) :=
+  trans!{Functions.Function} _ _ _
+    (congr!{Functions.Function Functions.Function} (\fun (f: Functions.Function) => spatialWord f x) _ _ (frequencyLaw xi m t))
+    (spatialLaw (residual xi m) (frequencyTerm xi m t) x);
+\module Stage(K: \Pow (Parameters.Carrier W), compact: Sets.IsCompactIn DomainTopology.topology K,
+  c0,d0: Tests.Nonnegative,
+  forward: \forall (z: Parameters.Carrier W) -> Sets.Member K z ->
+    \forall (eta: A13.Point) -> R.Le (Geometry.norm (multiplier z eta)) (Real.mul c0 (Geometry.norm eta)),
+  backward: \forall (z: Parameters.Carrier W) -> Sets.Member K z ->
+    \forall (eta: A13.Point) -> R.Le (Geometry.norm eta) (Real.mul d0 (Geometry.norm (multiplier z eta))));
