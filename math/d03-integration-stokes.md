@@ -252,3 +252,12 @@ For a compact carrier in a chart, local ambient extensions of its coefficient ca
 The corner scalar bump construction gives a finite partition over any compact carrier, subordinate to the signed chart domains. Multiply the form by each smooth weight, transporting the weight's compact support into the chart, and integrate the signed regional coefficient. On an overlap the two weighted coefficients satisfy the absolute-Jacobian law, using the actual top-form pullback and the common base value of the weight. Both chart signs are included, including orientation-reversing coordinate changes.
 
 Given two partitions, multiply their weights pairwise. The product carrier lies in both chart domains. In each chart, finite linearity of the real integral expands a piece into the refined pieces, since the other partition sums to one on the form's carrier. The chart comparison identifies the two integrals of each product weight, and interchanging the finite sums gives partition independence. The same argument compares partitions normalized on different compact carriers of the same form. This constructs the canonical integral on an oriented corner atlas.
+
+
+## Affine Models and Overlaps of Incident Faces
+
+For a constrained coordinate, the actual face in a quadrant chart is homeomorphic to the lower-dimensional quadrant patch. Its ambient domain is the preimage of the chart domain under insertion of zero. The remaining constraints are carried by the ordered omitted indices. Inserting zero and omitting the selected coordinate are inverse continuous maps on the indicated subspaces.
+
+For two chart labels representing the same incident face, the positive paired derivative entries persist on open neighborhoods of the point. The entries are smooth functions of the actual ambient extensions of the chart changes. Reusing those extensions at nearby points preserves the positivity. The tangent-cone row laws then identify the two zero faces throughout the overlap and give equality of their intrinsic labels.
+
+The derivative row of an active target coordinate vanishes on every coordinate except its paired source coordinate. The nonnegative matrix product and its zero off-diagonal entries give this vanishing. Its positive remaining entry scales the normal coordinate, so the derivative carries the designated tangential hyperplane to the corresponding tangential hyperplane. These facts give the local geometric input for the normalized boundary atlas.
