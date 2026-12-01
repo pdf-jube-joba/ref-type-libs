@@ -139,6 +139,21 @@ applies injectivity to obtain
 for every \(j\). The projector-class construction used here takes
 positive ranks for both inputs.
 
+For a double cover with a continuous free involution that exchanges the
+two points of each fiber, `OrientationCover.With` measures the sign of
+path transport relative to a choice of sheet at each point. The triangle
+law makes this a mod-two singular cocycle. Changing the sheets adds the
+coboundary of the vertex sign change, so the resulting cohomology class
+is independent of the chosen sheets.
+
+`OrientationCover.With.Class.OnFiniteCW.law` proves that this class is
+zero exactly when the cover admits a continuous section. A primitive
+of the cocycle corrects the sheets to be invariant under path transport.
+On a path-connected open subset of a covering chart, the corrected
+section agrees with the local section of one sheet. The finite CW
+neighborhood theorem supplies these open subsets. A continuous section
+gives zero path signs by uniqueness of lifts.
+
 ## Canonical mod-two Euler classes
 
 `Real.Bundle` equips the universal real projector bundle with the metric
