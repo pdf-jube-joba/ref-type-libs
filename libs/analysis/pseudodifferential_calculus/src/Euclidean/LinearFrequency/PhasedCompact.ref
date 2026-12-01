@@ -1,0 +1,87 @@
+\import fourier_schwartz.Euclidean[n := n].Kernel[] \as Kernel;
+\import fourier_schwartz.Phase[].Global[] \as Oscillation;
+\import Oscillation.Smooth[] \as OscillationSmooth;
+\import calculus.Real[].OneDimension[] \as One;
+\import calculus.Real[].Multivariable[n := One.dimension].Open[] \as Target;
+\import Target.Whole[] \as TargetWhole;
+\import Target.Smooth[].Algebra[U := Target.whole] \as Trigonometric;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Open[] \as Joint;
+\import Joint.Whole[] \as JointWhole;
+\import Joint.Smooth[] \as JointSmooth;
+\import JointSmooth.Operations[] \as Ops;
+\import JointSmooth.Algebra[U := Joint.whole] \as Functions;
+\import JointSmooth.Sums[] \as SmoothSums;
+\import Joint.Examples[] \as Examples;
+\import calculus.Maps[n := Blocks.dimension, m := One.dimension] \as MapsToLine;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import change_of_variables.Euclidean[n := Blocks.dimension].Compact[] \as Compact;
+\import JointTests.TestOperations[] \as TestOps;
+\import calculus.Real[].Derivative[].Operations[] \as Derivative;
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as Indices;
+\definition left[i: Coordinate][z: Joint.Carrier Joint.whole]: Real.Real := Blocks.left z i;
+\definition right[i: Coordinate][z: Joint.Carrier Joint.whole]: Real.Real := Blocks.right z i;
+\definition shift[i: Coordinate][z: Joint.Carrier Joint.whole]: Real.Real := Real.neg (Real.sub (x i) (left i z));
+\definition shiftSmooth[i: Coordinate]: JointSmooth.SmoothOn Joint.whole (shift i) :=
+  Ops.negSmooth Joint.whole (\fun (z: Joint.Carrier Joint.whole) => Real.sub (x i) (left i z))
+    (Ops.subSmooth Joint.whole (\fun (z: Joint.Carrier Joint.whole) => x i) (left i)
+      (Ops.constantSmooth Joint.whole (x i)) (Examples.projectionSmooth Joint.whole (Indices.left i)));
+\definition term[i: Coordinate][z: Joint.Carrier Joint.whole]: Real.Real := Real.mul (right i z) (shift i z);
+\definition argument[z: Joint.Carrier Joint.whole]: Real.Real := Real.neg (Kernel.pairing (Blocks.right z) (Coordinates.negPoint (Coordinates.subPoint x (Blocks.left z))));
+\definition argumentSmooth: JointSmooth.SmoothOn Joint.whole argument :=
+  Ops.negSmooth Joint.whole (\fun (z: Joint.Carrier Joint.whole) => Kernel.pairing (Blocks.right z) (Coordinates.negPoint (Coordinates.subPoint x (Blocks.left z))))
+    (SmoothSums.smooth Joint.whole n term (\fun (i: Coordinate) =>
+      Ops.mulSmooth Joint.whole (right i) (shift i) (Examples.projectionSmooth Joint.whole (Indices.right i)) (shiftSmooth i)));
+\definition at[z: Joint.Carrier Joint.whole]: Target.Carrier Target.whole :=
+  TargetWhole.point (\fun (i: One.Index) => argument z);
+\definition map: MapsToLine.Map Joint.whole Target.whole :=
+  \into[MapsToLine.Data[Joint.whole, Target.whole]](MapsToLine.Data[Joint.whole, Target.whole] { apply := at }, MapsToLine.Map Joint.whole Target.whole) \by {
+    MapsToLine.Laws[Joint.whole, Target.whole, MapsToLine.Data[Joint.whole, Target.whole]::# at] {
+      smooth := \fun (i: One.Index) => argumentSmooth
+    }
+  };
+\import MapsToLine.Composition[U := Joint.whole, V := Target.whole, f := map] \as Pull;
+\definition cosine: Functions.Function :=
+  Pull.function (\into[Target.ScalarFunction Target.whole](OscillationSmooth.realFunction, Trigonometric.Predicate) \by { OscillationSmooth.realSmooth });
+\definition sine: Functions.Function :=
+  Pull.function (\into[Target.ScalarFunction Target.whole](OscillationSmooth.imaginaryFunction, Trigonometric.Predicate) \by { OscillationSmooth.imaginarySmooth });
+\definition phase[z: A13.JointPoint]: Complex.Complex :=
+  Kernel.value (Blocks.right z) (Coordinates.negPoint (Coordinates.subPoint x (Blocks.left z)));
+\definition coefficient[z: A13.JointPoint]: Complex.Complex := Complex.make (u z) (v z);
+\definition realTest: JointTests.Test :=
+  TestOps.add (Compact.multiply u cosine) (TestOps.scale (Real.neg Real.one) (Compact.multiply v sine));
+\definition imaginaryTest: JointTests.Test :=
+  TestOps.add (Compact.multiply u sine) (Compact.multiply v cosine);
+\definition pointwise[z: A13.JointPoint]:
+  Complex.make (realTest z) (imaginaryTest z) = C.mul (coefficient z) (phase z) :=
+  ComplexLaws.ext _ _
+    (congr!{Real.Real Real.Real} (Real.add (Real.mul (u z) (cosine (JointWhole.point z)))) _ _
+      (Derivative.negativeScale (Real.mul (v z) (sine (JointWhole.point z)))))
+    (\refl(imaginaryTest z));
+\definition phaseAt[y,xi: A13.Point]:
+  phase (Blocks.join y xi) = Kernel.value xi (Coordinates.negPoint (Coordinates.subPoint x y)) :=
+  congr!{A13.Point A13.Point Complex.Complex}
+    (\fun (b,a: A13.Point) => Kernel.value b (Coordinates.negPoint (Coordinates.subPoint x a)))
+    _ _ _ _ (Blocks.rightJoin y xi) (Blocks.leftJoin y xi);
+\import topology.Topology[Carrier := A13.JointPoint] \as JointSets;
+\import functional_analysis.Support[A := A13.JointPoint] \as Support;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Topology[] \as Ambient;
+\definition zeroOff[K: \Pow A13.JointPoint][insideU: JointSets.Subset (JointBumps.support u) K]
+  [insideV: JointSets.Subset (JointBumps.support v) K][z: A13.JointPoint][outside: std.Logic[].Proposition[].Not (JointSets.Member K z)]:
+  Complex.make (realTest z) (imaginaryTest z) = C.zero :=
+  trans!{Complex.Complex} _ _ _ (pointwise z)
+    (trans!{Complex.Complex} _ _ _
+      (congr!{Complex.Complex Complex.Complex} (\fun (w: Complex.Complex) => C.mul w (phase z)) _ _
+        (ComplexLaws.ext _ _
+          (Support.zeroOutsideSupport Ambient.topology u z (\fun (member: _) => outside (insideU z member)))
+          (Support.zeroOutsideSupport Ambient.topology v z (\fun (member: _) => outside (insideV z member)))))
+      (ComplexLaws.mulZeroLeft (phase z)));
+\definition realSupport[K: \Pow A13.JointPoint][closed: JointSets.IsClosedIn Ambient.topology K]
+  [insideU: JointSets.Subset (JointBumps.support u) K][insideV: JointSets.Subset (JointBumps.support v) K]:
+  JointSets.Subset (JointBumps.support realTest) K :=
+  Support.supportWithinClosed Ambient.topology realTest K closed
+    (\fun (z: A13.JointPoint)(off: _) => congr!{Complex.Complex Real.Real} Complex.re _ _ (zeroOff K insideU insideV z off));
+\definition imaginarySupport[K: \Pow A13.JointPoint][closed: JointSets.IsClosedIn Ambient.topology K]
+  [insideU: JointSets.Subset (JointBumps.support u) K][insideV: JointSets.Subset (JointBumps.support v) K]:
+  JointSets.Subset (JointBumps.support imaginaryTest) K :=
+  Support.supportWithinClosed Ambient.topology imaginaryTest K closed
+    (\fun (z: A13.JointPoint)(off: _) => congr!{Complex.Complex Real.Real} Complex.im _ _ (zeroOff K insideU insideV z off));
