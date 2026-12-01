@@ -1,0 +1,128 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import \root.CornerChart[n := dimension].On[C := C, U := Open.whole].Supported[] \as Bulk;
+\import lp_spaces.Euclidean[n := dimension] \as Compact;
+\import Compact.SmoothOperations[].Partial[f := h, i := pivot] \as Derivative;
+\import change_of_variables.Euclidean[n := dimension].Compact[] \as Change;
+\import change_of_variables.Euclidean[n := dimension].TopCoordinates[U := Open.whole] \as Coordinates;
+\import smooth_partitions.Euclidean[n := dimension] \as Smooth;
+\import functional_analysis.Support[A := Ambient.Point] \as Support;
+\import transversality.CornerScalars[n := dimension].Quadrant[C := C] \as Quadrant;
+\import Open.Whole[] \as Whole;
+\import Open.Smooth[].Derivative[] \as Partials;
+\definition derivative: Open.Smooth[].SmoothFunction Open.whole := Partials.derivative Open.whole (Change.function h) pivot;
+\definition topForm: euclidean_forms.Euclidean[n := dimension].On[U := Open.whole].Form dimension := Coordinates.form derivative;
+\definition carrier: \Pow Ambient.Point := AmbientSets.Intersection (Smooth.support h) (Model.quadrant C);
+\definition carrierClosed: AmbientSets.IsClosedIn AmbientTopology.topology carrier :=
+  AmbientSets.Finite[].intersectionClosed AmbientTopology.topology (Smooth.support h) (Model.quadrant C)
+    (Support.supportClosed AmbientTopology.topology h) Quadrant.closed;
+\definition carrierCompact: AmbientSets.IsCompactIn AmbientTopology.topology carrier :=
+  AmbientSets.Compactness[].closedSubset AmbientTopology.topology (Smooth.support h) carrier
+    (Compact.smoothCompactLaws h).compact carrierClosed (\fun (p: Ambient.Point)(inside: AmbientSets.Member carrier p) => inside.left);
+\definition contained[p: Ambient.Point][member: AmbientSets.Member carrier p]: AmbientSets.Member Bulk.patch p :=
+  Logic.And[_, _]::# (\refl(p)) member.right;
+\definition topCoefficient[x: Open.Carrier Open.whole]: Coordinates.coefficient topForm x = derivative x :=
+  congr!{{Open.Smooth[].SmoothFunction Open.whole} Real.Real} (\fun (f: Open.Smooth[].SmoothFunction Open.whole) => f x)
+    _ _ (Coordinates.coefficientForm derivative);
+\definition vanishes[p: Bulk.Point][outside: Logic.Not (AmbientSets.Member carrier p)]: Bulk.coefficient topForm p = Real.zero :=
+  trans!{Real.Real} _ _ _ (topCoefficient (Bulk.coordinate p))
+    (Derivative.outside p (\fun (member: AmbientSets.Member (Smooth.support h) p) =>
+      outside (Logic.And[_, _]::# member (\bysub(Ambient.Point, Bulk.patch, p)).right)));
+\definition support: Bulk.Support[topForm] := Bulk.Support[topForm] {
+  points := carrier, compact := carrierCompact, within := contained, vanishes := vanishes,
+};
+\import Bulk.From[omega := topForm, support := support] \as BulkIntegral;
+\import \root.CornerChart[n := dimension].On[C := C, U := Open.whole]
+  .Within[K := carrier, compact := carrierCompact,
+    included := (\fun (p: Ambient.Point)(_: AmbientSets.Member carrier p) => \refl(p)),
+    nonnegative := (\fun (p: Ambient.Point)(inside: AmbientSets.Member carrier p) => inside.right)] \as Area;
+\import \root.Region[n := dimension].On[K := carrier, compact := carrierCompact]
+  .Of[f := Area.coefficient topForm] \as RegionIntegral;
+\import Product.Of[f := RegionIntegral.borelRepresentative] \as Transfer;
+\definition integrand[x: Base.Point][t: Real.Real]: Real.Real := RegionIntegral.representative (join x t);
+\definition bulk: Real.Real := BulkIntegral.integral;
+\definition integralTransport: bulk = PairIntegral.integral Transfer.product :=
+  trans!{Real.Real} _ _ _ BulkIntegral.recovers Transfer.law;
+\import topology.Maps[A := Ambient.Point, B := Base.Point] \as Project;
+\import topological_algebra.Coordinates[K := Real.Real, I := Fin.Fin n].Universal[A := Ambient.Point] \as ProjectTopology;
+\definition projection[p: Ambient.Point][i: Fin.Fin n]: Real.Real := p (Fin.succ n i);
+\definition projectionContinuous: topology.Continuity[A := Ambient.Point, B := Base.Point].Continuous AmbientTopology.topology BaseTopology.topology projection :=
+  \fun (W: \Pow Base.Point)(open: BaseSets.IsOpenIn BaseTopology.topology W) =>
+    ProjectTopology.continuous AmbientTopology.topology RealLine.topology projection
+      (\fun (i: Fin.Fin n) => AmbientTopology.coordinateContinuous (Fin.succ n i)) W (BaseTopology.metricOpen W open);
+\definition projectionJoin[x: Base.Point][t: Real.Real]: projection (join x t) = x :=
+  \axiom:funext(projection (join x t), x, Tuples.atSuccessor n t x);
+\definition baseCarrier: \Pow Base.Point := Project.Image projection carrier;
+\definition baseCompact: BaseSets.IsCompactIn BaseTopology.topology baseCarrier :=
+  topology.Compactness[A := Ambient.Point, B := Base.Point].continuousImage
+    AmbientTopology.topology BaseTopology.topology projection projectionContinuous carrier carrierCompact;
+\import \root.Region[n := n].On[K := baseCarrier, compact := baseCompact] \as BaseRegion;
+\definition baseNonnegative[x: BaseRegion.Carrier][i: Fin.Fin n][inC: \In[Fin.Fin dimension] C (Fin.succ n i)]: R.Le Real.zero (x i) :=
+  Project.imageElim projection carrier x (R.Le Real.zero (x i))
+    (\fun (p: Ambient.Point)(inside: AmbientSets.Member carrier p)(same: projection p = x) =>
+      R.leReplaceRight _ _ _ (congr!{Base.Point Real.Real} (\fun (q: Base.Point) => q i) _ _ same)
+        (inside.right (Fin.succ n i) inC))
+    (\bysub(Base.Point, baseCarrier, x));
+\definition jointAt[x: Base.Point][t: Product.AxisPoint]:
+    Transfer.product (Pair.pair Base.Point Product.AxisPoint x t) = integrand x (Line.scalar t) := Transfer.at x t;
+\definition integrandOutside[x: Base.Point][t: Real.Real][absent: Logic.Not (BaseSets.Member baseCarrier x)]: integrand x t = Real.zero :=
+  RegionIntegral.outside (join x t)
+    (\fun (inside: AmbientSets.Member carrier (join x t)) => absent
+      (\idelim projection (join x t) = x \with y: Base.Point => BaseSets.Member baseCarrier y \by {
+        base: Project.imageMember projection carrier (join x t) inside, equality: projectionJoin x t
+      }));
+\definition coefficientAt[x: Base.Point][t: Real.Real][inside: Model.Nonnegative C (join x t)]: integrand x t = derivative (Whole.point (join x t)) :=
+  Logic.orElim (AmbientSets.Member (Smooth.support h) (join x t)) (Logic.Not (AmbientSets.Member (Smooth.support h) (join x t)))
+    (integrand x t = derivative (Whole.point (join x t))) (Classical.excludedMiddle (AmbientSets.Member (Smooth.support h) (join x t)))
+    (\fun (supportMember: AmbientSets.Member (Smooth.support h) (join x t)) =>
+      \block {
+        \let p: Area.Point := \into[Ambient.Point](join x t, carrier) \by { Logic.And[_, _]::# supportMember inside } \then
+        \return trans!{Real.Real} _ _ _ (RegionIntegral.inside p) (topCoefficient (Area.coordinate p))
+      })
+    (\fun (outside: Logic.Not (AmbientSets.Member (Smooth.support h) (join x t))) =>
+      trans!{Real.Real} _ _ _ (RegionIntegral.outside (join x t) (\fun (member: AmbientSets.Member carrier (join x t)) => outside member.left))
+        (sym!{Real.Real} _ _ (Derivative.outside (join x t) outside)));
+\import metric_spaces.RealFunctions[A := BaseRegion.Carrier] \as Functions;
+\import topology.Continuity[A := BaseRegion.Carrier, B := Base.Point].Corestriction[S := baseCarrier] \as BaseInclusion;
+\import topological_algebra.Coordinates[K := Real.Real, I := Fin.Fin dimension].Universal[A := BaseRegion.Carrier] \as JoinTopology;
+\definition normal[x: Base.Point][t: Real.Real]: join x t pivot = t := Tuples.atZero n t x;
+\definition tangential[x: Base.Point][t: Real.Real][i: Fin.Fin n]: join x t (Fin.succ n i) = x i := Tuples.atSuccessor n t x i;
+\definition tangentContinuous[i: Fin.Fin n]:
+    Functions.Continuous BaseRegion.topology (\fun (x: BaseRegion.Carrier) => x i) :=
+  topology.Composition[A := BaseRegion.Carrier, B := Base.Point, C := Real.Real].composeContinuous
+    BaseRegion.topology BaseTopology.topology RealLine.topology (\fun (x: BaseRegion.Carrier) => x) (\fun (q: Base.Point) => q i)
+    (BaseInclusion.inclusionContinuous BaseTopology.topology) (BaseTopology.coordinateContinuous i);
+\definition coordinateContinuous[t: Real.Real][i: Fin.Fin dimension]:
+    Functions.Continuous BaseRegion.topology (\fun (x: BaseRegion.Carrier) => join x t i) :=
+  Fin.cases n (\fun (j: Fin.Fin dimension) => Functions.Continuous BaseRegion.topology (\fun (x: BaseRegion.Carrier) => join x t j))
+    (\idelim (\fun (_: BaseRegion.Carrier) => t) = (\fun (x: BaseRegion.Carrier) => join x t pivot)
+      \with f: (BaseRegion.Carrier -> Real.Real) => Functions.Continuous BaseRegion.topology f \by {
+        base: Functions.constantContinuous BaseRegion.topology t,
+        equality: \axiom:funext((\fun (_: BaseRegion.Carrier) => t), (\fun (x: BaseRegion.Carrier) => join x t pivot),
+          \fun (x: BaseRegion.Carrier) => sym!{Real.Real} _ _ (normal x t))
+      })
+    (\fun (j: Fin.Fin n) =>
+      \idelim (\fun (x: BaseRegion.Carrier) => x j) = (\fun (x: BaseRegion.Carrier) => join x t (Fin.succ n j))
+        \with f: (BaseRegion.Carrier -> Real.Real) => Functions.Continuous BaseRegion.topology f \by {
+          base: tangentContinuous j,
+          equality: \axiom:funext((\fun (x: BaseRegion.Carrier) => x j), (\fun (x: BaseRegion.Carrier) => join x t (Fin.succ n j)),
+            \fun (x: BaseRegion.Carrier) => sym!{Real.Real} _ _ (tangential x t j))
+        }) i;
+\definition sliceContinuous[t: Real.Real]:
+    topology.Continuity[A := BaseRegion.Carrier, B := Ambient.Point].Continuous BaseRegion.topology AmbientTopology.topology
+      (\fun (x: BaseRegion.Carrier) => join x t) :=
+  \fun (V: \Pow Ambient.Point)(opened: AmbientSets.IsOpenIn AmbientTopology.topology V) =>
+    JoinTopology.continuous BaseRegion.topology RealLine.topology (\fun (x: BaseRegion.Carrier) => join x t)
+      (coordinateContinuous t) V (AmbientTopology.metricOpen V opened);
+\import Compact.Compact[p := lp_spaces.Powers[].one] \as CompactFunctions;
+\definition hContinuous: topology.Continuity[A := Ambient.Point, B := Real.Real].Continuous AmbientTopology.topology RealLine.topology h :=
+  CompactFunctions.smoothContinuous h (Compact.smoothCompactLaws h).smooth;
+\definition endpoint[t: Real.Real]: BaseRegion.Coefficient :=
+  BaseRegion.coefficient (\fun (x: BaseRegion.Carrier) => h (join x t))
+    (topology.Composition[A := BaseRegion.Carrier, B := Ambient.Point, C := Real.Real].composeContinuous
+      BaseRegion.topology AmbientTopology.topology RealLine.topology
+      (\fun (x: BaseRegion.Carrier) => join x t) h (sliceContinuous t) hContinuous);
+\definition traceIntegral: Real.Real := BaseRegion.Of[f := endpoint Real.zero].integral;
+\module With(interval: Intervals.Interval,
+  permitted: \forall (t: Real.Real) -> R.Le interval.left t -> R.Le t interval.right -> \In[Fin.Fin dimension] C pivot -> R.Le Real.zero t,
+  captures: \forall (p: Ambient.Point) -> AmbientSets.Member carrier p -> Logic.And[R.Le interval.left (p pivot), R.Le (p pivot) interval.right]);
+\module Bounded;

@@ -32,6 +32,12 @@ and proves uniqueness of the coefficients in their respective degrees.
 between finite CW bases using the C05 pullback comparison of the real
 projective bases and their tautological powers.
 
+For a bundle presented by a constant real projector of positive rank,
+`Real.Trivial` identifies its degree-zero class with the unit and proves
+that all positive-degree classes vanish. The constant projector family
+is pulled back from the one-point finite CW complex, whose mod-two
+cohomology vanishes in positive degrees.
+
 ## Real lines and flag summands
 
 For a real line classified by a rank-one projector, `Line.Classified`

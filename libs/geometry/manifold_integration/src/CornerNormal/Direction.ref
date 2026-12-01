@@ -1,0 +1,134 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import \root.Simplex[n := n].Faces[].CoordinateOrder[] \as Order;
+\import Fin.Permutations[n := dimension] \as Permutations;
+\definition order: Order.Data n i := Order.orientation n i;
+\definition orderLaw: Order.Laws[n, i, order] := Order.laws n i order;
+\definition permutationData: Permutations.Data := Permutations.Data { forward := order.backward, backward := order.forward };
+\definition permutation: Permutations.Permutation :=
+  \into[Permutations.Data](permutationData, Permutations.Permutation) \by {
+    Permutations.Laws[permutationData] { leftInverse := (Permutations.laws order).rightInverse,
+      rightInverse := (Permutations.laws order).leftInverse }
+  };
+\import change_of_variables.Linear[n := dimension].Permutation[p := permutation] \as CoordinateChange;
+\import CoordinateChange.Smooth[].Compact[f := h] \as Pullback;
+\import change_of_variables.Euclidean[n := dimension].Compact[] \as Change;
+\import \root.Permute[n := dimension, p := permutation].Smooth[f := Change.function h] \as Pulled;
+\import Open.Whole[] \as Whole;
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Derivative[] \as Partial;
+\definition constraints: Model.Constraints := { j: Fin.Fin dimension \where \In[Fin.Fin dimension] C (permutation.backward j) };
+\definition normalIn: \In[Fin.Fin dimension] C i -> \In[Fin.Fin dimension] constraints pivot :=
+  \fun (inside: \In[Fin.Fin dimension] C i) =>
+    \idelim i = permutation.backward pivot \with j: Fin.Fin dimension => \In[Fin.Fin dimension] C j \by {
+      base: inside, equality: sym!{{Fin.Fin dimension}} _ _ orderLaw.normal
+    };
+\definition normalOut: Logic.Not (\In[Fin.Fin dimension] C i) -> Logic.Not (\In[Fin.Fin dimension] constraints pivot) :=
+  \fun (outside: Logic.Not (\In[Fin.Fin dimension] C i))(inside: \In[Fin.Fin dimension] constraints pivot) =>
+    outside (\idelim permutation.backward pivot = i \with j: Fin.Fin dimension => \In[Fin.Fin dimension] C j \by {
+      base: inside, equality: orderLaw.normal
+    });
+\definition region[x: Ambient.Point]:
+    Logic.PropEquiv[Model.Nonnegative constraints x, Model.Nonnegative C (CoordinateChange.point x)] :=
+  Logic.PropEquiv[_, _] {
+    ltr := \fun (here: Model.Nonnegative constraints x)(j: Fin.Fin dimension)(selected: \In[Fin.Fin dimension] C j) =>
+      here (permutation.forward j)
+        (\idelim j = permutation.backward (permutation.forward j) \with k: Fin.Fin dimension => \In[Fin.Fin dimension] C k \by {
+          base: selected, equality: sym!{{Fin.Fin dimension}} _ _ ((Permutations.laws permutation).leftInverse j)
+        }),
+    rtl := \fun (there: Model.Nonnegative C (CoordinateChange.point x))(j: Fin.Fin dimension)(selected: \In[Fin.Fin dimension] constraints j) =>
+      R.leReplaceRight _ _ _
+        (congr!{{Fin.Fin dimension} Real.Real} x _ _ ((Permutations.laws permutation).rightInverse j))
+        (there (permutation.backward j) selected),
+  };
+\definition derivative[x: Ambient.Point]:
+    Change.partial Pullback.value pivot x = Change.partial h i (CoordinateChange.point x) :=
+  \block {
+    \let functions: Change.function Pullback.value = Pulled.function :=
+      \axiom:funext(Change.function Pullback.value, Pulled.function,
+        \fun (y: Open.Carrier Open.whole) => Pullback.at y) \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Partial.partial Open.whole Pulled.function pivot (Whole.point x)} "by" {
+        congr!{{Smooth.SmoothFunction Open.whole} Real.Real}
+          (\fun (f: Smooth.SmoothFunction Open.whole) => Partial.partial Open.whole f pivot (Whole.point x)) _ _ functions }
+      "=" {Change.partial h (permutation.backward pivot) (CoordinateChange.point x)} "by" {
+        Pulled.At[x := Whole.point x].derivative pivot }
+      "=" _ "by" {
+        congr!{{Fin.Fin dimension} Real.Real} (\fun (j: Fin.Fin dimension) => Change.partial h j (CoordinateChange.point x)) _ _ orderLaw.normal }
+    }
+  };
+\import \parent.Quadrant[C := C, f := Change.partial h i] \as Original;
+\import \parent.Quadrant[C := constraints, f := Change.partial Pullback.value pivot] \as Transformed;
+\import \parent.On[C := constraints, h := Pullback.value] \as FTC;
+\import Ambient.MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Ambient.Point].Integral[mu := Lebesgue.measure] \as Values;
+\import product_integration.MeasureMap[A := Ambient.Point, B := Ambient.Point, source := Lebesgue.measure, target := Lebesgue.measure]
+  .On[map := CoordinateChange.Integration[].map].RealFunction[f := Original.representative] \as Transport;
+\import lp_spaces.On[A := Ambient.Point, mu := Lebesgue.measure].One[].Norm[] \as IntegralEquality;
+\definition agrees[x: Ambient.Point]: Transformed.representative x = Transport.representative x :=
+  Logic.orElim (Model.Nonnegative constraints x) (Logic.Not (Model.Nonnegative constraints x))
+    (Transformed.representative x = Transport.representative x) (Classical.excludedMiddle (Model.Nonnegative constraints x))
+    (\fun (here: Model.Nonnegative constraints x) => eq_reason_in!{Real.Real _
+      "=" _ "by" { Transformed.inside x here }
+      "=" _ "by" { derivative x }
+      "=" _ "by" { sym!{Real.Real} _ _ (Original.inside (CoordinateChange.point x) ((region x).ltr here)) }
+    })
+    (\fun (outside: Logic.Not (Model.Nonnegative constraints x)) => trans!{Real.Real} _ _ _ (Transformed.outside x outside)
+      (sym!{Real.Real} _ _ (Original.outside (CoordinateChange.point x)
+        (\fun (member: Model.Nonnegative C (CoordinateChange.point x)) => outside ((region x).rtl member)))));
+\definition unchanged: Transformed.integral = Original.integral :=
+  trans!{Real.Real} _ _ _
+    (IntegralEquality.integralPointwise Transformed.representative Transport.representative agrees) Transport.integral;
+\definition rotated: FTC.bulk = Original.integral :=
+  trans!{Real.Real} _ _ _ (\refl(Transformed.integral)) unchanged;
+\import FTC.Bounded[] \as Bounds;
+\definition integral: Real.Real := Original.integral;
+\definition traceIntegral: Real.Real := FTC.traceIntegral;
+\definition freeLaw[free: Logic.Not (\In[Fin.Fin dimension] C i)]: integral = Real.zero :=
+  \block {
+    \takefrom r: Bounds.Radius \by Bounds.existsRadius \then
+    \return trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ rotated)
+      (Bounds.At[r := r].Free[normalFree := normalOut free].law)
+  };
+\definition boundaryLaw[constraint: \In[Fin.Fin dimension] C i]: integral = Real.neg traceIntegral :=
+  \block {
+    \takefrom r: Bounds.Radius \by Bounds.existsRadius \then
+    \return trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ rotated)
+      (Bounds.At[r := r].Boundary[normalBound := normalIn constraint].law)
+  };
+\definition faceCarrier: \Pow Base.Point := FTC.baseCarrier;
+\definition faceCompact: BaseSets.IsCompactIn BaseTopology.topology faceCarrier := FTC.baseCompact;
+\import \root.Region[n := n].On[K := faceCarrier, compact := faceCompact] \as FaceArea;
+\definition trace: FaceArea.Coefficient := FTC.endpoint Real.zero;
+\definition traceValue[x: FaceArea.Carrier]: trace x = h (CoordinateChange.point (join x Real.zero)) :=
+  Pullback.at (join x Real.zero);
+\import algebraic_topology.Simplex[] \as Barycentric;
+\import Fin.Skipping[] \as Skipping;
+\import Barycentric.Deletion[] \as Deletion;
+\import Deletion.Positive[n := n] \as Tangential;
+\definition regionPoint[x: Base.Point]: Ambient.Point := CoordinateChange.point (join x Real.zero);
+\definition selected[x: Base.Point][j: Fin.Fin dimension]: regionPoint x (order.forward j) = join x Real.zero j :=
+  congr!{{Fin.Fin dimension} Real.Real} (join x Real.zero) _ _ ((Permutations.laws order).leftInverse j);
+\definition hasZero[x: Base.Point]: regionPoint x i = Real.zero :=
+  eq_reason_in!{Real.Real _
+    "=" {regionPoint x (order.forward pivot)} "by" {
+      congr!{{Fin.Fin dimension} Real.Real} (regionPoint x) _ _ (sym!{{Fin.Fin dimension}} _ _ orderLaw.normal) }
+    "=" {join x Real.zero pivot} "by" { selected x pivot }
+    "=" _ "by" { Tuples.atZero n Real.zero x }
+  };
+\definition omitted[x: Base.Point]: Deletion.apply n i (regionPoint x) = x :=
+  eq_reason_in!{Base.Point _
+    "=" {(\fun (j: Fin.Fin n) => regionPoint x (Skipping.apply n i j))} "by" {
+      sym!{Base.Point} _ _ (Tangential.equation i (regionPoint x)) }
+    "=" _ "by" {
+      \axiom:funext((\fun (j: Fin.Fin n) => regionPoint x (Skipping.apply n i j)), x,
+        \fun (j: Fin.Fin n) => eq_reason_in!{Real.Real _
+          "=" {regionPoint x (order.forward (Fin.succ n j))} "by" {
+            congr!{{Fin.Fin dimension} Real.Real} (regionPoint x) _ _ (sym!{{Fin.Fin dimension}} _ _ (orderLaw.tangent j)) }
+          "=" {join x Real.zero (Fin.succ n j)} "by" { selected x (Fin.succ n j) }
+          "=" _ "by" { Tuples.atSuccessor n Real.zero x j }
+        }) }
+  };
+\definition affineFace[x: Base.Point]: Barycentric.insertZero n i x = regionPoint x :=
+  trans!{Ambient.Point} _ _ _
+    (congr!{Base.Point Ambient.Point} (Barycentric.insertZero n i) _ _ (sym!{Base.Point} _ _ (omitted x)))
+    (Deletion.recover n i (regionPoint x) (hasZero x));
