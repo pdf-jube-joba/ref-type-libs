@@ -162,4 +162,16 @@ A native finite-rank A13 matrix symbol can be separated into scalar entries and 
 
 A positive smooth density coefficient $\rho$ and positive smooth scalar metric coefficient $h$ give the combined chart weight $w=\rho h$. Its reciprocal is smooth. The compact scalar amplitude adjoint for the Lebesgue pairing can be conjugated by these two smooth multipliers. For a compact input test on the cutoff plateau, the resulting symbol acts by $M_{w^{-1}}\operatorname{Op}(a)^* M_w$ and satisfies the adjoint identity for the weighted pairing. The two weighted products have actual integrable representatives from the unweighted pairing on the weighted test. The symbol has an all-orders expansion with certified mixed remainder estimates. On the output plateau its leading term agrees with the Lebesgue adjoint symbol modulo one lower order, since $w^{-1}w=1$.
 
+For a smooth map $\Phi$ on a Euclidean chart and a ball contained in its domain, the averaged Jacobian on pairs in the ball is
+$$
+M(x,y)=\int_0^1 D\Phi(y+t(x-y))\,dt.
+$$
+All its entries are smooth in both endpoints. The fundamental theorem of calculus gives $\Phi(x)-\Phi(y)=M(x,y)(x-y)$. Transposition gives the exact Fourier phase identity under $\xi=M(x,y)^{\mathsf T}\eta$. At diagonal points $M(x,x)=D\Phi(x)$.
+
+For a diffeomorphism, the open set where $M$ is invertible contains the whole diagonal of this window. On this open set the inverse matrix is smooth by the cofactor formula, and its determinant magnitude is smooth by the positive square-root formula. The smooth Jacobian factor $|\det M(x,y)|/|\det D\Phi(y)|$ is one on the diagonal. These are the phase and density ingredients for the change of variables in the localized two-point integral. The transported mixed seminorm estimates and the comparison of frequency-cutoff limits are still needed for operator covariance.
+
+If the common compact spatial support of a two-point amplitude avoids the diagonal, its spatial section jets vanish at the diagonal. The actual Fourier-inverted Taylor coefficients of its left symbol all vanish. The left symbol equals its certified remainder at every truncation, which makes the symbol smoothing with all mixed seminorm estimates.
+
+For two compact reductions whose amplitude difference is represented on a compact set away from the diagonal, Fourier linearity and linearity of the absolutely convergent reduction integral identify the symbol difference with that smoothing symbol. Its ordinary quantizer equals the difference of the actual left quantizers on complex compact tests. This gives the smoothing correction for a change of localization when the two cutoffs produce such an off-diagonal compact difference.
+
 The general local chart constructions and comparison under changes of localization remain open. These include the nonpolynomial coordinate law, density and metric adjoints in general bundle rank, general principal-symbol invariance and gluing, and the matrix commutator with commuting leading symbols.
