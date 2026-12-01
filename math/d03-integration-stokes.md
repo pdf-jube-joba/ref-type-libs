@@ -212,7 +212,9 @@ Smooth cutoffs in each constrained coordinate vanish near its zero hyperplane an
 
 An orientation-preserving smooth ambient diffeomorphism whose forward and inverse maps both preserve the given quadrant patches preserves these integrals. The tangent-cone isomorphism carries the strict interior to the strict interior. Compact smooth change of variables applies to each interior approximation in the target and its Jacobian-weighted pullback. The pulled-back representatives vanish off the source patch and are bounded by the absolute value of the original source coefficient. Both sequences converge to the respective quadrant coefficients, with the positive signed Jacobian giving the pulled-back form coefficient.
 
-Global integration on corner atlases still needs localization to smooth ambient transitions and gluing over partitions. Stokes on manifolds with corners also needs the local signed face formula and a boundary construction that counts the incident faces at corners.
+For actual corner atlas charts, use the native smooth manifold of interior points. The transition between the interior chart images is an ordinary smooth diffeomorphism. A compact support inside the base overlap lies in the domain of this transition wherever its coordinates are strict. Each approximating function has compact support in the strict interior, so its support is contained in the open transition domain. Applying smooth change of variables there and passing to the limit identifies the regional integrals. The points left off the domain contribute zero almost everywhere by compact support and nullity of the coordinate hyperplanes.
+
+If two ambient top forms represent the same interior manifold form in their charts, the actual pullback law gives the signed-Jacobian coefficient identity on the overlap. An orientation-preserving transition then gives equality of the two local integrals for forms supported in the base overlap. Global integration on a corner atlas still needs the partition-of-unity assembly.
 
 ## Stokes on an Ambient Quadrant
 
