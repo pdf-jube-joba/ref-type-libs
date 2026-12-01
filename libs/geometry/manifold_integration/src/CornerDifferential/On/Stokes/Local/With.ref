@@ -1,0 +1,82 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import Euclidean.Restriction[U := c.image, V := Open.whole] \as Restrict;
+\import Patch.At[k := n] \as At;
+\import Restrict.Differential[k := n] \as RestrictD;
+\import Full.ExteriorDerivative[k := n] \as FullD;
+\import Patch.ExteriorDerivative[k := n] \as PatchD;
+\import \root.CornerNormal[n := n].Patch[C := c.constraints, U := c.image] \as Normal;
+\definition inclusion: Open.Included c.image Open.whole := \fun (x: Model.Point)(_: _) => \refl(x);
+\definition local: Patch.Form n := Restrict.apply n inclusion data.value;
+\definition vanishesHere[a: Model.Carrier c.constraints c.image][outside: Logic.Not (CoordinateSets.Member data.carrier a)]:
+    local a = At.zero a := data.vanishes a outside;
+\import Normal.From[omega := local, K := data.carrier, compact := data.compact, included := data.within, vanishes := vanishesHere] \as Problem;
+\definition derivativeAgrees[a: Model.Carrier c.constraints c.image]: FullD.apply data.value (Whole.point a) = PatchD.apply local a :=
+  congr!{{Patch.Form dimension} {Alternating.Form dimension}}
+    (\fun (eta: Patch.Form dimension) => eta a) _ _ (sym!{{Patch.Form dimension}} _ _ (RestrictD.law inclusion data.value));
+\definition compactExtension: Fields.Localize[omega := local, K := data.carrier, compact := data.compact, included := data.within,
+    vanishes := vanishesHere].Data :=
+  Fields.Localize[omega := local, K := data.carrier, compact := data.compact, included := data.within, vanishes := vanishesHere].Data {
+    value := data.value, carrier := data.carrier, compact := data.compact, within := data.within,
+    agrees := \fun (a: Model.Carrier c.constraints c.image) => \refl(local a),
+    derivativeAgrees := derivativeAgrees, vanishes := data.vanishes,
+  };
+\import Problem.With[data := compactExtension] \as Stokes;
+\definition germ: Assembly.LocalForm[(form.values c).value] := Assembly.LocalForm[(form.values c).value] {
+  domain := c.image, included := \fun (x: Model.Point)(member: CoordinateSets.Member c.image.points x) => member,
+  value := local, agrees := data.agrees,
+};
+\definition derivativeLaw[a: Model.Carrier c.constraints c.image]:
+    (Differential.top.charts c).value a = PatchD.apply local a Volume.basisArguments :=
+  congr!{{Alternating.Form dimension} Real.Real}
+    (\fun (eta: Alternating.Form dimension) => eta Volume.basisArguments)
+    _ _ (Derivative.At[a := a].matches germ (\bysub(Model.Point, c.image.points, a)));
+\import euclidean_measure.Euclidean[n := dimension].MeasureConstruction[] \as Measure;
+\import functional_analysis.Measure[A := Model.Point].Integral[mu := Measure.measure] \as Values;
+\import Values.Scaling[] \as Scale;
+\import lp_spaces.On[A := Model.Point, mu := Measure.measure].One[].Norm[] \as Norm;
+\definition sign: Real.Real := upperOrientation.sign c;
+\definition scaled: Values.Representatives := Scale.scalarRepresentative sign Stokes.bulkRepresentative;
+\definition onPatch[point: Supported.Point]: Integral.representative point = scaled point :=
+  \block {
+    \let a: Model.Carrier c.constraints c.image := Coordinates.fromSupported point \then
+    \let weight: Real.Real := (Differential.top.charts c).value a \then
+    \let differential: Real.Real := PatchD.apply local a Volume.basisArguments \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Real.mul sign weight} "by" { Integral.onPatch point }
+      "=" {Real.mul sign differential} "by" {
+        congr!{Real.Real Real.Real} (Real.mul sign) weight differential (derivativeLaw a) }
+      "=" _ "by" {
+        congr!{Real.Real Real.Real} (Real.mul sign) differential (Stokes.bulkRepresentative point)
+          (sym!{Real.Real} _ _ (Stokes.bulkInside point)) }
+    }
+  };
+\definition offPatch[x: Model.Point][away: Logic.Not (CoordinateSets.Member Supported.patch x)]:
+    Integral.representative x = scaled x :=
+  trans!{Real.Real} (Integral.representative x) Real.zero (scaled x) (Integral.offPatch x away)
+    (sym!{Real.Real} (scaled x) Real.zero
+      (trans!{Real.Real} (scaled x) (Real.mul sign Real.zero) Real.zero
+        (congr!{Real.Real Real.Real} (Real.mul sign) (Stokes.bulkRepresentative x) Real.zero (Stokes.bulkOutside x away))
+        (Laws.fieldMulZeroRight sign)));
+\definition comparison[x: Model.Point]: Integral.representative x = scaled x :=
+  Logic.orElim (CoordinateSets.Member Supported.patch x) (Logic.Not (CoordinateSets.Member Supported.patch x))
+    (Integral.representative x = scaled x) (Classical.excludedMiddle (CoordinateSets.Member Supported.patch x))
+    (\fun (here: CoordinateSets.Member Supported.patch x) => onPatch (\into[Model.Point](x, Supported.patch) \by { here }))
+    (offPatch x);
+\definition bulk: Real.Real := Integral.canonical;
+\definition boundary: Real.Real := Stokes.boundary;
+\definition faceIntegral[i: \Cast[Fin.Fin dimension] c.constraints]: Real.Real := Stokes.faceIntegral i;
+\definition signedStokes: bulk = Real.mul sign boundary :=
+  eq_reason_in!{Real.Real _
+    "=" {Integral.integral} "by" { Integral.law }
+    "=" {Values.integral (Scale.scalarRepresentative sign Stokes.bulkRepresentative)} "by" {
+      Norm.integralPointwise Integral.representative (Scale.scalarRepresentative sign Stokes.bulkRepresentative) comparison }
+    "=" {Real.mul sign Stokes.bulk} "by" { Scale.integralScalar sign Stokes.bulkRepresentative }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul sign) _ _ Stokes.stokes }
+  };
+\module Facet(i: \Cast[Fin.Fin dimension] c.constraints);
+\import std.Set[].Extension[A := Fin.Fin dimension, B := Real.Real, domain := c.constraints] \as Faces;
+\definition faceValue[j: Fin.Fin dimension]: Real.Real := Faces.extend faceIntegral Real.zero j;
+\definition facePresent[j: \Cast[Fin.Fin dimension] c.constraints]: faceValue j = faceIntegral j :=
+  Faces.inside faceIntegral Real.zero j;
+\definition faceAbsent[j: Fin.Fin dimension][absent: Logic.Not (\In[Fin.Fin dimension] c.constraints j)]: faceValue j = Real.zero :=
+  Faces.outside faceIntegral Real.zero j absent;
