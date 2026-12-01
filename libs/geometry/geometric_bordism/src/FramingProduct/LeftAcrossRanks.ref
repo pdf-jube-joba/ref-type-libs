@@ -1,0 +1,47 @@
+\import std.Data[].Nat[] \as N;
+\import N.Basic[].Def[] \as Nat;
+\import N.Basic[].Prop[] \as Order;
+\import \root.StableFramed[n := n] \as Source;
+\import \root.StableFramed[n := degree] \as Target;
+\import Source.Ranks[] \as Ranks;
+\import Equality.Transport[A := N.Nat^] \as Transport;
+\module At(i: N.Nat^) {
+  \import \root.FramingProduct[n := n,m := m,k := i,l := l].WithRight[b := b] \as Stage;
+  \import \root.FramingProduct[n := n,m := m,k := i,l := l].LeftStableMap[b := b] \as Stability;
+  \definition value[x: Source.Stage i]: Target.Stage (Nat.add l i) := Stage.multiply x;
+  \definition commutes[x: Source.Stage i]:
+    Target.step (Nat.add l i) (value x) =
+    \root.FramingProduct[n := n,m := m,k := N.Nat^::succ i,l := l].WithRight[b := b].multiply (Source.step i x) :=
+    Stability.commutes x;
+}
+\definition onRank[i: N.Nat^][x: Source.Stage i]: Target.Carrier :=
+  Target.ofStage (Nat.add l i) (At[i := i].value x);
+\definition next[i: N.Nat^][x: Source.Stage i]: onRank i x = onRank (N.Nat^::succ i) (Source.step i x) :=
+  trans!{{Target.Carrier}} _ _ _
+    (Target.next (Nat.add l i) (At[i := i].value x))
+    (congr!{{Target.Stage (N.Nat^::succ (Nat.add l i))} {Target.Carrier}} (Target.ofStage (N.Nat^::succ (Nat.add l i))) _ _
+      (At[i := i].commutes x));
+\definition walks[i: N.Nat^][x: Source.Stage i]:
+  \forall (d: N.Nat^) -> onRank i x = onRank (Nat.add i d) (Source.iterate i d x) :=
+  \induction (d: N.Nat^) \return onRank i x = onRank (Nat.add i d) (Source.iterate i d x) \with {
+    | zero: \refl(onRank i x)
+    | succ: \fun (d: N.Nat^)(prior: onRank i x = onRank (Nat.add i d) (Source.iterate i d x)) =>
+      trans!{{Target.Carrier}} _ _ _ prior (next (Nat.add i d) (Source.iterate i d x))
+  };
+\definition atEndpoint[i,d,j: N.Nat^][x: Source.Stage i][same: Nat.add i d = j]:
+  onRank i x = onRank j (Ranks.arrive i j d same x) :=
+  (\idelim Nat.add i d = j \with q: N.Nat^ =>
+    \forall (end: Nat.add i d = q) -> onRank i x = onRank q (Ranks.arrive i q d end x)
+    \by {
+      base: \fun (end: Nat.add i d = Nat.add i d) => trans!{{Target.Carrier}} _ _ _ (walks i x d)
+        (congr!{{Source.Stage (Nat.add i d)} {Target.Carrier}} (onRank (Nat.add i d)) _ _
+          (sym!{{Source.Stage (Nat.add i d)}} _ _ (Transport.castRefl Source.Stage (Nat.add i d) (Source.iterate i d x)))),
+      equality: same
+    }) same;
+\definition compatible[i,j: N.Nat^][le: Order.Le i j][x: Source.Stage i]:
+  onRank i x = onRank j (Source.advance i j le x) :=
+  atEndpoint i (Nat.sub j i) j x (Order.addSubOfLe i j le);
+\import Source.Descend[Target := Target.Carrier,stageMap := onRank,compatibleMap := compatible] \as Descent;
+\definition multiply[x: Source.Carrier]: Target.Carrier := Descent.map x;
+\definition onStage[i: N.Nat^][x: Source.Stage i]: multiply (Source.ofStage i x) = onRank i x :=
+  Descent.onStage i x;
