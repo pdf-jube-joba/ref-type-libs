@@ -1,0 +1,48 @@
+\definition point[t: Real.Real]: A13.Point := Coordinates.replace address j t;
+\definition Fiber[h: Source.Family][z: A13.JointPoint][t: Real.Real]: Real.Real := h (point t) z;
+\definition where: A13.JointPoint := Blocks.join x y;
+\definition input[t: Real.Real]: Complex.Complex := Complex.make (Fiber f where t) (Fiber g where t);
+\definition change[t: Real.Real]: Complex.Complex := Complex.make (Fiber df where t) (Fiber dg where t);
+\module Coefficient(h, dh: Source.Family, law: FrequencyPartial h dh j);
+\definition inputDerivative[t: Real.Real]: ComplexCalculus.HasDerivativeAt input t (change t) :=
+  ComplexCalculus.DerivativeLaws[input, t, change t] {
+    real := Coefficient[h := f, dh := df, law := realPartial].derivative t,
+    imaginary := Coefficient[h := g, dh := dg, law := imagPartial].derivative t,
+  };
+\definition factor: Complex.Complex := multiplier x y eta;
+\definition coefficientDerivative[t: Real.Real]:
+  ComplexCalculus.HasDerivativeAt (\fun (s: Real.Real) => C.mul (input s) factor) t (C.mul (change t) factor) :=
+  \idelim C.add (C.mul (change t) factor) (C.mul (input t) C.zero) = C.mul (change t) factor
+    \with z: Complex.Complex => ComplexCalculus.HasDerivativeAt (\fun (s: Real.Real) => C.mul (input s) factor) t z \by {
+      base: ComplexCalculus.product input (\fun (s: Real.Real) => factor) t (change t) C.zero
+        (inputDerivative t) (ComplexCalculus.constant factor t),
+      equality: trans!{Complex.Complex} _ _ _
+        (congr!{Complex.Complex Complex.Complex} (C.add (C.mul (change t) factor)) _ _ (ComplexLaws.mulZeroRight (input t)))
+        (ComplexLaws.addZeroRight (C.mul (change t) factor))
+    };
+\definition projected[t: Real.Real]: \forall (part: Frequency.Component) ->
+  Derivative.HasDerivativeAt (\fun (s: Real.Real) => Frequency.project part (C.mul (input s) factor)) t
+    (Frequency.project part (C.mul (change t) factor)) :=
+  \induction (part: Frequency.Component) \return
+    Derivative.HasDerivativeAt (\fun (s: Real.Real) => Frequency.project part (C.mul (input s) factor)) t
+      (Frequency.project part (C.mul (change t) factor)) \with {
+        | real: (coefficientDerivative t).real
+        | imaginary: (coefficientDerivative t).imaginary
+      };
+\definition agree[h,k: Source.Family][part: Frequency.Component][t: Real.Real]:
+  component part (sample h k x (point t) eta) y =
+    Frequency.project part (C.mul (Complex.make (Fiber h where t) (Fiber k where t)) factor) :=
+  trans!{Real.Real} _ _ _ (componentValue (sample h k x (point t) eta) y part)
+    (congr!{Complex.Complex Real.Real} (Frequency.project part) _ _ (sectionValue h k x (point t) eta y));
+\definition derivative[part: Frequency.Component][t: Real.Real]:
+  Derivative.HasDerivativeAt (\fun (s: Real.Real) => component part (sample f g x (point s) eta) y) t
+    (component part (sample df dg x (point t) eta) y) :=
+  \idelim Frequency.project part (C.mul (change t) factor) = component part (sample df dg x (point t) eta) y
+    \with d: Real.Real => Derivative.HasDerivativeAt (\fun (s: Real.Real) => component part (sample f g x (point s) eta) y) t d \by {
+      base: DerivativeOps.localDerivative
+        (\fun (s: Real.Real) => Frequency.project part (C.mul (input s) factor))
+        (\fun (s: Real.Real) => component part (sample f g x (point s) eta) y)
+        t (Frequency.project part (C.mul (change t) factor)) Real.one Product.onePositive
+        (\fun (s: Real.Real)(near: _) => sym!{Real.Real} _ _ (agree f g part s)) (projected t part),
+      equality: sym!{Real.Real} _ _ (agree df dg part t)
+    };
