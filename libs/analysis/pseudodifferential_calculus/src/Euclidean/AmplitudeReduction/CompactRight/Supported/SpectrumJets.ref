@@ -1,0 +1,55 @@
+\import Open.Smooth[].Algebra[U := Open.whole] \as Functions;
+\import Open.Smooth[].Derivative[] \as Partial;
+\import functional_analysis.Powers[] \as Powers;
+\definition SupportedAt[k: Real.Real][a: A13Whole.Symbol k]: \Prop :=
+  \forall (x,xi: A13.Point) -> Logic.Not (Sets.Member H x) ->
+    A13.value A13Whole.domain a (ProductDomain.joinPoint (Whole.point x) (Whole.point xi)) row column = C.zero;
+\structure Symbol: \Set := {
+  order: Real.Real,
+  term: A13Whole.Symbol order,
+  support: SupportedAt order term,
+};
+\definition initial: Symbol := Symbol { order := m, term := b, support := supported };
+\module AtSymbol(s: Symbol);
+\definition step[s: Symbol][i: Coordinate]: Symbol := AtSymbol[s := s].Step[i := i].next;
+\definition family: A13.Directions -> Symbol :=
+  \induction (d: A13.Directions) \return Symbol \with {
+    | nil: initial
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(prior: Symbol) => step prior i
+  };
+\definition symbolOrder[d: A13.Directions]: Real.Real := (family d).order;
+\definition commute[a,b0,c: Real.Real]: Real.sub (Real.sub a b0) c = Real.sub (Real.sub a c) b0 :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { RealLaws.addAssoc a (Real.neg b0) (Real.neg c) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add a) _ _ (RealLaws.addComm (Real.neg b0) (Real.neg c)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.addAssoc a (Real.neg c) (Real.neg b0)) }
+  };
+\definition orderLaw: \forall (d: A13.Directions) -> symbolOrder d = A13.decrease m d :=
+  \induction (d: A13.Directions) \return symbolOrder d = A13.decrease m d \with {
+    | nil: sym!{Real.Real} _ _ (A13.decreaseZero m)
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(prior: _) =>
+      eq_reason_in!{Real.Real { Real.sub (symbolOrder tail) Real.one }
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (k: Real.Real) => Real.sub k Real.one) _ _ prior }
+        "=" _ "by" { commute m (Powers.natural (Tests.order tail)) Real.one }
+        "=" _ "by" { sym!{Real.Real} _ _ (A13.decreaseStep m i tail) }
+      }
+  };
+\definition spectrum[d: A13.Directions][xi,eta: A13.Point]: Complex.Complex := AtSymbol[s := family d].spectrum xi eta;
+\definition function[eta: A13.Point][part: Frequency.Component][d: A13.Directions]: Fourier.Function :=
+  AtSymbol[s := family d].section eta part;
+\definition actualJets[eta: A13.Point][part: Frequency.Component]: \forall (d: A13.Directions) ->
+  Fourier.jet (function eta part A13.Directions::nil) d = function eta part d :=
+  \induction (d: A13.Directions) \return Fourier.jet (function eta part A13.Directions::nil) d = function eta part d \with {
+    | nil: \refl(function eta part A13.Directions::nil)
+    | cons: \fun (i: Coordinate)(tail: A13.Directions)(prior: _) =>
+      trans!{Fourier.Function} _ _ _
+        (congr!{Fourier.Function Fourier.Function} (\fun (f: Fourier.Function) => Partial.derivative Open.whole f i) _ _ prior)
+        (AtSymbol[s := family tail].Step[i := i].law eta part)
+  };
+\definition Tail[d: A13.Directions][q: N.Nat^][B: Tests.Nonnegative]: \Prop :=
+  \forall (xi,eta: A13.Point) -> R.Le (Real.mul (Fourier.weight q eta) (Absolute.abs (spectrum d xi eta)))
+    (Real.mul B (A13.weight (A13.decrease m d) xi));
+\definition decay[d: A13.Directions][q: N.Nat^]: \exists (B: Tests.Nonnegative \where Tail d q B) :=
+  \idelim symbolOrder d = A13.decrease m d \with k: Real.Real => \exists (B: Tests.Nonnegative \where
+    \forall (xi,eta: A13.Point) -> R.Le (Real.mul (Fourier.weight q eta) (Absolute.abs (spectrum d xi eta))) (Real.mul B (A13.weight k xi)))
+    \by { base: AtSymbol[s := family d].decay q, equality: orderLaw d };
