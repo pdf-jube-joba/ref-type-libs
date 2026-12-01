@@ -1,0 +1,78 @@
+\import Open.Smooth[].Derivative[] \as Derivative;
+\import Open.Smooth[].Algebra[U := Open.whole] \as Functions;
+\import Open.Analysis[] \as Analysis;
+\import Analysis.Operations[] \as Operations;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Open[] \as JointOpen;
+\import JointOpen.Smooth[].Derivative[] \as JointPartials;
+\import JointPartials.Linear[U := A13Whole.domain] \as JointDerivative;
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as Indices;
+\import Frequency.AtFrequency[xi := xi, a := b, r := row, c := column, f := Schwartz.zero] \as Reference;
+\definition sliced[h: (JointPartials.Function A13Whole.domain)]: Fourier.Function := Pullback.function h;
+\module SlicePartial(h: (JointPartials.Function A13Whole.domain), i: Coordinate, x: A13Whole.Position);
+\definition partial[h: (JointPartials.Function A13Whole.domain)][i: Coordinate]:
+  Derivative.derivative Open.whole (sliced h) i = sliced (JointDerivative.apply (Indices.left i) h) :=
+  Functions.ext _ _ (\fun (x: A13Whole.Position) => SlicePartial[h := h, i := i, x := x].law);
+\definition joint[part: Frequency.Component][a: A13Whole.Amplitude]: (JointPartials.Function A13Whole.domain) :=
+  (\induction (p: Frequency.Component) \return (JointPartials.Function A13Whole.domain) \with {
+    | real: (a row column).realPart
+    | imaginary: (a row column).imaginaryPart
+  }) part;
+\definition jet: \forall (d: A13.Directions)(part: Frequency.Component) ->
+  Fourier.jet (component part) d = sliced (joint part (A13.jet A13Whole.domain b d A13.Directions::nil)) :=
+  \induction (d: A13.Directions) \return \forall (part: Frequency.Component) ->
+    Fourier.jet (component part) d = sliced (joint part (A13.jet A13Whole.domain b d A13.Directions::nil)) \with {
+    | nil: \induction (p: Frequency.Component) \return component p = sliced (joint p b) \with {
+      | real: \refl(component Frequency.Component::real)
+      | imaginary: \refl(component Frequency.Component::imaginary)
+    }
+    | cons: \fun (i: Coordinate)(d: A13.Directions)(past: _)(part: Frequency.Component) =>
+      trans!{Fourier.Function} _ _ _
+        (congr!{Fourier.Function Fourier.Function} (\fun (f: Fourier.Function) => Derivative.derivative Open.whole f i) _ _ (past part))
+        ((\induction (p: Frequency.Component) \return
+          Derivative.derivative Open.whole (sliced (joint p (A13.jet A13Whole.domain b d A13.Directions::nil))) i =
+            sliced (joint p (A13.jet A13Whole.domain b (A13.Directions::cons i d) A13.Directions::nil)) \with {
+          | real: partial (joint Frequency.Component::real (A13.jet A13Whole.domain b d A13.Directions::nil)) i
+          | imaginary: partial (joint Frequency.Component::imaginary (A13.jet A13Whole.domain b d A13.Directions::nil)) i
+        }) part)
+  };
+\import Tests.TestOperations[] \as TestOps;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\definition projection[z: Complex.Complex]: \forall (part: Frequency.Component) ->
+  R.Le (Product.abs (Frequency.project part z)) (Absolute.abs z) :=
+  \induction (part: Frequency.Component) \return R.Le (Product.abs (Frequency.project part z)) (Absolute.abs z) \with {
+    | real: Scalars.realAbsolute z
+    | imaginary: Scalars.imaginaryAbsolute z
+  };
+\definition support[part: Frequency.Component]: Sets.Subset (Bumps.support (representative part)) H :=
+  Supports.supportWithinClosed Ambient.topology (representative part) H closed (zero part);
+\definition supportedJet[d: A13.Directions][part: Frequency.Component]:
+  Sets.Subset (Bumps.support (TestOps.jet d (representative part))) H :=
+  Sets.subsetTrans _ _ _ (TestOps.jetSupport d (representative part)) (support part);
+\definition smoothRepresentative[part: Frequency.Component]:
+  Inputs.smoothTest (representative part) = component part :=
+  Functions.ext (Inputs.smoothTest (representative part)) (component part)
+    (\fun (x: A13Whole.Position) => \refl(component part x));
+\definition jointValue[a: A13Whole.Amplitude][x: A13.Point]: \forall (part: Frequency.Component) ->
+  Fourier.value (sliced (joint part a)) x =
+    Frequency.project part (A13.value A13Whole.domain a (ProductDomain.joinPoint (Whole.point x) (Whole.point xi)) row column) :=
+  \induction (p: Frequency.Component) \return Fourier.value (sliced (joint p a)) x =
+    Frequency.project p (A13.value A13Whole.domain a (ProductDomain.joinPoint (Whole.point x) (Whole.point xi)) row column) \with {
+    | real: \refl((a row column).realPart (ProductDomain.joinPoint (Whole.point x) (Whole.point xi)))
+    | imaginary: \refl((a row column).imaginaryPart (ProductDomain.joinPoint (Whole.point x) (Whole.point xi)))
+  };
+\definition derivativeValue[d: A13.Directions][part: Frequency.Component][x: A13.Point]:
+  TestOps.jet d (representative part) x =
+    Frequency.project part
+      (A13.value A13Whole.domain (A13.jet A13Whole.domain b d A13.Directions::nil)
+        (ProductDomain.joinPoint (Whole.point x) (Whole.point xi)) row column) :=
+  eq_reason_in!{Real.Real { TestOps.jet d (representative part) x }
+    "=" { Fourier.value (Fourier.jet (Inputs.smoothTest (representative part)) d) x }
+    "by" { congr!{Fourier.Function Real.Real} (\fun (f: Fourier.Function) => Fourier.value f x) _ _
+      (sym!{Fourier.Function} _ _ (Inputs.jetAgreement (representative part) d)) }
+    "=" { Fourier.value (Fourier.jet (component part) d) x }
+    "by" { congr!{Fourier.Function Real.Real} (\fun (f: Fourier.Function) => Fourier.value (Fourier.jet f d) x) _ _
+      (smoothRepresentative part) }
+    "=" { Fourier.value (sliced (joint part (A13.jet A13Whole.domain b d A13.Directions::nil))) x }
+    "by" { congr!{Fourier.Function Real.Real} (\fun (f: Fourier.Function) => Fourier.value f x) _ _ (jet d part) }
+    "=" _ "by" { jointValue (A13.jet A13Whole.domain b d A13.Directions::nil) x part }
+  };
