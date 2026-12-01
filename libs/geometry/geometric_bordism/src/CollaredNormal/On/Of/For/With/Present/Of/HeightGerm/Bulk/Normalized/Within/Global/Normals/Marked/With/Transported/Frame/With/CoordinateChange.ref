@@ -1,0 +1,74 @@
+\import Spaces.Isomorphism[V := Edge.Fiber,W := Source.NormalFiber,source := Edge.space,target := Source.normalSpace] \as InitialNormal;
+\import Spaces.Isomorphism[V := Edge.Fiber,W := Target.NormalFiber,source := Edge.space,target := Target.normalSpace] \as CurrentNormal;
+\import Spaces.Isomorphism[V := Source.NormalFiber,W := Edge.Fiber,source := Source.normalSpace,target := Edge.space].Composition[
+  U := Coordinates.Vector,domain := Coordinates.space] \as ToInitial;
+\import Spaces.Isomorphism[V := Target.NormalFiber,W := Edge.Fiber,source := Target.normalSpace,target := Edge.space].Composition[
+  U := Coordinates.Vector,domain := Coordinates.space] \as ToCurrent;
+\import Spaces.Isomorphism[V := Coordinates.Vector,W := Edge.Fiber,source := Coordinates.space,target := Edge.space] \as BoundaryFrame;
+\definition reference: BoundaryFrame.Isomorphism :=
+  ToInitial.compose (InitialNormal.inverse Initial.isomorphism) (initial.frame (mark.apply b));
+\definition moving: BoundaryFrame.Isomorphism :=
+  ToCurrent.compose (CurrentNormal.inverse Current.isomorphism) FrameAtTime.frame;
+\import Spaces.Isomorphism[V := Edge.Fiber,W := Coordinates.Vector,source := Edge.space,target := Coordinates.space].Composition[
+  U := Coordinates.Vector,domain := Coordinates.space] \as CoordinatesChange;
+\import Spaces.Isomorphism[V := Coordinates.Vector,W := Coordinates.Vector,source := Coordinates.space,target := Coordinates.space] \as Isos;
+\definition change: Isos.Isomorphism := CoordinatesChange.compose (BoundaryFrame.inverse reference) moving;
+\definition law[q: Coordinates.Vector]: reference.forward.apply (change.forward.apply q) = moving.forward.apply q :=
+  reference.rightInverse (moving.forward.apply q);
+\definition inverseLaw[q: Coordinates.Vector]: moving.forward.apply (change.backward.apply q) = reference.forward.apply q :=
+  moving.rightInverse (reference.forward.apply q);
+\definition onBoundary[q: Coordinates.Vector]: reference.forward.apply (change.forward.apply q) = boundary.forward.apply (reference.forward.apply q) :=
+  trans!{{Edge.Fiber}} _ _ _ (law q) (compare q);
+\definition starts[atStart: parameter = Interval.right][q: Coordinates.Vector]: change.forward.apply q = q :=
+  BoundaryFrame.injective reference (change.forward.apply q) q
+    (trans!{{Edge.Fiber}} _ _ _ (onBoundary q) (atOrigin atStart (reference.forward.apply q)));
+\definition inverseStarts[atStart: parameter = Interval.right][q: Coordinates.Vector]: change.backward.apply q = q :=
+  trans!{{Coordinates.Vector}} _ _ _ (sym!{{Coordinates.Vector}} _ _ (starts atStart (change.backward.apply q))) (change.rightInverse q);
+\definition corrected[q: Coordinates.Vector]:
+  Current.restrict (FrameAtTime.frame.forward.apply (change.backward.apply q)) = reference.forward.apply q := inverseLaw q;
+\definition straight[atEnd: parameter = Interval.left][q: Coordinates.Vector]:
+  (FrameAtTime.frame.forward.apply (change.backward.apply q) \of Ambient.Vector) = Blocks.inclusion.apply (reference.forward.apply q) :=
+  eq_reason_in!{{Ambient.Vector} _
+    "=" _ "by" { congr!{{Target.NormalFiber} {Ambient.Vector}} (\fun (v: Target.NormalFiber) => v)
+      _ _ (sym!{{Target.NormalFiber}} _ _ (Current.isomorphism.rightInverse (FrameAtTime.frame.forward.apply (change.backward.apply q)))) }
+    "=" _ "by" { congr!{{Edge.Fiber} {Ambient.Vector}} (\fun (v: Edge.Fiber) => Current.extend v) _ _ (corrected q) }
+    "=" _ "by" { Current.straightInsertion atEnd (reference.forward.apply q) }
+  };
+
+\import manifolds.Tangent[n := n].On[M := EdgeFrame.manifold].At[x := b] \as EdgeTangent;
+\import Spaces.DirectSum[V := EdgeTangent.Vector,W := Edge.Fiber,left := EdgeTangent.space,right := Edge.space] \as Parts;
+\import Edge.Splitting[] \as Split;
+\import Spaces.Linear[V := Horizontal.Vector,W := Edge.Fiber,source := Horizontal.space,target := Edge.space] \as Projection;
+\definition normalProjection: Projection.Map := Projection.Map {
+  apply := \fun (v: Horizontal.Vector) => Parts.second (Split.isomorphism.backward.apply v),
+  preservesAdd := \fun (u,v: Horizontal.Vector) => congr!{{Parts.Carrier} {Edge.Fiber}} Parts.second _ _ (Split.isomorphism.backward.preservesAdd u v),
+  preservesScale := \fun (a: R.Real)(v: Horizontal.Vector) => congr!{{Parts.Carrier} {Edge.Fiber}} Parts.second _ _ (Split.isomorphism.backward.preservesScale a v),
+};
+\definition normalFixed[v: Edge.Fiber]: normalProjection.apply v = v :=
+  \block {
+    \let p: Parts.Carrier := Parts.make EdgeTangent.space.zero v \then
+    \let projected: Split.isomorphism.forward.apply p = (v \of Horizontal.Vector) :=
+      trans!{{Horizontal.Vector}} _ _ _
+        (congr!{{Horizontal.Vector} {Horizontal.Vector}} (\fun (w: Horizontal.Vector) => Horizontal.space.add w v)
+          _ _ Edge.differential.preservesZero)
+        (Spaces.Laws[V := Horizontal.Vector,space := Horizontal.space].zeroLeft v) \then
+    \return congr!{{Parts.Carrier} {Edge.Fiber}} Parts.second _ _
+      (trans!{{Parts.Carrier}} _ _ _
+        (congr!{{Horizontal.Vector} {Parts.Carrier}} Split.isomorphism.backward.apply _ _ (sym!{{Horizontal.Vector}} _ _ projected))
+        (Split.isomorphism.leftInverse p))
+  };
+\import Spaces.Linear[V := Horizontal.Vector,W := Coordinates.Vector,source := Horizontal.space,target := Coordinates.space].Composition[
+  U := Ambient.Vector,domain := Ambient.space] \as AmbientRead;
+\import Spaces.Linear[V := Edge.Fiber,W := Coordinates.Vector,source := Edge.space,target := Coordinates.space].Composition[
+  U := Horizontal.Vector,domain := Horizontal.space] \as HorizontalRead;
+\definition horizontalReader: Spaces.Linear[V := Horizontal.Vector,W := Coordinates.Vector,source := Horizontal.space,target := Coordinates.space].Map :=
+  HorizontalRead.compose reference.backward normalProjection;
+\definition reader: Spaces.Linear[V := Ambient.Vector,W := Coordinates.Vector,source := Ambient.space,target := Coordinates.space].Map :=
+  AmbientRead.compose horizontalReader Blocks.leftMap;
+\definition readsReference[q: Coordinates.Vector]:
+  reader.apply ((initial.frame (mark.apply b)).forward.apply q) = q :=
+  trans!{{Coordinates.Vector}} _ _ _
+    (congr!{{Edge.Fiber} {Coordinates.Vector}} reference.backward.apply _ _ (normalFixed (reference.forward.apply q))) (reference.leftInverse q);
+\definition readsMoving[q: Coordinates.Vector]:
+  reader.apply (FrameAtTime.frame.forward.apply q) = change.forward.apply q :=
+  congr!{{Edge.Fiber} {Coordinates.Vector}} reference.backward.apply _ _ (normalFixed (moving.forward.apply q));

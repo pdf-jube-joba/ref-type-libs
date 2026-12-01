@@ -1,0 +1,76 @@
+\import \root.PrincipalBundle[n := n, r := r].On[M := M].Forward[left := chart i, right := chart j] \as Forward;
+\import \root.PrincipalBundle[n := n, r := r].On[M := M].Forward[left := chart j, right := chart i] \as Backward;
+\import \root.PrincipalBundle[n := n, r := r].On[M := M].Overlap[left := chart i, right := chart j] \as Geometry;
+\import Charts.Transition[left := chart i, right := chart j] \as Base;
+\import Charts.Transition[left := chart j, right := chart i] \as Opposite;
+\import SmoothBundle.Using[I := I, data := bundle.atlas].Change[i := i, j := j] \as Atlas;
+\import SmoothBundle.Of[I := I, bundle := bundle].Change[i := i, j := j] \as Change;
+\import E.On[U := Base.domain].FrameChange[r := r] \as Source;
+\import E.MatrixOverlap[U := Base.domain, V := Opposite.domain, e := Geometry.atlasChange, r := r]
+  .Restricted[U0 := (chart i).image, V0 := (chart j).image, sourceIncluded := Forward.included, targetIncluded := Backward.included] \as Restricted;
+\import smooth_bundles.ComplexCalculus[n := n].On[U := Base.domain] \as Regular;
+\import Open.Smooth[].Algebra[U := Base.domain] \as Smooth;
+\import pseudodifferential_symbols.Euclidean[n := n, rows := N.Nat^::succ N.Nat^::zero, columns := N.Nat^::succ N.Nat^::zero]
+  .On[U := Base.domain].Quantization[].Left[].Polynomial[].LocalComplex[] \as Functions;
+\import \root.PrincipalBundle[n := n, r := r].Matrices[] \as Matrices;
+\definition entry[f: Open.Carrier Base.domain -> Complex.Complex][regular: Regular.Smooth f]: Functions.Function :=
+  Functions.Function {
+    realPart := \into[Open.ScalarFunction Base.domain]((\fun (t: Open.Carrier Base.domain) => Complex.re (f t)), Smooth.Function) \by { regular.real },
+    imaginaryPart := \into[Open.ScalarFunction Base.domain]((\fun (t: Open.Carrier Base.domain) => Complex.im (f t)), Smooth.Function) \by { regular.imaginary }
+  };
+\definition toOld[a,b: Index]: Functions.Function :=
+  entry (\fun (t: Open.Carrier Base.domain) => Matrices.entries (Change.backward t) a b) (Change.inverseEvaluate (Standard.vectors b) a);
+\definition toNew[a,b: Index]: Functions.Function :=
+  entry (\fun (t: Open.Carrier Base.domain) => Matrices.entries (Atlas.matrix t) a b) (Change.evaluate (Standard.vectors b) a);
+\definition oldValue[t: Open.Carrier Base.domain][v: Fiber][a: Index]:
+  Source.fiberApply toOld t v a = (Change.backward t).apply v a :=
+  Matrices.entriesValue (Change.backward t) v a;
+\definition newValue[t: Open.Carrier Base.domain][v: Fiber][a: Index]:
+  Source.fiberApply toNew t v a = (Atlas.matrix t).apply v a :=
+  Matrices.entriesValue (Atlas.matrix t) v a;
+\definition oldCoordinates[t: Open.Carrier Base.domain]: SmoothBundle.FrameAt (Atlas.x t) :=
+  (bundle.atlas.local i).frame (Atlas.x t);
+\definition newCoordinates[t: Open.Carrier Base.domain]: SmoothBundle.FrameAt (Atlas.x t) :=
+  (bundle.atlas.local j).frame (Atlas.y t);
+\definition oldInverse[t: Open.Carrier Base.domain][v: Fiber][a: Index]:
+  Source.fiberApply toOld t (Source.fiberApply toNew t v) a = v a :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { oldValue t (Source.fiberApply toNew t v) a }
+    "=" _ "by" { congr!{Fiber Complex.Complex} (\fun (u: Fiber) => (Change.backward t).apply u a) _ _
+      (\axiom:funext(Source.fiberApply toNew t v, (Atlas.matrix t).apply v, newValue t v)) }
+    "=" _ "by" { congr!{{F (Atlas.x t)} Complex.Complex} (\fun (u: F (Atlas.x t)) => (oldCoordinates t).forward.apply u a)
+      _ _ ((newCoordinates t).leftInverse ((oldCoordinates t).backward.apply v)) }
+    "=" _ "by" { congr!{Fiber Complex.Complex} (\fun (u: Fiber) => u a) _ _ ((oldCoordinates t).rightInverse v) }
+  };
+\definition newInverse[t: Open.Carrier Base.domain][v: Fiber][a: Index]:
+  Source.fiberApply toNew t (Source.fiberApply toOld t v) a = v a :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { newValue t (Source.fiberApply toOld t v) a }
+    "=" _ "by" { congr!{Fiber Complex.Complex} (\fun (u: Fiber) => (Atlas.matrix t).apply u a) _ _
+      (\axiom:funext(Source.fiberApply toOld t v, (Change.backward t).apply v, oldValue t v)) }
+    "=" _ "by" { congr!{{F (Atlas.x t)} Complex.Complex} (\fun (u: F (Atlas.x t)) => (newCoordinates t).forward.apply u a)
+      _ _ ((oldCoordinates t).leftInverse ((newCoordinates t).backward.apply v)) }
+    "=" _ "by" { congr!{Fiber Complex.Complex} (\fun (u: Fiber) => u a) _ _ ((newCoordinates t).rightInverse v) }
+  };
+\definition frame: Source.Frame := Source.Frame { toOld := toOld, toNew := toNew, oldInverse := oldInverse, newInverse := newInverse };
+\definition Agrees[p: Expansion i][q: Expansion j]: \Prop :=
+  \forall (t: Open.Carrier Base.domain) -> Restricted.At[x := t, eta := (\fun (k: Coordinate) => Real.zero)].Agrees frame p q;
+\module At(t: Open.Carrier Base.domain);
+\module Sections(s: Section);
+\definition overlapValue[p: Expansion i][q: Expansion j][left: Bound i p][right: Bound j q][same: Agrees p q]
+  [x: M.Point][inOld: Charts.Contains (chart i) x][inNew: Charts.Contains (chart j) x]
+  [xi: Tangent.Cotangent x][v: F x]:
+  \parent.Local[i := j].At[x := x, inside := inNew].value q xi v =
+    \parent.Local[i := i].At[x := x, inside := inOld].value p xi v := \block {
+  \let xOld: Charts.LocalPoint (chart i) := \into[M.Point](x, (chart i).domain) \by { inOld } \then
+  \let t: Open.Carrier Base.domain := Base.commonPoint xOld inNew \then
+  \let sameBase: Atlas.x t = x := Charts.Of[chart := chart i].pointCoordinate xOld \then
+  \return (\idelim Atlas.x t = x \with y: M.Point =>
+    \forall (a: Charts.Contains (chart i) y)(b: Charts.Contains (chart j) y)(eta: Tangent.Cotangent y)(w: F y) ->
+      \parent.Local[i := j].At[x := y, inside := b].value q eta w =
+        \parent.Local[i := i].At[x := y, inside := a].value p eta w \by {
+          base: \fun (a: _)(b: _)(eta: Tangent.Cotangent (Atlas.x t))(w: F (Atlas.x t)) =>
+            At[t := t].equality p q left right same eta w,
+          equality: sameBase
+        }) inOld inNew xi v
+};

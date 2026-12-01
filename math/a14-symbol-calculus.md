@@ -48,4 +48,42 @@ For a smooth diffeomorphism between open sets of any finite Euclidean dimension,
 
 The multidimensional expansion intertwines with pullback on smooth functions and on compact complex A08 tests. Its certified order is bounded by the original order, and its A13 left quantization at that bound satisfies the pointwise intertwining identity.
 
-General asymptotic composition and adjoint expansions, coordinate changes for nonpolynomial symbols, bundle frame changes, and manifold symbol gluing remain open in A14.
+In a fixed Euclidean chart, a smooth complex frame change of finite rank has matrices $G$ from new to old coordinates and $H=G^{-1}$ from old to new coordinates. For $P=A_0+\sum_j A_j D_j$ with smooth matrix coefficients, the transformed operator has coefficients
+$$
+B_j=HA_jG,\qquad B_0=HA_0G+\sum_j HA_j(D_jG).
+$$
+The entrywise Leibniz rule proves $P_{\mathrm{new}}u=H P(Gu)$ on smooth coordinate vectors and on finite vectors of compact complex A08 tests. The degree-one coefficients transform by matrix conjugation. Derivatives of $G$ occur in the zeroth-order coefficient.
+
+The same fixed-chart frame change holds for arbitrary finite matrix polynomial differential operators. A term consists of a smooth matrix coefficient and an ordered word of coordinate derivatives. At each letter, the Leibniz expansion differentiates the coefficient or extends the input word. For an old term $A D_w$, the transformed term with unchanged input word is $HAG D_w$. Each other term has coefficient $HA(D_vG)$ for a nonempty ordered word $v$ and an input word strictly shorter than $w$. The finite expansion preserves any given word-length bound and satisfies $P_{\mathrm{new}}u=H P(Gu)$ on smooth coordinate vectors and on vectors of compact complex A08 tests.
+
+For the combined overlap, let $y=\Phi(x)$ map old base coordinates to new ones. Express the transition matrices $G$ and $H=G^{-1}$ on the old chart, with $G$ taking new-frame fiber coordinates to old-frame coordinates. First perform the matrix frame change in the old base coordinates. Then rewrite each matrix entry as a finite scalar polynomial expansion and apply the nonlinear coordinate change. The resulting operator satisfies
+$$
+\Phi^*(P_{\mathrm{new}}u)=H P_{\mathrm{old}}(G\Phi^*u)
+$$
+on smooth coordinate vectors and on compact complex A08 test vectors. Each scalar entry of the transformed operator has a certified order bounded by the original word-length bound. The transported frame correction of a term of length $k+1$ has order at most $k$.
+
+The principal symbol at an order bound $m$ is the homogeneous part of degree $m$ of the actual finite expansion. On the old chart this collects precisely the derivative words of length $m$. In the coordinate recurrence, differentiating a coefficient contributes zero to the next highest degree. Each remaining factor replaces the old coordinate symbol by a Jacobian-weighted sum of new covector coordinates. The frame corrections from shorter words also contribute zero. For an old-to-new coordinate map $\Phi$ and a new covector $\zeta$, the resulting identity is
+$$
+\sigma_{\mathrm{new}}(\Phi(x),\zeta)=G(x)^{-1}\sigma_{\mathrm{old}}(x,D\Phi_x^{\mathsf T}\zeta)G(x).
+$$
+The coordinate symbol is $\zeta_j$ for $D_j=-i\partial_j$. At $m=0$ the empty derivative word contributes the constant multiplier.
+
+In a fixed Euclidean chart the degree-$m$ symbol depends only on the action of the operator, for any common bound $m$ on the word lengths in two expansions. For a base point $x$, a real covector $\xi$, and a complex fiber vector $v$, the probe is built by successively multiplying by $i\xi\cdot(y-x)$ and dividing by the new degree, starting from $v$. A derivative word shorter than $m$ gives zero at $x$. A word of length $m$ gives the product of its covector coordinates times $v$, including the empty product at $m=0$. Evaluating the operator on these probes gives the degree-$m$ symbol applied to $v$. The basis vectors recover every matrix entry.
+
+A smooth cutoff supported compactly in the chart and equal to one near $x$ turns each probe into a complex A08 test vector. Equality on that neighborhood preserves every ordered derivative at $x$. Equality of the operators on compact A08 test vectors therefore also determines the degree-$m$ symbol.
+
+Finite word expansions restrict to arbitrary open subsets by restricting each coefficient. Restriction commutes with every ordered differential on restricted smooth vectors. The same word-length bound and pointwise principal symbol are preserved. On a coordinate and frame overlap, the transformed scalar entries consist of words, with their lengths controlled by the certified order estimate. Applying the normalized probe to each entry identifies the degree-$m$ symbol of the transformed operator with that of any independently supplied target list that agrees on smooth vectors on the overlap.
+
+For a finite-rank smooth complex bundle on a smooth manifold, `PrincipalBundle` takes one finite expansion in each bundle chart, a common word-length bound, and agreement of their operator actions on every overlap. The geometric chart transitions restrict to diffeomorphisms of the overlap images. A cotangent functional is evaluated on the coordinate tangent basis, and the tangent transition identifies its coordinates with the transpose-Jacobian substitution. The smooth bundle frame transitions give the two inverse matrices in the Euclidean overlap law.
+
+At an actual cotangent vector $\xi\in T_x^*M$, the local symbol acts by encoding an input in the frame, multiplying by the symbol matrix, and decoding in the same frame. The overlap law identifies these complex-linear endomorphisms of the actual fiber $F_x$. Pairwise equality composes through any middle chart on a triple overlap. The bundle cover and this equality give a unique fiber endomorphism with the computed local values.
+
+The total space of the bundle pulled back to $T^*M$ is modeled by the real direct sum of the cotangent bundle and the underlying real bundle of $F$ over $M$. Its points are triples $(x,\xi,v)$, and its projection to $T^*M$ is smooth. In each product chart the degree-$m$ matrix is a finite sum of smooth coefficient entries times monomials in the covector coordinates. Multiplication by the matrix and realification of the resulting vector give a smooth coordinate map that keeps the base and covector coordinates fixed. The cotangent and complex frames identify this coordinate map with the glued fiber endomorphism. The bundle-chart cover then gives a smooth map of the total space over the cotangent bundle. The fiber action is complex-linear.
+
+For every real $a$, the action at $a\xi$ is $a^m$ times the action at $\xi$. The degree-zero power is one, including at $a=0$. The homogeneity proof uses the degree grading and applies to all finite word expansions with the given order bound.
+
+The same overlap hypotheses define a complex-linear operator on the bundle's actual smooth sections. Restrict the section's smooth chart components to the overlap. The inverse frame transition applied to the pulled-back target components recovers the source components, so the assumed overlap identity compares the two local differential outputs of this very section. Decoding the outputs gives the same value in the bundle fiber. These fiber values give a section whose chart components are the original smooth local differential actions. Ordered differentiation and matrix multiplication give additivity and complex homogeneity.
+
+If an input section agrees on a chart neighborhood with the normalized degree-$m$ probe for $(x,\xi,v)$, the value of the global operator at $x$ is the smooth principal endomorphism applied to $v$. This uses locality of each differential word and the same finite probe calculation as in the Euclidean chart.
+
+General asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and order reduction for commutators remain open in A14.

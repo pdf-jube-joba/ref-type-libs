@@ -122,4 +122,58 @@ For an arbitrary smooth three-form on a neighborhood of the standard tetrahedron
 
 Outside the six barycentric coordinate coincidence planes, a point of the tetrahedron lies in exactly one cell. The least coordinate determines the outer face. Subtracting that coordinate and normalizing the remaining coordinates gives a point of the standard triangle, whose order determines the remaining two indices. The six coincidence planes are Lebesgue null. The zero-extended coefficients on the compact cell images therefore sum almost everywhere to the original coefficient. Invertible affine change of variables matches the integral on each image with the signed pullback integral on the parameter tetrahedron.
 
-Taking the signed sum on the native subdivision chain gives the original integral for every smooth three-form in a chart. At each further depth the same law applies to the pullback form on each child neighborhood, so recursive subdivision in the same chart preserves the integral. Chart-overlap and presentation independence for arbitrary three-form integration on manifold simplices remain open.
+Taking the signed sum on the native subdivision chain gives the original integral for every smooth three-form in a chart. At each further depth the same law applies to the pullback form on each child neighborhood, so recursive subdivision in the same chart preserves the integral.
+
+Two chart presentations of the same singular tetrahedron have equal integrals for every smooth manifold three-form. The smooth transition on the inverse image of the chart overlap relates the chart forms by pullback and leaves the parameter orientation fixed. Neighborhood extensions of the same parameter map agree on the open tetrahedron interior, where their differentials and pulled-back coefficients coincide. The four boundary planes have measure zero, so the integrals over the closed tetrahedron agree.
+
+The signed native subdivision of a chart-presented tetrahedron is a sum of actual singular tetrahedra. Each child inherits a smooth chart presentation by affine precomposition. The signed change-of-variables law on its parameter region identifies the parent integral with the cochain evaluated on that one-step chain. Iteration preserves the evaluation on chains with chart presentations. Comparing two admissible depths at their maximum proves that the volume sum is independent of the depth and of every chart and extension choice.
+
+This defines integration of arbitrary smooth three-forms as a real cochain on the smooth singular three-chains. Its value on a chart-contained tetrahedron recovers the original local integral. When the form is the exterior derivative of a smooth two-form, the cochain equals the coboundary of the existing triangle integration cochain on the actual smooth singular boundary.
+
+## Naturality in Degrees Two and Three
+
+For a smooth map between manifolds, postcomposition takes a smooth neighborhood extension of a simplex to a smooth neighborhood extension of its image. Singular pushforward commutes with iterated barycentric subdivision. The source chart domains intersected with preimages of target chart domains form an open cover. The subdivision mesh theorem therefore gives one depth at which every source piece and its image lie in a pair of charts.
+
+On each piece, restrict the parameter neighborhood to the preimage of the mixed coordinate domain. The differential of the restricted map and the mixed coordinate pullback law identify the integrals of the pulled-back form and of the target form on the image. Both evaluations use the same signed subdivision word chain. The depth laws identify these evaluations with the canonical integrals on the original and image simplices. Free linear extension gives pullback naturality on the smooth singular two- and three-chains. The two naturality identities, together with pullback of exterior derivatives, make the degree-two Stokes square commute on integrated forms.
+
+## Degree-Two de Rham Comparison
+
+The real cochains on the smooth singular edges, triangles, and tetrahedra give the degree-two cohomology quotient. Its cocycles are the kernel of the coboundary from triangles to tetrahedra, and its coboundaries are the image of the coboundary from edges to triangles. The two coboundaries compose to zero by the signed smooth singular boundary law.
+
+Triangle integration is real-linear. Linearity of the local pullback integrals gives linearity on each piece, and evaluation on the same signed subdivision chain passes the laws to arbitrary smooth singular triangles. Tetrahedral Stokes sends closed two-forms to cocycles, and triangular Stokes sends exterior derivatives of one-forms to coboundaries. The real-linear map on closed forms therefore descends to a comparison map from degree-two de Rham cohomology.
+
+Smooth pushforward commutes with the signed tetrahedron boundary by naturality of each of its four actual faces. Together with the edge and triangle boundary law, this gives the induced pullback on degree-two smooth singular cohomology. Triangle integration commutes with pullback on representatives, so the descended comparison is natural on the cohomology quotient.
+
+## Smooth Representatives of Ordinary Two-Cycles
+
+The inclusion of smooth singular chains into ordinary singular chains induces a surjection on integral second homology. Barycentric subdivision puts any finite ordinary two-cycle in a finite family of convex coordinate patches. For each oriented singular edge, select one smooth edge chain and one ordinary two-chain with boundary equal to the original edge minus its smooth replacement. The edge and its two-chain lie in the intersection of all selected patches containing the edge. Subdivision inside that open intersection produces straight coordinate chords, and the local contraction and parameter subdivision prisms give the two-chain between the edge and its replacement.
+
+For each small triangle, the signed sum of the three selected smooth edge chains is a cycle supported in the triangle's patch. The smooth contraction prisms give a smooth two-chain there with that exact boundary. Subtract the smooth two-chain and the signed sum of the three edge tracks from the original triangle. This is an ordinary two-cycle in the same patch, whose contraction prism supplies an actual ordinary three-chain with the required boundary. Extending the replacements and the tracks linearly makes both signed face terms vanish on a two-cycle. The iterated subdivision chain homotopy then joins the resulting smooth two-cycle to the original one.
+
+## Smooth Relative Subdivision in Degree Two
+
+The native barycentric subdivision operator on singular triangles and its chain homotopy both lift to smooth chains. For every ordered parameter tuple used by either operator, smooth affine coordinates give an extension of the pullback simplex to a neighborhood of its closed parameter simplex. The linear lifts include into the original signed subdivision and homotopy operators. Iterating gives a smooth three-chain with boundary equal to the subdivided smooth two-cycle minus the original cycle.
+
+If an ordinary three-chain bounds a smooth two-cycle, ordinary subdivision of the three-chain has the smoothly subdivided cycle as its boundary. Any smooth three-chain filling that subdivided cycle can be corrected by subtracting the smooth subdivision homotopy. Its boundary is then the original smooth cycle.
+
+For a smooth singular triangle contained in a convex coordinate patch, restricting its smooth extension gives a map into the chart on a neighborhood of the entire closed triangle. On each native prism tetrahedron, the base and time parameters extend affinely. The coordinate interpolation to the center of the patch extends smoothly there, and its values on the closed tetrahedron stay in the patch by convexity. The resulting smooth signed prism includes into the ordinary contraction prism.
+
+The point-complex term of the native contraction is represented by the constant tetrahedron at the patch center. Subtracting the signed prism and extending linearly lifts the native filling on chains generated by smooth triangles in the patch. For a cycle, its smooth boundary is the original cycle.
+
+## Relative Smoothing and Integral Second Homology
+
+A finite ordinary three-chain admits a common barycentric subdivision depth and a finite set of convex coordinate patches covering the resulting tetrahedra. For each oriented edge, take the intersection of all selected patches containing it and choose one smooth replacement together with its ordinary track in that intersection. A smooth edge is retained and has zero track.
+
+The intersection for a shared triangle is open and can be nonconvex. Each of its edge intersections lies in it. Subtracting the signed edge tracks from the triangle gives an ordinary two-chain in the triangle intersection, with boundary equal to the included signed smooth edge chain. Corestricting the smooth edges and the ordinary chain to the open submanifold allows the degree-one relative filling theorem to supply a smooth two-chain there. Smooth inclusion returns that filling to the ambient manifold. A smooth triangle is retained because its three smooth edges are already fixed. One relative replacement per oriented triangle extends linearly and commutes with the boundary in degree two.
+
+For each subdivided tetrahedron, all four shared face replacements are supported in its selected convex patch. Their signed sum has zero smooth boundary by the boundary law and the ordinary identity that two successive boundaries compose to zero. The smooth contraction filling in that patch supplies a smooth three-chain. Linearity pairs equal internal face occurrences with opposite signs and gives the smoothly subdivided boundary on the whole chain. Subtracting the smooth subdivision homotopy recovers the original smooth cycle as an actual smooth boundary. This proves injectivity of the inclusion on integral second homology.
+
+## Ordinary and Smooth Real Cohomology in Degree Two
+
+Choose smooth replacements of ordinary edges and triangles that fix the smooth generators. Each edge carries an ordinary track from the edge to its replacement. The signed edge tracks give a compatible smooth boundary for each triangle. For a nonsmooth triangle, the difference between the ordinary triangle, its first smooth replacement, and the edge tracks is an ordinary two-cycle. Integral second homology surjectivity supplies a smooth representative of that cycle and an ordinary three-chain relating them. Adding the smooth representative to the replacement gives a degree-two chain map with a signed ordinary homotopy. On smooth triangles the replacement is the original generator and the track is zero.
+
+Precomposing a smooth real two-cocycle with the triangle replacement gives an ordinary cochain. On the boundary of an ordinary three-chain, the homotopy identifies the included replacement with an ordinary boundary. Integral second homology injectivity then gives a smooth filling of the replacement, so the extended cochain is closed. Restricting it returns the original smooth cocycle.
+
+If an ordinary two-cocycle restricts to the coboundary of a smooth edge cochain, the primitive on ordinary edges is the sum of that cochain evaluated on the edge replacements and the ordinary cocycle evaluated on the edge tracks. The signed homotopy gives the original cocycle as its coboundary. These constructions prove that restriction is a real-linear isomorphism on the actual degree-two cohomology quotients.
+
+Smooth pushforward commutes with the inclusion of smooth triangles into ordinary triangles. This gives naturality of restriction for smooth maps, and injectivity of restriction gives naturality of its inverse. Composing the smooth de Rham comparison with this inverse gives a natural degree-two map into ordinary real singular cohomology.

@@ -1,0 +1,94 @@
+\import \parent.\parent.\parent.\parent.Intersection[k := two, sigma := sigma] \as Region;
+\definition common: \Pow M.Point := Region.common;
+\import \parent.\parent.\parent.\parent.\parent.InOpen[U := common, open := Region.open] \as FillInRegion;
+\import Fill.Supported[U := common] \as EdgeSupport;
+\import Fill.TrianglesSupported[U := common] \as SmoothSupport;
+\import \parent.\parent.\parent.\parent.\parent.\parent.OrdinarySupport[U := common].At[k := two] \as OrdinarySupport;
+\definition native: OrdinaryTwo := Chains.generator two sigma;
+\definition seam: C1 := draw (down sigma);
+\definition correction: OrdinaryTwo := track (down sigma);
+\definition relativeTriangle: OrdinaryTwo := TwoGroup.difference native correction;
+\definition edge[i: Faces.Face]: OrdinaryEdge := Simplices.face One.dimension i sigma;
+\definition edgeValue[i: Faces.Face]: C1 := (choices (edge i)).track.replacement.smooth;
+\definition trackValue[i: Faces.Face]: OrdinaryTwo := (choices (edge i)).track.replacement.filling;
+\module OnEdge(i: Faces.Face) {
+  \import \parent.\parent.\parent.\parent.\parent.AtEdge[tau := edge i] \as EdgeRegion;
+  \definition inherits[p: Potentials.PatchData][covered: Enclosed p sigma]: ContainsEdge p (edge i) :=
+    \fun (t: Barycentric.Carrier One.dimension) => covered (Barycentric.face One.dimension i t);
+  \import Region.Via[j := One.dimension, tau := edge i, contains := inherits] \as IntoFace;
+  \import Fill.Supported[U := EdgeRegion.common].In[V := common, subset := IntoFace.subset] \as PutEdge;
+  \import \parent.\parent.\parent.\parent.\parent.\parent.\parent.OrdinarySupport[U := EdgeRegion.common].At[k := two]
+    .In[V := common, subset := IntoFace.subset] \as PutTrack;
+  \definition smooth: EdgeSupport.holds (edgeValue i) :=
+    PutEdge.law _ (choices (edge i)).track.smoothSupport;
+  \definition ordinary: OrdinarySupport.holds (trackValue i) :=
+    PutTrack.law _ (choices (edge i)).track.trackSupport;
+}
+\import Modules.Alternating[V := C1, space := Edges.space] \as SignedEdges;
+\import Modules.Alternating[V := OrdinaryTwo, space := Chains.space two] \as SignedTracks;
+\import Chains.Boundary[n := One.dimension].SumImage[W := C1, target := Edges.space] \as EdgeValues;
+\import Chains.Boundary[n := One.dimension].SumImage[W := OrdinaryTwo, target := Chains.space two] \as TrackValues;
+\definition seamSupported: EdgeSupport.holds seam :=
+  \idelim SignedEdges.sum (N.Nat^::succ two) edgeValue = seam \with c: C1 => EdgeSupport.holds c \by {
+    base: EdgeSupportSum.law EdgeSupport.submodule (N.Nat^::succ two) edgeValue (\fun (i: Faces.Face) => OnEdge[i := i].smooth),
+    equality: sym!{C1} _ _ (EdgeValues.law Linear.draw Linear.edge Linear.drawValue sigma)
+  };
+\definition correctionSupported: OrdinarySupport.holds correction :=
+  \idelim SignedTracks.sum (N.Nat^::succ two) trackValue = correction \with c: OrdinaryTwo => OrdinarySupport.holds c \by {
+    base: TrackSupportSum.law OrdinarySupport.submodule (N.Nat^::succ two) trackValue (\fun (i: Faces.Face) => OnEdge[i := i].ordinary),
+    equality: sym!{OrdinaryTwo} _ _ (TrackValues.law Linear.track Linear.homotopy Linear.trackValue sigma)
+  };
+\definition relativeSupported: OrdinarySupport.holds relativeTriangle :=
+  TriangleSubmodules.differenceClosed OrdinarySupport.submodule native correction
+    (OrdinarySupport.generator sigma Region.contained) correctionSupported;
+\definition relativeBoundary: (Chains.boundary One.dimension).apply relativeTriangle = edgeInclusion.apply seam :=
+  eq_reason_in!{OrdinaryOne _
+    "=" {OneGroup.difference (down sigma) ((Chains.boundary One.dimension).apply correction)} "by" {
+      Boundary.differencePreserved (Chains.boundary One.dimension) native correction }
+    "=" {OneGroup.difference (down sigma) (OneGroup.difference (down sigma) (edgeInclusion.apply seam))} "by" {
+      congr!{OrdinaryOne OrdinaryOne} (OneGroup.difference (down sigma)) _ _ (edgeLaw (down sigma)) }
+    "=" _ "by" { OneGroup.subtractDifference (down sigma) (edgeInclusion.apply seam) }
+  };
+\structure Result: \Set := {
+  chain: C2,
+  supported: SmoothSupport.holds chain,
+  boundaryLaw: boundary.apply chain = seam,
+  fixed: \forall (s: SmoothTriangle) -> (s \of OrdinaryTriangle) = sigma -> chain = Triangles.generator s,
+};
+\import std.Logic[].Classical[] \as Classical;
+\use Logic.either;
+\import boundary_manifolds.Refinement[A := OrdinaryTriangle] \as SameTriangle;
+\definition retain[yes: \In[OrdinaryTriangle] TriangleModel.Smooth sigma]: Result :=
+  \block {
+    \let s: SmoothTriangle := \into[OrdinaryTriangle](sigma, TriangleModel.Smooth) \by { yes } \then
+    \let c: C2 := Triangles.generator s \then
+    \return Result {
+      chain := c,
+      supported := SmoothSupport.onTriangle s Region.contained,
+      boundaryLaw := trans!{C1} (boundary.apply c) (draw (edgeInclusion.apply (boundary.apply c))) seam
+        (sym!{C1} _ _ (fixed (boundary.apply c)))
+        (congr!{OrdinaryOne C1} draw _ _ (trans!{OrdinaryOne} _ _ _ (inclusionAt c)
+          (congr!{OrdinaryTwo OrdinaryOne} (Chains.boundary One.dimension).apply _ _ (TriangleSubset.onGenerator s)))),
+      fixed := \fun (a: SmoothTriangle)(same: (a \of OrdinaryTriangle) = sigma) =>
+        congr!{SmoothTriangle C2} Triangles.generator _ _
+          (SameTriangle.equality TriangleModel.Smooth s a (sym!{OrdinaryTriangle} _ _ same)),
+    }
+  };
+\definition existence: \exists Result :=
+  either!{{(Classical.excludedMiddle (\In[OrdinaryTriangle] TriangleModel.Smooth sigma))} {\exists Result}
+    {\fun (yes: \In[OrdinaryTriangle] TriangleModel.Smooth sigma) => \exact(retain yes, Result)}
+    {\block {
+      \fun (no: Logic.Not (\In[OrdinaryTriangle] TriangleModel.Smooth sigma)) \then
+      \takefrom b: \Cast[C2] (FillInRegion.Fillings seam)
+        \by FillInRegion.law seam seamSupported relativeTriangle relativeSupported relativeBoundary \then
+      \let law: Logic.And[SmoothSupport.holds b, boundary.apply b = seam] := \bysub(C2, FillInRegion.Fillings seam, b) \then
+      \return \exact(Result {
+        chain := b, supported := law.left, boundaryLaw := law.right,
+        fixed := \fun (s: SmoothTriangle)(same: (s \of OrdinaryTriangle) = sigma) =>
+          Logic.falseElim (b = Triangles.generator s)
+            (no (\idelim (s \of OrdinaryTriangle) = sigma \with x: OrdinaryTriangle => \In[OrdinaryTriangle] TriangleModel.Smooth x \by {
+              base: \bysub(OrdinaryTriangle, TriangleModel.Smooth, s), equality: same
+            })),
+      }, Result)
+    }}
+  };

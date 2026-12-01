@@ -1,0 +1,128 @@
+\import singular_subdivision.Subdivision[A := M.Point, source := M.space] \as Native;
+\import Native.At[n := three] \as Step;
+\import Native.Iterated[].At[n := three] \as Power;
+\import Modules.Free[Generators := SingularSimplex].Subset[S := Represented] \as Subset;
+\definition Supported: Chains.Carrier three -> \Prop := Subset.Member;
+\definition supportSubmodule: Modules.Submodule[V := Chains.Carrier three, space := Chains.space three].Submodule := Subset.submodule;
+\import Modules.Of[V := Chains.Carrier three, space := Chains.space three].Submodule[] \as Submodules;
+\import Modules.Free[Generators := \Cast[SingularSimplex] Represented] \as RepresentedSimplices;
+\import Submodules.Image[U := RepresentedSimplices.Carrier, source := RepresentedSimplices.space] \as Image;
+\import Subset.Into[W := Chains.Carrier three, target := Chains.space three] \as Into;
+
+\definition generator[tau: SingularSimplex][p: Presentation tau]: Supported (Chains.generator three tau) :=
+  Subset.generatorMember tau (\exact(p, Presentation tau));
+\import Modules.Alternating[V := Chains.Carrier three, space := Chains.space three] \as ChainSum;
+\definition alternatingSupported: \forall (n: N.Nat^)(f: Fin.Fin n -> Chains.Carrier three) ->
+    (\forall (j: Fin.Fin n) -> Supported (f j)) -> Supported (ChainSum.sum n f) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Chains.Carrier three) ->
+    (\forall (j: Fin.Fin n) -> Supported (f j)) -> Supported (ChainSum.sum n f) \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Chains.Carrier three)(_: _) => (Subset.submodule).zero
+    | succ: \fun (n: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ n) -> Chains.Carrier three)(member: _) =>
+      Submodules.differenceClosed Subset.submodule (f (Fin.zero n)) (ChainSum.sum n (\fun (j: Fin.Fin n) => f (Fin.succ n j)))
+        (member (Fin.zero n)) (previous (\fun (j: Fin.Fin n) => f (Fin.succ n j))
+          (\fun (j: Fin.Fin n) => member (Fin.succ n j)))
+  };
+\module Presented(tau: SingularSimplex, p: Presentation tau) {
+  \import \parent.\parent.Refinement[tau := tau] \as Geometry;
+  \import Geometry.PresentedStep[p := p] \as Refinement;
+  \definition childSupported[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: Supported (Geometry.children i j k) :=
+    generator (Geometry.simplex i j k) Refinement.Child[i := i, j := j, k := k].presentation;
+  \definition rowSupported[i: Faces.Face]: Supported (Geometry.row i) :=
+    alternatingSupported three (\fun (j: Fin.Fin three) => ChainSum.sum two (Geometry.children i j))
+      (\fun (j: Fin.Fin three) => alternatingSupported two (Geometry.children i j) (childSupported i j));
+  \definition supported: Supported (Step.map.apply (Chains.generator three tau)) :=
+    \idelim Geometry.total = Step.map.apply (Chains.generator three tau)
+      \with c: Chains.Carrier three => Supported c \by {
+        base: alternatingSupported four (Geometry.row) rowSupported,
+        equality: sym!{{Chains.Carrier three}} _ _ Geometry.expansion
+      };
+}
+\definition stepOnGenerator[tau: \Cast[SingularSimplex] Represented]: Supported ((Step.map).apply (Chains.generator three tau)) :=
+  \block {
+    \takefrom p: Presentation tau \by \bysub(SingularSimplex, Represented, tau) \then
+    \return Presented[tau := tau, p := p].supported
+  };
+\definition stepPreserves[x: Chains.Carrier three][supported: Supported x]:
+    Supported ((Step.map).apply x) := Into.law Step.map Subset.submodule stepOnGenerator x supported;
+
+\import Modules.Hom[V := Chains.Carrier three, W := Real.Real, source := Chains.space three, target := coefficients.space]
+  .Composition[U := Chains.Carrier three, domain := Chains.space three] \as AfterStep;
+\import Modules.Hom[V := Chains.Carrier three, W := Real.Real, source := Chains.space three, target := coefficients.space]
+  .Composition[U := RepresentedSimplices.Carrier, domain := RepresentedSimplices.space] \as Restrict;
+\import RepresentedSimplices.To[W := Real.Real, target := coefficients.space] \as Free;
+\definition evaluate[omega: Forms.Form three]: Chains.Carrier three -> Real.Real := (cochain omega).apply;
+\definition stepGeneratorLaw[omega: Forms.Form three][tau: \Cast[SingularSimplex] Represented]:
+    evaluate omega ((Step.map).apply (Chains.generator three tau)) = evaluate omega (Chains.generator three tau) :=
+  \block {
+    \takefrom p: Presentation tau \by \bysub(SingularSimplex, Represented, tau) \then
+    \return trans!{Real.Real} _ _ _ (\parent.Refinement[tau := tau].PresentedStep[p := p].law omega)
+      (sym!{Real.Real} _ _ (onGenerator omega tau p))
+  };
+\definition restrictedLaw[omega: Forms.Form three]:
+    Restrict.compose (AfterStep.compose (cochain omega) Step.map) Subset.inclusion = Restrict.compose (cochain omega) Subset.inclusion :=
+  Free.ext _ _ (\fun (tau: \Cast[SingularSimplex] Represented) => eq_reason_in!{Real.Real _
+    "=" {evaluate omega ((Step.map).apply (Chains.generator three tau))} "by" {
+      congr!{{Chains.Carrier three} Real.Real} (\fun (x: Chains.Carrier three) => evaluate omega ((Step.map).apply x))
+        _ _ (Subset.onGenerator tau) }
+    "=" {evaluate omega (Chains.generator three tau)} "by" { stepGeneratorLaw omega tau }
+    "=" _ "by" { congr!{{Chains.Carrier three} Real.Real} (evaluate omega) _ _ (sym!{{Chains.Carrier three}} _ _ (Subset.onGenerator tau)) }
+  });
+\import Modules.Hom[V := RepresentedSimplices.Carrier, W := Real.Real, source := RepresentedSimplices.space, target := coefficients.space] \as Map;
+\definition stepLaw[omega: Forms.Form three][x: Chains.Carrier three][supported: Supported x]:
+    evaluate omega ((Step.map).apply x) = evaluate omega x :=
+  Image.eliminate Subset.inclusion x (evaluate omega ((Step.map).apply x) = evaluate omega x)
+    (\fun (y: RepresentedSimplices.Carrier)(same: (Subset.inclusion).apply y = x) =>
+      \idelim (Subset.inclusion).apply y = x \with z: Chains.Carrier three => evaluate omega ((Step.map).apply z) = evaluate omega z \by {
+        base: congr!{Map.Map Real.Real} (\fun (f: Map.Map) => f.apply y) _ _ (restrictedLaw omega), equality: same
+      }) supported;
+\definition powerPreserves: \forall (r: N.Nat^)(x: Chains.Carrier three) -> Supported x -> Supported (Power.apply r x) :=
+  \induction (r: N.Nat^) \return \forall (x: Chains.Carrier three) -> Supported x -> Supported (Power.apply r x) \with {
+    | zero: \fun (x: Chains.Carrier three)(supported: Supported x) => supported
+    | succ: \fun (r: N.Nat^)(previous: _)(x: Chains.Carrier three)(supported: Supported x) =>
+      stepPreserves (Power.apply r x) (previous x supported)
+  };
+\definition powerLaw[omega: Forms.Form three][x: Chains.Carrier three][supported: Supported x]:
+    \forall (r: N.Nat^) -> evaluate omega (Power.apply r x) = evaluate omega x :=
+  \induction (r: N.Nat^) \return evaluate omega (Power.apply r x) = evaluate omega x \with {
+    | zero: \refl(evaluate omega x)
+    | succ: \fun (r: N.Nat^)(previous: _) => trans!{Real.Real} _ _ _
+      (stepLaw omega (Power.apply r x) (powerPreserves r x supported)) previous
+  };
+\import N.Basic[].Def[] \as Nat;
+\import N.Basic[].Prop[] \as NatLaws;
+\definition addPower[r: N.Nat^][x: Chains.Carrier three]:
+    \forall (s: N.Nat^) -> Power.apply (Nat.add r s) x = Power.apply s (Power.apply r x) :=
+  \induction (s: N.Nat^) \return Power.apply (Nat.add r s) x = Power.apply s (Power.apply r x) \with {
+    | zero: \refl(Power.apply r x)
+    | succ: \fun (s: N.Nat^)(previous: _) =>
+      congr!{{Chains.Carrier three} {Chains.Carrier three}} (Step.map).apply _ _ previous
+  };
+\import std.Data[].Bool[] \as Bool;
+\definition maxLeft[r,s: N.Nat^]: NatLaws.Le r (Nat.max r s) :=
+  Bool.cases (\fun (b: Bool.Bool^) => Nat.ltb r s = b -> NatLaws.Le r (Nat.choose b s r))
+    (\fun (_: Nat.ltb r s = Bool.Bool^::false) => NatLaws.leRefl r)
+    (\fun (lt: Nat.ltb r s = Bool.Bool^::true) =>
+      NatLaws.leTrans r (N.Nat^::succ r) s (NatLaws.leSelfSucc r) (NatLaws.succLeOfLt s r lt))
+    (Nat.ltb r s) (\refl(Nat.ltb r s));
+\definition maxRight[r,s: N.Nat^]: NatLaws.Le s (Nat.max r s) :=
+  Bool.cases (\fun (b: Bool.Bool^) => Nat.ltb r s = b -> NatLaws.Le s (Nat.choose b s r))
+    (NatLaws.leOfLtbFalse r s)
+    (\fun (_: Nat.ltb r s = Bool.Bool^::true) => NatLaws.leRefl s)
+    (Nat.ltb r s) (\refl(Nat.ltb r s));
+\definition atGreater[eta: Forms.Form three][x: Chains.Carrier three][r,s: N.Nat^]
+    [le: NatLaws.Le r s][here: Supported (Power.apply r x)]:
+    evaluate eta (Power.apply s x) = evaluate eta (Power.apply r x) :=
+  eq_reason_in!{Real.Real _
+    "=" {evaluate eta (Power.apply (Nat.add r (Nat.sub s r)) x)} "by" {
+      congr!{N.Nat^ Real.Real} (\fun (n: N.Nat^) => evaluate eta (Power.apply n x)) _ _
+        (sym!{N.Nat^} _ _ (NatLaws.addSubOfLe r s le)) }
+    "=" {evaluate eta (Power.apply (Nat.sub s r) (Power.apply r x))} "by" {
+      congr!{{Chains.Carrier three} Real.Real} (evaluate eta) _ _ (addPower r x (Nat.sub s r)) }
+    "=" _ "by" { powerLaw eta (Power.apply r x) here (Nat.sub s r) }
+  };
+\definition compare[eta: Forms.Form three][x: Chains.Carrier three][r,s: N.Nat^]
+    [first: Supported (Power.apply r x)][second: Supported (Power.apply s x)]:
+    evaluate eta (Power.apply r x) = evaluate eta (Power.apply s x) :=
+  trans!{Real.Real} _ _ _
+    (sym!{Real.Real} _ _ (atGreater eta x r (Nat.max r s) (maxLeft r s) first))
+    (atGreater eta x s (Nat.max r s) (maxRight r s) second);
