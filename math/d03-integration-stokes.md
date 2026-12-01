@@ -214,7 +214,7 @@ An orientation-preserving smooth ambient diffeomorphism whose forward and invers
 
 For actual corner atlas charts, use the native smooth manifold of interior points. The transition between the interior chart images is an ordinary smooth diffeomorphism. A compact support inside the base overlap lies in the domain of this transition wherever its coordinates are strict. Each approximating function has compact support in the strict interior, so its support is contained in the open transition domain. Applying smooth change of variables there and passing to the limit identifies the regional integrals. The points left off the domain contribute zero almost everywhere by compact support and nullity of the coordinate hyperplanes.
 
-If two ambient top forms represent the same interior manifold form in their charts, the actual pullback law gives the signed-Jacobian coefficient identity on the overlap. An orientation-preserving transition then gives equality of the two local integrals for forms supported in the base overlap. Global integration on a corner atlas still needs the partition-of-unity assembly.
+If two ambient top forms represent the same interior manifold form in their charts, the actual pullback law gives the signed-Jacobian coefficient identity on the overlap. An orientation-preserving transition then gives equality of the two local integrals for forms supported in the base overlap. The partition-of-unity assembly for these local integrals is given below.
 
 ## Stokes on an Ambient Quadrant
 
@@ -241,3 +241,14 @@ If two smooth ambient representatives agree on the quadrant patch, the one-sided
 Compact ambient localization identifies the integral of the original exterior derivative on a relatively open quadrant patch with the whole-quadrant derivative integral. The actual regional representatives agree inside the patch, and the localized coefficient vanishes off the patch. The signed endpoint representative for each constrained coordinate is the pullback along the affine insertion of zero on the open preimage of the chart domain. It uses the sign of the outward-first frame and vanishes off the face patch.
 
 Thus the derivative integral equals the finite sum of the individual outward face integrals on the original patch. The bulk integral is independent of the compact carrier of its coefficient. Each signed face representative is determined pointwise by the original pullback coefficient, so its integral is also independent of the compact ambient localization. The remaining global step is to integrate these face contributions over the normalized boundary and assemble the patch equalities.
+
+
+## Compactly Supported Top Forms on Oriented Corner Atlases
+
+A top form has a smooth form on the native interior manifold and locally smooth ambient coefficients in the quadrant charts. The coefficients on the strict chart interiors are the ordinary coefficients of that manifold form. The orientation supplies a covering family of signed charts with the usual compatibility between the chart signs and the Jacobians.
+
+For a compact carrier in a chart, local ambient extensions of its coefficient can be multiplied by a finite smooth partition and extended by zero. Their sum recovers the coefficient on the quadrant and is smooth on the ambient Euclidean space. Consequently the zero-extended regional coefficient is integrable. The local integral uses that coefficient directly and is independent of the ambient choices.
+
+The corner scalar bump construction gives a finite partition over any compact carrier, subordinate to the signed chart domains. Multiply the form by each smooth weight, transporting the weight's compact support into the chart, and integrate the signed regional coefficient. On an overlap the two weighted coefficients satisfy the absolute-Jacobian law, using the actual top-form pullback and the common base value of the weight. Both chart signs are included, including orientation-reversing coordinate changes.
+
+Given two partitions, multiply their weights pairwise. The product carrier lies in both chart domains. In each chart, finite linearity of the real integral expands a piece into the refined pieces, since the other partition sums to one on the form's carrier. The chart comparison identifies the two integrals of each product weight, and interchanging the finite sums gives partition independence. The same argument compares partitions normalized on different compact carriers of the same form. This constructs the canonical integral on an oriented corner atlas.
