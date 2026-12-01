@@ -1,0 +1,75 @@
+\import \parent.\parent.\parent.Composition[].Principal[x := x, z := xi] \as Principal;
+\import calculus.Diffeomorphism[n := n, m := n].Identity[] \as Identity;
+\import \root.Euclidean[n := n].MatrixOverlap[U := U, V := U, e := Identity.value U, r := r].Principal[] \as Grades;
+\import Grades.WordGrade[z := Grades.realCovector xi] \as Words;
+\import Grades.ScalarSums[] \as ScalarSums;
+\import Polynomial.Certified[].Finite[] \as CertifiedTerms;
+\definition sigma[d: N.Nat^][p: Expansion][a,b: Index]: Complex.Complex := Principal.sigma d p a b;
+\definition symbol[p: Scalar.Expansion]: Complex.Complex :=
+  A13.value Symbols.domain (Certified.symbol p) (ProductDomain.joinPoint x (Whole.point xi)) Certified.entry Certified.entry;
+\definition entryValue[p: Expansion][a,b: Index]: Complex.Complex := symbol (Entries.entry p a b);
+\definition finite[p: Scalar.Expansion]: Complex.Complex :=
+  Polynomial.symbolValue (Certified.size p) (Certified.family p) x Certified.entry Certified.entry xi;
+\definition represented[p: Scalar.Expansion]: symbol p = finite p :=
+  CertifiedTerms.represented x (Whole.point xi) Certified.entry Certified.entry (Certified.size p) (Certified.family p);
+\definition valueOf[t: Term][a,b: Index]: Complex.Complex :=
+  C.scale (Fourier.value (P.function (Entries.frequency t.word)) xi) (Local.value (t.matrix a b) x);
+\definition nil[a,b: Index]: entryValue Lists.List[Term]::nil a b = C.zero := represented Lists.List[Scalar.Term]::nil;
+\import Certified.OrderCompatibility[] \as ListTerms;
+\definition evaluate[t: Polynomial.Term]: Complex.Complex :=
+  C.scale (Fourier.value (P.function t.polynomial) xi) (Local.value (t.coefficient Certified.entry Certified.entry) x);
+\definition cons[t: Term][tail: Expansion][a,b: Index]: entryValue (Lists.List[Term]::cons t tail) a b =
+  C.add (valueOf t a b) (entryValue tail a b) := \block {
+    \let h: Scalar.Term := Entries.scalarTerm t a b \then
+    \let q: Scalar.Expansion := Entries.entry tail a b \then
+    \let p: Scalar.Expansion := Lists.List[Scalar.Term]::cons h q \then
+    \let k: N.Nat^ := Certified.size q \then
+    \return trans!{Complex.Complex} _ _ _ (represented p)
+      (congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+        (congr!{Polynomial.Term Complex.Complex} evaluate _ _ (ListTerms.Step[t := h, tail := q].first))
+        (trans!{Complex.Complex} _ _ _
+          (Left.sumCongruence k (\fun (j: Fin.Fin k) => evaluate (Certified.family p (Fin.succ k j)))
+            (\fun (j: Fin.Fin k) => evaluate (Certified.family q j))
+            (\fun (j: Fin.Fin k) => congr!{Polynomial.Term Complex.Complex} evaluate _ _ (ListTerms.Step[t := h, tail := q].next j)))
+          (sym!{Complex.Complex} _ _ (represented q))))
+  };
+\definition realProduct[a,b: Real.Real]: C.mul (C.ofReal a) (C.ofReal b) = C.ofReal (Real.mul a b) :=
+  trans!{Complex.Complex} _ _ _ (Scalars.realProduct a (C.ofReal b))
+    (ComplexLaws.ext (C.scale a (C.ofReal b)) (C.ofReal (Real.mul a b)) (\refl(Real.mul a b)) (RealLaws.fieldMulZeroRight a));
+\definition wordValue: \forall (w: Word) -> Words.wordValue w = C.ofReal (Fourier.value (P.function (Entries.frequency w)) xi) :=
+  \induction (w: Word) \return Words.wordValue w = C.ofReal (Fourier.value (P.function (Entries.frequency w)) xi) \with {
+    | nil: \refl(C.one)
+    | cons: \fun (i: Coordinate)(w: Word)(prior: _) =>
+      trans!{Complex.Complex} _ _ _ (congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z (C.ofReal (xi i))) _ _ prior)
+        (trans!{Complex.Complex} _ _ _
+          (ComplexLaws.mulComm (C.ofReal (Fourier.value (P.function (Entries.frequency w)) xi)) (C.ofReal (xi i)))
+          (realProduct (xi i) (Fourier.value (P.function (Entries.frequency w)) xi)))
+  };
+\definition head[d: N.Nat^][t: Term][a,b: Index]: Complex.Complex :=
+  C.mul (Local.value (t.matrix a b) x) (Principal.component t.word d);
+\definition exact[d: N.Nat^][t: Term][a,b: Index][same: length t.word = d]: head d t a b = valueOf t a b :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{N.Nat^ Complex.Complex} (\fun (k: N.Nat^) => head k t a b) _ _ (sym!{N.Nat^} _ _ same) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (Local.value (t.matrix a b) x)) _ _
+      (trans!{Complex.Complex} _ _ _ (Words.exactWord t.word) (wordValue t.word)) }
+    "=" _ "by" { ComplexLaws.mulComm (Local.value (t.matrix a b) x) (C.ofReal (Fourier.value (P.function (Entries.frequency t.word)) xi)) }
+    "=" _ "by" { Scalars.realProduct (Fourier.value (P.function (Entries.frequency t.word)) xi) (Local.value (t.matrix a b) x) }
+  };
+\definition short[d: N.Nat^][t: Term][a,b: Index][lt: Nat.Lt (length t.word) d]:
+  head d t a b = C.zero :=
+  trans!{Complex.Complex} _ _ _ (congr!{Complex.Complex Complex.Complex} (C.mul (Local.value (t.matrix a b) x)) _ _ (Words.shortWord t.word d lt))
+    (ComplexLaws.mulZeroRight (Local.value (t.matrix a b) x));
+\module Step(d: N.Nat^, t: Term, tail: Expansion, a,b: Index, fits: Bounds.TermBound d t,
+  prior: entryValue tail a b = C.add (entryValue (below d tail) a b) (sigma d tail a b));
+\definition split[d: N.Nat^][a,b: Index]: \forall (p: Expansion) -> Bounds.OrderBound d p ->
+  entryValue p a b = C.add (entryValue (below d p) a b) (sigma d p a b) :=
+  \induction (p: Expansion) \return Bounds.OrderBound d p -> entryValue p a b = C.add (entryValue (below d p) a b) (sigma d p a b) \with {
+    | nil: \fun (bound: _) => sym!{Complex.Complex} _ _ (ComplexLaws.addZeroRight (entryValue Lists.List[Term]::nil a b))
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(bound: Logic.And[Bounds.TermBound d t, Bounds.OrderBound d tail]) =>
+      Step[d := d, t := t, tail := tail, a := a, b := b, fits := bound.left, prior := prior bound.right].law
+  };
+\definition equal[d: N.Nat^][p: Expansion][bound: Bounds.OrderBound d p][a,b: Index][vanishes: sigma d p a b = C.zero]:
+  entryValue p a b = entryValue (below d p) a b :=
+  trans!{Complex.Complex} _ _ _ (split d a b p bound)
+    (trans!{Complex.Complex} _ _ _ (congr!{Complex.Complex Complex.Complex} (C.add (entryValue (below d p) a b)) _ _ vanishes)
+      (ComplexLaws.addZeroRight (entryValue (below d p) a b)));
