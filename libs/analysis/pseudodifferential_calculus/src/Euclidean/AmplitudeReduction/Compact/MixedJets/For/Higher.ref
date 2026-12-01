@@ -1,0 +1,101 @@
+\import N.Basic[].Def[] \as Natural;
+\import N.Basic[].Prop[] \as Nat;
+\import Real.FiniteSums[] \as Sums;
+\import Real.Distance[] \as Distance;
+\import functional_analysis.Powers[] \as Powers;
+\import fourier_schwartz.NaturalPowers[] \as Numeric;
+\import lp_spaces.Powers[] \as Exponents;
+\import Fourier.Decay[] \as Decay;
+\import Decay.WeightBounds[] \as DecayBounds;
+\import \root.Euclidean[n := n].AmplitudeReduction[].BallWeight[] \as Ball;
+\definition step[d: Word][j: Coordinate]: Word := Word::cons (toRight j) d;
+\definition decline: N.Nat^ -> Real.Real -> Real.Real :=
+  \induction (q: N.Nat^) \return Real.Real -> Real.Real \with {
+    | zero: \fun (r: Real.Real) => r
+    | succ: \fun (h: N.Nat^)(prior: Real.Real -> Real.Real)(r: Real.Real) => prior (Real.sub r Real.one)
+  };
+\definition order[q: N.Nat^][d: Word]: Real.Real := decline q (lowered d);
+\definition orderStep[q: N.Nat^][d: Word][i: Coordinate]: order q (step d i) = order (N.Nat^::succ q) d :=
+  congr!{Real.Real Real.Real} (decline q) _ _ (loweredRight d i);
+\definition along[xi,eta: A13.Point][t: Real.Real]: A13.Point := Coordinates.addPoint xi (Coordinates.scale t eta);
+\definition weightedJet[q: N.Nat^][d: Word][p: N.Nat^][x,xi,eta: A13.Point][part: Component][t: Real.Real]: Real.Real :=
+  \parent.ParameterSpectrum[x := x, eta := eta, part := part].Along[xi := xi].Jets[w := Fourier.weight p eta].value q d t;
+\definition WeightedJetBound[q: N.Nat^][d: Word][p: N.Nat^][A: Tests.Nonnegative]: \Prop :=
+  \forall (x,xi,eta: A13.Point)(part: Component)(t: Real.Real) ->
+    R.Le (Product.abs (weightedJet q d p x xi eta part t))
+      (Real.mul A (Real.mul (A13.weight (order q d) (along xi eta t)) (Fourier.weight q eta)));
+\module Base(d: Word, p: N.Nat^);
+\definition NextBounds[q: N.Nat^][d: Word][p: N.Nat^][B: Coordinate -> Tests.Nonnegative]: \Prop :=
+  \forall (j: Coordinate) -> WeightedJetBound q (step d j) p (B j);
+\module Step(q: N.Nat^, d: Word, p: N.Nat^, B: Coordinate -> Tests.Nonnegative, bounds: NextBounds q d p B);
+\definition nextBounds[q: N.Nat^][d: Word][p: N.Nat^]
+  [prior: \forall (d: Word) -> \exists (A: Tests.Nonnegative \where WeightedJetBound q d p A)]:
+  \exists (A: Tests.Nonnegative \where WeightedJetBound (N.Nat^::succ q) d p A) := \block {
+  \takefrom B: \Cast[Coordinate -> Tests.Nonnegative] ({ B: Coordinate -> Tests.Nonnegative \where NextBounds q d p B })
+    \by Choice.exists n (\fun (j: Coordinate)(A: Tests.Nonnegative) => WeightedJetBound q (step d j) p A)
+      (\fun (j: Coordinate) => prior (step d j)) \then
+  \return Step[q := q, d := d, p := p, B := B,
+    bounds := \bysub(Coordinate -> Tests.Nonnegative, { T: Coordinate -> Tests.Nonnegative \where NextBounds q d p T }, B)].result
+};
+\definition bounds[p: N.Nat^]: \forall (q: N.Nat^)(d: Word) ->
+  \exists (A: Tests.Nonnegative \where WeightedJetBound q d p A) :=
+  \induction (q: N.Nat^) \return \forall (d: Word) -> \exists (A: Tests.Nonnegative \where WeightedJetBound q d p A) \with {
+    | zero: \fun (d: Word) => Base[d := d, p := p].result
+    | succ: \fun (q: N.Nat^)(prior: _)(d: Word) => nextBounds q d p prior
+  };
+\module Line(xi,eta: A13.Point, t: Real.Real);
+\definition extras[q,k: N.Nat^]: N.Nat^ := Natural.add (Natural.add k k) q;
+\definition degree[q,k: N.Nat^]: N.Nat^ := Natural.add Decay.degree (extras q k);
+\definition residual[q: N.Nat^][d: Word][x,xi,eta: A13.Point][part: Component]: Real.Real :=
+  \parent.ParameterSpectrum[x := x, eta := eta, part := part].Along[xi := xi].Jets[w := Real.one].At[d := d].residual q Real.one;
+\definition TailBound[q: N.Nat^][d: Word][A: Tests.Nonnegative]: \Prop :=
+  \forall (x,xi,eta: A13.Point)(part: Component) ->
+    R.Le (Real.mul (Fourier.weight Decay.degree eta) (Product.abs (residual q d x xi eta part)))
+      (Real.mul A (A13.weight (order q d) xi));
+\module Stage(q: N.Nat^, d: Word, k: N.Nat^,
+  large: R.Le (Real.mul Real.half (Product.abs (order q d))) (Powers.natural k),
+  A: Tests.Nonnegative, estimated: WeightedJetBound q d (degree q k) A);
+\definition tailBound[q: N.Nat^][d: Word]: \exists (A: Tests.Nonnegative \where TailBound q d A) := \block {
+  \let required: Real.Real := Real.mul Real.half (Product.abs (order q d)) \then
+  \takefrom k: \Cast[N.Nat^] ({ h: N.Nat^ \where R.Lt required (Powers.natural h) }) \by Exponents.naturalAbove required \then
+  \takefrom A: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where WeightedJetBound q d (degree q k) B })
+    \by bounds (degree q k) q d \then
+  \return Stage[q := q, d := d, k := k,
+    large := Order.leOfLt required (Powers.natural k) (\bysub(N.Nat^, { h: N.Nat^ \where R.Lt required (Powers.natural h) }, k)), A := A,
+    estimated := \bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where WeightedJetBound q d (degree q k) B }, A)].result
+};
+\module Coefficients(x,xi: A13.Point);
+\definition declineLaw: \forall (q: N.Nat^)(r: Real.Real) -> decline q r = Real.sub r (Powers.natural q) :=
+  \induction (q: N.Nat^) \return \forall (r: Real.Real) -> decline q r = Real.sub r (Powers.natural q) \with {
+    | zero: \fun (r: Real.Real) => sym!{Real.Real} _ _ (RealLaws.subZeroRight r)
+    | succ: \fun (q: N.Nat^)(prior: _)(r: Real.Real) =>
+      eq_reason_in!{Real.Real _
+        "=" _ "by" { prior (Real.sub r Real.one) }
+        "=" _ "by" { RealLaws.addAssoc r (Real.neg Real.one) (Real.neg (Powers.natural q)) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.add r) _ _
+          (RealLaws.addComm (Real.neg Real.one) (Real.neg (Powers.natural q))) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.add r) _ _
+          (sym!{Real.Real} _ _ (RealLaws.negAdd (Powers.natural q) Real.one)) }
+      }
+  };
+\module IntegralAt(q: N.Nat^, d: Word, x,xi: A13.Point);
+\definition finiteSum[q: N.Nat^][d: Word][x,xi: A13.Point]: Complex.Complex :=
+  Coefficients[x := x, xi := xi].finiteSum q d;
+\definition remainder[q: N.Nat^][d: Word][x,xi: A13.Point]: Complex.Complex :=
+  C.sub (reduced d x xi) (finiteSum q d x xi);
+\definition OrderBound[q: N.Nat^][d: Word][A: Tests.Nonnegative]: \Prop := \forall (x,xi: A13.Point) ->
+  R.Le (Absolute.abs (remainder q d x xi)) (Real.mul A (A13.weight (Real.sub (lowered d) (Powers.natural q)) xi));
+\module Result(q: N.Nat^, d: Word, A: Tests.Nonnegative, bounded: TailBound q d A) {
+  \import \parent.IntegralAt[q := q, d := d, x := Coordinates.origin, xi := Coordinates.origin].Bounded[A := A, rapidlyDecaying := bounded] \as AtOrigin;
+  \definition cap: Tests.Nonnegative := \into[Real.Real](AtOrigin.coefficient, Tests.Nonnegative) \by { AtOrigin.coefficientNonnegative };
+  \definition bound: OrderBound q d cap := \fun (x,xi: A13.Point) =>
+    R.leReplaceRight _ _ _
+      (congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.mul cap (A13.weight r xi)) _ _ (declineLaw q (lowered d)))
+      (\parent.IntegralAt[q := q, d := d, x := x, xi := xi].Bounded[A := A, rapidlyDecaying := bounded].estimate);
+  \definition result: \exists (B: Tests.Nonnegative \where OrderBound q d B) :=
+    Logic.existsIntro[Tests.Nonnegative, { B: Tests.Nonnegative \where OrderBound q d B }] cap bound;
+}
+\definition orderBound[q: N.Nat^][d: Word]: \exists (B: Tests.Nonnegative \where OrderBound q d B) := \block {
+  \takefrom A: \Cast[Tests.Nonnegative] ({ A: Tests.Nonnegative \where TailBound q d A }) \by tailBound q d \then
+  \return Result[q := q, d := d, A := A, bounded := \bysub(Tests.Nonnegative, { A: Tests.Nonnegative \where TailBound q d A }, A)].result
+};
