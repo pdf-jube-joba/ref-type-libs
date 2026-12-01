@@ -1,0 +1,50 @@
+\import JointOpen.Whole[] \as JointWhole;
+\import JointOpen.Smooth[] \as JointSmooth;
+\import JointOpen.Smooth[].Derivative[] \as JointDerivatives;
+\import JointSmooth.Operations[] \as SmoothOperations;
+\import JointOpen.Restriction[] \as Restrict;
+\import lp_spaces.Euclidean[n := Blocks.dimension] \as JointL;
+\import smooth_partitions.Euclidean[n := Blocks.dimension] \as JointBumps;
+\import functional_analysis.Support[A := A13.JointPoint] \as JointSupport;
+\import A13.TwoPointAmplitude[m := m, K := JointBumps.support c, compact := (JointL.smoothCompactLaws c).compact].SpatialSwap[] \as Swap;
+\import Tests.TestOperations[] \as TestOps;
+\import std.Logic[].Classical[] \as Classical;
+\definition include: JointOpen.Included JointOpen.whole A13Whole.domain :=
+  \fun (z: A13.JointPoint)(unused: _) => Logic.And[_, _]::# (\refl(Blocks.left z)) (\refl(Blocks.right z));
+\definition jointComponent: Frequency.Component -> JointDerivatives.Function A13Whole.domain :=
+  \induction (p: Frequency.Component) \return JointDerivatives.Function A13Whole.domain \with {
+    | real: (b row column).realPart
+    | imaginary: (b row column).imaginaryPart
+  };
+\definition raw[part: Frequency.Component][z: A13.JointPoint]: Real.Real :=
+  jointComponent part (JointOpen.inclusion JointOpen.whole A13Whole.domain include (JointWhole.point z));
+\definition product[part: Frequency.Component][z: A13.JointPoint]: Real.Real := Real.mul (c z) (raw part z);
+\definition rawSmooth[part: Frequency.Component]: JointBumps.IsSmooth (raw part) :=
+  Restrict.localSmooth JointOpen.whole A13Whole.domain include (jointComponent part)
+    (\bysub(JointOpen.ScalarFunction A13Whole.domain,
+      { h: JointOpen.ScalarFunction A13Whole.domain \where JointSmooth.SmoothOn A13Whole.domain h }, jointComponent part));
+\definition productSmooth[part: Frequency.Component]: JointBumps.IsSmooth (product part) :=
+  SmoothOperations.mulSmooth JointOpen.whole (Restrict.function JointOpen.whole c)
+    (Restrict.function JointOpen.whole (raw part)) (JointL.smoothCompactLaws c).smooth (rawSmooth part);
+\definition support[part: Frequency.Component]: JointSets.Subset (JointBumps.support (product part)) (JointBumps.support c) :=
+  JointSupport.supportWithinClosed JointAmbient.topology (product part) (JointBumps.support c)
+    (JointSupport.supportClosed JointAmbient.topology c)
+    (\fun (z: A13.JointPoint)(off: _) => trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (raw part z)) _ _
+        (JointSupport.zeroOutsideSupport JointAmbient.topology c z off))
+      (RealLaws.fieldMulZeroLeft (raw part z)));
+\definition cutPart[part: Frequency.Component]: JointTests.Test :=
+  \into[JointL.Function](product part, JointTests.Test) \by {
+    JointL.SmoothCompactLaws[product part] {
+      smooth := productSmooth part,
+      compact := JointSupport.compactSupportWithin JointAmbient.topology (product part) (JointBumps.support c)
+        (JointL.smoothCompactLaws c).compact (support part),
+    }
+  };
+\definition profile: FourierProfiles.Profile := FourierProfiles.Profile {
+  realPart := Swap.test (cutPart Frequency.Component::real),
+  imaginaryPart := Swap.test (cutPart Frequency.Component::imaginary),
+};
+\module At(xi: A13.Point, inside: Sets.Member domain.points xi);
+\definition agreement: Match profile := \fun (xi: A13.Point)(inside: Sets.Member domain.points xi)(eta: A13.Point) =>
+  At[xi := xi, inside := inside].frequency eta;
