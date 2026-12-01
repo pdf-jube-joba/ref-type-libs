@@ -1,0 +1,100 @@
+\import calculus.Blocks[n := d, m := n] \as SourceBlocks;
+\import calculus.Blocks[n := n, m := n] \as TargetBlocks;
+\import SourceBlocks.On[U := W, V := Open.whole] \as Source;
+\import TargetBlocks.On[U := U, V := Open.whole] \as Target;
+\import calculus.Real[].Multivariable[n := d].Open[] \as Parameters;
+\import calculus.Real[].Multivariable[n := SourceBlocks.dimension].Open[] \as From;
+\import calculus.Real[].Multivariable[n := TargetBlocks.dimension].Open[] \as To;
+\import calculus.Maps[n := SourceBlocks.dimension, m := TargetBlocks.dimension] \as Maps;
+\import calculus.Maps[n := SourceBlocks.dimension, m := d] \as AlongLeft;
+\import calculus.Maps[n := d, m := n] \as AlongX;
+\import AlongLeft.Composition[U := Source.domain, V := W, f := Source.leftMap] \as ParameterProjection;
+\import From.Smooth[] \as Smooth;
+\import From.Smooth[].Operations[] \as Operations;
+\import From.Smooth[].Sums[] \as SmoothSums;
+\import Parameters.Smooth[].Algebra[U := W] \as Coefficients;
+\import From.Examples[] \as Examples;
+\import std.Data[].FinSet[].Sum[m := d, n := n] \as SourceIndices;
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as TargetIndices;
+\import TargetIndices.Tuples[A := Real.Real] \as Tuples;
+\import real.Analysis[].FiniteSums[] \as Sums;
+\definition position[q: From.Carrier Source.domain]: Open.Carrier U :=
+  AlongX.apply W U X (Source.leftPoint q);
+\definition multiplier[z: Parameters.Carrier W][eta: A13.Point][i: Coordinate]: Real.Real :=
+  Sums.sum n (\fun (j: Coordinate) => Real.mul (A z i j) (eta j));
+\definition frequency[q: From.Carrier Source.domain]: A13.Point :=
+  multiplier (Source.leftPoint q) (Source.rightPoint q);
+\definition joint[q: From.Carrier Source.domain]: To.Carrier Target.domain :=
+  Target.joinPoint (position q) (Whole.point (frequency q));
+\definition lifted[i,j: Coordinate]: Coefficients.Function :=
+  \into[Parameters.ScalarFunction W]((\fun (z: Parameters.Carrier W) => A z i j), Coefficients.Predicate)
+    \by { regular i j };
+\definition entry[i,j: Coordinate]: From.ScalarFunction Source.domain :=
+  ParameterProjection.scalar (lifted i j);
+\definition rightCoefficient[j: Coordinate]: From.ScalarFunction Source.domain :=
+  \fun (q: From.Carrier Source.domain) => Source.rightPoint q j;
+\definition spatialSmooth[i: Coordinate]: Smooth.SmoothOn Source.domain (\fun (q: From.Carrier Source.domain) => position q i) :=
+  ParameterProjection.smooth (AlongX.coordinateFunction W U X i);
+\definition frequencySmooth[i: Coordinate]: Smooth.SmoothOn Source.domain (\fun (q: From.Carrier Source.domain) => frequency q i) :=
+  SmoothSums.smooth Source.domain n (\fun (j: Coordinate)(q: From.Carrier Source.domain) => Real.mul (entry i j q) (rightCoefficient j q))
+    (\fun (j: Coordinate) => Operations.mulSmooth Source.domain (entry i j) (rightCoefficient j)
+      (ParameterProjection.smooth (lifted i j)) (Examples.projectionSmooth Source.domain (SourceIndices.right j)));
+\definition leftAgreement[q: From.Carrier Source.domain][i: Coordinate]: joint q (TargetIndices.left i) = position q i :=
+  Tuples.atLeft (position q) (frequency q) i;
+\definition rightAgreement[q: From.Carrier Source.domain][i: Coordinate]: joint q (TargetIndices.right i) = frequency q i :=
+  Tuples.atRight (position q) (frequency q) i;
+\definition first[i: Coordinate]: Smooth.SmoothOn Source.domain (\fun (q: From.Carrier Source.domain) => joint q (TargetIndices.left i)) :=
+  \idelim (\fun (q: From.Carrier Source.domain) => position q i) = (\fun (q: From.Carrier Source.domain) => joint q (TargetIndices.left i))
+    \with h: From.ScalarFunction Source.domain => Smooth.SmoothOn Source.domain h \by {
+      base: spatialSmooth i,
+      equality: \axiom:funext((\fun (q: From.Carrier Source.domain) => position q i), (\fun (q: From.Carrier Source.domain) => joint q (TargetIndices.left i)),
+        \fun (q: From.Carrier Source.domain) => sym!{Real.Real} _ _ (leftAgreement q i))
+    };
+\definition second[i: Coordinate]: Smooth.SmoothOn Source.domain (\fun (q: From.Carrier Source.domain) => joint q (TargetIndices.right i)) :=
+  \idelim (\fun (q: From.Carrier Source.domain) => frequency q i) = (\fun (q: From.Carrier Source.domain) => joint q (TargetIndices.right i))
+    \with h: From.ScalarFunction Source.domain => Smooth.SmoothOn Source.domain h \by {
+      base: frequencySmooth i,
+      equality: \axiom:funext((\fun (q: From.Carrier Source.domain) => frequency q i), (\fun (q: From.Carrier Source.domain) => joint q (TargetIndices.right i)),
+        \fun (q: From.Carrier Source.domain) => sym!{Real.Real} _ _ (rightAgreement q i))
+    };
+\definition all[i: Fin.Fin TargetBlocks.dimension]: Smooth.SmoothOn Source.domain (\fun (q: From.Carrier Source.domain) => joint q i) :=
+  \idelim TargetIndices.inflate (TargetIndices.split i) = i
+    \with j: Fin.Fin TargetBlocks.dimension => Smooth.SmoothOn Source.domain (\fun (q: From.Carrier Source.domain) => joint q j) \by {
+      base: (\induction (s: TargetIndices.Index) \return Smooth.SmoothOn Source.domain (\fun (q: From.Carrier Source.domain) => joint q (TargetIndices.inflate s)) \with {
+        | inl: first
+        | inr: second
+      }) (TargetIndices.split i),
+      equality: TargetIndices.inflateSplit i
+    };
+\definition map: Maps.Map Source.domain Target.domain :=
+  \into[Maps.Data[Source.domain, Target.domain]](Maps.Data[Source.domain, Target.domain] { apply := joint }, Maps.Map Source.domain Target.domain) \by {
+    Maps.Laws[Source.domain, Target.domain, Maps.Data[Source.domain, Target.domain]::# joint] { smooth := all }
+  };
+\import A13.On[U := U] \as Symbols;
+\import pseudodifferential_symbols.OrderWeight[] \as RealPower;
+\import \root.Euclidean[n := n].LinearWeight[] \as Weight;
+\import dedekind_reals.DedekindReal[] \as R;
+\import R.Order[] \as Order;
+\import real.Analysis[].Estimates[] \as Estimates;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Geometry;
+\import topology.Topology[Carrier := Parameters.Carrier W] \as Sets;
+\import Parameters.Topology[].Of[U := W] \as DomainTopology;
+\import distributions.Euclidean[n := n] \as Tests;
+\import Complex.Absolute[] \as Absolute;
+\import std.Logic[].Proposition[] \as Logic;
+\import Estimates.Product[] \as Product;
+\definition rawValue[a: Symbols.Amplitude][q: From.Carrier Source.domain][r: A13.Row][c: A13.Column]: Complex.Complex :=
+  A13.value Symbols.domain a (joint q) r c;
+\definition OrderBound[s: Real.Real][a: Symbols.Amplitude][K: \Pow (Parameters.Carrier W)]
+  [r: A13.Row][c: A13.Column][B: Tests.Nonnegative]: \Prop :=
+  \forall (q: From.Carrier Source.domain) -> Sets.Member K (Source.leftPoint q) ->
+  R.Le (Absolute.abs (rawValue a q r c)) (Real.mul B (A13.weight s (Source.rightPoint q)));
+\module Stage(K: \Pow (Parameters.Carrier W), compact: Sets.IsCompactIn DomainTopology.topology K,
+  c0,d0: Tests.Nonnegative,
+  forward: \forall (z: Parameters.Carrier W) -> Sets.Member K z ->
+    \forall (eta: A13.Point) -> R.Le (Geometry.norm (multiplier z eta)) (Real.mul c0 (Geometry.norm eta)),
+  backward: \forall (z: Parameters.Carrier W) -> Sets.Member K z ->
+    \forall (eta: A13.Point) -> R.Le (Geometry.norm eta) (Real.mul d0 (Geometry.norm (multiplier z eta))));
+\module MatrixAt(z: Parameters.Carrier W, eta: A13.Point);
+\definition actualMultiplier[z: Parameters.Carrier W][eta: A13.Point]:
+  (Matrix.linear (A z)).apply eta = multiplier z eta := MatrixAt[z := z, eta := eta].law;
