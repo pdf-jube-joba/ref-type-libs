@@ -288,3 +288,9 @@ The projection from the normalized boundary to the original manifold is a native
 On an incident overlap, inserting the target zero coordinate after the lower chart derivative gives the same tangent vector as applying the ambient derivative after source insertion. The positive normal row makes the omitted output coordinate zero. This commutation identifies the evaluations of the pulled-back fields on the actual normalized boundary charts. The resulting compatible family recovers every original sheet evaluation, including when two sheets represent the same chart.
 
 A smooth corner manifold form consists of compatible locally smooth chart fields with their ordinary interior form. The local exterior derivative and the strict-interior comparison construct a canonically integrable top form from the exterior derivative of a form of degree one below the dimension. The boundary fields and the bulk derivative provide the two geometric inputs for assembling global Stokes.
+
+## The Boundary Pullback as an Integrable Form
+
+For a compatible family of smooth corner fields, restrict each field to the strict chart interior. The native chart derivative agrees there with the ordinary chart derivative, so these smooth forms match under the actual interior coordinate changes. The generating interior atlas extends them to the ordinary interior manifold. The identity chart comparison makes the result agree with every original chart presentation, even if several corner charts give the same interior chart.
+
+Apply this construction to the normalized boundary pullback fields in top degree. Their top coefficients give an actual boundary top form, with its ordinary interior form and smooth ambient representatives on the lower quadrant charts. In every incident sheet its coefficient is exactly that of the affine pullback. On a compact manifold this is an integrable form on the compact normalized boundary.
