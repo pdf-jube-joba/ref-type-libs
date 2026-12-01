@@ -1,0 +1,45 @@
+\definition direction: Fin.Fin SourceBlocks.dimension := SourceIndices.right i;
+\definition delta[j: Coordinate]: Coefficients.Function := Coefficients.constant (Projection.kronecker (SourceIndices.right j) direction);
+\definition derivative: \forall (m: Real.Real)(t: Term m) -> Term (Real.sub m Real.one) :=
+  \induction (m: Real.Real)(t: Term m) \return Term (Real.sub m Real.one) \with {
+    | zero: \fun (m: Real.Real) => Term::zero (Real.sub m Real.one)
+    | symbol: \fun (m: Real.Real)(a: Symbols.Symbol m) => \parent.Atom[].Frequency[m := m, a := a, i := i].term
+    | add: \fun (m: Real.Real)(f: Term m)(df: Term (Real.sub m Real.one))(g: Term m)(dg: Term (Real.sub m Real.one)) =>
+      Term::add (Real.sub m Real.one) df dg
+    | spatial: \fun (m: Real.Real)(f: Coefficients.Function)(a: Term m)(da: Term (Real.sub m Real.one)) =>
+      Term::spatial (Real.sub m Real.one) f da
+    | frequency: \fun (m: Real.Real)(j: Coordinate)(a: Term (Real.sub m Real.one))(da: Term (Real.sub (Real.sub m Real.one) Real.one)) =>
+      Term::add (Real.sub m Real.one) (Term::spatial (Real.sub m Real.one) (delta j) a)
+        (Term::frequency (Real.sub m Real.one) j da)
+  };
+\definition projection[j: Coordinate][q: From.Carrier Source.domain]:
+  Partial.apply direction (Projection.function (SourceIndices.right j)) q = delta j (Source.leftPoint q) :=
+  congr!{Functions.Function Real.Real} (\fun (f: Functions.Function) => f q) _ _ (Projection.partial (SourceIndices.right j) direction);
+\definition law: \forall (m: Real.Real)(t: Term m)(q: From.Carrier Source.domain) ->
+  Partial.apply direction (value m t) q = value (Real.sub m Real.one) (derivative m t) q :=
+  \induction (m: Real.Real)(t: Term m) \return \forall (q: From.Carrier Source.domain) ->
+    Partial.apply direction (value m t) q = value (Real.sub m Real.one) (derivative m t) q \with {
+      | zero: \fun (m: Real.Real)(q: From.Carrier Source.domain) =>
+        congr!{Functions.Function Real.Real} (\fun (f: Functions.Function) => f q) _ _ (Partial.constant direction Real.zero)
+      | symbol: \fun (m: Real.Real)(a: Symbols.Symbol m)(q: From.Carrier Source.domain) =>
+        \parent.Atom[].Frequency[m := m, a := a, i := i].law q
+      | add: \fun (m: Real.Real)(f: Term m)(df: _)(g: Term m)(dg: _)(q: From.Carrier Source.domain) =>
+        trans!{Real.Real} _ _ _ (sumRule direction (value m f) (value m g) q)
+          (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ (df q) (dg q))
+      | spatial: \fun (m: Real.Real)(f: Coefficients.Function)(a: Term m)(da: _)(q: From.Carrier Source.domain) =>
+        eq_reason_in!{Real.Real _
+          "=" _ "by" { productRule direction (ParameterProjection.function f) (value m a) q }
+          "=" _ "by" { congr!{Real.Real Real.Real Real.Real}
+            (\fun (u,v: Real.Real) => Real.add (Real.mul u (value m a q)) (Real.mul (f (Source.leftPoint q)) v))
+            _ _ _ _ (ParameterJet.rightPartial f i q) (da q) }
+          "=" _ "by" { congr!{Real.Real Real.Real}
+            (\fun (u: Real.Real) => Real.add u (Real.mul (f (Source.leftPoint q)) (value (Real.sub m Real.one) (derivative m a) q)))
+            _ _ (RealLaws.fieldMulZeroLeft (value m a q)) }
+          "=" _ "by" { RealLaws.addZeroLeft _ }
+        }
+      | frequency: \fun (m: Real.Real)(j: Coordinate)(a: Term (Real.sub m Real.one))(da: _)(q: From.Carrier Source.domain) =>
+        trans!{Real.Real} _ _ _ (productRule direction (Projection.function (SourceIndices.right j)) (value (Real.sub m Real.one) a) q)
+          (congr!{Real.Real Real.Real Real.Real}
+            (\fun (u,v: Real.Real) => Real.add (Real.mul u (value (Real.sub m Real.one) a q)) (Real.mul (rightCoefficient j q) v))
+            _ _ _ _ (projection j q) (da q))
+    };
