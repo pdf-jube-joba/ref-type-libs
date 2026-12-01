@@ -1,0 +1,61 @@
+\import Target.SmoothApproximation[omega := omega, support := target, scale := TargetLimit.scale k, positive := TargetLimit.positive k] \as TargetApprox;
+\import Target.Mask[scale := TargetLimit.scale k, positive := TargetLimit.positive k] \as Mask;
+\import ChangeRules.Compact[f := TargetApprox.function, within := TargetApprox.valid.within] \as SourceApprox;
+\definition representative: Integral.Representatives := SourceApprox.representative;
+\definition point[x: Source.Point]: representative x =
+    Real.mul (Jacobian.absolute (Source.coordinate x)) (TargetLimit.representatives k (targetPoint x)) :=
+  SourceApprox.inside (Source.coordinate x);
+\definition outsideZero[x: Model.Point][away: Logic.Not (Sets.Member Source.patch x)]: representative x = Real.zero :=
+  Logic.orElim (Sets.Member U.points x) (Logic.Not (Sets.Member U.points x)) (representative x = Real.zero)
+    (Classical.excludedMiddle (Sets.Member U.points x))
+    (\fun (here: Sets.Member U.points x) => \block {
+      \let a: Open.Carrier U := \into[Model.Point](x, U.points) \by { here } \then
+      \return trans!{Real.Real} _ _ _ (SourceApprox.inside a)
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (Real.mul (Jacobian.absolute a)) _ _
+            (TargetApprox.outsidePatch (e.forward.apply a)
+              (\fun (member: Sets.Member Target.patch (e.forward.apply a)) => away (preservesPatch a member))))
+          (Laws.fieldMulZeroRight (Jacobian.absolute a)))
+    })
+    (\fun (absent: Logic.Not (Sets.Member U.points x)) => SourceApprox.outside x absent);
+\definition away[x: Model.Point][outside: Logic.Not (Sets.Member Source.patch x)]: representative x = Left.representative x :=
+  trans!{Real.Real} _ _ _ (outsideZero x outside)
+    (sym!{Real.Real} _ _ (LeftExtension.outside (Source.coefficient (pullback omega)) Real.zero x outside));
+\definition limitPoint[x: Source.Point]:
+    Real.mul (Jacobian.absolute (Source.coordinate x)) (Right.representative (targetPoint x)) = Left.representative x :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.mul (Jacobian.signed (Source.coordinate x)) (Target.coefficient omega (targetPoint x))} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+        (Product.absOfNonnegative (Jacobian.signed (Source.coordinate x)) (Order.leOfLt _ _ (preserving (Source.coordinate x))))
+        (RightExtension.inside (Target.coefficient omega) Real.zero (targetPoint x)) }
+    "=" {Source.coefficient (pullback omega) x} "by" {
+      sym!{Real.Real} _ _ (PullLaw.coordinate omega (Source.coordinate x)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (LeftExtension.inside (Source.coefficient (pullback omega)) Real.zero x) }
+  };
+\definition masked[x: Source.Point]: representative x =
+    Real.mul (Left.representative x) (Mask.value (Target.coordinate (targetPoint x))) :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.mul (Jacobian.absolute (Source.coordinate x)) (TargetLimit.representatives k (targetPoint x))} "by" { point x }
+    "=" {Real.mul (Jacobian.absolute (Source.coordinate x)) (Real.mul (Right.representative (targetPoint x))
+      (Mask.value (Target.coordinate (targetPoint x))))} "by" {
+      congr!{Real.Real Real.Real} (Real.mul (Jacobian.absolute (Source.coordinate x))) _ _ (TargetApprox.inside (targetPoint x)) }
+    "=" {Real.mul (Real.mul (Jacobian.absolute (Source.coordinate x)) (Right.representative (targetPoint x)))
+      (Mask.value (Target.coordinate (targetPoint x)))} "by" {
+      sym!{Real.Real} _ _ (Laws.fieldMulAssoc (Jacobian.absolute (Source.coordinate x)) (Right.representative (targetPoint x))
+        (Mask.value (Target.coordinate (targetPoint x)))) }
+    "=" _ "by" {
+      congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Mask.value (Target.coordinate (targetPoint x)))) _ _ (limitPoint x) }
+  };
+\definition bound[x: Source.Point]: R.Le (Product.abs (representative x)) (envelope x) :=
+  R.leReplaceLeft _ _ _
+    (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} Product.abs _ _ (masked x))
+      (trans!{Real.Real} _ _ _
+        (Product.absProduct (Left.representative x) (Mask.value (Target.coordinate (targetPoint x))))
+        (congr!{Real.Real Real.Real} (Real.mul (Product.abs (Left.representative x))) _ _
+          (Product.absOfNonnegative (Mask.value (Target.coordinate (targetPoint x))) (Mask.lower (Target.coordinate (targetPoint x))))))))
+    (R.leReplaceRight _ _ _ (Algebra.mulOneRight (Product.abs (Left.representative x)))
+      (Estimates.mulMonotone (Product.abs (Left.representative x)) _ Real.one (Product.absNonnegative (Left.representative x))
+        (Mask.upper (Target.coordinate (targetPoint x)))));
+\definition integral: Integral.integral representative = Integral.integral (TargetLimit.representatives k) :=
+  change_of_variables.Change[].theorem n U V e TargetApprox.function TargetApprox.valid.within;

@@ -1,0 +1,75 @@
+\use std.Logic[].Equality[].sym;
+\use std.Logic[].Equality[].trans;
+\use std.Logic[].Equality[].eq_reason_in;
+\import std.Logic[].Classical[] \as Classical;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import R.Order[] \as Order;
+\import Real.Estimates[] \as Estimates;
+\import Real.Estimates[].Product[] \as Product;
+\import Real.Sequence[] \as Sequence;
+\import Real.Algebra[] \as Algebra;
+\import std.Set[].Extension[A := Model.Point, B := Real.Real, domain := Source.patch] \as LeftExtension;
+\import std.Set[].Extension[A := Model.Point, B := Real.Real, domain := Target.patch] \as RightExtension;
+\import Sequence.Operations[] \as Sequences;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Model.Point].Integral[mu := Lebesgue.measure] \as Integral;
+\import Integral.Absolute[] \as Absolute;
+\import Integral.Null[] \as Null;
+\import change_of_variables.Euclidean[n := n] \as Change;
+\import Change.Jacobian[U := U, V := V, f := e.forward] \as Jacobian;
+\import Change.Diffeomorphism[U := U, V := V, e := e] \as ChangeRules;
+\import Change.Compact[] \as Compact;
+\import Change.TopForm[U := U, V := V, f := e.forward] \as PullLaw;
+\import euclidean_forms.Euclidean[n := n].Pullback[m := n, U := U, V := V, f := e.forward] \as Pull;
+\definition fromArea[x: Source.Point]: LeftModel.Point :=
+  \into[Open.Carrier U](Source.coordinate x, Model.region C U) \by { (\bysub(Model.Point, Source.patch, x)).right };
+\definition targetPoint[x: Source.Point]: Target.Point :=
+  \into[Model.Point](e.forward.apply (Source.coordinate x), Target.patch) \by {
+    Logic.And[_, _]::# (\bysub(Model.Point, V.points, e.forward.apply (Source.coordinate x))) (forward (fromArea x))
+  };
+\definition preservesPatch[x: Open.Carrier U][inTarget: Sets.Member Target.patch (e.forward.apply x)]:
+    Sets.Member Source.patch x :=
+  \block {
+    \let y: RightModel.Point := \into[Open.Carrier V](e.forward.apply x, Model.region D V) \by { inTarget.right } \then
+    \let sourceBound: Model.Nonnegative C x :=
+      \idelim (e.backward.apply (e.forward.apply x) \of Model.Point) = (x \of Model.Point)
+        \with z: Model.Point => Model.Nonnegative C z \by {
+          base: backward y, equality: (\bysub(Diffeomorphism.Data[U, V], Diffeomorphism.Diffeomorphism U V, e)).leftInverse x
+        } \then
+    \return Logic.And[_, _]::# (\bysub(Model.Point, U.points, x)) sourceBound
+  };
+\import manifold_gluing.QuadrantDiffeomorphism[n := n].Between[C := C, D := D, U := U, V := V]
+  .Of[d := e, forward := forward, backward := backward] \as Geometry;
+\import manifold_gluing.DiffeomorphismCones[n := n, m := n].Between[M := LeftModel.manifold, N := RightModel.manifold]
+  .Of[d := Geometry.diffeomorphism] \as Cones;
+\import boundary_manifolds.Tangent[n := n].On[M := LeftModel.manifold] \as LeftTangent;
+\import boundary_manifolds.Tangent[n := n].On[M := RightModel.manifold] \as RightTangent;
+\import Manifolds.Chart[M := LeftModel.Point, space := LeftModel.topology] \as LeftCharts;
+\import Manifolds.Chart[M := RightModel.Point, space := RightModel.topology] \as RightCharts;
+\import Model.Interior[C := C] \as LeftInterior;
+\import Model.Interior[C := D] \as RightInterior;
+\module InteriorAt(x: Source.Point) {
+  \import LeftTangent.At[x := fromArea x] \as Left;
+  \definition image: RightModel.Point :=
+    \into[Open.Carrier V](Target.coordinate (targetPoint x), Model.region D V) \by {
+      (\bysub(Model.Point, Target.patch, targetPoint x)).right
+    };
+  \import RightTangent.At[x := image] \as Right;
+  \definition leftChart: Left.Chart := \into[LeftCharts.Chart](LeftModel.chart, Left.Chart) \by {
+    Left.ChartLaws[LeftModel.chart] { member := \refl(LeftModel.chart), contains := \refl(fromArea x) }
+  };
+  \definition rightChart: Right.Chart := \into[RightCharts.Chart](RightModel.chart, Right.Chart) \by {
+    Right.ChartLaws[RightModel.chart] { member := \refl(RightModel.chart), contains := \refl(image) }
+  };
+  \import Left.Cones[] \as LeftCones;
+  \import Right.Cones[] \as RightCones;
+  \definition preserves[strict: Model.interior C x]: Model.interior D (targetPoint x) :=
+    RightInterior.ofNotBoundary image (\bysub(Open.Carrier V, Model.region D V, image))
+      (\fun (boundary: Model.boundary D image) =>
+        LeftInterior.notBoundary (fromArea x) strict
+          (LeftCones.coordinateOfBoundary leftChart
+            ((Cones.At[x := fromArea x].boundary).rtl (RightCones.boundaryOfCoordinate rightChart boundary))));
+}
+\definition pullback[omega: RightChart.Form]: LeftChart.Form := Pull.apply n omega;
+\module For(omega: RightChart.Form, source: Source.Support[pullback omega], target: Target.Support[omega],
+  preserving: \forall (x: Open.Carrier U) -> R.Lt Real.zero (Jacobian.signed x));
