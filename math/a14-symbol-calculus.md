@@ -92,4 +92,8 @@ On a one-dimensional chart, the derivative words of any one length coincide. Whe
 
 The commutator of two glued finite differential operators on smooth bundle sections acts in each chart by the checked local commutator expansion. This holds for two possibly different finite order bounds on the same bundle.
 
+For a compact spatial two-point amplitude, there is an absolutely integrable candidate for its left symbol. At fixed $x$ and $\xi$, Fourier transform the input section at frequency $\eta$ with the amplitude evaluated at $\xi+\eta$, multiply by $e^{ix\cdot\eta}$, and integrate in $\eta$ with the inverse Fourier normalization. Elliptic integration by parts in the input variable bounds the transformed section uniformly in the amplitude and Fourier frequency parameters considered separately. A two-sided logarithmic estimate for the translated frequency weight gives control at every real order $m$, including shifts near cancellation for negative $m$. These facts bound the candidate uniformly in $x$ by a constant times $\langle\xi\rangle^m$.
+
+The Fourier transform of the product with a compact real input test equals the normalized convolution of the two Fourier transforms. This gives the actual inner-frequency integral for the original amplitude action. After a frequency translation its integrand agrees pointwise with the integrand of the candidate quantization. The joint exchange of the two frequency integrals, higher symbol seminorms, and Taylor remainder bounds remain to be proved.
+
 General asymptotic composition and adjoint expansions, coordinate and frame changes for nonpolynomial symbols, and the construction of reduced-order representatives from commuting principal symbols in general dimension remain open in A14.
