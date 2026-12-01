@@ -1,0 +1,93 @@
+\import \root.Simplex[n := n].Faces[] \as Faces;
+\import Faces.Affine[i := Fin.succ dimension i] \as Affine;
+\import Faces.Coordinate[i := i] \as Coordinates;
+\import Faces.CoordinateOrder[] \as Order;
+\import Faces.NormalProduct[] \as Product;
+\import calculus.Maps[n := n, m := dimension] \as Maps;
+\import Maps.Preimage[U := LowOpen.whole, W := HighOpen.whole, V := U, f := Affine.global] \as Preimage;
+\import Fin.Skipping[] \as Skipping;
+\import Fin.Tuples[A := Real.Real] \as Tuples;
+\import Fin.Permutations[n := dimension] \as Permutations;
+\import algebraic_topology.Simplex[] \as Barycentric;
+\import Barycentric.Deletion[] \as Deletion;
+\import Deletion.Positive[n := n] \as Omission;
+\import LowOpen.Whole[] \as Whole;
+\import topology.Topology[Carrier := High.Point] \as Sets;
+\definition order: Order.Data n i := Order.orientation n i;
+\definition orderLaw: Order.Laws[n, i, order] := Order.laws n i order;
+\definition constraints: Low.Constraints := { j: Fin.Fin n \where \In[Fin.Fin dimension] C (Skipping.apply n i j) };
+\definition domain: LowOpen.OpenSet := Preimage.domain;
+\definition Point: \Set := Low.Carrier constraints domain;
+\definition rotated[u: Low.Point][j: Fin.Fin dimension]: Real.Real := Product.join u Real.zero (order.backward j);
+\definition permuted[u: Low.Point][j: Fin.Fin dimension]: rotated u (order.forward j) = Product.join u Real.zero j :=
+  congr!{{Fin.Fin dimension} Real.Real} (Product.join u Real.zero) _ _ ((Permutations.laws order).leftInverse j);
+\definition atNormal[u: Low.Point]: rotated u i = Real.zero :=
+  eq_reason_in!{Real.Real _
+    "=" {rotated u (order.forward (Fin.zero n))} "by" {
+      congr!{{Fin.Fin dimension} Real.Real} (rotated u) _ _ (sym!{{Fin.Fin dimension}} _ _ orderLaw.normal) }
+    "=" {Product.join u Real.zero (Fin.zero n)} "by" { permuted u (Fin.zero n) }
+    "=" _ "by" { Tuples.atZero n Real.zero u }
+  };
+\definition atTangent[u: Low.Point][j: Fin.Fin n]: rotated u (Skipping.apply n i j) = u j :=
+  eq_reason_in!{Real.Real _
+    "=" {rotated u (order.forward (Fin.succ n j))} "by" {
+      congr!{{Fin.Fin dimension} Real.Real} (rotated u) _ _ (sym!{{Fin.Fin dimension}} _ _ (orderLaw.tangent j)) }
+    "=" {Product.join u Real.zero (Fin.succ n j)} "by" { permuted u (Fin.succ n j) }
+    "=" _ "by" { Tuples.atSuccessor n Real.zero u j }
+  };
+\definition deleted[u: Low.Point]: Deletion.apply n i (rotated u) = u :=
+  trans!{Low.Point} _ _ _ (sym!{Low.Point} _ _ (Omission.equation i (rotated u)))
+    (\axiom:funext((\fun (j: Fin.Fin n) => rotated u (Skipping.apply n i j)), u, atTangent u));
+\definition affine[u: Low.Point]: Affine.ambient u = rotated u :=
+  trans!{High.Point} _ _ _ (Coordinates.face u)
+    (trans!{High.Point} _ _ _
+      (congr!{Low.Point High.Point} (Barycentric.insertZero n i) _ _ (sym!{Low.Point} _ _ (deleted u)))
+      (Deletion.recover n i (rotated u) (atNormal u)));
+\definition zero[u: Low.Point]: Affine.ambient u i = Real.zero :=
+  trans!{Real.Real} _ _ _ (congr!{High.Point Real.Real} (\fun (v: High.Point) => v i) _ _ (affine u)) (atNormal u);
+\definition nonnegative[u: Low.Point][good: Low.Nonnegative constraints u]: High.Nonnegative C (rotated u) :=
+  \fun (j: Fin.Fin dimension)(selected: \In[Fin.Fin dimension] C j) =>
+    \idelim order.forward (order.backward j) = j \with l: Fin.Fin dimension => \In[Fin.Fin dimension] C l -> R.Le Real.zero (rotated u l) \by {
+      base: Fin.cases n (\fun (k: Fin.Fin dimension) => \In[Fin.Fin dimension] C (order.forward k) -> R.Le Real.zero (rotated u (order.forward k)))
+        (\fun (_: \In[Fin.Fin dimension] C (order.forward (Fin.zero n))) =>
+          R.leReplaceRight _ _ _
+            (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ (permuted u (Fin.zero n)) (Tuples.atZero n Real.zero u))) (R.leRefl Real.zero))
+        (\fun (k: Fin.Fin n)(present: \In[Fin.Fin dimension] C (order.forward (Fin.succ n k))) =>
+          R.leReplaceRight _ _ _
+            (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ (permuted u (Fin.succ n k)) (Tuples.atSuccessor n Real.zero u k)))
+            (good k (\idelim order.forward (Fin.succ n k) = Skipping.apply n i k
+              \with l: Fin.Fin dimension => \In[Fin.Fin dimension] C l \by { base: present, equality: orderLaw.tangent k })))
+        (order.backward j),
+      equality: (Permutations.laws order).rightInverse j
+    } selected;
+\definition inclusion[u: Point]: High.Carrier C U :=
+  \into[HighOpen.Carrier U](Preimage.map.apply u, High.region C U) \by {
+    \idelim rotated u = Affine.ambient u \with v: High.Point => High.Nonnegative C v \by {
+      base: nonnegative u (\bysub(LowOpen.Carrier domain, Low.region constraints domain, u)),
+      equality: sym!{High.Point} _ _ (affine u)
+    }
+  };
+\definition face: \Set := \Cast[High.Carrier C U] ({ u: High.Carrier C U \where u i = Real.zero });
+\definition includeFace[u: Point]: face :=
+  \into[High.Carrier C U](inclusion u, face) \by { zero u };
+\definition omit[v: face]: Low.Point := Deletion.apply n i v;
+\definition recovers[v: face]: Affine.ambient (omit v) = v :=
+  trans!{High.Point} _ _ _ (Coordinates.face (omit v))
+    (Deletion.recover n i v (\bysub(High.Carrier C U, { u: High.Carrier C U \where u i = Real.zero }, v)));
+\definition omissionNonnegative[v: face]: Low.Nonnegative constraints (omit v) :=
+  \fun (j: Fin.Fin n)(selected: \In[Fin.Fin n] constraints j) =>
+    R.leReplaceRight _ _ _
+      (congr!{Low.Point Real.Real} (\fun (z: Low.Point) => z j) _ _ (Omission.equation i v))
+      ((\bysub(HighOpen.Carrier U, High.region C U, v)) (Skipping.apply n i j) selected);
+\definition omitDomain[v: face]: \In[Low.Point] domain.points (omit v) :=
+  Preimage.intro (Whole.point (omit v))
+    (\idelim (v \of High.Point) = Affine.ambient (omit v) \with p: High.Point => Sets.Member U.points p \by {
+      base: \bysub(High.Point, U.points, v), equality: sym!{High.Point} _ _ (recovers v)
+    });
+\definition drop[v: face]: Point :=
+  \into[LowOpen.Carrier domain](\into[Low.Point](omit v, domain.points) \by { omitDomain v }, Low.region constraints domain)
+    \by { omissionNonnegative v };
+\definition leftInverse[u: Point]: drop (includeFace u) = u :=
+  trans!{Low.Point} _ _ _ (congr!{High.Point Low.Point} (Deletion.apply n i) _ _ (affine u)) (deleted u);
+\definition rightInverse[v: face]: includeFace (drop v) = v := recovers v;
+\module Continuity;
