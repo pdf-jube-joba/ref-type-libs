@@ -1,0 +1,115 @@
+\import Source.RegularInput[u := u, f := data.real Word::nil, g := data.imaginary Word::nil, laws := data.admissible Word::nil].Tensor[v := v] \as Original;
+\import A13.TwoPointAmplitude[m := m, K := Swap.window, compact := Swap.windowCompact] \as Adjoint;
+\import Adjoint.RegularInput[u := v, f := swapped (data.real Word::nil), g := conjugated (data.imaginary Word::nil),
+  laws := admissible Word::nil].Tensor[v := u] \as Transposed;
+\import Source.Pairing[probe := Original.test, f := data.real Word::nil, g := data.imaginary Word::nil,
+  laws := data.admissible Word::nil] \as OriginalPairing;
+\import Adjoint.Pairing[probe := Transposed.test, f := swapped (data.real Word::nil), g := conjugated (data.imaginary Word::nil),
+  laws := admissible Word::nil] \as TransposedPairing;
+\import Fourier.Kernel[] \as Kernel;
+\import fourier_schwartz.Euclidean[n := Blocks.dimension].Kernel[] \as JointKernel;
+\import Source.Spectrum[] \as Spectral;
+\import Source.InputSection[].Phase[] \as Phase;
+\import Symbols.Quantization[].SpatialIntegrand[m := m] \as Frequency;
+\import Fourier.Integral[] \as Integral;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := A13.Point].Integral[mu := Lebesgue.measure] \as I;
+\import I.Negation[] \as Negation;
+\import lp_spaces.On[A := A13.Point, mu := Lebesgue.measure].One[].Norm[] \as Equal;
+\import measure_convergence.On[A := A13.Point, mu := Lebesgue.measure].Complex[] \as CI;
+\import fourier_schwartz.Normalization[] \as Normalization;
+\definition conjScale[t: Real.Real][z: Complex.Complex]: C.scale t (C.conj z) = C.conj (C.scale t z) :=
+  ComplexLaws.ext _ _ (\refl(Real.mul t (Complex.re z))) (RealLaws.fieldMulNegRight t (Complex.im z));
+\definition frequencyNeg[x,xi: A13.Point]:
+  Kernel.value x (Coordinates.negPoint xi) = C.conj (Kernel.value x xi) :=
+  trans!{Complex.Complex} _ _ _ (Kernel.symmetric x (Coordinates.negPoint xi))
+    (trans!{Complex.Complex} _ _ _ (Kernel.negative xi x)
+      (congr!{Complex.Complex Complex.Complex} C.conj _ _ (Kernel.symmetric xi x)));
+\definition conjugatePhase[x,y,xi: A13.Point]:
+  JointKernel.value (Blocks.join y x) (Spectral.diagonal xi) =
+  C.conj (JointKernel.value (Blocks.join x y) (Spectral.diagonal xi)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Phase.atPair y x xi }
+    "=" _ "by" { ComplexLaws.mulComm (Kernel.value y (Coordinates.negPoint xi)) (Kernel.value x xi) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _
+      (sym!{Complex.Complex} _ _ (trans!{Complex.Complex} _ _ _
+        (congr!{Complex.Complex Complex.Complex} C.conj _ _ (frequencyNeg x xi)) (ComplexLaws.conjConj (Kernel.value x xi))))
+      (frequencyNeg y xi) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.conjMul (Kernel.value x (Coordinates.negPoint xi)) (Kernel.value y xi)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} C.conj _ _ (sym!{Complex.Complex} _ _ (Phase.atPair x y xi)) }
+  };
+\module Density(xi: A13.Point);
+\definition densityLaw[xi: A13.Point]: TransposedPairing.density xi = C.conj (OriginalPairing.density xi) :=
+  Density[xi := xi].law;
+\definition realMass: Complex.re (Integral.mass TransposedPairing.density) = Complex.re (Integral.mass OriginalPairing.density) :=
+  Equal.integralPointwise (CI.realPart TransposedPairing.density) (CI.realPart OriginalPairing.density)
+    (\fun (xi: A13.Point) => congr!{Complex.Complex Real.Real} Complex.re _ _ (densityLaw xi));
+\definition imaginaryMass: Complex.im (Integral.mass TransposedPairing.density) = Real.neg (Complex.im (Integral.mass OriginalPairing.density)) :=
+  trans!{Real.Real} _ _ _
+    (Equal.integralPointwise (CI.imaginaryPart TransposedPairing.density) (Negation.representative (CI.imaginaryPart OriginalPairing.density))
+      (\fun (xi: A13.Point) => congr!{Complex.Complex Real.Real} Complex.im _ _ (densityLaw xi)))
+    (Negation.integralNeg (CI.imaginaryPart OriginalPairing.density));
+\definition mass: Integral.mass TransposedPairing.density = C.conj (Integral.mass OriginalPairing.density) :=
+  ComplexLaws.ext (Integral.mass TransposedPairing.density) (C.conj (Integral.mass OriginalPairing.density)) realMass imaginaryMass;
+\definition pairing: TransposedPairing.value = C.conj (OriginalPairing.value) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.scale (Normalization.inverse n)) _ _ mass)
+    (conjScale (Normalization.inverse n) (Integral.mass OriginalPairing.density));
+\import \parent.\parent.For[data := data].Symbol[] \as OriginalSymbol;
+\import Reduction.Symbol[] \as AdjointSymbol;
+\import Symbols.Quantization[].Left[] \as LeftQuantization;
+\import Symbols.FourierInput[] \as Inputs;
+\import Fourier.Complex[] \as Schwartz;
+\definition realInput[f: Tests.Test]: Schwartz.Function :=
+  Schwartz.Function { real := Inputs.schwartz f, imaginary := Schwartz.zero.imaginary };
+\definition row: A13.Row := Fin.zero N.Nat^::zero;
+\definition forward[x: Symbols.Position]: Complex.Complex :=
+  LeftQuantization.quantize m OriginalSymbol.symbol (\fun (c: A13.Column) => realInput u) x row;
+\definition backward[x: Symbols.Position]: Complex.Complex :=
+  LeftQuantization.quantize m AdjointSymbol.symbol (\fun (c: A13.Column) => realInput v) x row;
+\definition ForwardIntegral[g: Integral.Input]: \Prop := Logic.And[
+  (\forall (x: A13.Point) -> g x = C.scale (v x) (forward (Whole.point x))),
+  Integral.mass g = OriginalPairing.value];
+\definition BackwardIntegral[g: Integral.Input]: \Prop := Logic.And[
+  (\forall (x: A13.Point) -> g x = C.scale (u x) (backward (Whole.point x))),
+  Integral.mass g = TransposedPairing.value];
+\definition forwardIntegral: \exists (g: Integral.Input \where ForwardIntegral g) := \block {
+  \let P: Integral.Input -> \Prop := \fun (g: Integral.Input) => Logic.And[
+    (\forall (x: A13.Point) -> g x = Original.pairedOutput x), Integral.mass g = OriginalPairing.value] \then
+  \takefrom g: \Cast[Integral.Input] ({ h: Integral.Input \where P h }) \by Original.pairingAgreement \then
+  \let law: P g := \bysub(Integral.Input, { h: Integral.Input \where P h }, g) \then
+  \return Logic.existsIntro[Integral.Input, { g: Integral.Input \where ForwardIntegral g }] g
+    (Logic.And[_, _]::# (\fun (x: A13.Point) => trans!{Complex.Complex} _ _ _ (law.left x)
+      (congr!{Complex.Complex Complex.Complex} (C.scale (v x)) _ _ (OriginalSymbol.OnTest[u := u, x := Whole.point x].agreement))) law.right)
+};
+\definition backwardIntegral: \exists (g: Integral.Input \where BackwardIntegral g) := \block {
+  \let P: Integral.Input -> \Prop := \fun (g: Integral.Input) => Logic.And[
+    (\forall (x: A13.Point) -> g x = Transposed.pairedOutput x), Integral.mass g = TransposedPairing.value] \then
+  \takefrom g: \Cast[Integral.Input] ({ h: Integral.Input \where P h }) \by Transposed.pairingAgreement \then
+  \let law: P g := \bysub(Integral.Input, { h: Integral.Input \where P h }, g) \then
+  \return Logic.existsIntro[Integral.Input, { g: Integral.Input \where BackwardIntegral g }] g
+    (Logic.And[_, _]::# (\fun (x: A13.Point) => trans!{Complex.Complex} _ _ _ (law.left x)
+      (congr!{Complex.Complex Complex.Complex} (C.scale (u x)) _ _ (AdjointSymbol.OnTest[u := v, x := Whole.point x].agreement))) law.right)
+};
+\definition pairingOfQuantizations[f,g: Integral.Input][forwardLaw: ForwardIntegral f][backwardLaw: BackwardIntegral g]:
+  Integral.mass f = C.conj (Integral.mass g) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { forwardLaw.right }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.conjConj OriginalPairing.value) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} C.conj _ _ (sym!{Complex.Complex} _ _ pairing) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} C.conj _ _ (sym!{Complex.Complex} _ _ backwardLaw.right) }
+  };
+\structure Witness: \Set := {
+  left: Integral.Input,
+  right: Integral.Input,
+  forwardLaw: ForwardIntegral left,
+  backwardLaw: BackwardIntegral right,
+};
+\definition witness: \exists Witness := \block {
+  \takefrom left: \Cast[Integral.Input] ({ f: Integral.Input \where ForwardIntegral f }) \by forwardIntegral \then
+  \takefrom right: \Cast[Integral.Input] ({ g: Integral.Input \where BackwardIntegral g }) \by backwardIntegral \then
+  \let result: Witness := Witness { left := left, right := right,
+    forwardLaw := \bysub(Integral.Input, { f: Integral.Input \where ForwardIntegral f }, left),
+    backwardLaw := \bysub(Integral.Input, { g: Integral.Input \where BackwardIntegral g }, right) } \then
+  \return \exact(result, Witness)
+};
