@@ -124,4 +124,14 @@ The compact scalar amplitude class is closed under $a(x,y,\xi)\mapsto\overline{a
 
 For the Euclidean Lebesgue pairing with the usual scalar Hermitian metric, the actual A13 left quantizers of the original and conjugate-swapped reductions satisfy the formal adjoint identity on compact complex A08 tests. The real tensor pairing uses spatial exchange and complex conjugation of the phase. The four real channels combine into integrable representatives of the two complex products, using the checked complex linearity of the original left quantizer. The adjoint symbol has the all-orders expansion for the conjugate-swapped amplitude. Its leading term is the conjugate diagonal, with remainders certified at order $m-N$ for every truncation.
 
-General asymptotic composition, applying the compact adjoint construction to general local symbol charts and their density and metric weights, coordinate and frame changes for nonpolynomial symbols, and the corresponding nonpolynomial gluing and commutator results remain open in A14.
+For a scalar right symbol $b(y,\xi)$ of order $m$ with one compact support in $y$ for all $\xi$, every spatial section is a compact A08 test. Its spatial jets are the corresponding symbol jets. Integrating by parts with powers of $1-\Delta_y$ bounds its partial Fourier transform by a constant times $\langle\xi\rangle^m\langle\eta\rangle^{-2q}$ for every natural $q$. The ordinary quantizer of $b$ produces a smooth output with the same compact support on Schwartz inputs, including compact complex A08 tests.
+
+For an arbitrary scalar left symbol $a$ of order $k$, define the compact-right composition integral by
+$$
+c(x,\xi)=(2\pi)^{-n}\int e^{ix\cdot\eta}a(x,\xi+\eta)\widehat{b(\cdot,\xi)}(\eta)\,d\eta.
+$$
+The translated weight estimate for every signed left order and the rapid decay in $\eta$ give absolute convergence and a bound by $C\langle\xi\rangle^{k+m}$ on every compact output window. The bound holds for the actual integral.
+
+The Fourier transform of the right quantizer output is an absolutely convergent integral of $\widehat u(\xi)\widehat{b(\cdot,\xi)}(\theta-\xi)$ with the inverse Fourier normalization. A first Fubini exchange uses the compact spatial support and the weighted Schwartz majorant of $\widehat u$. A second exchange uses the translated integrable frequency envelope. Translation by $\xi$ in the inner integral proves that the actual composition of the two ordinary quantizers is the left quantization integral of $c$ on Schwartz inputs. This identity also holds for their compact complex A08 test actions.
+
+The mixed symbol estimates and asymptotic expansion for the composition integral, extension beyond the compact-right situation, applying the compact adjoint construction to general local symbol charts and their density and metric weights, coordinate and frame changes for nonpolynomial symbols, and the corresponding nonpolynomial gluing and commutator results remain open in A14.

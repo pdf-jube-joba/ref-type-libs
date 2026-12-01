@@ -1,0 +1,89 @@
+\definition phaseIdentity[y,xi: A13.Point]:
+  C.mul (Kernel.value y omega) (Kernel.value xi (Coordinates.negPoint y)) = phase y xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _
+      (Kernel.symmetric y omega)
+      (eq_reason_in!{Complex.Complex _
+        "=" _ "by" { Kernel.symmetric xi (Coordinates.negPoint y) }
+        "=" _ "by" { Kernel.negative y xi }
+        "=" _ "by" { congr!{Complex.Complex Complex.Complex} C.conj _ _ (Kernel.symmetric y xi) }
+        "=" _ "by" { sym!{Complex.Complex} _ _ (Kernel.negative xi y) }
+      }) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Kernel.addition omega (Coordinates.negPoint xi) y) }
+    "=" _ "by" { congr!{A13.Point Complex.Complex} (\fun (eta: A13.Point) => Kernel.value eta y) _ _ (sym!{A13.Point} _ _ (unshift xi)) }
+    "=" _ "by" { Kernel.symmetric (remaining xi) y }
+  };
+\definition rearrange[b0,h,p,q: Complex.Complex]:
+  C.mul p (C.mul (C.mul b0 h) q) = C.mul (C.mul b0 (C.mul p q)) h :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAssoc p (C.mul b0 h) q) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z q) _ _
+      (ComplexLaws.mulComm p (C.mul b0 h)) }
+    "=" _ "by" { ComplexLaws.mulAssoc (C.mul b0 h) p q }
+    "=" _ "by" { ComplexLaws.mulAssoc b0 h (C.mul p q) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul b0) _ _ (ComplexLaws.mulComm h (C.mul p q)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (ComplexLaws.mulAssoc b0 (C.mul p q) h) }
+  };
+\definition followsPair[y,xi: A13.Point]: f (Fubini.pair y xi) = term y xi := given (Fubini.pair y xi);
+\definition forward[y: A13.Point]: Integral.Input :=
+  CI.complexScalarRepresentative (Kernel.value y omega) (CI.scalarRepresentative alpha (density (Whole.point y)));
+\definition forwardPointwise[y,xi: A13.Point]: forward y xi = term y xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Scalars.scaleRight alpha (Kernel.value y omega)
+      (C.mul (C.mul (amplitude y xi) (hat xi)) (Kernel.value xi (Coordinates.negPoint y))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale alpha) _ _
+      (rearrange (amplitude y xi) (hat xi) (Kernel.value y omega) (Kernel.value xi (Coordinates.negPoint y))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+      (\fun (phase: Complex.Complex) => C.scale alpha (C.mul (C.mul (amplitude y xi) phase) (hat xi))) _ _ (phaseIdentity y xi) }
+  };
+\definition outer: Integral.Input := Integral.section (FourierInput.complex schwartz) omega;
+\definition outerPointwise[y: A13.Point]: outer y = Integral.mass (forward y) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z (Kernel.value y omega)) _ _
+      (agreement (Whole.point y)) }
+    "=" _ "by" { ComplexLaws.mulComm (value (Whole.point y)) (Kernel.value y omega) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (Kernel.value y omega)) _ _ (normalization (Whole.point y)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (Kernel.value y omega)) _ _
+      (sym!{Complex.Complex} _ _ (CI.integralScalar alpha (density (Whole.point y)))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _
+      (CI.integralComplexScalar (Kernel.value y omega) (CI.scalarRepresentative alpha (density (Whole.point y)))) }
+  };
+\definition forwardFamily: Fubini.Family[f] := Fubini.Family[f] {
+  sections := forward,
+  sectionValues := \fun (y,xi: A13.Point) => trans!{Complex.Complex} _ _ _
+    (forwardPointwise y xi) (sym!{Complex.Complex} _ _ (followsPair y xi)),
+  outer := outer,
+  outerValues := outerPointwise,
+};
+\import Fubini.Transpose[f := f] \as Flipped;
+\definition backwardPointwise[xi,y: A13.Point]: outputSlice xi y = Flipped.value (Fubini.pair xi y) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul (C.scale alpha (hat xi)) (C.mul z (phase y xi))) _ _
+      (\parent.\parent.\parent.Section[xi := xi].agreement y) }
+    "=" _ "by" { ComplexLaws.scaleMulLeft alpha (hat xi) (C.mul (amplitude y xi) (phase y xi)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale alpha) _ _
+      (ComplexLaws.mulComm (hat xi) (C.mul (amplitude y xi) (phase y xi))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (followsPair y xi) }
+  };
+\definition backwardMass[xi: A13.Point]: Integral.mass (outputSlice xi) = tail xi :=
+  trans!{Complex.Complex} _ _ _
+    (CI.integralComplexScalar (C.scale alpha (hat xi))
+      (Integral.section (FourierInput.complex (\parent.\parent.\parent.Section[xi := xi].test)) (remaining xi)))
+    (ComplexLaws.scaleMulLeft alpha (hat xi) (Spectrum.spectrum xi (remaining xi)));
+\import \root.Euclidean[n := n].AmplitudeReduction[].IntegrateSections[] \as Integration;
+\definition sections: Integration.Sections[Flipped.value] := Integration.Sections[Flipped.value] {
+  slices := outputSlice, sectionValue := backwardPointwise, mass := tail, massValue := backwardMass,
+};
+\import Integration.For[f := Flipped.value, data := sections] \as Backward;
+\definition outerIntegrable: CI.Integrable tail := Backward.integrable;
+\definition result: Integral.Input := Backward.outer;
+\definition law: outputHat = Integral.mass result :=
+  eq_reason_in!{Complex.Complex { Integral.mass outer }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Fubini.exchange f forwardFamily) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ Flipped.integral }
+    "=" _ "by" { Fubini.exchange Flipped.value Backward.family }
+  };
+\definition agrees[g: Integral.Input][same: \forall (xi: A13.Point) -> g xi = tail xi]:
+  outputHat = Integral.mass g :=
+  trans!{Complex.Complex} _ _ _ law
+    (IntegralLaws.integralPointwise result g (\fun (xi: A13.Point) => sym!{Complex.Complex} _ _ (same xi)));
