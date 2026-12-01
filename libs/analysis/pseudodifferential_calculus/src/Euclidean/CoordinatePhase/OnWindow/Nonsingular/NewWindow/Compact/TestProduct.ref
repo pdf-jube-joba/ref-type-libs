@@ -1,0 +1,73 @@
+\import TransportTests.TestOperations[] \as TestOps;
+\import TransportTests.JetBounds[] \as Jets;
+\import JointSmooth.Algebra[U := Joint.whole] \as Smooth;
+\import JointSmooth.Derivative[].Linear[U := Joint.whole] \as Differential;
+\import pseudodifferential_symbols.Euclidean[n := Pair.dimension, rows := N.Nat^::succ N.Nat^::zero,
+  columns := N.Nat^::succ N.Nat^::zero].On[U := Joint.whole].FourierInput[] \as Inputs;
+\import lp_spaces.Powers[].Algebra[] \as Levels;
+\import lp_spaces.Powers[] \as Exponents;
+\import Real.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Magnitude;
+\import N.Basic[].Prop[] \as Nat;
+\import std.Data[].Bool[].Prop[] \as Bool;
+\definition evaluated[z: JointPoint][f: Smooth.Function]: Real.Real := f (WholeJoint.point z);
+\definition derivative[f,g: TransportTests.Test][j: Fin.Fin Pair.dimension]:
+  TestOps.partial (TestOps.product f g) j =
+    TestOps.add (TestOps.product (TestOps.partial f j) g) (TestOps.product f (TestOps.partial g j)) :=
+  TestOps.ext (TestOps.partial (TestOps.product f g) j)
+    (TestOps.add (TestOps.product (TestOps.partial f j) g) (TestOps.product f (TestOps.partial g j)))
+    (\fun (z: JointPoint) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Smooth.Function Real.Real} (evaluated z) _ _
+        (sym!{Smooth.Function} _ _ (Inputs.partialAgreement (TestOps.product f g) j)) }
+      "=" _ "by" { congr!{Smooth.Function Real.Real} (evaluated z) _ _
+        (Differential.product j (Inputs.smoothTest f) (Inputs.smoothTest g)) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real}
+        (\fun (u,v: Real.Real) => Real.add (Real.mul u (g z)) (Real.mul (f z) v)) _ _ _ _
+        (congr!{Smooth.Function Real.Real} (evaluated z) _ _ (Inputs.partialAgreement f j))
+        (congr!{Smooth.Function Real.Real} (evaluated z) _ _ (Inputs.partialAgreement g j)) }
+    });
+\definition cap[a,b: Tests.Nonnegative]: N.Nat^ -> Tests.Nonnegative :=
+  \induction (q: N.Nat^) \return Tests.Nonnegative \with {
+    | zero: Levels.product a b
+    | succ: \fun (q: N.Nat^)(prior: Tests.Nonnegative) => Levels.sum (Levels.product a b) (Levels.sum prior prior)
+  };
+\definition weaken[f: TransportTests.Test][q: N.Nat^][B: Tests.Nonnegative]:
+  TransportTests.JetBound f (N.Nat^::succ q) B -> TransportTests.JetBound f q B :=
+  \fun (bounded: _)(d: SpatialWord)(size: _) => bounded d (Nat.leTrans _ q _ size (Nat.leSelfSucc q));
+\definition derivativeBound[f: TransportTests.Test][q: N.Nat^][B: Tests.Nonnegative][j: Fin.Fin Pair.dimension]:
+  TransportTests.JetBound f (N.Nat^::succ q) B -> TransportTests.JetBound (TestOps.partial f j) q B :=
+  \fun (bounded: _)(d: SpatialWord)(size: _)(z: JointPoint) => R.leReplaceLeft _ _ _
+    (congr!{TransportTests.Test Real.Real} (\fun (h: TransportTests.Test) => Magnitude.abs (h z))
+      _ _ (Jets.jetPartialCommute d f j))
+    (bounded (SpatialWord::cons j d) (Nat.leSuccSucc _ _ size) z);
+\definition multiply[u,v: Real.Real][A,B: Tests.Nonnegative]:
+  R.Le (Magnitude.abs u) A -> R.Le (Magnitude.abs v) B -> R.Le (Magnitude.abs (Real.mul u v)) (Levels.product A B) :=
+  \fun (left: _)(right: _) => R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Magnitude.absProduct u v))
+    (R.leTrans _ _ _
+      (R.leReplace _ _ _ _ (RealLaws.fieldMulComm (Magnitude.abs v) (Magnitude.abs u)) (RealLaws.fieldMulComm (Magnitude.abs v) A)
+        (Estimates.mulMonotone (Magnitude.abs v) _ _ (Magnitude.absNonnegative v) left))
+      (Estimates.mulMonotone A _ _ (Exponents.baseNonnegative A) right));
+\definition left[A,B: Tests.Nonnegative]: R.Le A (Levels.sum A B) :=
+  R.leReplaceLeft _ _ _ (RealLaws.addZeroRight A)
+    (RealLaws.addMonotoneLeft Real.zero B A (Exponents.baseNonnegative B));
+\definition right[A,B: Tests.Nonnegative]: R.Le B (Levels.sum A B) :=
+  R.leReplaceLeft _ _ _ (RealLaws.addZeroLeft B)
+    (RealLaws.addMonotoneRight Real.zero A B (Exponents.baseNonnegative A));
+\definition triangle[u,v: Real.Real]: R.Le (Magnitude.abs (Real.add u v)) (Real.add (Magnitude.abs u) (Magnitude.abs v)) :=
+  R.leReplaceLeft _ _ _ (congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.distance z (Real.add u v)) _ _
+    (RealLaws.addZeroLeft Real.zero)) (Estimates.distanceAdd Real.zero Real.zero u v);
+\definition Stage[q: N.Nat^]: \Prop :=
+  \forall (f,g: TransportTests.Test)(A,B: Tests.Nonnegative) ->
+    TransportTests.JetBound f q A -> TransportTests.JetBound g q B ->
+    TransportTests.JetBound (TestOps.product f g) q (cap A B q);
+\module Step(q: N.Nat^, prior: Stage q, f,g: TransportTests.Test, A,B: Tests.Nonnegative,
+  u: TransportTests.JetBound f (N.Nat^::succ q) A, v: TransportTests.JetBound g (N.Nat^::succ q) B);
+\definition estimate: \forall (q: N.Nat^) -> Stage q :=
+  \induction (q: N.Nat^) \return Stage q \with {
+    | zero: \fun (f,g: TransportTests.Test)(A,B: Tests.Nonnegative)(u: _)(v: _) =>
+      Jets.zeroOrder (TestOps.product f g) (Levels.product A B) (\fun (z: JointPoint) =>
+        multiply (f z) (g z) A B (u SpatialWord::nil (Nat.leRefl N.Nat^::zero) z)
+          (v SpatialWord::nil (Nat.leRefl N.Nat^::zero) z))
+    | succ: \fun (q: N.Nat^)(prior: Stage q)(f,g: TransportTests.Test)(A,B: Tests.Nonnegative)(u: _)(v: _) =>
+      Step[q := q, prior := prior, f := f, g := g, A := A, B := B, u := u, v := v].bound
+  };
