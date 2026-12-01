@@ -1,0 +1,71 @@
+\import Entries.Apply[m := order, a := symbol, entries := matrixEntry, law := representative, f := f, x := x, i := i] \as Actual;
+\definition evaluate: Complex.Complex := Actual.evaluate;
+\definition coefficient[k,j,l: Index]: A13Whole.Symbol order :=
+  \parent.Term[i := i, j := j, l := l, k := k].symbol;
+\definition summand[k,j,l: Index]: Complex.Complex := Scalar.apply order (coefficient k j l) (f k) x;
+\definition subtotal[k,j: Index]: Complex.Complex :=
+  Scalar.apply order (Finite.symbols order r (coefficient k j)) (f k) x;
+\definition expand[k: Index]:
+  Scalar.apply order (matrixEntry i k) (f k) x = sum (\fun (j: Index) => sum (summand k j)) :=
+  trans!{Complex.Complex} _ _ _
+    (Finite.inSymbol order (f k) x r (\fun (j: Index) => Finite.symbols order r (coefficient k j)))
+    (Left.sumCongruence r (subtotal k) (\fun (j: Index) => sum (summand k j)) (\fun (j: Index) => Finite.inSymbol order (f k) x r (coefficient k j)));
+\definition expanded: evaluate = sum (\fun (k: Index) => sum (\fun (j: Index) => sum (summand k j))) :=
+  trans!{Complex.Complex} _ _ _ Actual.equality (Left.sumCongruence r Actual.component (\fun (k: Index) => sum (\fun (j: Index) => sum (summand k j))) expand);
+\definition transformed[p: Index -> Index -> Inputs.ComplexTest][l: Index]: Inputs.ComplexTest :=
+  Finite.tests r (p l);
+\definition scalarSource[p: Index -> Index -> Inputs.ComplexTest][j,l,k: Index]: Complex.Complex :=
+  Scalar.apply m (entry j l) (p l k) x;
+\definition matrixSource[p: Index -> Index -> Inputs.ComplexTest][j: Index]: Complex.Complex :=
+  Entries.Apply[m := m, a := a, entries := entry, law := source, f := transformed p, x := x, i := j].evaluate;
+\definition sourceLaw[p: Index -> Index -> Inputs.ComplexTest][j: Index]:
+  matrixSource p j = sum (\fun (l: Index) => sum (scalarSource p j l)) :=
+  trans!{Complex.Complex} _ _ _
+    Entries.Apply[m := m, a := a, entries := entry, law := source, f := transformed p, x := x, i := j].equality
+    (Left.sumCongruence r (\fun (l: Index) => Scalar.apply m (entry j l) (transformed p l) x)
+      (\fun (l: Index) => sum (scalarSource p j l)) (\fun (l: Index) => Finite.inTest m (entry j l) x r (p l)));
+\definition factor[j: Index]: Complex.Complex := Functions.value (h i j) x;
+\definition output[p: Index -> Index -> Inputs.ComplexTest]: Complex.Complex :=
+  sum (\fun (j: Index) => C.mul (factor j) (matrixSource p j));
+\definition contribution[p: Index -> Index -> Inputs.ComplexTest][k,j,l: Index]: Complex.Complex :=
+  C.mul (factor j) (scalarSource p j l k);
+\definition partialSum[p: Index -> Index -> Inputs.ComplexTest][j,l: Index]: Complex.Complex :=
+  sum (\fun (k: Index) => contribution p k j l);
+\definition factoredSum[p: Index -> Index -> Inputs.ComplexTest][j,l: Index]: Complex.Complex :=
+  C.mul (factor j) (sum (scalarSource p j l));
+\definition contract[p: Index -> Index -> Inputs.ComplexTest][j: Index]:
+  sum (partialSum p j) = C.mul (factor j) (matrixSource p j) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Left.sumCongruence r (partialSum p j) (factoredSum p j) (\fun (l: Index) =>
+      sym!{Complex.Complex} _ _ (Sums.sumProduct (factor j) r (scalarSource p j l))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Sums.sumProduct (factor j) r (\fun (l: Index) => sum (scalarSource p j l))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (factor j)) _ _
+      (sym!{Complex.Complex} _ _ (sourceLaw p j)) }
+  };
+\definition actualSum[k,j: Index]: Complex.Complex := sum (summand k j);
+\definition contributionSum[p: Index -> Index -> Inputs.ComplexTest][k,j: Index]: Complex.Complex :=
+  sum (contribution p k j);
+\definition exactFor[p: Index -> Index -> Inputs.ComplexTest]
+  [each: \forall (k,j,l: Index) -> summand k j l = contribution p k j l]:
+  evaluate = output p :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { expanded }
+    "=" _ "by" { Left.sumCongruence r (\fun (k: Index) => sum (actualSum k)) (\fun (k: Index) => sum (contributionSum p k))
+      (\fun (k: Index) => Left.sumCongruence r (actualSum k) (contributionSum p k)
+        (\fun (j: Index) => Left.sumCongruence r (summand k j) (contribution p k j) (each k j))) }
+    "=" _ "by" { Finite.swap r r (contributionSum p) }
+    "=" _ "by" { Left.sumCongruence r (\fun (j: Index) => sum (\fun (k: Index) => contributionSum p k j))
+      (\fun (j: Index) => sum (partialSum p j))
+      (\fun (j: Index) => Finite.swap r r (\fun (k,l: Index) => contribution p k j l)) }
+    "=" _ "by" { Left.sumCongruence r (\fun (j: Index) => sum (partialSum p j))
+      (\fun (j: Index) => C.mul (factor j) (matrixSource p j)) (contract p) }
+  };
+\definition cutPiece[l,k: Index]: Inputs.ComplexTest :=
+  Action.testComplexMultiply Cut.coefficient (Action.testComplexMultiply (g l k) (f k));
+\definition piece[l,k: Index]: Inputs.ComplexTest := Action.testComplexMultiply (g l k) (f k);
+\definition exact: evaluate = output cutPiece :=
+  exactFor cutPiece (\fun (k,j,l: Index) => \parent.Term[i := i, j := j, l := l, k := k].action (f k) x);
+\definition Plateau: \Prop :=
+  \forall (k: Index) -> \parent.Term[i := i, j := k, l := k, k := k].InputPlateau (f k);
+\definition onPlateau[p: Plateau]: evaluate = output piece :=
+  exactFor piece (\fun (k,j,l: Index) => \parent.Term[i := i, j := j, l := l, k := k].plateauAction (f k) (p k) x);
