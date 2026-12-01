@@ -1,0 +1,68 @@
+\import N.Basic[].Prop[] \as Nat;
+\import lp_spaces.Powers[].Algebra[] \as Nonnegative;
+\import lp_spaces.Powers[] \as Exponents;
+\import Fin.Choice[A := Tests.Nonnegative] \as Choices;
+\import std.Data[].Bool[].Prop[] \as Bool;
+\definition Upward[P: SpatialWord -> Tests.Nonnegative -> \Prop]: \Prop :=
+  \forall (w: SpatialWord)(a,b: Tests.Nonnegative) -> R.Le a b -> P w a -> P w b;
+\definition HasBound[P: SpatialWord -> Tests.Nonnegative -> \Prop]: \Prop :=
+  \forall (w: SpatialWord) -> \exists (B: Tests.Nonnegative \where P w B);
+\definition Stage[P: SpatialWord -> Tests.Nonnegative -> \Prop][q: N.Nat^][B: Tests.Nonnegative]: \Prop :=
+  \forall (w: SpatialWord) -> Nat.Le (TransportTests.order w) q -> P w B;
+\definition cap[pieces: Fin.Fin Pair.dimension -> Tests.Nonnegative]: Tests.Nonnegative :=
+  \into[Real.Real](Sums.sum Pair.dimension (\fun (j: Fin.Fin Pair.dimension) => pieces j), Tests.Nonnegative) \by {
+    Sums.nonnegative Pair.dimension (\fun (j: Fin.Fin Pair.dimension) => pieces j)
+      (\fun (j: Fin.Fin Pair.dimension) => Exponents.baseNonnegative (pieces j))
+  };
+\definition coordinateBound[pieces: Fin.Fin Pair.dimension -> Tests.Nonnegative][j: Fin.Fin Pair.dimension]: R.Le (pieces j) (cap pieces) :=
+  Sums.coordinateUpper Pair.dimension (\fun (j: Fin.Fin Pair.dimension) => pieces j)
+    (\fun (j: Fin.Fin Pair.dimension) => Exponents.baseNonnegative (pieces j)) j;
+\definition initial[P: SpatialWord -> Tests.Nonnegative -> \Prop][B: Tests.Nonnegative][given: P SpatialWord::nil B]:
+  Stage P N.Nat^::zero B :=
+  \induction (w: SpatialWord) \return Nat.Le (TransportTests.order w) N.Nat^::zero -> P w B \with {
+    | nil: \fun (small: _) => given
+    | cons: \fun (j: Fin.Fin Pair.dimension)(tail: SpatialWord)(prior: _)(small: _) =>
+      Logic.falseElim _ (Bool.absurd Logic.False small)
+  };
+\definition shift[P: SpatialWord -> Tests.Nonnegative -> \Prop][j: Fin.Fin Pair.dimension][w: SpatialWord][B: Tests.Nonnegative]: \Prop :=
+  P (SpatialWord::cons j w) B;
+\definition extend[P: SpatialWord -> Tests.Nonnegative -> \Prop][upward: Upward P][q: N.Nat^][B: Tests.Nonnegative]
+  [nil: P SpatialWord::nil B][pieces: Fin.Fin Pair.dimension -> Tests.Nonnegative]
+  [parts: \forall (j: Fin.Fin Pair.dimension) -> Stage (shift P j) q (pieces j)]:
+  Stage P (N.Nat^::succ q) (Nonnegative.sum B (cap pieces)) :=
+  \induction (w: SpatialWord) \return Nat.Le (TransportTests.order w) (N.Nat^::succ q) -> P w (Nonnegative.sum B (cap pieces)) \with {
+    | nil: \fun (small: _) => upward SpatialWord::nil B (Nonnegative.sum B (cap pieces))
+      (R.leReplaceLeft _ _ _ (RealLaws.addZeroRight B)
+        (RealLaws.addMonotoneLeft Real.zero (cap pieces) B (Exponents.baseNonnegative (cap pieces)))) nil
+    | cons: \fun (j: Fin.Fin Pair.dimension)(tail: SpatialWord)(prior: _)(small: _) =>
+      upward (SpatialWord::cons j tail) (pieces j) (Nonnegative.sum B (cap pieces))
+        (R.leTrans _ _ _ (coordinateBound pieces j)
+          (R.leReplaceLeft _ _ _ (RealLaws.addZeroLeft (cap pieces))
+            (RealLaws.addMonotoneRight Real.zero B (cap pieces) (Exponents.baseNonnegative B))))
+        (parts j tail (Nat.leOfSuccSucc (TransportTests.order tail) q small))
+  };
+\definition exists: \forall (q: N.Nat^)(P: SpatialWord -> Tests.Nonnegative -> \Prop) ->
+  Upward P -> HasBound P -> \exists (B: Tests.Nonnegative \where Stage P q B) :=
+  \induction (q: N.Nat^) \return \forall (P: SpatialWord -> Tests.Nonnegative -> \Prop) ->
+    Upward P -> HasBound P -> \exists (B: Tests.Nonnegative \where Stage P q B) \with {
+      | zero: \fun (P: SpatialWord -> Tests.Nonnegative -> \Prop)(upward: Upward P)(each: HasBound P) => \block {
+        \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where P SpatialWord::nil B }) \by each SpatialWord::nil \then
+        \return Logic.existsIntro[Tests.Nonnegative, { D: Tests.Nonnegative \where Stage P N.Nat^::zero D }] B
+          (initial P B (\bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where P SpatialWord::nil B }, B)))
+      }
+      | succ: \fun (q: N.Nat^)(prior: \forall (S: SpatialWord -> Tests.Nonnegative -> \Prop) -> Upward S -> HasBound S -> \exists (D: Tests.Nonnegative \where Stage S q D))(P: SpatialWord -> Tests.Nonnegative -> \Prop)(upward: Upward P)(each: HasBound P) => \block {
+        \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where P SpatialWord::nil B }) \by each SpatialWord::nil \then
+        \let All: \Pow (Fin.Fin Pair.dimension -> Tests.Nonnegative) :=
+          { pieces: Fin.Fin Pair.dimension -> Tests.Nonnegative \where \forall (j: Fin.Fin Pair.dimension) -> Stage (shift P j) q (pieces j) } \then
+        \takefrom pieces: \Cast[Fin.Fin Pair.dimension -> Tests.Nonnegative] All \by
+          Choices.exists Pair.dimension (\fun (j: Fin.Fin Pair.dimension)(b: Tests.Nonnegative) => Stage (shift P j) q b)
+            (\fun (j: Fin.Fin Pair.dimension) => prior (shift P j)
+              (\fun (w: SpatialWord)(a,b: Tests.Nonnegative)(below: R.Le a b)(given: shift P j w a) =>
+                upward (SpatialWord::cons j w) a b below given)
+              (\fun (w: SpatialWord) => each (SpatialWord::cons j w))) \then
+        \return Logic.existsIntro[Tests.Nonnegative, { D: Tests.Nonnegative \where Stage P (N.Nat^::succ q) D }]
+          (Nonnegative.sum B (cap pieces))
+          (extend P upward q B (\bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where P SpatialWord::nil B }, B)) pieces
+            (\bysub(Fin.Fin Pair.dimension -> Tests.Nonnegative, All, pieces)))
+      }
+    };
