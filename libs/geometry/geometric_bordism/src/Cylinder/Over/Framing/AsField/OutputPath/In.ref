@@ -1,0 +1,56 @@
+\import \root.Cylinder[n := n].Over[M := M].Framing[k := k].ProductChart[p := p, q := q] \as Chart;
+\import Chart.With[enumeration := enumeration, s := s] \as ProductFrame;
+\import Sections.In[c := normalizedChart p q] \as Local;
+\import \parent.\parent.In[p := p, q := q] \as BaseIn;
+\import Spaces.CoordinateSum[n := Collared.dimension, m := k] \as Stable;
+\import Spaces.CoordinateSum[n := n, m := k] \as Native;
+\import Spaces.CoordinateSum[n := n, m := One.dimension] \as Blocks;
+\import Spaces.Linear[V := Output.Carrier, W := Vectors.Vector, source := Output.space, target := Vectors.space] \as Rearranged;
+\import Spaces.Linear[V := Vectors.Vector, W := Vectors.Vector, source := Vectors.space, target := Vectors.space] \as MatrixMaps;
+\import Spaces.Linear[V := Output.Carrier, W := Output.Carrier, source := Output.space, target := Output.space] \as Rotated;
+\import calculus.MatrixFamily[d := Collared.dimension, p := Collared.rank, q := Collared.rank] \as MatrixRegularity;
+\import calculus.Real[].Multivariable[n := Collared.dimension].Open[].Smooth[].Operations[] \as Math;
+\import calculus.Real[].Multivariable[n := Collared.dimension].Open[].Smooth[] \as Smooth;
+\import calculus.MatrixFamily[d := Collared.dimension,p := BaseFrames.rank,q := BaseFrames.rank] \as BaseMatrices;
+\definition parameter[u: Chart.Point]: R.Real := Clock.parameter (Chart.timeParameter u);
+\definition parameterSmooth: Smooth.SmoothOn Chart.domain parameter :=
+  Math.mulSmooth Chart.domain (\fun (u: Chart.Point) => R.half)
+    (\fun (u: Chart.Point) => R.add R.one (Chart.timeParameter u)) (Math.constantSmooth Chart.domain R.half)
+    (Math.addSmooth Chart.domain (\fun (u: Chart.Point) => R.one) Chart.timeParameter
+      (Math.constantSmooth Chart.domain R.one) Chart.timeSmooth);
+\definition rotate[u: Chart.Point][v: Output.Carrier]: Output.Carrier :=
+  (blocks (parameter u)).forward.apply v;
+\definition matrix[u: Chart.Point]: MatrixMaps.Map :=
+  Rearranged.Composition[U := Vectors.Vector, domain := Vectors.space].compose Rank.linear
+    (Rotated.Composition[U := Vectors.Vector, domain := Vectors.space].compose (blocks (parameter u)).forward (BaseIn.model u));
+\definition values[v: Vectors.Vector][u: Chart.Point]: Output.Carrier := (BaseIn.model u).apply v;
+\definition rotated[v: Vectors.Vector][u: Chart.Point]: Output.Carrier := rotate u (values v u);
+\module RegularAt(v: Vectors.Vector) {
+  \definition base[u: Chart.Point]: Coordinates.Vector := Output.second (values v u);
+  \definition baseRegular: BaseMatrices.VectorSmooth Chart.domain base := ProductFrame.modelStable (Stable.left v) (Stable.right v);
+  \definition valuesRegular: BaseMatrices.VectorSmooth Chart.domain
+    (\fun (u: Chart.Point) => Output.second (rotated v u)) :=
+    BaseMatrices.action Chart.domain (\fun (u: Chart.Point) => (path (parameter u)).forward)
+      (pathRegular Collared.dimension Chart.domain parameter parameterSmooth).forward base baseRegular;
+  \definition lineRegular: \forall (i: One.Index) -> Smooth.SmoothOn Chart.domain
+    (\fun (u: Chart.Point) => Output.first (rotated v u) i) := ProductFrame.modelTime (Stable.left v);
+}
+\import Collared.SmoothJoin[l := n, m := One.dimension] \as TimeJoin;
+\import Collared.SmoothJoin[l := Collared.dimension, m := k] \as StableJoin;
+\import Fin.Sum[m := n, n := k] \as Indices;
+\definition regular: MatrixRegularity.Regular Chart.domain matrix :=
+  \fun (i,j: Fin.Fin Collared.rank) => StableJoin.With[
+    U := Chart.domain,
+    a := \fun (u: Chart.Point) => Blocks.join (Native.left (Output.second (rotated (Vectors.basis j) u))) (Output.first (rotated (Vectors.basis j) u)),
+    b := \fun (u: Chart.Point) => Native.right (Output.second (rotated (Vectors.basis j) u)),
+    left := TimeJoin.With[U := Chart.domain,
+      a := \fun (u: Chart.Point) => Native.left (Output.second (rotated (Vectors.basis j) u)),
+      b := \fun (u: Chart.Point) => Output.first (rotated (Vectors.basis j) u),
+      left := \fun (i: Fin.Fin n) => RegularAt[v := Vectors.basis j].valuesRegular (Indices.left i),
+      right := RegularAt[v := Vectors.basis j].lineRegular].smooth,
+    right := \fun (i: Fin.Fin k) => RegularAt[v := Vectors.basis j].valuesRegular (Indices.right i)].smooth i;
+\module Point(y: Local.Point);
+\definition extension: Local.ForwardExtension[field] := Local.ForwardExtension[field] {
+  neighborhood := Chart.domain, map := matrix, regular := regular,
+  agrees := \fun (y: Local.Point)(inside: _)(v: Vectors.Vector) => Point[y := y].agrees inside v,
+};
