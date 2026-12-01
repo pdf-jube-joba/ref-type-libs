@@ -1,0 +1,57 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import \parent.\parent.TopOn[c := piece.chart] \as Coordinates;
+\import \root.CornerChart[n := n].On[C := piece.chart.constraints, U := piece.chart.image].Supported[] \as Supported;
+\import Total.PieceIntegral[piece := piece] \as EntirePiece;
+\import Coordinates.Localized[omega := total.interior, chartData := total.charts piece.chart, weight := piece.weight,
+  sign := orientation.sign piece.chart, K := piece.carrier, compact := piece.compact, within := piece.within,
+  supported := piece.vanishes] \as Combined;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Model.Point].Integral[mu := Lebesgue.measure] \as Values;
+\import lp_spaces.On[A := Model.Point, mu := Lebesgue.measure].One[].Norm[] \as Equality;
+\import \root.FiniteIntegral[A := Model.Point, mu := Lebesgue.measure] \as FiniteIntegral;
+\module Local(i: Fin.Fin size) {
+  \import Coordinates.Localized[omega := (forms i).interior, chartData := (forms i).charts piece.chart, weight := piece.weight,
+    sign := orientation.sign piece.chart, K := piece.carrier, compact := piece.compact, within := piece.within,
+    supported := piece.vanishes] \as Value;
+  \definition representative: Values.Representatives := Value.representative;
+  \definition integral: Real.Real := Values.integral representative;
+  \definition within[a: Supported.Point]:
+      representative a = Real.mul (Real.mul (orientation.sign piece.chart) (piece.weight (Coordinates.point (Coordinates.fromSupported a))))
+        (((forms i).charts piece.chart).value (Coordinates.fromSupported a)) := Value.onPatch a;
+  \definition away[x: Model.Point][off: Logic.Not (CoordinateSets.Member Supported.patch x)]: representative x = Real.zero :=
+    Value.offPatch x off;
+}
+\definition parts[i: Fin.Fin size]: Values.Representatives := Local[i := i].representative;
+\definition onPatch[a: Supported.Point]: FiniteIntegral.representative size parts a = Combined.representative a :=
+  \block {
+    \let point: Coordinates.Coordinates := Coordinates.fromSupported a \then
+    \let signedWeight: Real.Real := Real.mul (orientation.sign piece.chart) (piece.weight (Coordinates.point point)) \then
+    \let coefficients: Fin.Fin size -> Real.Real := \fun (i: Fin.Fin size) => ((forms i).charts piece.chart).value point \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Sums.sum size (\fun (i: Fin.Fin size) => parts i a)} "by" { FiniteIntegral.pointwise size parts a }
+      "=" {Sums.sum size (\fun (i: Fin.Fin size) => Real.mul signedWeight (coefficients i))} "by" {
+        Sums.congruent size _ _ (\fun (i: Fin.Fin size) => Local[i := i].within a) }
+      "=" {Real.mul signedWeight (Sums.sum size coefficients)} "by" { Sums.scalar size signedWeight coefficients }
+      "=" {Real.mul signedWeight ((total.charts piece.chart).value point)} "by" {
+        congr!{Real.Real Real.Real} (Real.mul signedWeight) _ _ (sym!{Real.Real} _ _ (coefficientsAgree piece.chart point)) }
+      "=" _ "by" { sym!{Real.Real} _ _ (Combined.onPatch a) }
+    }
+  };
+\definition pointwise[x: Model.Point]: FiniteIntegral.representative size parts x = Combined.representative x :=
+  Logic.orElim (CoordinateSets.Member Supported.patch x) (Logic.Not (CoordinateSets.Member Supported.patch x))
+    (FiniteIntegral.representative size parts x = Combined.representative x)
+    (Classical.excludedMiddle (CoordinateSets.Member Supported.patch x))
+    (\fun (yes: CoordinateSets.Member Supported.patch x) => onPatch (\into[Model.Point](x, Supported.patch) \by { yes }))
+    (\fun (no: Logic.Not (CoordinateSets.Member Supported.patch x)) =>
+      eq_reason_in!{Real.Real _
+        "=" {Sums.sum size (\fun (i: Fin.Fin size) => parts i x)} "by" { FiniteIntegral.pointwise size parts x }
+        "=" {Sums.sum size (\fun (_: Fin.Fin size) => Real.zero)} "by" {
+          Sums.congruent size _ _ (\fun (i: Fin.Fin size) => Local[i := i].away x no) }
+        "=" {Real.zero} "by" { Sums.zeroSum size }
+        "=" _ "by" { sym!{Real.Real} _ _ (Combined.offPatch x no) }
+      });
+\definition law: EntirePiece.integral = Sums.sum size (\fun (i: Fin.Fin size) => Values.integral (parts i)) :=
+  trans!{Real.Real} _ _ _
+    (Equality.integralPointwise Combined.representative (FiniteIntegral.representative size parts)
+      (\fun (x: Model.Point) => sym!{Real.Real} _ _ (pointwise x)))
+    (FiniteIntegral.integral size parts);

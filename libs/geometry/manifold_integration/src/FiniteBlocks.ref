@@ -1,0 +1,97 @@
+\import std.Data[].Nat[] \as N;
+\import std.Data[].Nat[].Basic[].Prop[] \as NL;
+\import real.Analysis[] \as Real;
+\import std.Logic[].Proposition[] \as Logic;
+\use std.Logic[].Equality[].sym;
+\use std.Logic[].Equality[].trans;
+\use std.Logic[].Equality[].congr;
+\import std.Data[].FinSet[] \as Fin;
+\import real.Analysis[].FiniteSums[] \as Sums;
+\definition count[width: N.Nat^]: N.Nat^ -> N.Nat^ :=
+  \induction (rows: N.Nat^) \return N.Nat^ \with {
+    | zero: N.Nat^::zero
+    | succ: \fun (rows, tail: N.Nat^) => Fin.Sum[m := width, n := tail].total
+  };
+\module At(A: \Set, width: N.Nat^) {
+  \definition join: \forall (rows: N.Nat^) -> (Fin.Fin rows -> Fin.Fin width -> A) -> Fin.Fin (count width rows) -> A :=
+    \induction (rows: N.Nat^) \return (Fin.Fin rows -> Fin.Fin width -> A) -> Fin.Fin (count width rows) -> A \with {
+      | zero: \fun (values: Fin.Fin N.Nat^::zero -> Fin.Fin width -> A) => Fin.Empty[A := A].value
+      | succ: \fun (rows: N.Nat^)
+          (previous: (Fin.Fin rows -> Fin.Fin width -> A) -> Fin.Fin (count width rows) -> A)
+          (values: Fin.Fin (N.Nat^::succ rows) -> Fin.Fin width -> A) =>
+        Fin.Sum[m := width, n := count width rows].Tuples[A := A].join
+          (values (Fin.zero rows)) (previous (\fun (i: Fin.Fin rows) => values (Fin.succ rows i)))
+    };
+  \definition SumLaw[eval: A -> Real.Real][rows: N.Nat^][values: Fin.Fin rows -> Fin.Fin width -> A]: \Prop :=
+    Sums.sum (count width rows) (\fun (i: Fin.Fin (count width rows)) => eval (join rows values i)) =
+    Sums.sum rows (\fun (i: Fin.Fin rows) => Sums.sum width (\fun (j: Fin.Fin width) => eval (values i j)));
+  \definition tail[rows: N.Nat^][values: Fin.Fin (N.Nat^::succ rows) -> Fin.Fin width -> A]
+      [i: Fin.Fin rows]: Fin.Fin width -> A :=
+    values (Fin.succ rows i);
+  \module Step(eval: A -> Real.Real, rows: N.Nat^, values: Fin.Fin (N.Nat^::succ rows) -> Fin.Fin width -> A) {
+    \definition size: N.Nat^ := count width rows;
+    \import Fin.Sum[m := width, n := size] \as Indices;
+    \import Indices.Tuples[A := A] \as Tuples;
+    \definition first: Fin.Fin width -> A := values (Fin.zero rows);
+    \definition rest: Fin.Fin size -> A := join rows (tail rows values);
+    \definition coefficient[i: Fin.Fin Indices.total]: Real.Real :=
+      eval (Tuples.join first rest i);
+    \definition left[i: Fin.Fin width]: coefficient (Indices.left i) = eval (first i) :=
+      congr!{A Real.Real} eval (Tuples.join first rest (Indices.left i)) (first i) (Tuples.atLeft first rest i);
+    \definition right[i: Fin.Fin size]: coefficient (Indices.right i) = eval (rest i) :=
+      congr!{A Real.Real} eval (Tuples.join first rest (Indices.right i)) (rest i) (Tuples.atRight first rest i);
+    \definition front: Real.Real := Sums.sum width (\fun (i: Fin.Fin width) => eval (first i));
+    \definition back: Real.Real := Sums.sum size (\fun (i: Fin.Fin size) => eval (rest i));
+    \definition split: Sums.sum Indices.total coefficient = Real.add front back :=
+      trans!{Real.Real} (Sums.sum Indices.total coefficient)
+        (Real.add (Sums.sum width (\fun (i: Fin.Fin width) => coefficient (Indices.left i)))
+          (Sums.sum size (\fun (i: Fin.Fin size) => coefficient (Indices.right i))))
+        (Real.add front back)
+        (Sums.blocks width size coefficient)
+        (congr!{Real.Real Real.Real Real.Real} Real.add _ front _ back
+          (Sums.congruent width (\fun (i: Fin.Fin width) => coefficient (Indices.left i))
+            (\fun (i: Fin.Fin width) => eval (first i)) left)
+          (Sums.congruent size (\fun (i: Fin.Fin size) => coefficient (Indices.right i))
+            (\fun (i: Fin.Fin size) => eval (rest i)) right));
+    \definition law[previous: SumLaw eval rows (tail rows values)]: SumLaw eval (N.Nat^::succ rows) values :=
+      trans!{Real.Real} (Sums.sum Indices.total coefficient) (Real.add front back)
+        (Sums.sum (N.Nat^::succ rows)
+          (\fun (i: Fin.Fin (N.Nat^::succ rows)) => Sums.sum width (\fun (j: Fin.Fin width) => eval (values i j))))
+        split
+        (congr!{Real.Real Real.Real} (Real.add front) back
+          (Sums.sum rows (\fun (i: Fin.Fin rows) => Sums.sum width (\fun (j: Fin.Fin width) => eval (values (Fin.succ rows i) j))))
+          previous);
+  }
+  \definition law[eval: A -> Real.Real]: \forall (rows: N.Nat^)(values: Fin.Fin rows -> Fin.Fin width -> A) -> SumLaw eval rows values :=
+    \induction (rows: N.Nat^) \return \forall (values: Fin.Fin rows -> Fin.Fin width -> A) -> SumLaw eval rows values \with {
+      | zero: \fun (values: Fin.Fin N.Nat^::zero -> Fin.Fin width -> A) => \refl(Real.zero)
+      | succ: \fun (rows: N.Nat^)(previous: \forall (values: Fin.Fin rows -> Fin.Fin width -> A) -> SumLaw eval rows values)
+          (values: Fin.Fin (N.Nat^::succ rows) -> Fin.Fin width -> A) =>
+        Step[eval := eval, rows := rows, values := values].law (previous (tail rows values))
+    };
+}
+\import dedekind_reals.DedekindReal[].Arithmetic[].Prop[] \as Laws;
+\definition singleton: \forall (size: N.Nat^)(f: Fin.Fin size -> Real.Real)(i: Fin.Fin size) ->
+    (\forall (j: Fin.Fin size) -> Logic.Not (j = i) -> f j = Real.zero) -> Sums.sum size f = f i :=
+  \induction (size: N.Nat^) \return \forall (f: Fin.Fin size -> Real.Real)(i: Fin.Fin size) ->
+    (\forall (j: Fin.Fin size) -> Logic.Not (j = i) -> f j = Real.zero) -> Sums.sum size f = f i \with {
+    | zero: \fun (f: _)(i: Fin.Fin N.Nat^::zero)(rest: _) => Logic.falseElim _ (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))
+    | succ: \fun (size: N.Nat^)(previous: _)(f: _) =>
+      Fin.cases size (\fun (i: Fin.Fin (N.Nat^::succ size)) =>
+        (\forall (j: Fin.Fin (N.Nat^::succ size)) -> Logic.Not (j = i) -> f j = Real.zero) ->
+        Sums.sum (N.Nat^::succ size) f = f i)
+        (\fun (rest: _) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (Real.add (f (Fin.zero size))) _ _
+            (trans!{Real.Real} _ _ _
+              (Sums.congruent size _ _ (\fun (j: Fin.Fin size) => rest (Fin.succ size j) (NL.succNeZero (Fin.value size j))))
+              (Sums.zeroSum size)))
+          (Laws.addZeroRight (f (Fin.zero size))))
+        (\fun (i: Fin.Fin size)(rest: _) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+            (rest (Fin.zero size) (\fun (same: Fin.zero size = Fin.succ size i) =>
+              NL.succNeZero (Fin.value size i) (sym!{{Fin.Fin (N.Nat^::succ size)}} _ _ same)))
+            (previous (\fun (j: Fin.Fin size) => f (Fin.succ size j)) i
+              (\fun (j: Fin.Fin size)(distinct: Logic.Not (j = i)) =>
+                rest (Fin.succ size j) (\fun (same: Fin.succ size j = Fin.succ size i) => distinct (NL.succInjective j i same)))))
+          (Laws.addZeroLeft (f (Fin.succ size i))))
+  };
