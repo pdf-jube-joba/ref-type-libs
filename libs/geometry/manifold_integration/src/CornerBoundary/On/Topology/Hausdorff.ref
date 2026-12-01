@@ -1,0 +1,50 @@
+\import std.Logic[].Classical[] \as Classical;
+\structure Neighborhoods[p,q: Point]: \Set := {
+  first: \Pow Point,
+  second: \Pow Point,
+  firstOpen: Source.IsOpenIn space first,
+  secondOpen: Source.IsOpenIn space second,
+  containsFirst: Source.Member first p,
+  containsSecond: Source.Member second q,
+  disjoint: Source.Disjoint first second,
+};
+\module ByBase(p,q: Point, different: Logic.Not (p.base = q.base));
+\module ByFace(x: M.Point, a,b: Incidences.At[x := x].Face,
+  different: Logic.Not (over x a = over x b));
+\definition sameBase[x,y: M.Point][equal: x = y][a: Incidences.At[x := x].Face][b: Incidences.At[x := y].Face]
+    [different: Logic.Not (over x a = over y b)]: \exists Neighborhoods[over x a, over y b] :=
+  (\idelim x = y \with z: M.Point =>
+    \forall (last: Incidences.At[x := z].Face) -> Logic.Not (over x a = over z last) ->
+      \exists Neighborhoods[over x a, over z last] \by {
+        base: \fun (last: Incidences.At[x := x].Face)(distinct: Logic.Not (over x a = over x last)) =>
+          ByFace[x := x, a := a, b := last, different := distinct].exists,
+        equality: equal
+      }) b different;
+\definition pair[p,q: Point][different: Logic.Not (p = q)]: \exists Neighborhoods[p,q] :=
+  Logic.orElim (p.base = q.base) (Logic.Not (p.base = q.base)) (\exists Neighborhoods[p,q])
+    (Classical.excludedMiddle (p.base = q.base))
+    (\fun (same: p.base = q.base) =>
+      \idelim over p.base p.face = p \with u: Point => \exists Neighborhoods[u,q] \by {
+        base: \idelim over q.base q.face = q \with v: Point => \exists Neighborhoods[over p.base p.face,v] \by {
+          base: sameBase p.base q.base same p.face q.face (\fun (e: over p.base p.face = over q.base q.face) =>
+            different (trans!{Point} _ _ _ (sym!{Point} _ _ (eta p)) (trans!{Point} _ _ _ e (eta q)))),
+          equality: eta q
+        }, equality: eta p
+      })
+    (\fun (distinct: Logic.Not (p.base = q.base)) => ByBase[p := p, q := q, different := distinct].exists);
+\definition law: Source.IsT2 space :=
+  \fun (p,q: Point)(different: Logic.Not (p = q)) => \block {
+    \takefrom result: Neighborhoods[p,q] \by pair p q different \then
+    \return Logic.existsIntro[\Pow Point, { U: \Pow Point \where Source.RegularChoice[space, Source.Singleton q,p,U] }]
+      result.first (Source.RegularChoice[space, Source.Singleton q, p, result.first] {
+        open := result.firstOpen, contains := result.containsFirst,
+        partner := Logic.existsIntro[\Pow Point, { V: \Pow Point \where Source.NormalPartner[space, Source.Singleton q,result.first,V] }]
+          result.second (Source.NormalPartner[space, Source.Singleton q, result.first,result.second] {
+            open := result.secondOpen, disjoint := result.disjoint,
+            covers := \fun (x: Point)(member: x = q) =>
+              \idelim q = x \with y: Point => Source.Member result.second y \by {
+                base: result.containsSecond, equality: sym!{Point} _ _ member
+              },
+          }),
+      })
+  };

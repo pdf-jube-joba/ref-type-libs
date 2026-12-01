@@ -1,0 +1,100 @@
+\import topology.Topology[Carrier := Point] \as BoundarySets;
+\import Parameters.On[C := sheet.chart.constraints, U := sheet.chart.image, i := sheet.axis] \as ModelFace;
+\definition chart: Chart := sheet.chart;
+\definition axis: Fin.Fin dimension := sheet.axis;
+\module Above(x: M.Point, inside: Charts.Contains chart x) {
+  \import Tangent.At[x := x] \as T;
+  \import Incidences.At[x := x] \as Labels;
+  \definition localChart: T.Chart := at x chart inside;
+  \definition Active: \Prop := (T.coordinate localChart) axis = Real.zero;
+  \definition label[active: Active]: Labels.Face :=
+    Labels.face localChart
+      (\into[Fin.Fin dimension](axis, \root.CornerFaces[n := dimension].Active chart.constraints (T.coordinate localChart)) \by {
+        Logic.And[_, _]::# (\bysub(Fin.Fin dimension, chart.constraints, sheet.axis)) active
+      });
+}
+\structure Contains[p: Point]: \Prop := {
+  inChart: Charts.Contains chart p.base,
+  active: Above[x := p.base, inside := inChart].Active,
+  label: Above[x := p.base, inside := inChart].label active = p.face,
+};
+\definition points: \Pow Point := { p: Point \where Contains[p] };
+\definition SheetPoint: \Set := \Cast[Point] points;
+\definition liesIn[p: SheetPoint]: Contains[p] := \bysub(Point, points, p);
+\definition parameter[u: ModelFace.Point]: Charts.LocalPoint chart := Charts.point chart (ModelFace.inclusion u);
+\module Lift(u: ModelFace.Point) {
+  \definition atBase: M.Point := parameter u;
+  \definition inDomain: Charts.Contains chart atBase := \bysub(M.Point, chart.domain, parameter u);
+  \import \parent.Above[x := atBase, inside := inDomain] \as Over;
+  \definition zero: Over.Active :=
+    trans!{Real.Real} _ _ _
+      (congr!{Model.Point Real.Real} (\fun (v: Model.Point) => v axis) _ _
+        (Charts.coordinatePoint chart (ModelFace.inclusion u)))
+      (ModelFace.zero u);
+  \definition value: Point := over atBase (Over.label zero);
+  \definition included: Contains[value] := Contains[value] {
+    inChart := inDomain, active := zero, label := \refl(Over.label zero),
+  };
+  \definition point: SheetPoint := \into[Point](value, points) \by { included };
+}
+\definition active[u: ModelFace.Point]:
+    Above[x := parameter u, inside := \bysub(M.Point, chart.domain, parameter u)].Active := Lift[u := u].zero;
+\definition lift[u: ModelFace.Point]: SheetPoint := Lift[u := u].point;
+\definition localPoint[p: SheetPoint]: Charts.LocalPoint chart := \into[M.Point](p.base, chart.domain) \by { (liesIn p).inChart };
+\definition along[p: SheetPoint]: ModelFace.face :=
+  \into[Model.Carrier chart.constraints chart.image](Charts.coordinate chart (localPoint p), ModelFace.face) \by { (liesIn p).active };
+\definition lower[p: SheetPoint]: ModelFace.Point := ModelFace.drop (along p);
+\definition localRecover[p: SheetPoint]: parameter (lower p) = localPoint p :=
+  trans!{M.Point} _ _ _
+    (congr!{ModelFace.face M.Point} (\fun (u: ModelFace.face) => Charts.point chart u) _ _
+      (ModelFace.rightInverse (along p)))
+    (Charts.pointCoordinate chart (localPoint p));
+\definition lowerLift[u: ModelFace.Point]: lower (lift u) = u :=
+  trans!{{ModelFace.Point}} _ _ _
+    (congr!{ModelFace.face ModelFace.Point} ModelFace.drop _ _
+      (boundary_manifolds.Refinement[A := Model.Carrier chart.constraints chart.image].equality
+        ({ z: Model.Carrier chart.constraints chart.image \where z axis = Real.zero })
+        (along (lift u)) (ModelFace.includeFace u) (Charts.coordinatePoint chart (ModelFace.inclusion u))))
+    (ModelFace.leftInverse u);
+\module SameBase(first,second: Charts.LocalPoint chart) {
+  \import \parent.Above[x := first, inside := \bysub(M.Point, chart.domain, first)] \as A;
+  \import \parent.Above[x := second, inside := \bysub(M.Point, chart.domain, second)] \as B;
+  \definition law[same: first = second][activeFirst: A.Active][activeSecond: B.Active]:
+      over first (A.label activeFirst) = over second (B.label activeSecond) :=
+    (\idelim first = second \with y: Charts.LocalPoint chart =>
+      \forall (present: \parent.Above[x := y, inside := \bysub(M.Point, chart.domain, y)].Active) ->
+        over first (A.label activeFirst) =
+        over y (\parent.Above[x := y, inside := \bysub(M.Point, chart.domain, y)].label present)
+      \by { base: \fun (present: A.Active) => \refl(over first (A.label activeFirst)), equality: same }) activeSecond;
+}
+\definition liftLower[p: SheetPoint]: lift (lower p) = p :=
+  boundary_manifolds.Refinement[A := Point].equality points (lift (lower p)) p
+    (trans!{Point} _ _ _
+      (SameBase[first := parameter (lower p), second := localPoint p].law
+        (boundary_manifolds.Refinement[A := M.Point].equality chart.domain (parameter (lower p)) (localPoint p) (localRecover p))
+        (active (lower p)) (liesIn p).active)
+      (trans!{Point} (over p.base (Above[x := p.base, inside := (liesIn p).inChart].label (liesIn p).active))
+        (over p.base p.face) p
+        (congr!{Incidences.At[x := p.base].Face Point} (over p.base) _ _ (liesIn p).label)
+        (eta p)));
+\definition Parameter: \Set := ModelFace.Point;
+\definition parameterTopology: topology.Structures[].Topology[Parameter] := ModelFace.Continuity[].parameterTopology;
+\definition baseOf[u: Parameter]: M.Point := parameter u;
+\module Coordinates;
+\definition openImage: calculus.Real[].Multivariable[n := n].Open[].OpenSet := ModelFace.domain;
+\definition constraints: ModelLow.Constraints := ModelFace.constraints;
+\import calculus.Real[].Multivariable[n := n].Open[] \as LowOpen;
+\import calculus.Real[].Multivariable[n := dimension].Open[] \as HighOpen;
+\import calculus.Maps[n := n, m := dimension] \as AffineMaps;
+\import calculus.Maps[n := dimension, m := n] \as DeletionMaps;
+\import ModelFace.DeletionMap[] \as Delete;
+\definition affineMap: AffineMaps.Map LowOpen.whole HighOpen.whole := ModelFace.affineMap;
+\definition deletionMap: DeletionMaps.Map HighOpen.whole LowOpen.whole := Delete.map;
+\definition insert[u: Parameter]: Model.Carrier chart.constraints chart.image := ModelFace.inclusion u;
+\definition faceRecover[p: SheetPoint]:
+    (affineMap.apply (LowOpen.Whole[].point (lower p)) \of Model.Point) = Charts.coordinate chart (localPoint p) :=
+  ModelFace.recovers (along p);
+\definition dropCoordinate[v: Model.Point]: ModelLow.Point := deletionMap.apply (HighOpen.Whole[].point v);
+\definition dropLaw[p: SheetPoint]:
+    (lower p \of ModelLow.Point) = dropCoordinate (Charts.coordinate chart (localPoint p)) :=
+  sym!{ModelLow.Point} _ _ (Delete.value (HighOpen.Whole[].point (along p)));
