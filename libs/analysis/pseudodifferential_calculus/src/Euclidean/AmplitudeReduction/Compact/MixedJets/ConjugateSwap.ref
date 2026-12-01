@@ -1,0 +1,73 @@
+\import Source.SpatialSwap[] \as Swap;
+\import \root.Euclidean[n := n].AmplitudeReduction[].Compact[K := Swap.window, compact := Swap.windowCompact, m := m] \as TargetCompact;
+\import TargetCompact.MixedJets[] \as Target;
+\import A13.TwoPointAmplitude[m := m, K := Swap.window, compact := Swap.windowCompact].Spatial[] \as TargetSpatial;
+\import JointTests.TestOperations[] \as TestOps;
+\import Open.Analysis[].Operations[] \as Ops;
+\import N.Basic[].Prop[] \as Nat;
+\definition swapped[f: Source.Family][xi: A13.Point]: JointTests.Test := Swap.test (f xi);
+\definition conjugated[f: Source.Family]: Source.Family := TargetSpatial.negative (swapped f);
+\definition indexLeft[i: Coordinate]: Swap.index (toLeft i) = toRight i :=
+  congr!{Indices.Index A13.JointCoordinate} (\fun (k: Indices.Index) => Indices.inflate (Swap.reflect k))
+    _ _ (Indices.splitInflate (Indices.Index::inl i));
+\definition indexRight[i: Coordinate]: Swap.index (toRight i) = toLeft i :=
+  congr!{Indices.Index A13.JointCoordinate} (\fun (k: Indices.Index) => Indices.inflate (Swap.reflect k))
+    _ _ (Indices.splitInflate (Indices.Index::inr i));
+\definition swapAdd[h,k: JointTests.Test]: Swap.test (TestOps.add h k) = TestOps.add (Swap.test h) (Swap.test k) :=
+  TestOps.ext (Swap.test (TestOps.add h k)) (TestOps.add (Swap.test h) (Swap.test k))
+    (\fun (z: A13.JointPoint) => \refl(Real.add (h (Swap.point z)) (k (Swap.point z))));
+\definition swapPartial[h: JointTests.Test][i,j: A13.JointCoordinate][same: Swap.index i = j]:
+  TestOps.partial (Swap.test h) i = Swap.test (TestOps.partial h j) :=
+  trans!{JointTests.Test} _ _ _ (Swap.partial h i)
+    (congr!{A13.JointCoordinate JointTests.Test} (\fun (k: A13.JointCoordinate) => Swap.test (TestOps.partial h k)) _ _ same);
+\definition diagonalSwap[f: Source.Family][i: Coordinate]:
+  Target.diagonal (swapped f) i = swapped (diagonal f i) :=
+  \axiom:funext(Target.diagonal (swapped f) i, swapped (diagonal f i), \fun (xi: A13.Point) =>
+    eq_reason_in!{JointTests.Test _
+      "=" _ "by" { congr!{JointTests.Test JointTests.Test JointTests.Test} TestOps.add _ _ _ _
+        (swapPartial (f xi) (toLeft i) (toRight i) (indexLeft i))
+        (swapPartial (f xi) (toRight i) (toLeft i) (indexRight i)) }
+      "=" _ "by" { TestOps.ext _ _ (\fun (z: A13.JointPoint) => RealLaws.addComm
+        (Swap.test (TestOps.partial (f xi) (toRight i)) z) (Swap.test (TestOps.partial (f xi) (toLeft i)) z)) }
+      "=" _ "by" { sym!{JointTests.Test} _ _ (swapAdd (TestOps.partial (f xi) (toLeft i)) (TestOps.partial (f xi) (toRight i))) }
+    });
+\definition diagonalNeg[f: Source.Family][i: Coordinate]:
+  Target.diagonal (TargetSpatial.negative f) i = TargetSpatial.negative (Target.diagonal f i) :=
+  \axiom:funext(Target.diagonal (TargetSpatial.negative f) i, TargetSpatial.negative (Target.diagonal f i),
+    \fun (xi: A13.Point) => trans!{JointTests.Test} _ _ _
+      (congr!{JointTests.Test JointTests.Test JointTests.Test} TestOps.add _ _ _ _
+        (TestOps.partialScale (Real.neg Real.one) (f xi) (toLeft i))
+        (TestOps.partialScale (Real.neg Real.one) (f xi) (toRight i)))
+      (TestOps.ext _ _ (\fun (z: A13.JointPoint) => sym!{Real.Real} _ _ (RealLaws.fieldMulAdd (Real.neg Real.one)
+        (TestOps.partial (f xi) (toLeft i) z) (TestOps.partial (f xi) (toRight i) z)))));
+\definition spatialReal[d: Word][i: Coordinate]:
+  swapped (data.real (Word::cons (toLeft i) d)) = Target.diagonal (swapped (data.real d)) i :=
+  trans!{Source.Family} _ _ _ (congr!{Source.Family Source.Family} swapped _ _ (data.realSpatial d i))
+    (sym!{Source.Family} _ _ (diagonalSwap (data.real d) i));
+\definition spatialImaginary[d: Word][i: Coordinate]:
+  conjugated (data.imaginary (Word::cons (toLeft i) d)) = Target.diagonal (conjugated (data.imaginary d)) i :=
+  trans!{Source.Family} _ _ _
+    (congr!{Source.Family Source.Family} TargetSpatial.negative _ _
+      (trans!{Source.Family} _ _ _ (congr!{Source.Family Source.Family} swapped _ _ (data.imaginarySpatial d i))
+        (sym!{Source.Family} _ _ (diagonalSwap (data.imaginary d) i))))
+    (sym!{Source.Family} _ _ (diagonalNeg (swapped (data.imaginary d)) i));
+\definition frequencySwap[f,g: Source.Family][i: Coordinate][given: FrequencyPartial f g i]:
+  TargetCompact.FrequencyPartial (swapped f) (swapped g) i :=
+  \fun (z: A13.JointPoint) => given (Swap.point z);
+\module FrequencyNeg(f,g: Source.Family, i: Coordinate, given: TargetCompact.FrequencyPartial f g i);
+\module AtOrder(k: Real.Real);
+\definition admissible[d: Word]: Target.AdmissibleAt (lowered d) (swapped (data.real d)) (conjugated (data.imaginary d)) :=
+  AtOrder[k := lowered d].admissible (data.real d) (data.imaginary d) (data.admissible d);
+\definition profiles: Target.Profiles := Target.Profiles {
+  real := \fun (d: Word) => swapped (data.real d),
+  imaginary := \fun (d: Word) => conjugated (data.imaginary d),
+  admissible := admissible,
+  realSpatial := spatialReal,
+  imaginarySpatial := spatialImaginary,
+  realFrequency := \fun (d: Word)(i: Coordinate) =>
+    frequencySwap (data.real d) (data.real (Word::cons (toRight i) d)) i (data.realFrequency d i),
+  imaginaryFrequency := \fun (d: Word)(i: Coordinate) =>
+    FrequencyNeg[f := swapped (data.imaginary d), g := swapped (data.imaginary (Word::cons (toRight i) d)),
+      i := i, given := frequencySwap (data.imaginary d) (data.imaginary (Word::cons (toRight i) d)) i (data.imaginaryFrequency d i)].partial,
+};
+\import Target.For[data := profiles] \as Reduction;
