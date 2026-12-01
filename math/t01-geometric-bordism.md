@@ -182,6 +182,12 @@ In these coordinates the differential on the outward-first lift (t(-u)+Dmathrm{m
 
 This comparison is at the level of the actual differential. Extending the pointwise normalization to an embedding-preserving homotopy on a compact collar requires control of injectivity and the neat condition on a common smaller collar.
 
+The actual differential of a neat Euclidean presentation gives an orthogonal splitting at every bordism point. In a tangent chart the Gram factorization gives a tangent lift and an orthogonal residual that sum to the ambient vector. Orthogonality and injectivity of the differential make the splitting independent of the chart. The stabilized tangent framing and this splitting give a fiberwise isomorphism from the trivial framing block and the actual normal fiber to the ambient and original stabilization blocks.
+
+At either retained marking of a general neat presentation, horizontally project the actual normal fiber and use the inverse transpose of the tangent-jet normalization for its inverse. The forward and inverse maps of the bulk stable normal frame then compare with those of the boundary stable normal frame using the actual marked differential. If the boundary output decomposes into the embedded tangent of (v) plus a horizontal normal (w), the bulk ambient output is the differential of the outward-first lift of (v) plus the actual normal graph lift of (w). The original stabilization component is preserved. With inward derivative ((b,lambda)), the resulting ambient height is (lambda a-langle w,b/lambda
+angle) at the incoming marking and (-lambda a-langle w,b/lambda
+angle) at the outgoing marking for signed line input (a).
+
 A smooth collar given by a diffeomorphism onto an open region has an actual height map (H(b,t)=operatorname{ht}(i(c(b,t)))). The derivative of the collar preserves the inward cone and reflects tangential vectors, by the diffeomorphism and open inclusion. The positive unit time vector therefore maps to a strictly inward vector at zero. Neatness gives (H(b,0)=0) and a strictly positive derivative in the time direction.
 
 For the smooth map (K(b,t)=(b,H(b,t))), a common boundary chart on source and target makes the zero slice fixed. The half-space inverse theorem applies to the actual smooth coordinate extension. The derivative criterion uses the height of the embedded collar velocity. The inverse has the correct half-space signs, and each local target chart gives preimages bounded by any prescribed positive upper bound on source time after restricting its open neighborhood.
