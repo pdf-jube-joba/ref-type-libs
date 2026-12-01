@@ -1,0 +1,58 @@
+\import N.Basic[].Prop[] \as Nat;
+\definition none: Options.Option[Sheet] := Options.Option[Sheet]::none;
+\module Axes(c: Chart) {
+  \import std.Set[].Extension[A := Fin.Fin dimension, B := Options.Option[Sheet], domain := c.constraints] \as Constrained;
+  \definition some[i: \Cast[Fin.Fin dimension] c.constraints]: Options.Option[Sheet] :=
+    Options.Option[Sheet]::some (Sheet { chart := c, axis := i });
+  \definition byAxis: Fin.Fin dimension -> Options.Option[Sheet] := Constrained.extend some none;
+  \import std.Set[].Extension[A := N.Nat^, B := Options.Option[Sheet],
+    domain := ({ j: N.Nat^ \where Nat.Lt j dimension })] \as Range;
+  \definition byNumber[j: N.Nat^]: Options.Option[Sheet] := Range.extend byAxis none j;
+  \definition sees[i: \Cast[Fin.Fin dimension] c.constraints]: byNumber (Fin.value dimension i) = some i :=
+    trans!{Options.Option[Sheet]} _ _ _
+      (Range.inside byAxis none (i \of Fin.Fin dimension)) (Constrained.inside some none i);
+}
+\definition scan[c: Options.Option[Chart]][j: N.Nat^]: Options.Option[Sheet] :=
+  Options.bind Chart Sheet c (\fun (native: Chart) => Axes[c := native].byNumber j);
+\definition sees: \forall (c: Options.Option[Chart])(q: Point) -> BaseSets.Member (optionalChart c) q.base ->
+    \exists (j: N.Nat^ \where Source.Member (optionalSheet (scan c j)) q) :=
+  \induction (c: Options.Option[Chart]) \return \forall (q: Point) -> BaseSets.Member (optionalChart c) q.base ->
+    \exists (j: N.Nat^ \where Source.Member (optionalSheet (scan c j)) q) \with {
+      | none: \fun (q: Point)(impossible: Logic.False) => Logic.falseElim _ impossible
+      | some: \fun (c: Chart)(q: Point)(inside: Charts.Contains c q.base) => \block {
+        \let a: \Cast[Fin.Fin dimension] c.constraints := \parent.\parent.\parent.\parent.Locate[q := q, c := c, inside := inside].axis \then
+        \return Logic.existsIntro[N.Nat^, { j: N.Nat^ \where Source.Member (optionalSheet (scan (Options.Option[Chart]::some c) j)) q }]
+          (Fin.value dimension a)
+          (\idelim Axes[c := c].some a = Axes[c := c].byNumber (Fin.value dimension a)
+            \with index: Options.Option[Sheet] => Source.Member (optionalSheet index) q \by {
+              base: \parent.\parent.\parent.\parent.Locate[q := q, c := c, inside := inside].contains,
+              equality: sym!{Options.Option[Sheet]} _ _ (Axes[c := c].sees a)
+            })
+      }
+    };
+\definition pair[p: NatPair.NatPair]: Options.Option[Sheet] :=
+  scan (choices (NatPair.natPairFirst p)) (NatPair.natPairSecond p);
+\definition value[k: N.Nat^]: Options.Option[Sheet] := pair (Pairs.enumerate k);
+\definition baseIndex[q: Point]: \exists (k: N.Nat^ \where BaseSets.Member (selected k) q.base) :=
+  Count.indexedUnionElim selected q.base (\exists (k: N.Nat^ \where BaseSets.Member (selected k) q.base))
+    (\fun (k: N.Nat^)(member: BaseSets.Member (selected k) q.base) =>
+      Logic.existsIntro[N.Nat^, { j: N.Nat^ \where BaseSets.Member (selected j) q.base }] k member)
+    (law.right q.base (\refl(q.base)));
+\definition covers[q: Point]: \exists (k: N.Nat^ \where Source.Member (optionalSheet (value k)) q) := \block {
+  \takefrom i: \Cast[N.Nat^] ({ i: N.Nat^ \where BaseSets.Member (selected i) q.base }) \by baseIndex q \then
+  \let inDomain: BaseSets.Member (optionalChart (choices i)) q.base :=
+    \idelim selected i = optionalChart (choices i) \with S: \Pow M.Point => BaseSets.Member S q.base \by {
+      base: \bysub(N.Nat^, { k: N.Nat^ \where BaseSets.Member (selected k) q.base }, i),
+      equality: \bysub(Options.Option[Chart], { c: Options.Option[Chart] \where selected i = optionalChart c }, choices i)
+    } \then
+  \takefrom j: \Cast[N.Nat^] ({ j: N.Nat^ \where Source.Member (optionalSheet (scan (choices i) j)) q })
+    \by sees (choices i) q inDomain \then
+  \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Pairs.enumerate k = NatPair.natPair i j }) \by Pairs.exhaustive i j \then
+  \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Source.Member (optionalSheet (value k)) q }] k
+    (\idelim pair (NatPair.natPair i j) = value k \with s: Options.Option[Sheet] => Source.Member (optionalSheet s) q \by {
+      base: \bysub(N.Nat^, { j: N.Nat^ \where Source.Member (optionalSheet (scan (choices i) j)) q }, j),
+      equality: congr!{NatPair.NatPair Options.Option[Sheet]} pair _ _
+        (sym!{NatPair.NatPair} _ _ (\bysub(N.Nat^, { k: N.Nat^ \where Pairs.enumerate k = NatPair.natPair i j }, k)))
+    })
+};
+\definition cover: Cover := Cover { value := value, covers := covers };
