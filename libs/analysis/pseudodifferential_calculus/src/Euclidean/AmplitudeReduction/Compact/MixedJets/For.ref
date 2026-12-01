@@ -1,14 +1,47 @@
 \module At(d: Word);
 \definition reduced[d: Word][x,xi: A13.Point]: Complex.Complex := At[d := d].value x xi;
+\definition ValueFamily: \Set := Word -> A13.Point -> A13.Point -> Complex.Complex;
+\definition localValue[g: ValueFamily][d: Word][part: Component][q: JointOpen.Carrier JointOpen.whole]: Real.Real :=
+  project part (g d (Blocks.left q) (Blocks.right q));
+\definition projectSub[z,w: Complex.Complex]: \forall (p: Component) -> project p (C.sub z w) = Real.sub (project p z) (project p w) :=
+  \induction (p: Component) \return project p (C.sub z w) = Real.sub (project p z) (project p w) \with {
+    | real: \refl(Real.sub (Complex.re z) (Complex.re w))
+    | imaginary: \refl(Real.sub (Complex.im z) (Complex.im w))
+  };
+\definition SpatialStep[g: ValueFamily][d: Word]: \Prop :=
+  \forall (i: Coordinate)(xi: A13.Point)(part: Component) ->
+  Analysis.HasPartialDerivative Open.whole
+    (\fun (x: Open.Carrier Open.whole) => project part (g d x xi)) i
+    (\fun (x: Open.Carrier Open.whole) => project part (g (Word::cons (toLeft i) d) x xi));
+\definition FrequencyStep[g: ValueFamily][d: Word]: \Prop :=
+  \forall (i: Coordinate)(x: A13.Point)(part: Component) ->
+  Analysis.HasPartialDerivative Open.whole
+    (\fun (xi: Open.Carrier Open.whole) => project part (g d x xi)) i
+    (\fun (xi: Open.Carrier Open.whole) => project part (g (Word::cons (toRight i) d) x xi));
+\definition JointStep[g: ValueFamily]: \Prop :=
+  \forall (d: Word)(part: Component)(j: A13.JointCoordinate) ->
+    JointAnalysis.HasPartialDerivative JointOpen.whole (localValue g d part) j (localValue g (Word::cons j d) part);
+\definition Bounded[g: ValueFamily][orders: Word -> Real.Real]: \Prop :=
+  \forall (d: Word) -> \exists (C: Tests.Nonnegative \where \forall (x,xi: A13.Point) ->
+    R.Le (Absolute.abs (g d x xi)) (Real.mul C (A13.weight (orders d) xi)));
 \definition real[d: Word][part: Component][q: JointOpen.Carrier JointOpen.whole]: Real.Real :=
-  project part (reduced d (Blocks.left q) (Blocks.right q));
+  localValue reduced d part q;
 \definition estimates[d: Word]: \exists (C: Tests.Nonnegative \where \forall (x,xi: A13.Point) ->
   R.Le (Absolute.abs (reduced d x xi)) (Real.mul C (A13.weight (lowered d) xi))) :=
   At[d := d].estimates;
-\module JointPartial(d: Word, part: Component);
-\module Continuity(d: Word, part: Component, a: JointOpen.Carrier JointOpen.whole);
+\definition spatial[d: Word]: SpatialStep reduced d :=
+  \fun (i: Coordinate)(xi: A13.Point)(part: Component) => At[d := d].Spatial[i := i, xi := xi].partial part;
+\definition frequency[d: Word]: FrequencyStep reduced d :=
+  \fun (i: Coordinate)(x: A13.Point)(part: Component) => At[d := d].FrequencyAt[i := i, x := x].partial part;
+\module JointPartial(d: Word, part: Component, g: ValueFamily, spatialLaw: SpatialStep g d, frequencyLaw: FrequencyStep g d);
+\definition partials: JointStep reduced := \fun (d: Word)(part: Component)(j: A13.JointCoordinate) =>
+  JointPartial[d := d, part := part, g := reduced, spatialLaw := spatial d, frequencyLaw := frequency d].partial j;
+\module Continuity(d: Word, part: Component, a: JointOpen.Carrier JointOpen.whole,
+  g: ValueFamily, orders: Word -> Real.Real, below: \forall (d: Word) -> R.Le (orders d) m,
+  derivatives: JointStep g, estimates: Bounded g orders);
 \definition continuous[d: Word][part: Component]: JointAnalysis.ContinuousOn JointOpen.whole (real d part) :=
-  \fun (a: JointOpen.Carrier JointOpen.whole) => Continuity[d := d, part := part, a := a].continuous;
+  \fun (a: JointOpen.Carrier JointOpen.whole) => Continuity[d := d, part := part, a := a, g := reduced,
+    orders := lowered, below := loweredLe, derivatives := partials, estimates := estimates].continuous;
 \definition extend[base: Word]: Word -> Word :=
   \induction (d: Word) \return Word \with {
     | nil: base
@@ -20,7 +53,7 @@
   JointSmooth.ContDiffLaws[JointOpen.whole, real base part, k, extension base part] {
     partials := JointSmooth.PartialFamilyLaws[JointOpen.whole, real base part, k, extension base part] {
       function := \refl(real base part),
-      derivative := \fun (d: Word)(below: _)(j: A13.JointCoordinate) => JointPartial[d := extend base d, part := part].partial j,
+      derivative := \fun (d: Word)(below: _)(j: A13.JointCoordinate) => partials (extend base d) part j,
     },
     continuous := \fun (d: Word)(below: _) => continuous (extend base d) part,
   };
@@ -30,3 +63,5 @@
     (extension d part) (wordLaws d part k);
 \module Symbol;
 \module FirstRemainder(d: Word);
+\module Diagonal;
+\module RemainderSymbol;
