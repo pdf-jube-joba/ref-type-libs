@@ -1,0 +1,73 @@
+\import Formula.Smooth[U := U,V := V,leftFormula := leftFormula,rightFormula := rightFormula,
+  leftRegular := leftRegular,rightRegular := rightRegular] \as Coefficients;
+\import ChartBlocks.On[U := U,V := V] \as Neighborhood;
+\definition value[u: RawOpen.Carrier Neighborhood.domain][v: RawPacked.Vector]: ProductPacked.Vector :=
+  packing.forward.apply (Coefficients.value u (Stable.left v) (Stable.right v));
+\module AtVector(v: RawPacked.Vector) {
+  \import Coefficients.AtVector[a := Stable.left v,z := Stable.right v] \as Sector;
+  \import \root.FramingProduct[n := n,m := m,k := k,l := l].Joined[q := total,i := total,j := stabilization].On[
+    U := Neighborhood.domain,
+    left := \fun (u: RawOpen.Carrier Neighborhood.domain) => RawOutput.first (Coefficients.value u (Stable.left v) (Stable.right v)),
+    right := \fun (u: RawOpen.Carrier Neighborhood.domain) => RawOutput.second (Coefficients.value u (Stable.left v) (Stable.right v)),
+    regularLeft := Sector.tangential,regularRight := Sector.stabilized] \as Combined;
+  \definition vector[u: RawOpen.Carrier Neighborhood.domain]: RawPacked.Vector :=
+    PackRawInput.forward.apply (Coefficients.value u (Stable.left v) (Stable.right v));
+  \definition regular[i: Fin.Fin RawEncoding.dimension]:
+    Smooth.SmoothOn Neighborhood.domain (\fun (u: RawOpen.Carrier Neighborhood.domain) => vector u i) := Combined.regular i;
+}
+\import calculus.MatrixFamily[d := total,p := RawEncoding.dimension,q := ProductCollar.rank] \as PackingRegularity;
+\definition packedRegular: PackingRegularity.Regular Neighborhood.domain (\fun (u: RawOpen.Carrier Neighborhood.domain) => encodedOutput) :=
+  \fun (i: Fin.Fin ProductCollar.rank)(j: Fin.Fin RawEncoding.dimension) =>
+    Smooth.Operations[].constantSmooth Neighborhood.domain (encodedOutput.apply (RawPacked.basis j) i);
+\definition agreesPacking[u: RawOpen.Carrier Neighborhood.domain][v: RawPacked.Vector]:
+  encodedOutput.apply (AtVector[v := v].vector u) = value u v :=
+  congr!{{RawOutput.Carrier} {ProductPacked.Vector}} packing.forward.apply _ _
+    (PackRawInput.isomorphism.leftInverse (Coefficients.value u (Stable.left v) (Stable.right v)));
+\module RegularAt(v: RawPacked.Vector,i: Fin.Fin ProductCollar.rank) {
+  \definition source: RawOpen.ScalarFunction Neighborhood.domain :=
+    \fun (u: RawOpen.Carrier Neighborhood.domain) => encodedOutput.apply (\parent.AtVector[v := v].vector u) i;
+  \definition target: RawOpen.ScalarFunction Neighborhood.domain :=
+    \fun (u: RawOpen.Carrier Neighborhood.domain) => value u v i;
+  \definition agrees: source = target :=
+    \axiom:funext(source,target,
+      \fun (u: RawOpen.Carrier Neighborhood.domain) => congr!{{ProductPacked.Vector} {R.Real}} (\fun (p: ProductPacked.Vector) => p i)
+        (encodedOutput.apply (\parent.AtVector[v := v].vector u)) (value u v) (agreesPacking u v));
+  \definition raw: Smooth.SmoothOn Neighborhood.domain source :=
+    PackingRegularity.action Neighborhood.domain (\fun (u: RawOpen.Carrier Neighborhood.domain) => encodedOutput) packedRegular
+      \parent.AtVector[v := v].vector \parent.AtVector[v := v].regular i;
+  \definition proof: Smooth.SmoothOn Neighborhood.domain target :=
+    \idelim source = target \with f: RawOpen.ScalarFunction Neighborhood.domain => Smooth.SmoothOn Neighborhood.domain f \by {
+      base: raw,equality: agrees
+    };
+}
+\definition regular: \forall (v: RawPacked.Vector)(i: Fin.Fin ProductCollar.rank) ->
+  Smooth.SmoothOn Neighborhood.domain (\fun (u: RawOpen.Carrier Neighborhood.domain) => value u v i) :=
+  \fun (v: RawPacked.Vector)(i: Fin.Fin ProductCollar.rank) => RegularAt[v := v,i := i].proof;
+\import \root.FramingProduct[n := n,m := m,k := k,l := l].CoefficientMatrix[q := total,p := RawEncoding.dimension,r := ProductCollar.rank].On[
+  U := Neighborhood.domain,value := value,regular := regular] \as Matrix;
+\definition Agreement: \Prop := \forall (x: OutputChart.Point)
+  (inside: \In[RawValues.Vector] Neighborhood.domain.points (OutputChart.coordinate x))(v: RawPacked.Vector) ->
+    value (\into[RawValues.Vector](OutputChart.coordinate x,Neighborhood.domain.points) \by { inside }) v =
+        OutputChart.AtPoint[x := x].value v;
+\module At(x: OutputChart.Point);
+\definition extension[agreement: Agreement]: OutputChart.Extension := OutputChart.Extension {
+  neighborhood := Neighborhood.domain,map := Matrix.matrix,regular := Matrix.smooth,
+  agrees := \fun (x: OutputChart.Point)(inside: \In[RawValues.Vector] Neighborhood.domain.points (OutputChart.coordinate x))(v: RawPacked.Vector) =>
+    sym!{{ProductPacked.Vector}} _ _ (Matrix.agrees (\into[RawValues.Vector](OutputChart.coordinate x,Neighborhood.domain.points) \by { inside })
+      At[x := x].map (agreement x inside) v),
+};
+
+\definition fromFactors[x: OutputChart.Point][within: \In[RawValues.Vector] Neighborhood.domain.points (OutputChart.coordinate x)]
+  [v: RawPacked.Vector]
+  [first: Coefficients.leftParts (\into[RawValues.Vector](OutputChart.coordinate x,Neighborhood.domain.points) \by { within })
+    (Stable.left v) (Stable.right v) = Formula.AtPoint[x := x].leftValue
+      (RawBlock.left (Stable.left v)) (TrivialCoordinates.left (Stable.right v))]
+  [second: Coefficients.rightParts (\into[RawValues.Vector](OutputChart.coordinate x,Neighborhood.domain.points) \by { within })
+    (Stable.left v) (Stable.right v) = Formula.AtPoint[x := x].rightValue
+      (RawBlock.right (Stable.left v)) (TrivialCoordinates.right (Stable.right v))]:
+    value (\into[RawValues.Vector](OutputChart.coordinate x,Neighborhood.domain.points) \by { within }) v =
+      OutputChart.AtPoint[x := x].value v :=
+  congr!{{RawOutput.Carrier} {ProductPacked.Vector}} packing.forward.apply _ _
+    (sym!{{RawOutput.Carrier}} _ _ (Coefficients.agreement x
+      (\into[RawValues.Vector](OutputChart.coordinate x,Neighborhood.domain.points) \by { within })
+      (Stable.left v) (Stable.right v) first second));
