@@ -1,0 +1,62 @@
+\module In(c: Interior.Chart) {
+  \import \parent.\parent.Chart[c := c] \as ModelField;
+  \import \root.CornerChart[n := n].On[C := c.constraints, U := c.image].Glue[] \as Scalars;
+  \import \root.CornerChart[n := n].On[C := c.constraints, U := c.image].Fields[k := k].Weight[] \as Weighted;
+  \definition base[x: Model.Carrier c.constraints c.image]: M.Point := NativeCharts.point c x;
+  \definition scalar[x: Model.Carrier c.constraints c.image]: Real.Real := weight (base x);
+  \module At(a: Model.Carrier c.constraints c.image) {
+    \import CornerScalars.At[c := c, x := NativeCharts.point c a] \as AtBase;
+    \module With(ext: AtBase.Extension[weight]) {
+      \definition local: Scalars.Local[scalar] := Scalars.Local[scalar] {
+        domain := ext.domain, included := ext.included,
+        value := \into[Open.ScalarFunction ext.domain](ext.value, Open.Smooth[].SmoothFunction ext.domain) \by { ext.smooth },
+        agrees := ext.agrees,
+      };
+      \definition contains: CoordinateSets.Member ext.domain.points a :=
+        \idelim (AtBase.center \of Model.Point) = (a \of Model.Point)
+        \with u: Model.Point => CoordinateSets.Member ext.domain.points u \by {
+          base: ext.contains, equality: NativeCharts.coordinatePoint c a
+        };
+    }
+    \definition exists: \exists (g: Scalars.Local[scalar] \where CoordinateSets.Member g.domain.points a) := \block {
+      \takefrom ext: AtBase.Extension[weight] \by Functions.regular weight c (NativeCharts.point c a) (\refl(base a)) \then
+      \return Logic.existsIntro[Scalars.Local[scalar], { g: Scalars.Local[scalar] \where CoordinateSets.Member g.domain.points a }]
+        With[ext := ext].local With[ext := ext].contains
+    };
+  }
+  \definition scalarSmooth[a: Model.Carrier c.constraints c.image]:
+      \exists (g: Scalars.Local[scalar] \where CoordinateSets.Member g.domain.points a) := At[a := a].exists;
+  \import Weighted.Of[weight := scalar, form := (form.values c).value, weightSmooth := scalarSmooth,
+    formSmooth := (form.values c).smooth] \as Local;
+  \definition field: ModelField.Field := ModelField.Field { value := Local.value, smooth := Local.smooth };
+}
+\definition values: Family := \fun (c: Interior.Chart) => In[c := c].field;
+\module Overlap(c,d: Interior.Chart, x: M.Point, first: NativeCharts.Contains c x, second: NativeCharts.Contains d x) {
+  \import \parent.\parent.Change[c := c, d := d, x := x, first := first, second := second] \as Change;
+  \import \root.CornerAtlas[n := n].On[M := M].Native[].NativeChange[c := c, d := d, x := x, source := first, target := second] \as Geometry;
+  \definition leftBase: NativeCharts.point c Change.source = x :=
+    NativeCharts.pointCoordinate c (\into[M.Point](x, c.domain) \by { first });
+  \definition rightBase: NativeCharts.point d Change.target = x :=
+    NativeCharts.pointCoordinate d (\into[M.Point](x, d.domain) \by { second });
+  \definition law[args: Fin.Fin k -> Model.Point]:
+      (values c).value Change.source args =
+        (values d).value Change.target (\fun (i: Fin.Fin k) => Geometry.jacobian.apply (args i)) :=
+    \block {
+      \let firstValue: Real.Real := (form.values c).value Change.source args \then
+      \let moved: Fin.Fin k -> Model.Point := \fun (i: Fin.Fin k) => Geometry.jacobian.apply (args i) \then
+      \let secondValue: Real.Real := (form.values d).value Change.target moved \then
+      \return eq_reason_in!{Real.Real _
+        "=" {Real.mul (weight x) firstValue} "by" {
+          congr!{M.Point Real.Real} (\fun (q: M.Point) => Real.mul (weight q) firstValue) _ _ leftBase }
+        "=" {Real.mul (weight x) secondValue} "by" {
+          congr!{Real.Real Real.Real} (Real.mul (weight x)) firstValue secondValue (form.compatible c d x first second args) }
+        "=" _ "by" {
+          congr!{M.Point Real.Real} (\fun (q: M.Point) => Real.mul (weight q) secondValue) _ _ (sym!{M.Point} _ _ rightBase) }
+      }
+    };
+}
+\definition compatible: Compatible values :=
+  \fun (c,d: Interior.Chart)(x: M.Point)(first: NativeCharts.Contains c x)(second: NativeCharts.Contains d x)(args: Fin.Fin k -> Model.Point) =>
+    Overlap[c := c, d := d, x := x, first := first, second := second].law args;
+\definition exists: \exists (eta: Form \where eta.values = values) :=
+  \parent.Ordinary[values := values, compatible := compatible].exists;

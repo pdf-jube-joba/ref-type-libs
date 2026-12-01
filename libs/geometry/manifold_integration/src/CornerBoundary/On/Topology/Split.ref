@@ -1,0 +1,54 @@
+\use std.Logic[].Equality[].sym;
+\import \parent.\parent.In[sheet := sheet] \as LocalSheet;
+\import \parent.Compactness[].OverChart[sheet := sheet, K := K, compact := compact, within := within] \as Carrier;
+\import \parent.Scalars[] \as Scalars;
+\import Scalars.Pull[weight := weight] \as Pulled;
+\import \parent.Build[] \as Boundary;
+\import Low.Chart[M := Point, space := space] \as BoundaryCharts;
+\import transversality.CornerScalars[n := n].On[M := Boundary.manifold] \as CornerScalars;
+\import smooth_partitions.Scalars[A := Point, space := space].Using[calculus := CornerScalars.calculus] \as Functions;
+\import std.Set[].Extension[A := Point, B := Real.Real, domain := LocalSheet.points] \as Extension;
+\import std.Logic[].Classical[] \as Classical;
+\definition local[q: LocalSheet.SheetPoint]: Real.Real := Pulled.value q;
+\definition value[q: Point]: Real.Real := Extension.extend local Real.zero q;
+\definition inSheet[q: Point][present: LocalSheet.Contains[q]]: value q = weight q.base :=
+  Extension.inside local Real.zero (\into[Point](q, LocalSheet.points) \by { present });
+\definition outSheet[q: Point][absent: Logic.Not (LocalSheet.Contains[q])]: value q = Real.zero :=
+  Extension.outside local Real.zero q absent;
+\definition vanishes[q: Point][away: Logic.Not (Source.Member Carrier.image q)]: value q = Real.zero :=
+  Logic.orElim LocalSheet.Contains[q] (Logic.Not (LocalSheet.Contains[q])) (value q = Real.zero)
+    (Classical.excludedMiddle LocalSheet.Contains[q])
+    (\fun (present: LocalSheet.Contains[q]) =>
+      trans!{Real.Real} _ _ _ (inSheet q present)
+        (supported q.base (\fun (inK: BaseSets.Member K q.base) => away (Carrier.contains q present inK))))
+    (outSheet q);
+\definition carrier: \Pow Point := Carrier.image;
+\definition compactCarrier: Source.IsCompactIn space Carrier.image := Carrier.compactImage;
+\definition withinSheet: Source.Subset Carrier.image LocalSheet.points := Carrier.insideImage;
+\definition supportClosed: Source.IsClosedIn space Carrier.image :=
+  Source.Compactness[].compactClosed space \parent.Hausdorff[].law Carrier.image Carrier.compactImage;
+\definition sheetArea: Source.IsOpenIn space LocalSheet.points := sheetOpen sheet;
+\module At(c: CornerScalars.Chart, x: BoundaryCharts.LocalPoint c) {
+  \import CornerScalars.At[c := c, x := x] \as Local;
+  \module Inside(member: Source.Member Carrier.image x) {
+    \definition contains: Source.Member LocalSheet.points x := withinSheet x member;
+    \import Local.Near[U := LocalSheet.points, open := sheetArea, contains := contains] \as OnSheet;
+    \definition law: \exists Local.Extension[value] :=
+      OnSheet.change Pulled.value value
+        (\fun (q: Point)(inChart: LocalSheet.Contains[q]) => sym!{Real.Real} _ _ (inSheet q inChart))
+        (Functions.regular Pulled.function c x (\refl(x)));
+  }
+  \module Outside(away: Logic.Not (Source.Member Carrier.image x)) {
+    \import Local.Near[U := Source.Complement Carrier.image, open := supportClosed, contains := away] \as OffSupport;
+    \definition law: \exists Local.Extension[value] := OffSupport.zero value vanishes;
+  }
+  \definition regular: \exists Local.Extension[value] :=
+    Logic.orElim (Source.Member Carrier.image x) (Logic.Not (Source.Member Carrier.image x)) (\exists Local.Extension[value])
+      (Classical.excludedMiddle (Source.Member Carrier.image x))
+      (\fun (member: Source.Member Carrier.image x) => Inside[member := member].law)
+      (\fun (away: Logic.Not (Source.Member Carrier.image x)) => Outside[away := away].law);
+}
+\definition function: Functions.Smooth :=
+  \into[CornerScalars.Function](value, CornerScalars.calculus.smooth) \by {
+    \fun (c: CornerScalars.Chart)(x: BoundaryCharts.LocalPoint c)(_: _) => At[c := c, x := x].regular
+  };
