@@ -156,7 +156,18 @@ the zero section.
 comparison to the actual ordered line splitting. It identifies the
 pullback of the original Euler class with the canonical Euler class
 of the iterated direct sum of the flag lines, using the identity
-pullback between the equal base topologies. The top Stiefel–Whitney
-comparison still requires iterating the binary Euler product on that
-ordered sum, identifying the resulting product with the top split
-coefficient, and descending by flag injectivity.
+pullback between the equal base topologies.
+
+`OrderedEuler.Over.induction` computes the canonical mod-two Euler
+class of the actual ordered sum of a positive number of real lines.
+The rank-one case uses the bundle right-unit isomorphism and the line
+normalization. The induction applies the binary Euler product to the
+first line and the positive-rank tail. `SplitPolynomial.Series.Top`
+identifies the cup product of the line Euler classes with the highest
+coefficient of the split projective relation.
+
+`Real.Over.FlagModels.OnModel.TopComparison.With.descend` uses
+naturality, the ordered-sum Euler comparison, and injectivity of the
+flag pullback. Equality between the ordered-sum Euler class and the
+highest split coefficient on the finite flag model implies equality
+of the original classes on the base.
