@@ -1,0 +1,115 @@
+\import pseudodifferential_symbols.Euclidean[n := n, rows := rank, columns := rank] \as Native;
+\import Native.On[U := U] \as Symbols;
+\import Symbols.Classical[] \as Classical;
+\import Open.Smooth[].Nonvanishing[U := Open.whole, f := Classical.radiusSquared] \as Puncture;
+\import calculus.Blocks[n := n, m := n] \as Spectrum;
+\import Spectrum.On[U := U, V := Puncture.domain] \as Frequencies;
+\import smooth_bundles.ComplexCoordinates[n := n, r := rank] \as Fiber;
+\import calculus.Blocks[n := n, m := Fiber.rank] \as CotangentFiber;
+\import calculus.Real[].Multivariable[n := Fiber.rank].Open[] \as FiberOpen;
+\import FiberOpen.Whole[] \as FullFiber;
+\import calculus.Real[].Multivariable[n := CotangentFiber.dimension].Open[] \as JointFiberOpen;
+\import CotangentFiber.On[U := Puncture.domain, V := FiberOpen.whole] \as FrequencyFiber;
+\import calculus.Blocks[n := n, m := CotangentFiber.dimension] \as Space;
+\import Space.On[U := U, V := FrequencyFiber.domain] \as Charts;
+\definition dimension: N.Nat^ := Space.dimension;
+\import calculus.Real[].Multivariable[n := dimension].Open[] \as Total;
+\definition domain: Total.OpenSet := Charts.domain;
+\definition Position: \Set := Total.Carrier domain;
+\definition index: \Set := Fin.Fin rank;
+\import calculus.Maps[n := dimension, m := CotangentFiber.dimension] \as ToPair;
+\import ToPair.Composition[U := domain, V := FrequencyFiber.domain, f := Charts.rightMap] \as PairProjection;
+\import PairProjection.After[l := n, W := Puncture.domain, g := FrequencyFiber.leftMap] \as FrequencyProjection;
+\import PairProjection.After[l := Fiber.rank, W := FiberOpen.whole, g := FrequencyFiber.rightMap] \as FiberProjection;
+\import Spectrum.Pair[d := dimension].On[U := domain, V := U, W := Puncture.domain,
+  f := Charts.leftMap, g := FrequencyProjection.compose] \as Arguments;
+\import calculus.Maps[n := dimension, m := Spectrum.dimension] \as ToSpectrum;
+\import ToSpectrum.Composition[U := domain, V := Frequencies.domain, f := Arguments.map] \as Lift;
+\import calculus.Maps[n := dimension, m := Fiber.rank] \as ToFiber;
+\import calculus.Maps[n := dimension, m := n] \as ToFrequency;
+\import calculus.Maps[n := dimension, m := dimension] \as Maps;
+\import smooth_bundles.ComplexCoordinates[n := dimension, r := rank] \as Encoding;
+\import Encoding.On[U := domain] \as SmoothVector;
+\import smooth_bundles.ComplexCalculus[n := dimension].On[U := domain] \as Smooth;
+\import Smooth.Sums[I := index] \as Sums;
+\definition x[z: Position]: Open.Carrier U := Charts.leftPoint z;
+\definition eta[z: Position]: Classical.PuncturedFrequency := ToFrequency.apply domain Puncture.domain FrequencyProjection.compose z;
+\definition vector[z: Position]: Fiber.RealVector := ToFiber.apply domain FiberOpen.whole FiberProjection.compose z;
+\definition vectorSmooth: SmoothVector.RealSmooth vector :=
+  (\bysub(ToFiber.Data[domain, FiberOpen.whole], { d: ToFiber.Data[domain, FiberOpen.whole] \where ToFiber.Laws[domain, FiberOpen.whole, d] }, FiberProjection.compose)).smooth;
+\definition input[z: Position]: Fiber.Vector := Fiber.decode (vector z);
+\definition inputSmooth: SmoothVector.Smooth input := SmoothVector.decodeSmooth vector vectorSmooth;
+\definition point[z: Position]: calculus.Real[].Multivariable[n := Spectrum.dimension].Open[].Carrier Frequencies.domain :=
+  Arguments.value z;
+\definition entry[i,j: index][z: Position]: Complex.Complex := Native.value Frequencies.domain h (point z) i j;
+\definition entrySmooth[i,j: index]: Smooth.Smooth (entry i j) :=
+  Smooth.SmoothLaws[entry i j] {
+    real := Lift.smooth (h i j).realPart,
+    imaginary := Lift.smooth (h i j).imaginaryPart,
+  };
+\definition term[i,j: index][z: Position]: Complex.Complex := C.mul (entry i j z) (input z j);
+\definition termSmooth[i,j: index]: Smooth.Smooth (term i j) :=
+  Smooth.times (entry i j) (\fun (z: Position) => input z j) (entrySmooth i j) (inputSmooth j);
+\definition output[z: Position][i: index]: Complex.Complex := Sums.sum (Fin.elements rank) (term i) z;
+\definition outputSmooth: SmoothVector.Smooth output :=
+  \fun (i: index) => Sums.smooth (Fin.elements rank) (term i) (termSmooth i);
+\definition encoded[z: Position]: FiberOpen.Carrier FiberOpen.whole := FullFiber.point (Fiber.encode (output z));
+\definition fiberData: ToFiber.Data[domain, FiberOpen.whole] := ToFiber.Data[domain, FiberOpen.whole] { apply := encoded };
+\definition fiberOutput: ToFiber.Map domain FiberOpen.whole :=
+  \into[ToFiber.Data[domain, FiberOpen.whole]](fiberData, ToFiber.Map domain FiberOpen.whole) \by {
+    ToFiber.Laws[domain, FiberOpen.whole, fiberData] { smooth := SmoothVector.encodeSmooth output outputSmooth }
+  };
+\import CotangentFiber.Pair[d := dimension].On[U := domain, V := Puncture.domain, W := FiberOpen.whole,
+  f := FrequencyProjection.compose, g := fiberOutput] \as FiberResult;
+\import Space.Pair[d := dimension].On[U := domain, V := U, W := FrequencyFiber.domain,
+  f := Charts.leftMap, g := FiberResult.map] \as FullResult;
+\definition map: Maps.Map domain domain := FullResult.map;
+\definition coordinates[z: Position]: Maps.apply domain domain map z =
+  Space.join (x z) (CotangentFiber.join (eta z) (Fiber.encode (output z))) :=
+  \refl(Space.join (x z) (CotangentFiber.join (eta z) (Fiber.encode (output z))));
+\definition at[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector]: Position :=
+  Charts.joinPoint y (FrequencyFiber.joinPoint zeta (FullFiber.point (Fiber.encode v)));
+\definition atBase[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector]: x (at y zeta v) = y :=
+  Space.leftJoin y (CotangentFiber.join zeta (Fiber.encode v));
+\definition atPair[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector]:
+  Charts.rightPoint (at y zeta v) = FrequencyFiber.joinPoint zeta (FullFiber.point (Fiber.encode v)) :=
+  Space.rightJoin y (CotangentFiber.join zeta (Fiber.encode v));
+\definition atFrequency[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector]:
+  eta (at y zeta v) = zeta :=
+  trans!{{Classical.PuncturedFrequency}} _ _ _
+    (congr!{{JointFiberOpen.Carrier FrequencyFiber.domain} {Classical.PuncturedFrequency}} FrequencyFiber.leftPoint _ _ (atPair y zeta v))
+    (CotangentFiber.leftJoin zeta (Fiber.encode v));
+\definition atVector[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector]:
+  vector (at y zeta v) = Fiber.encode v :=
+  trans!{{Fiber.RealVector}} _ _ _
+    (congr!{{JointFiberOpen.Carrier FrequencyFiber.domain} {Fiber.RealVector}} FrequencyFiber.rightPoint _ _ (atPair y zeta v))
+    (CotangentFiber.rightJoin zeta (Fiber.encode v));
+\definition atInput[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector]:
+  input (at y zeta v) = v :=
+  trans!{{Fiber.Vector}} _ _ _
+    (congr!{{Fiber.RealVector} {Fiber.Vector}} Fiber.decode _ _ (atVector y zeta v))
+    (Fiber.decodeEncode v);
+\import Complex.Algebra[] \as ComplexAlgebra;
+\import linear_algebra.Commutative[K := Complex.Complex,
+  scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Complex.Complex ComplexAlgebra.field] \as Spaces;
+\import Spaces.Sums[I := index].Prop[] \as SumLaws;
+\import matrix_invariants.Ring[K := Complex.Complex,
+  scalars := std.Alg[].Field[].fieldAsCommutativeRing Complex.Complex ComplexAlgebra.field].At[n := rank] \as Matrices;
+\definition matrix[y: Open.Carrier U][zeta: Classical.PuncturedFrequency]: Matrices.Matrix :=
+  \fun (i,j: index) => Native.value Frequencies.domain h (Frequencies.joinPoint y zeta) i j;
+\definition entryAt[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector][i,j: index]:
+  entry i j (at y zeta v) = matrix y zeta i j :=
+  congr!{{Open.Carrier U} {Classical.PuncturedFrequency} Complex.Complex}
+    (\fun (q: Open.Carrier U)(b: Classical.PuncturedFrequency) => matrix q b i j)
+    (x (at y zeta v)) y (eta (at y zeta v)) zeta (atBase y zeta v) (atFrequency y zeta v);
+\definition components[y: Open.Carrier U][zeta: Classical.PuncturedFrequency][v: Fiber.Vector][i: index]:
+  output (at y zeta v) i = (Matrices.linear (matrix y zeta)).apply v i :=
+  SumLaws.congruent (Fin.elements rank) (\fun (j: index) => term i j (at y zeta v))
+    (\fun (j: index) => C.mul (matrix y zeta i j) (v j))
+    (\fun (j: index) => congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul
+      (entry i j (at y zeta v)) (matrix y zeta i j) (input (at y zeta v) j) (v j)
+      (entryAt y zeta v i j)
+      (congr!{{Fiber.Vector} Complex.Complex} (\fun (w: Fiber.Vector) => w j) (input (at y zeta v)) v (atInput y zeta v)));
+\definition outputComponents[z: Position][i: index]:
+  output z i = (Matrices.linear (matrix (x z) (eta z))).apply (input z) i :=
+  \refl(output z i);

@@ -1,0 +1,65 @@
+\import A13Whole.Classical[] \as Classical;
+\import Classical.Ray[] \as Ray;
+\import pseudodifferential_symbols.OrderWeight[] \as Powers;
+\import A13Whole.Smoothing[].Separated[].Bounds[] \as ComplexBounds;
+\import lp_spaces.Powers[].Algebra[] \as Nonnegative;
+\import Real.Distance[] \as Distance;
+\definition order: Real.Real := Real.sub m Real.one;
+\definition weight[t: Log.Positive]: Real.Real := Powers.power t order;
+\definition value[t: Log.Positive][z: Complex.Complex]: Complex.Complex := C.scale (Powers.power t m) z;
+\definition ScaledBound[z: Complex.Complex][T,B: Tests.Nonnegative]: \Prop :=
+  \forall (t: Log.Positive) -> R.Le Real.one t -> R.Le T t ->
+    Classical.exterior (Classical.dilate t direction) ->
+    R.Le (Absolute.abs (value t z)) (Real.mul (weight t) B);
+\definition positive[t: Log.Positive]: R.Lt Real.zero (weight t) := Powers.positive t order;
+\definition scalar[t: Log.Positive][z: Complex.Complex]:
+  Absolute.abs (value t z) = Real.mul (weight t) (Real.mul t (Absolute.abs z)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { ComplexBounds.absoluteScale (Powers.power t m) z }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.mul s (Absolute.abs z)) _ _
+      (Product.absOfNonnegative (Powers.power t m) (Order.leOfLt _ _ (Powers.positive t m))) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.mul s (Absolute.abs z)) _ _ (Ray.powerStep t m) }
+    "=" _ "by" { RealLaws.fieldMulAssoc t (weight t) (Absolute.abs z) }
+    "=" _ "by" { Algebra.mulSwap t (weight t) (Absolute.abs z) }
+  };
+\definition small[z: Complex.Complex][T,B: Tests.Nonnegative][controlled: ScaledBound z T B]:
+  z = C.zero :=
+  Order.byContradiction (z = C.zero) (\fun (different: Logic.Not (z = C.zero)) => \block {
+    \let h: Real.Real := Absolute.abs z \then
+    \let hp: R.Lt Real.zero h := Absolute.positive z different \then
+    \let M: Real.Real := Distance.max B (Real.mul h T) \then
+    \let Good: \Pow Log.Positive := { t: Log.Positive \where Logic.And[R.Le Real.one t,
+      Logic.And[Classical.exterior (Classical.dilate t direction), R.Lt M (Real.mul t h)]] } \then
+    \takefrom t: \Cast[Log.Positive] Good \by Ray.Large[xi := direction, h := h, B := M, positive := hp].exists \then
+    \let good: Logic.And[R.Le Real.one t, Logic.And[Classical.exterior (Classical.dilate t direction), R.Lt M (Real.mul t h)]] :=
+      \bysub(Log.Positive, Good, t) \then
+    \let ub: R.Lt (Real.mul h T) (Real.mul h t) := R.ltReplaceRight _ _ _ (RealLaws.fieldMulComm t h)
+      (R.leLtTrans _ _ _ (Distance.maxRight B (Real.mul h T)) good.right.right) \then
+    \let later: R.Le T t := Order.leOfNotLtReverse T t (\fun (back: R.Lt t T) =>
+      R.ltNotLeReverse _ _ ub (Order.leOfLt _ _ (Product.mulStrict h t T hp back))) \then
+    \let cap: R.Le (Real.mul t h) B := Ray.cancelPositive (weight t) _ _ (positive t)
+      (R.leReplaceLeft _ _ _ (scalar t z) (controlled t good.left later good.right.left)) \then
+    \return R.ltNotLeReverse _ _ (R.leLtTrans _ _ _ (Distance.maxLeft B (Real.mul h T)) good.right.right) cap
+  });
+\definition Response: \Set := A13.Point -> Complex.Complex;
+\definition Offset[f: Response][z: Complex.Complex][t: Log.Positive]: Complex.Complex :=
+  C.sub (f (Classical.dilate t direction)) (value t z);
+\definition Error[f: Response][z: Complex.Complex][T,B: Tests.Nonnegative]: \Prop :=
+  \forall (t: Log.Positive) -> R.Le Real.one t -> R.Le T t ->
+    Classical.exterior (Classical.dilate t direction) ->
+    R.Le (Absolute.abs (Offset f z t)) (Real.mul (weight t) B);
+\structure Control[f: Response, z: Complex.Complex]: \Set := {
+  threshold: Tests.Nonnegative,
+  cap: Tests.Nonnegative,
+  error: Error f z threshold cap,
+};
+\import Classical.LeadingUniqueness[].Difference[] \as Difference;
+\definition negativeAbs[z: Complex.Complex]: Absolute.abs (C.neg z) = Absolute.abs z := Difference.negNorm z;
+\definition scaledSub[t: Log.Positive][a,b: Complex.Complex]:
+  value t (C.sub a b) = C.sub (value t a) (value t b) :=
+  sym!{Complex.Complex} _ _ (Difference.scale (Powers.power t m) a b);
+\module For(f,g: Response, a,b: Complex.Complex, first: Control[f,a], second: Control[g,b],
+  same: \forall (t: Log.Positive) -> f (Classical.dilate t direction) = g (Classical.dilate t direction));
+\module Combinations;
+\module MatrixRemainder(rank: N.Nat^, x: A13Whole.Position);
+\module NativeLeading(rank: N.Nat^, U: Open.OpenSet, x: Open.Carrier U);

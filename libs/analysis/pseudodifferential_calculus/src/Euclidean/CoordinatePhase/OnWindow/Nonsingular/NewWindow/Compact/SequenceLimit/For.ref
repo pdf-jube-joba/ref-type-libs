@@ -1,0 +1,66 @@
+\import Source.InputSection[] \as Input;
+\import A13.On[U := Open.whole].Quantization[].SpatialIntegrand[m := m] \as Components;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := A13.Point].Integral[mu := Lebesgue.measure] \as I;
+\import I.Scaling[] \as Scaling;
+\import fourier_schwartz.Euclidean[n := n].Decay[] \as Decay;
+\import Real.Sequence[] \as Sequence;
+\import Real.Sequence[].Operations[] \as SequenceOps;
+\import Real.Estimates[].Product[] \as Magnitude;
+\import Real.Distance[] \as Distance;
+\import Input.Coefficients[] \as Coefficients;
+\import Source.Spatial[].Elliptic[] \as Elliptic;
+\import Elliptic.Along[size := n, pick := SpatialIndices.right] \as Vertical;
+\import lp_spaces.Powers[] \as Exponents;
+\import functional_analysis.Powers[] \as Reals;
+\import lp_spaces.Powers[].Algebra[] \as Nonnegative;
+\import R.Order[] \as Order;
+\import A13.JointFourier[] \as Sections;
+\module Evaluate(d: Profiles.Profile);
+\definition phi[x: A13.Point][p: Components.Component][d: Profiles.Profile]: I.Representatives :=
+  Evaluate[d := d].representative p x;
+\definition law[x,eta: A13.Point][p: Components.Component][d: Profiles.Profile]:
+  phi x p d eta = Components.project p (Input.phased d.real d.imaginary x eta) :=
+  Evaluate[d := d].formula p x eta;
+\definition result[d: Profiles.Profile][p: Components.Component][x: A13.Point]: Real.Real :=
+  Real.mul (fourier_schwartz.Normalization[].inverse n) (I.integral (phi x p d));
+\definition sameAt[a,b: Profiles.Profile][eta: A13.Point][agrees: Same a b eta]:
+  Input.profile a.real a.imaginary eta = Input.profile b.real b.imaginary eta :=
+  congr!{TransportTests.Test TransportTests.Test Sections.Profile} Sections.Profile::# _ _ _ _ agrees.left agrees.right;
+\definition point[x,eta: A13.Point][p: Components.Component][a,b: Profiles.Profile][agrees: Same a b eta]:
+  phi x p a eta = phi x p b eta :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { law x eta p a }
+    "=" _ "by" { congr!{Sections.Profile Real.Real}
+      (\fun (h: Sections.Profile) => Components.project p (C.mul (Sections.frequency h x eta) (Input.phase x eta)))
+      _ _ (sameAt a b eta agrees) }
+    "=" _ "by" { sym!{Real.Real} _ _ (law x eta p b) }
+  };
+\definition pointwise[x,eta: A13.Point][p: Components.Component]:
+  Sequence.Converges (\fun (k: N.Nat^) => phi x p (data.samples k) eta) (phi x p data.limit eta) :=
+  \fun (epsilon: Real.Real)(positive: R.Lt Real.zero epsilon) => \block {
+    \let Later: \Pow N.Nat^ := { k: N.Nat^ \where \forall (j: N.Nat^) -> Nat.Le k j -> Same (data.samples j) data.limit eta } \then
+    \takefrom k: \Cast[N.Nat^] Later \by data.eventual eta \then
+    \let all: \forall (j: N.Nat^) -> Nat.Le k j -> Same (data.samples j) data.limit eta := \bysub(N.Nat^, Later, k) \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Sequence.LimitControl
+      (\fun (j: N.Nat^) => phi x p (data.samples j) eta) (phi x p data.limit eta) epsilon k }] k
+      (\fun (j: N.Nat^)(later: _) => R.ltReplaceLeft _ _ _
+        (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.distance s (phi x p data.limit eta)) _ _
+            (point x eta p (data.samples j) data.limit (all j later)))
+          (Distance.distanceSelf (phi x p data.limit eta)))) positive)
+  };
+\definition exponent[l: N.Nat^]: N.Nat^ := Natural.add l (Natural.add Decay.degree N.Nat^::zero);
+\definition required[l: N.Nat^]: N.Nat^ := Elliptic.required (exponent l) N.Nat^::zero;
+\module Stage(l: N.Nat^, large: R.Le (Real.mul Real.half m) (Reals.natural l), b: Caps, control: Bounds data.samples (required l) b);
+\definition convergence[p: Components.Component][x: A13.Point]:
+  Sequence.Converges (\fun (k: N.Nat^) => result (data.samples k) p x) (result data.limit p x) := \block {
+  \let half: Real.Real := Real.mul Real.half m \then
+  \takefrom l: \Cast[N.Nat^] ({ j: N.Nat^ \where R.Lt half (Reals.natural j) }) \by Exponents.naturalAbove half \then
+  \let large: R.Le half (Reals.natural l) :=
+    Order.leOfLt _ _ (\bysub(N.Nat^, { j: N.Nat^ \where R.Lt half (Reals.natural j) }, l)) \then
+  \takefrom caps: \Cast[Caps] ({ b: Caps \where Bounds data.samples (required l) b }) \by data.bounds (required l) \then
+  \let control: Bounds data.samples (required l) caps :=
+    \bysub(Caps, { b: Caps \where Bounds data.samples (required l) b }, caps) \then
+  \return Stage[l := l, large := large, b := caps, control := control].OnInput[p := p, x := x].normalized
+};
