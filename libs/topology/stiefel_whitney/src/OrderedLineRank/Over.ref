@@ -1,0 +1,87 @@
+\import real.Analysis[] \as Reals;
+\import hermitian_frames.Hermitian[] \as Hermitian;
+\import vector_bundles.Bundles[].Over[K := Reals.Real, field := Reals.Algebra[].field,
+  conjugation := Hermitian.Real[].scalar, scalar := vector_bundles.Bundles[].Real[].scalar] \as Bundles;
+\import bundle_operations.Operations[].Over[K := Reals.Real, field := Reals.Algebra[].field,
+  conjugation := Hermitian.Real[].scalar, scalar := vector_bundles.Bundles[].Real[].scalar] \as Operations;
+\import projective_bundle_cohomology.Projectors[K := Reals.Real, field := Reals.Algebra[].field,
+  scalar := Hermitian.Real[].scalar, scalarBundle := vector_bundles.Bundles[].Real[].scalar, n := ambient]
+  .ExternalSum[X := X, F := Lines.Carrier, space := base, labels := Lines.topology,
+    Q := Lines.projection, regularQ := Lines.regular] \as Sum;
+\import \root.Real[ambientDimension := ambientDimension, dimension := N.Nat^::zero].Bundle[] \as Universal;
+\import topology.Topology[Carrier := X] \as Base;
+\import std.Logic[].Proposition[] \as Logic;
+\module Factor(q: Sum.Classifier) {
+  \import Sum.Line[q := q] \as Line;
+  \import Bundles.Family[X := Lines.Carrier, F := Lines.Fiber].Of[bundle := Lines.bundle]
+    .Pullback[Y := X, source := base, f := q].Of[regular := Line.continuous] \as Pull;
+  \import Bundles.Family[X := X, F := Sum.LineFiber q].Of[bundle := Line.bundle] \as Ranks;
+  \definition rank[x: X]: Ranks.rank x = one :=
+    trans!{N.Nat^} _ _ _ (Pull.rank x) (Universal.constantRank (q x));
+}
+\module InLength(k: N.Nat^, lines: Sum.Classifiers k) {
+  \import Bundles.Family[X := X, F := Sum.Fiber k lines].Of[bundle := Sum.bundle k lines] \as FiberRanks;
+  \definition HasRank: \Prop := \forall (x: X) -> FiberRanks.rank x = k;
+}
+\module Empty(lines: Sum.Classifiers N.Nat^::zero) {
+  \import Bundles.Trivial[X := X, n := N.Nat^::zero, baseSpace := base] \as Zero;
+  \import \parent.InLength[k := N.Nat^::zero, lines := lines] \as Current;
+  \import Bundles.Family[X := X, F := Sum.Fiber N.Nat^::zero lines]
+    .Of[bundle := Sum.bundle N.Nat^::zero lines] \as Ranks;
+  \definition law: Current.HasRank :=
+    \fun (x: X) => Ranks.rankFrame x N.Nat^::zero Zero.identity;
+}
+\module Step(k: N.Nat^, lines: Sum.Classifiers (N.Nat^::succ k),
+  previous: \parent.InLength[k := k, lines := Sum.tail k lines].HasRank) {
+  \definition head: Sum.Classifier := lines (Fin.zero k);
+  \definition rest: Sum.Classifiers k := Sum.tail k lines;
+  \import Sum.Line[q := head] \as First;
+  \import \parent.Factor[q := head] \as Head;
+  \import \parent.InLength[k := N.Nat^::succ k, lines := lines] \as Current;
+  \import Bundles.Family[X := X, F := Sum.LineFiber head] \as Left;
+  \import Bundles.Family[X := X, F := Sum.Fiber k rest] \as Right;
+  \import Left.With[data := First.bundle] \as LeftCharts;
+  \import Right.With[data := Sum.bundle k rest] \as RightCharts;
+  \import Left.Of[bundle := First.bundle] \as LeftRanks;
+  \import Right.Of[bundle := Sum.bundle k rest] \as RightRanks;
+  \import Bundles.Family[X := X, F := Sum.Fiber (N.Nat^::succ k) lines]
+    .Of[bundle := Sum.bundle (N.Nat^::succ k) lines] \as CurrentRanks;
+  \import Operations.DirectSum[X := X, F := Sum.LineFiber head, G := Sum.Fiber k rest,
+    left := First.bundle, right := Sum.bundle k rest] \as Direct;
+  \module Charts(c: LeftCharts.Chart, d: RightCharts.Chart) {
+    \import Direct.In[c := c, d := d] \as Joined;
+    \definition law[x: X][a: Base.Member c.domain x][b: Base.Member d.domain x]:
+      CurrentRanks.rank x = N.Nat^::succ k := \block {
+      \let joined: \Cast[X] Joined.domain :=
+        \into[X](x, Joined.domain) \by { Logic.And[_, _]::# a b } \then
+      \let sizeLeft: c.dimension = one := trans!{N.Nat^} _ _ _
+        (sym!{N.Nat^} _ _ (LeftRanks.rankFrame x c.dimension (c.frame (\into[X](x, c.domain) \by { a }))))
+        (Head.rank x) \then
+      \let sizeRight: d.dimension = k := trans!{N.Nat^} _ _ _
+        (sym!{N.Nat^} _ _ (RightRanks.rankFrame x d.dimension (d.frame (\into[X](x, d.domain) \by { b }))))
+        (previous x) \then
+      \return trans!{N.Nat^} _ _ _
+        (CurrentRanks.rankFrame x (Nat.add d.dimension c.dimension) Joined.At[x := joined].frame)
+        (congr!{N.Nat^ N.Nat^ N.Nat^} Nat.add _ _ _ _ sizeRight sizeLeft)
+    };
+  }
+  \definition law: Current.HasRank := \block {
+    \fun (x: X) \then
+    \takefrom c: \Cast[LeftCharts.Chart] ({ z: LeftCharts.Chart \where Base.Member z.domain x })
+      \by LeftRanks.locallyTrivial x \then
+    \takefrom d: \Cast[RightCharts.Chart] ({ z: RightCharts.Chart \where Base.Member z.domain x })
+      \by RightRanks.locallyTrivial x \then
+    \return Charts[c := c, d := d].law x
+      (\bysub(LeftCharts.Chart, { z: LeftCharts.Chart \where Base.Member z.domain x }, c))
+      (\bysub(RightCharts.Chart, { z: RightCharts.Chart \where Base.Member z.domain x }, d))
+  };
+}
+\definition rank: \forall (k: N.Nat^)(lines: Sum.Classifiers k) -> InLength[k := k, lines := lines].HasRank :=
+  \induction (k: N.Nat^) \return \forall (lines: Sum.Classifiers k) -> InLength[k := k, lines := lines].HasRank \with {
+    | zero: \fun (lines: Sum.Classifiers N.Nat^::zero) => Empty[lines := lines].law
+    | succ: \fun (k: N.Nat^)(previous: \forall (lines: Sum.Classifiers k) -> InLength[k := k, lines := lines].HasRank)
+        (lines: Sum.Classifiers (N.Nat^::succ k)) =>
+      Step[k := k, lines := lines, previous := previous (Sum.tail k lines)].law
+  };
+\module Positive(k: N.Nat^, lines: Sum.Classifiers (N.Nat^::succ k));
+\module Singleton(lines: Sum.Classifiers one);
