@@ -1,0 +1,79 @@
+\import N.Basic[].Def[] \as Nat;
+\import std.Data[].Pair[] \as Pair;
+\import E.Blocks[m := one] \as Blocks;
+\definition wideDimension: N.Nat^ := Nat.add one ambientDimension;
+\import Linear.Finite[n := one] \as Scalar;
+\import Linear.Finite[n := Blocks.dimension] \as Wide;
+\import grassmannians.Real[n := one, k := one].Model[] \as ScalarModel;
+\import grassmannians.BasepointsReal[m := one] \as ScalarPoints;
+\import grassmannians.Real[n := ambient, k := N.Nat^::zero].Model[] \as ZeroModel;
+\import grassmannians.BasepointsReal[m := ambient] \as ZeroPoints;
+\import grassmannians.Real[n := Blocks.dimension, k := rank].Model[] \as Padded;
+\import grassmannians.Real[n := Blocks.dimension, k := one].Model[] \as Axis;
+\import grassmannians.Real[n := Blocks.dimension, k := Nat.add one rank].Model[] \as Raw;
+\import grassmannians.Real[n := Blocks.dimension, k := N.Nat^::succ rank].Model[] \as Stabilized;
+\import Smaller.DirectSum[m := one, l := one] \as Sum;
+\import ZeroModel.DirectSum[m := one, l := one] \as AxisSum;
+\import grassmannian_cells.AmbientReal[n := ambient, k := rank, m := one] \as Padding;
+\import Padding.Entries[] \as Entries;
+\import grassmannian_cells.AmbientReal[n := one, k := one, m := ambient].Entries[] \as ZeroEntries;
+\definition rankEquality: Nat.add one rank = N.Nat^::succ rank :=
+  trans!{N.Nat^} _ _ _ (NatLaws.addSuccLeft N.Nat^::zero rank)
+    (congr!{N.Nat^ N.Nat^} N.Nat^::succ _ _ (NatLaws.addZeroLeft rank));
+\import grassmannian_cells.RankTransportReal[n := Blocks.dimension, a := Nat.add one rank,
+  b := N.Nat^::succ rank, same := rankEquality] \as Rank;
+\definition padded[p: Smaller.Carrier]: Padded.Carrier := Padding.map p;
+\definition constant: Axis.Carrier := AxisSum.map (Pair.pair ZeroModel.Carrier ScalarModel.Carrier ZeroPoints.zero ScalarPoints.full);
+\definition pair[p: Smaller.Carrier]: Sum.Source :=
+  Pair.pair Smaller.Carrier ScalarModel.Carrier p ScalarPoints.full;
+\definition raw[p: Smaller.Carrier]: Raw.Carrier := Sum.map (pair p);
+\definition stabilized[p: Smaller.Carrier]: Stabilized.Carrier := Rank.map (raw p);
+\definition padAction[p: Smaller.Carrier][v: Wide.Vector]:
+  (padded p).map.apply v = Blocks.join (p.map.apply (Blocks.left v)) Scalar.space.zero :=
+  Entries.formula p v;
+\definition axisAction[v: Wide.Vector]:
+  constant.map.apply v = Blocks.join E.space.zero (Blocks.right v) :=
+  congr!{{E.Vector} {Wide.Vector}} (\fun (u: E.Vector) => Blocks.join u (Blocks.right v)) _ _
+    (ZeroEntries.zeroAction (Blocks.left v));
+\import Hermitian.Over[K := Numbers.Real, field := Numbers.Algebra[].field, scalar := Hermitian.Real[].scalar,
+  topological := Hermitian.Real[].topological].At[n := Blocks.dimension] \as WideMaps;
+\definition Carrier[k: N.Nat^]: \Set := grassmannians.Real[n := Blocks.dimension, k := k].Model[].Carrier;
+\definition rankMap[p: Smaller.Carrier]: (stabilized p).map = (raw p).map :=
+  trans!{WideMaps.Map} _ _ _
+    (sym!{WideMaps.Map} _ _ (Grade.natural Carrier (\fun (_: N.Nat^) => WideMaps.Map)
+      (\fun (k: N.Nat^)(x: Carrier k) => x.map) (Nat.add one rank) (N.Nat^::succ rank) rankEquality (raw p)))
+    (Grade.Constant[C := WideMaps.Map].law (Nat.add one rank) (N.Nat^::succ rank) (raw p).map rankEquality);
+\definition rankAction[p: Smaller.Carrier][v: Wide.Vector]: (stabilized p).map.apply v = (raw p).map.apply v :=
+  congr!{WideMaps.Map {Wide.Vector}} (\fun (f: WideMaps.Map) => f.apply v) _ _ (rankMap p);
+\definition fullAction[p: Smaller.Carrier][v: Wide.Vector]:
+  (stabilized p).map.apply v = Blocks.join (p.map.apply (Blocks.left v)) (Blocks.right v) :=
+  rankAction p v;
+\import std.Alg[].Field[] \as Field;
+\import linear_algebra.Commutative[K := Numbers.Real,
+  scalarRing := Field.fieldAsCommutativeRing Numbers.Real Numbers.Algebra[].field] \as LinearSpaces;
+\import LinearSpaces.Laws[V := E.Vector, space := E.space] \as LeftLaws;
+\import LinearSpaces.Laws[V := Scalar.Vector, space := Scalar.space] \as RightLaws;
+\definition split[p: Smaller.Carrier][v: Wide.Vector]:
+  Wide.space.add ((padded p).map.apply v) (constant.map.apply v) = (stabilized p).map.apply v :=
+  eq_reason_in!{{Wide.Vector} _
+    "=" _ "by" { congr!{{Wide.Vector} {Wide.Vector} {Wide.Vector}} Wide.space.add _ _ _ _ (padAction p v) (axisAction v) }
+    "=" _ "by" { sym!{{Wide.Vector}} _ _ (Blocks.addition (p.map.apply (Blocks.left v)) E.space.zero Scalar.space.zero (Blocks.right v)) }
+    "=" _ "by" { congr!{{E.Vector} {Scalar.Vector} {Wide.Vector}} Blocks.join _ _ _ _
+      (LeftLaws.zeroRight (p.map.apply (Blocks.left v))) (RightLaws.zeroLeft (Blocks.right v)) }
+    "=" _ "by" { sym!{{Wide.Vector}} _ _ (fullAction p v) }
+  };
+\definition padContinuous: topology.Continuity[A := Smaller.Carrier, B := Padded.Carrier].Continuous Smaller.topology Padded.topology padded := Padding.continuous;
+\import topological_constructions.Product[A := Smaller.Carrier, B := ScalarModel.Carrier].Universal[X := Smaller.Carrier] \as Product;
+\definition pairContinuous: topology.Continuity[A := Smaller.Carrier, B := Sum.Source].Continuous Smaller.topology Sum.sourceTopology pair :=
+  Product.pairContinuous Smaller.topology Smaller.topology ScalarModel.topology (\fun (p: Smaller.Carrier) => p)
+    (\fun (_: Smaller.Carrier) => ScalarPoints.full)
+    (topology.Maps[A := Smaller.Carrier, B := Smaller.Carrier].Identity[].continuous Smaller.topology)
+    (topology.Maps[A := Smaller.Carrier, B := ScalarModel.Carrier].constantContinuous Smaller.topology ScalarModel.topology ScalarPoints.full);
+\definition rawContinuous: topology.Continuity[A := Smaller.Carrier, B := Raw.Carrier].Continuous Smaller.topology Raw.topology raw :=
+  topology.Composition[A := Smaller.Carrier, B := Sum.Source, C := Raw.Carrier].composeContinuous
+    Smaller.topology Sum.sourceTopology Raw.topology pair Sum.map pairContinuous Sum.continuous;
+\definition stabilizedContinuous: topology.Continuity[A := Smaller.Carrier, B := Stabilized.Carrier].Continuous Smaller.topology Stabilized.topology stabilized :=
+  topology.Composition[A := Smaller.Carrier, B := Raw.Carrier, C := Stabilized.Carrier].composeContinuous
+    Smaller.topology Raw.topology Stabilized.topology raw Rank.map rawContinuous Rank.continuous;
+\module Along(X: \Set, base: topology.Topology[Carrier := X].Topology, P: X -> Smaller.Carrier,
+  regular: topology.Continuity[A := X, B := Smaller.Carrier].Continuous base Smaller.topology P);
