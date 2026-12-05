@@ -1,36 +1,65 @@
-\import \root.Module[].Over[R := R, ring := ring] \as Modules;
+\import {
+  @Free[Generators := Left] \as L,
+  @Free[Generators := Right] \as V,
+  @Free[Generators := Overlap] \as O,
+  @Free[Generators := Whole] \as W,
+  @L.Reindex[TargetGenerators := Whole].Injection[f := square.left].Retraction[] \as LeftBack,
+  @O.Reindex[TargetGenerators := Right].Injection[f := square.overRight].Retraction[] \as OverlapBack,
+  @V.Reindex[TargetGenerators := Whole] \as RightPush,
+  @O.Reindex[TargetGenerators := Left] \as TopPush,
+  @V.To[W := @L.Carrier, target := @L.space] \as Universal,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @Logic.either };
 \definition leftFunction: Left -> Whole := (square).left;
 \definition rightFunction: Right -> Whole := (square).right;
 \definition topFunction: Overlap -> Left := (square).overLeft;
 \definition bottomFunction: Overlap -> Right := (square).overRight;
-\import Modules.Free[Generators := Left] \as L;
-\import Modules.Free[Generators := Right] \as V;
-\import Modules.Free[Generators := Overlap] \as O;
-\import Modules.Free[Generators := Whole] \as W;
-\import L.Reindex[TargetGenerators := Whole].Injection[f := leftFunction].Retraction[] \as LeftBack;
-\import O.Reindex[TargetGenerators := Right].Injection[f := bottomFunction].Retraction[] \as OverlapBack;
-\import V.Reindex[TargetGenerators := Whole] \as RightPush;
-\import O.Reindex[TargetGenerators := Left] \as TopPush;
 \definition leftInjective: \forall (x, y: Left) -> leftFunction x = leftFunction y -> x = y := (laws square).leftInjective;
 \definition bottomInjective: \forall (x, y: Overlap) -> bottomFunction x = bottomFunction y -> x = y := (laws square).overlapInjective;
-\import Modules.Hom[V := W.Carrier, W := L.Carrier, source := W.space, target := L.space].Composition[U := V.Carrier, domain := V.space] \as LeftComposition;
-\import Modules.Hom[V := O.Carrier, W := L.Carrier, source := O.space, target := L.space].Composition[U := V.Carrier, domain := V.space] \as RightComposition;
-\import Modules.Hom[V := V.Carrier, W := L.Carrier, source := V.space, target := L.space] \as Maps;
-\definition leftMap: Maps.Map := LeftComposition.compose (LeftBack.retraction leftInjective) (RightPush.push rightFunction);
-\definition rightMap: Maps.Map := RightComposition.compose (TopPush.push topFunction) (OverlapBack.retraction bottomInjective);
-\module Image;
-\module Outside;
-\import std.Data[].Bool[].Classical[] \as Classical;
-\use Logic.either;
-\definition onGenerator: \forall (y: Right) -> (leftMap).apply (V.generator y) = (rightMap).apply (V.generator y) :=
-  \fun (y: Right) => either!{{(Classical.excludedMiddle (\exists OverlapBack.Fiber y))} {(leftMap).apply (V.generator y) = (rightMap).apply (V.generator y)}
+\definition leftMap: MapBetween @V.bundle @L.bundle :=
+  composeMaps @V.bundle @W.bundle @L.bundle (@LeftBack.retraction leftInjective) (@RightPush.push rightFunction);
+\definition rightMap: MapBetween @V.bundle @L.bundle :=
+  composeMaps @V.bundle @O.bundle @L.bundle (@TopPush.push topFunction) (@OverlapBack.retraction bottomInjective);
+\definition imageLeft: \forall (z: Overlap) -> (leftMap).apply (@V.generator (bottomFunction z)) = @L.generator (topFunction z) :=
+  \fun (z: Overlap) => eq_reason_in!{@L.Carrier _
+    "=" _ "by" { congr!{@W.Carrier @L.Carrier} ((@LeftBack.retraction leftInjective).apply) _ _ (@RightPush.onGenerator rightFunction (bottomFunction z)) }
+    "=" _ "by" { congr!{Whole @L.Carrier} (\fun (w: Whole) => (@LeftBack.retraction leftInjective).apply (@W.generator w)) _ _
+        (sym!{Whole} _ _ ((laws square).commutes z)) }
+    "=" _ "by" { @LeftBack.generatorLaw leftInjective (topFunction z) }
+  };
+\definition imageRight: \forall (z: Overlap) -> (rightMap).apply (@V.generator (bottomFunction z)) = @L.generator (topFunction z) :=
+  \fun (z: Overlap) => trans!{@L.Carrier} _ _ _
+    (congr!{@O.Carrier @L.Carrier} ((@TopPush.push topFunction).apply) _ _ (@OverlapBack.generatorLaw bottomInjective z)) (@TopPush.onGenerator topFunction z);
+\definition imageLaw: \forall (z: Overlap) -> (leftMap).apply (@V.generator (bottomFunction z)) = (rightMap).apply (@V.generator (bottomFunction z)) :=
+  \fun (z: Overlap) => trans!{@L.Carrier} _ _ _ (imageLeft z) (sym!{@L.Carrier} _ _ (imageRight z));
+\definition outsideNoFiber: \forall (y: Right) -> @Logic.Not (\exists @OverlapBack.Fiber y) -> @Logic.Not (\exists @LeftBack.Fiber (rightFunction y)) := \block {
+  \fun (y: Right)(empty: @Logic.Not (\exists @OverlapBack.Fiber y))(exists: \exists @LeftBack.Fiber (rightFunction y)) \then
+  \takefrom x: @LeftBack.Fiber (rightFunction y) \by exists \then
+  \takefrom z: \Cast[Overlap] ({ z: Overlap \where @Logic.And[topFunction z = x, bottomFunction z = y] })
+    \by (laws square).cartesian x y (\bysub(Left, @LeftBack.Fiber (rightFunction y), x)) \then
+  \return empty (@Logic.existsIntro[Overlap, { z: Overlap \where bottomFunction z = y }] z
+    ((\bysub(Overlap, { z: Overlap \where @Logic.And[topFunction z = x, bottomFunction z = y] }, z)).right))
+};
+\definition outsideLaw: \forall (y: Right) -> @Logic.Not (\exists @OverlapBack.Fiber y) -> (leftMap).apply (@V.generator y) = (rightMap).apply (@V.generator y) :=
+  \fun (y: Right)(empty: @Logic.Not (\exists @OverlapBack.Fiber y)) => eq_reason_in!{@L.Carrier _
+    "=" _ "by" { congr!{@W.Carrier @L.Carrier} ((@LeftBack.retraction leftInjective).apply) _ _ (@RightPush.onGenerator rightFunction y) }
+    "=" _ "by" { @LeftBack.generatorOutside leftInjective (rightFunction y) (outsideNoFiber y empty) }
+    "=" _ "by" { sym!{@L.Carrier} _ _ (trans!{@L.Carrier} _ _ _
+      (congr!{@O.Carrier @L.Carrier} ((@TopPush.push topFunction).apply) _ _ (@OverlapBack.generatorOutside bottomInjective y empty))
+      (linearPreservesZero @O.Carrier @L.Carrier @O.space @L.space (@TopPush.push topFunction))) }
+  };
+\definition onGenerator: \forall (y: Right) -> (leftMap).apply (@V.generator y) = (rightMap).apply (@V.generator y) :=
+  \fun (y: Right) => either!{{(@Classical.excludedMiddle (\exists @OverlapBack.Fiber y))} {(leftMap).apply (@V.generator y) = (rightMap).apply (@V.generator y)}
     {\block {
-      \fun (exists: \exists OverlapBack.Fiber y) \then
-      \takefrom z: OverlapBack.Fiber y \by exists \then
-      \return \idelim bottomFunction z = y \with v: Right => (leftMap).apply (V.generator v) = (rightMap).apply (V.generator v) \by {
-        base: Image[].law z, equality: \bysub(Overlap, OverlapBack.Fiber y, z)
+      \fun (exists: \exists @OverlapBack.Fiber y) \then
+      \takefrom z: @OverlapBack.Fiber y \by exists \then
+      \return \idelim bottomFunction z = y \with v: Right => (leftMap).apply (@V.generator v) = (rightMap).apply (@V.generator v) \by {
+        base: imageLaw z, equality: \bysub(Overlap, @OverlapBack.Fiber y, z)
       }
     }}
-    {Outside[].law y}
+    {outsideLaw y}
   };
-\definition equation: leftMap = rightMap := V.To[W := L.Carrier, target := L.space].ext leftMap rightMap onGenerator;
+\definition equation: leftMap = rightMap := @Universal.ext leftMap rightMap onGenerator;
+\module Image;
+\module Outside;

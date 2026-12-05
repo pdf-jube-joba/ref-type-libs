@@ -1,26 +1,56 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\import \parent.\parent.Coefficients[] \as SourceCoefficients;
-\import SourceCoefficients.NormalForm[] \as SourceNormal;
-\import Destination.Coefficients[] \as TargetCoefficients;
-\import \parent.\parent.\parent.Coordinates[I := Generators].Kronecker[] \as SourceDelta;
-\import \parent.\parent.\parent.Coordinates[I := TargetGenerators].Kronecker[] \as TargetDelta;
-\import std.Data[].Bool[].Classical[] \as Classical;
-\use Logic.either;
+\import {
+  @Coefficients[] \as SourceCoefficients,
+  @SourceCoefficients.NormalForm[] \as SourceNormal,
+  @Destination.Coefficients[] \as TargetCoefficients,
+  @Coordinates[I := Generators] \as SourceCoordinates,
+  @SourceCoordinates.Kronecker[] \as SourceDelta,
+  @Coordinates[I := TargetGenerators] \as TargetCoordinates,
+  @TargetCoordinates.Kronecker[] \as TargetDelta,
+  std.Data[].Bool[].Classical[] \as Classical,
+  @ScalarSpace[] \as Regular,
+  @Basis.To[W := R, target := @Regular.space] \as Universal,
+  @Functions[X := Generators, V := R, target := @Regular.space] \as SourceFunctions,
+  @Functions[X := TargetGenerators, V := R, target := @Regular.space] \as TargetFunctions,
+};
+\use { @Logic.either };
 \definition Injective: \Prop := \forall (s, t: Generators) -> f s = f t -> s = t;
-\definition delta: Injective -> \forall (s, t: Generators) -> TargetDelta.delta (f s) (f t) = SourceDelta.delta s t :=
-  \fun (injective: Injective)(s, t: Generators) => either!{{(Classical.excludedMiddle (s = t))} {TargetDelta.delta (f s) (f t) = SourceDelta.delta s t}
-    {\fun (same: s = t) => trans!{R} _ _ _ (TargetDelta.equal (f s) (f t) (congr!{Generators TargetGenerators} f s t same))
-      (sym!{R} _ _ (SourceDelta.equal s t same))}
-    {\fun (different: Logic.Not (s = t)) => trans!{R} _ _ _
-      (TargetDelta.different (f s) (f t) (\fun (same: f s = f t) => different (injective s t same)))
-      (sym!{R} _ _ (SourceDelta.different s t different))}
+\definition delta: Injective -> \forall (s, t: Generators) -> @TargetDelta.delta (f s) (f t) = @SourceDelta.delta s t :=
+  \fun (injective: Injective)(s, t: Generators) => either!{{(@Classical.excludedMiddle (s = t))} {@TargetDelta.delta (f s) (f t) = @SourceDelta.delta s t}
+    {\fun (same: s = t) => trans!{R} _ _ _ (@TargetDelta.equal (f s) (f t) (congr!{Generators TargetGenerators} f s t same))
+      (sym!{R} _ _ (@SourceDelta.equal s t same))}
+    {\fun (different: @Logic.Not (s = t)) => trans!{R} _ _ _
+      (@TargetDelta.different (f s) (f t) (\fun (same: f s = f t) => different (injective s t same)))
+      (sym!{R} _ _ (@SourceDelta.different s t different))}
   };
+\definition sourceAt[point: Generators]: LinearMap Carrier R space @Regular.space :=
+  composeLinear Carrier @SourceCoordinates.Vector R space @SourceCoordinates.space @Regular.space
+    (@SourceFunctions.evaluation point) @SourceCoefficients.map;
+\definition targetAt[point: Generators]: LinearMap Carrier R space @Regular.space :=
+  composeLinear Carrier @TargetCoordinates.Vector R space @TargetCoordinates.space @Regular.space
+    (@TargetFunctions.evaluation (f point))
+    (composeLinear Carrier @Destination.Carrier @TargetCoordinates.Vector space @Destination.space @TargetCoordinates.space
+      @TargetCoefficients.map (push f));
+\definition sourceGeneratorAt[point: Generators]: \forall (t: Generators) -> (sourceAt point).apply (generator t) = @SourceDelta.delta point t :=
+  \fun (t: Generators) => @SourceCoefficients.onGenerator t point;
+\definition targetGeneratorAt[point: Generators]: Injective -> \forall (t: Generators) -> (targetAt point).apply (generator t) = @SourceDelta.delta point t :=
+  \fun (injective: Injective)(t: Generators) => eq_reason_in!{R _
+    "=" _ "by" { congr!{@Destination.Carrier R} (\fun (x: @Destination.Carrier) => @TargetCoefficients.coefficient x (f point)) _ _ (onGenerator f t) }
+    "=" _ "by" { @TargetCoefficients.onGenerator (f t) (f point) }
+    "=" _ "by" { delta injective point t }
+  };
+\definition equalityAt[point: Generators]: Injective -> (targetAt point).apply = (sourceAt point).apply :=
+  \fun (injective: Injective) => trans!{{Carrier -> R}} _ _ _
+    (@Universal.unique (@SourceDelta.delta point) (targetAt point) (targetGeneratorAt point injective))
+    (sym!{{Carrier -> R}} _ _ (@Universal.unique (@SourceDelta.delta point) (sourceAt point) (sourceGeneratorAt point)));
+\definition coefficientAt[point: Generators]: \forall (injective: Injective)(x: Carrier) ->
+  @TargetCoefficients.coefficient ((push f).apply x) (f point) = @SourceCoefficients.coefficient x point :=
+  \fun (injective: Injective)(x: Carrier) => congr!{{Carrier -> R} R} (\fun (h: Carrier -> R) => h x) _ _ (equalityAt point injective);
 \module At(s: Generators);
 \module Retraction;
 \definition injective: Injective -> \forall (x, y: Carrier) -> (push f).apply x = (push f).apply y -> x = y :=
-  \fun (injective: Injective)(x, y: Carrier)(same: _) => SourceNormal.injective x y
+  \fun (injective: Injective)(x, y: Carrier)(same: _) => @SourceNormal.injective x y
     (\fun (s: Generators) => eq_reason_in!{R _
-      "=" _ "by" { sym!{R} _ _ (At[s := s].coefficient injective x) }
-      "=" _ "by" { congr!{Destination.Carrier R} (\fun (z: Destination.Carrier) => TargetCoefficients.coefficient z (f s)) _ _ same }
-      "=" _ "by" { At[s := s].coefficient injective y }
+      "=" _ "by" { sym!{R} _ _ (coefficientAt s injective x) }
+      "=" _ "by" { congr!{@Destination.Carrier R} (\fun (z: @Destination.Carrier) => @TargetCoefficients.coefficient z (f s)) _ _ same }
+      "=" _ "by" { coefficientAt s injective y }
     });

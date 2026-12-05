@@ -1,0 +1,70 @@
+\import {
+  std.Data[].Bool[].Classical[] \as Classical,
+  @To[W := @Terms.Carrier (\Cast[Generators] S), target := @Terms.space (\Cast[Generators] S)] \as Extend,
+};
+\use { @Logic.either };
+\definition Selected: \Set := \Cast[Generators] S;
+\definition targetCarrier: \Set := @Terms.Carrier Selected;
+\definition targetSpace: Space targetCarrier := @Terms.space Selected;
+\definition targetGenerator: Selected -> targetCarrier := @Terms.generator Selected;
+\definition include[s: Selected]: Generators := s;
+\definition inclusion: LinearMap targetCarrier Carrier targetSpace space := @Terms.push Selected Generators include;
+\definition onGenerator: \forall (s: Selected) -> inclusion.apply (targetGenerator s) = generator s :=
+  @Terms.onPushGenerator Selected Generators include;
+
+\definition insideLaw[t: Generators][y: targetCarrier]: \Prop :=
+  \forall (member: \In[Generators] S t) -> y = targetGenerator (\into[Generators](t, S) \by { member });
+\definition outsideLaw[t: Generators][y: targetCarrier]: \Prop :=
+  @Logic.Not (\In[Generators] S t) -> y = targetSpace.zero;
+\definition Value[t: Generators]: \Set :=
+  \Cast[targetCarrier] ({ y: targetCarrier \where @Logic.And[insideLaw t y, outsideLaw t y] });
+
+\definition insideExists[t: Generators][member: \In[Generators] S t]: \exists Value t :=
+  @Logic.existsIntro[targetCarrier, { y: targetCarrier \where @Logic.And[insideLaw t y, outsideLaw t y] }]
+    (targetGenerator (\into[Generators](t, S) \by { member }))
+    (@Logic.And[insideLaw t (targetGenerator (\into[Generators](t, S) \by { member })),
+      outsideLaw t (targetGenerator (\into[Generators](t, S) \by { member }))] {
+      left := \fun (same: \In[Generators] S t) => \refl(targetGenerator (\into[Generators](t, S) \by { same })),
+      right := \fun (absent: @Logic.Not (\In[Generators] S t)) => @Logic.falseElim _ (absent member),
+    });
+
+\definition outsideExists[t: Generators][absent: @Logic.Not (\In[Generators] S t)]: \exists Value t :=
+  @Logic.existsIntro[targetCarrier, { y: targetCarrier \where @Logic.And[insideLaw t y, outsideLaw t y] }] targetSpace.zero
+    (@Logic.And[insideLaw t targetSpace.zero, outsideLaw t targetSpace.zero] {
+      left := \fun (member: \In[Generators] S t) => @Logic.falseElim _ (absent member),
+      right := \fun (_: @Logic.Not (\In[Generators] S t)) => \refl(targetSpace.zero),
+    });
+
+\definition existence[t: Generators]: \exists Value t :=
+  either!{{(@Classical.excludedMiddle (\In[Generators] S t))} {\exists Value t} {(insideExists t)} {(outsideExists t)}};
+\definition laws[t: Generators][y: Value t]: @Logic.And[insideLaw t y, outsideLaw t y] :=
+  \bysub(targetCarrier, Value t, y);
+\definition uniqueness[t: Generators][x, y: Value t]: x = y :=
+  either!{{(@Classical.excludedMiddle (\In[Generators] S t))} {x = y}
+    {\fun (member: \In[Generators] S t) => trans!{targetCarrier} _ _ _
+      ((laws t x).left member) (sym!{targetCarrier} _ _ ((laws t y).left member))}
+    {\fun (absent: @Logic.Not (\In[Generators] S t)) => trans!{targetCarrier} _ _ _
+      ((laws t x).right absent) (sym!{targetCarrier} _ _ ((laws t y).right absent))}
+  };
+\definition value[t: Generators]: Value t :=
+  \choice Value t \by { existence: existence t, uniqueness: uniqueness t };
+\definition map: LinearMap Carrier targetCarrier space targetSpace := @Extend.extension value;
+\definition onSelected[s: Selected]: map.apply (generator s) = targetGenerator s :=
+  trans!{targetCarrier} _ _ _ (@Extend.onGenerator value s) ((laws s (value s)).left (\bysub(Generators, S, s)));
+\definition outside[t: Generators][absent: @Logic.Not (\In[Generators] S t)]: map.apply (generator t) = targetSpace.zero :=
+  trans!{targetCarrier} _ _ _ (@Extend.onGenerator value t) ((laws t (value t)).right absent);
+
+\definition leftInverse[x: targetCarrier]: map.apply (inclusion.apply x) = x := \block {
+    \let values: Selected -> targetCarrier := \fun (s: Selected) => targetGenerator s \then
+    \let composite: LinearMap targetCarrier targetCarrier targetSpace targetSpace :=
+      composeLinear targetCarrier Carrier targetCarrier targetSpace space targetSpace map inclusion \then
+    \let identity: LinearMap targetCarrier targetCarrier targetSpace targetSpace := identityLinear targetCarrier targetSpace \then
+    \let sameComposite: composite.apply = (@Terms.extension Selected targetCarrier targetSpace values).apply :=
+      @Terms.unique Selected targetCarrier targetSpace values composite
+        (\fun (s: Selected) => trans!{targetCarrier} _ _ _
+          (congr!{Carrier targetCarrier} (map.apply) _ _ (onGenerator s)) (onSelected s)) \then
+    \let sameIdentity: identity.apply = (@Terms.extension Selected targetCarrier targetSpace values).apply :=
+      @Terms.unique Selected targetCarrier targetSpace values identity (\fun (s: Selected) => \refl(targetGenerator s)) \then
+    \return congr!{{targetCarrier -> targetCarrier} targetCarrier} (\fun (g: targetCarrier -> targetCarrier) => g x) _ _
+      (trans!{{targetCarrier -> targetCarrier}} _ _ _ sameComposite (sym!{{targetCarrier -> targetCarrier}} _ _ sameIdentity))
+};
