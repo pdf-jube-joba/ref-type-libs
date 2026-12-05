@@ -1,13 +1,70 @@
-\import LeftSubmodules.Quotient[S := S] \as Left;
-\import RightSubmodules.Quotient[S := T] \as Right;
-\definition left: Modules.Bundle := Modules.Bundle { Carrier := Left.Carrier, space := Left.moduleSpace };
-\definition right: Modules.Bundle := Modules.Bundle { Carrier := Right.Carrier, space := Right.moduleSpace };
-\import \parent.\parent.Bilinear[A := left, B := right, C := C] \as Result;
-\definition QuotientMap: \Set := Result.Map;
-\definition VanishesLeft[f: Map]: \Prop := \forall (x: A.Carrier)(y: B.Carrier) -> LeftSubmodules.Member S x -> (f).apply x y = (C.space).zero;
-\definition VanishesRight[f: Map]: \Prop := \forall (x: A.Carrier)(y: B.Carrier) -> RightSubmodules.Member T y -> (f).apply x y = (C.space).zero;
+\import {
+  @LeftSubmodules.Quotient[S := S] \as Left,
+  @RightSubmodules.Quotient[S := T] \as Right,
+  @BilinearBasis[A := @Modules.bundle @Left.Carrier @Left.moduleSpace, B := @Modules.bundle @Right.Carrier @Right.moduleSpace, C := C] \as Result,
+  @Modules.Hom[V := A.Carrier, W := C.Carrier, source := A.space, target := C.space] \as DomainMaps,
+  @Left.To[W := C.Carrier, target := C.space] \as LeftDescent,
+  @Modules.Hom[V := @Left.Carrier, W := C.Carrier, source := @Left.moduleSpace, target := C.space] \as LeftQuotientMaps,
+  @HomSpace[V := @Left.Carrier, W := C.Carrier, source := @Left.moduleSpace, target := C.space] \as Functions,
+  @Modules.Hom[V := B.Carrier, W := @Functions.Carrier, source := B.space, target := @Functions.space] \as RightMaps,
+  @Right.To[W := @Functions.Carrier, target := @Functions.space] \as RightDescent,
+  @Modules.Hom[V := @Right.Carrier, W := @Functions.Carrier, source := @Right.moduleSpace, target := @Functions.space] \as Curried,
+};
+\use { @Equality.eq_reason_in };
+\definition left: @Modules.Bundle := @Modules.Bundle { Carrier := @Left.Carrier, space := @Left.moduleSpace };
+\definition right: @Modules.Bundle := @Modules.Bundle { Carrier := @Right.Carrier, space := @Right.moduleSpace };
+\definition QuotientMap: \Set := @Result.Map;
+\definition VanishesLeft[f: Map]: \Prop := \forall (x: A.Carrier)(y: B.Carrier) -> @LeftSubmodules.Member S x -> (f).apply x y = (C.space).zero;
+\definition VanishesRight[f: Map]: \Prop := \forall (x: A.Carrier)(y: B.Carrier) -> @RightSubmodules.Member T y -> (f).apply x y = (C.space).zero;
+\definition leftLinear[f: Map][y: B.Carrier]: @DomainMaps.Map := @Basis.leftAt f y;
+\definition leftVanishes[f: Map][vanishes: VanishesLeft f][y: B.Carrier]: @LeftDescent.Vanishes (leftLinear f y) :=
+  \fun (x: A.Carrier)(member: @LeftSubmodules.Member S x) => vanishes x y member;
+\definition leftDescend[f: Map][vanishes: VanishesLeft f][y: B.Carrier]: @LeftQuotientMaps.Map := @LeftDescent.descend (leftLinear f y) (leftVanishes f vanishes y);
+\definition leftOnClass[f: Map]: \forall (vanishes: VanishesLeft f)(x: A.Carrier)(y: B.Carrier) -> (leftDescend f vanishes y).apply (@Left.class x) = (f).apply x y :=
+  \fun (vanishes: VanishesLeft f)(x: A.Carrier)(y: B.Carrier) => @LeftDescent.onClass (leftLinear f y) (leftVanishes f vanishes y) x;
+\definition rightLinear[f: Map][leftZero: VanishesLeft f]: @RightMaps.Map := @RightMaps.Map {
+  apply := leftDescend f leftZero,
+  addition := \fun (y, z: B.Carrier) => @LeftQuotientMaps.ext
+    (leftDescend f leftZero ((B.space).add y z))
+    (@Functions.add (leftDescend f leftZero y) (leftDescend f leftZero z))
+    (@Left.induction (\fun (x: @Left.Carrier) =>
+      (leftDescend f leftZero ((B.space).add y z)).apply x =
+        (C.space).add ((leftDescend f leftZero y).apply x) ((leftDescend f leftZero z).apply x))
+      (\fun (x: A.Carrier) => eq_reason_in!{C.Carrier _
+        "=" _ "by" { leftOnClass f leftZero x ((B.space).add y z) }
+        "=" _ "by" { (laws f).addRight x y z }
+        "=" _ "by" { sym!{C.Carrier} _ _ (congr!{C.Carrier C.Carrier C.Carrier} ((C.space).add) _ _ _ _
+            (leftOnClass f leftZero x y) (leftOnClass f leftZero x z)) }
+      })),
+  scalar := \fun (a: R)(y: B.Carrier) => @LeftQuotientMaps.ext
+    (leftDescend f leftZero ((B.space).smul a y))
+    (@Functions.scale a (leftDescend f leftZero y))
+    (@Left.induction (\fun (x: @Left.Carrier) =>
+      (leftDescend f leftZero ((B.space).smul a y)).apply x =
+        (C.space).smul a ((leftDescend f leftZero y).apply x))
+      (\fun (x: A.Carrier) => eq_reason_in!{C.Carrier _
+        "=" _ "by" { leftOnClass f leftZero x ((B.space).smul a y) }
+        "=" _ "by" { (laws f).scaleRight a x y }
+        "=" _ "by" { sym!{C.Carrier} _ _ (congr!{C.Carrier C.Carrier} ((C.space).smul a) _ _ (leftOnClass f leftZero x y)) }
+      })),
+};
+\definition rightVanishes[f: Map]: \forall (leftZero: VanishesLeft f)(rightZero: VanishesRight f) -> @RightDescent.Vanishes (rightLinear f leftZero) :=
+  \fun (leftZero: VanishesLeft f)(rightZero: VanishesRight f)(y: B.Carrier)(member: @RightSubmodules.Member T y) =>
+    @LeftQuotientMaps.ext (leftDescend f leftZero y) @Functions.zero
+      (@Left.induction (\fun (x: @Left.Carrier) => (leftDescend f leftZero y).apply x = (C.space).zero)
+        (\fun (x: A.Carrier) => trans!{C.Carrier} _ _ _ (leftOnClass f leftZero x y) (rightZero x y member)));
+\definition curried[f: Map][leftZero: VanishesLeft f][rightZero: VanishesRight f]: @Curried.Map :=
+  @RightDescent.descend (rightLinear f leftZero) (rightVanishes f leftZero rightZero);
+\definition descend[f: Map][leftZero: VanishesLeft f][rightZero: VanishesRight f]: @Result.Map := @Result.Map {
+  apply := \fun (x: @Left.Carrier)(y: @Right.Carrier) => ((curried f leftZero rightZero).apply y).apply x,
+  addLeft := \fun (x, y: @Left.Carrier)(z: @Right.Carrier) => ((curried f leftZero rightZero).apply z).addition x y,
+  addRight := \fun (x: @Left.Carrier)(y, z: @Right.Carrier) => congr!{@Functions.Carrier C.Carrier} (\fun (h: @Functions.Carrier) => (h).apply x) _ _ ((curried f leftZero rightZero).addition y z),
+  scaleLeft := \fun (a: R)(x: @Left.Carrier)(y: @Right.Carrier) => ((curried f leftZero rightZero).apply y).scalar a x,
+  scaleRight := \fun (a: R)(x: @Left.Carrier)(y: @Right.Carrier) => congr!{@Functions.Carrier C.Carrier} (\fun (h: @Functions.Carrier) => (h).apply x) _ _ ((curried f leftZero rightZero).scalar a y),
+};
+\definition onClasses[f: Map]: \forall (leftZero: VanishesLeft f)(rightZero: VanishesRight f)(x: A.Carrier)(y: B.Carrier) ->
+  (descend f leftZero rightZero).apply (@Left.class x) (@Right.class y) = (f).apply x y :=
+  \fun (leftZero: VanishesLeft f)(rightZero: VanishesRight f)(x: A.Carrier)(y: B.Carrier) => trans!{C.Carrier} _ _ _
+    (congr!{@Functions.Carrier C.Carrier} (\fun (h: @Functions.Carrier) => (h).apply (@Left.class x)) _ _ (@RightDescent.onClass (rightLinear f leftZero) (rightVanishes f leftZero rightZero) y))
+    (leftOnClass f leftZero x y);
 \module On(f: Map);
-\definition descend[f: Map][leftZero: VanishesLeft f][rightZero: VanishesRight f]: QuotientMap := On[f := f].map leftZero rightZero;
-\definition onClasses: \forall (f: Map)(leftZero: VanishesLeft f)(rightZero: VanishesRight f)(x: A.Carrier)(y: B.Carrier) ->
-  (descend f leftZero rightZero).apply (Left.class x) (Right.class y) = (f).apply x y :=
-  \fun (f: Map)(leftZero: VanishesLeft f)(rightZero: VanishesRight f) => On[f := f].onClasses leftZero rightZero;
