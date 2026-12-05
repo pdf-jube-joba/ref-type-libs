@@ -1,0 +1,203 @@
+\import {
+  @MapBasis[C := A, D := B] \as Inclusion,
+  @MapBasis[C := B, D := C] \as Projection,
+  @MapBasis[C := A, D := A] \as AMaps,
+  @Prior[C := A] \as APrior,
+  @Prior[C := B] \as BPrior,
+  std.Logic[].Equality[].Transport[A := @Index.Degree] \as Transport,
+  algebra.QuotientTerms[] \as QuotientTerms,
+};
+\use { @Equality.eq_reason_in };
+\structure Data: \Set := { inclusion: @Inclusion.Map, projection: @Projection.Map };
+\structure Laws[data: Data]: \Prop := {
+  injective: \forall (k: Degree)(x, y: A.family.Carrier k) -> data.inclusion.apply k x = data.inclusion.apply k y -> x = y,
+  onto: \forall (k: Degree)(z: C.family.Carrier k) -> \exists ( y: B.family.Carrier k \where data.projection.apply k y = z ),
+  zero: \forall (k: Degree)(x: A.family.Carrier k) -> data.projection.apply k (data.inclusion.apply k x) = (C.family.space k).zero,
+  kernelImage: \forall (k: Degree)(y: B.family.Carrier k) -> data.projection.apply k y = (C.family.space k).zero ->
+    \exists ( x: A.family.Carrier k \where data.inclusion.apply k x = y ),
+};
+\definition Sequence: \Set := \Cast[Data] ({ data: Data \where Laws[data] });
+
+\definition zeroCycle[E: Complex][k: Degree]: cycleCarrier E k :=
+  \into[E.family.Carrier k]((E.family.space k).zero, @AMaps.closedAt E k) \by { differentialZero E k };
+\definition classOf[E: Complex][k: Degree][x: cycleCarrier E k]: homology E k := @AMaps.classAt E k x;
+\definition zeroClass[E: Complex][k: Degree]: homology E k := classOf E k (zeroCycle E k);
+\definition Acyclic: \Prop := \forall (k: Degree)(q: homology A k) -> q = zeroClass A k;
+
+\definition difference[V: \Set][space: @Modules.Space V][x, y: V]: V := space.add x (space.neg y);
+\definition negativeZero[V: \Set][space: @Modules.Space V]: space.neg space.zero = space.zero :=
+  trans!{V} _ _ _ (sym!{V} _ _ (space.additive.group.monoid.rightIdentity (space.neg space.zero))) (space.additive.group.leftInverse space.zero);
+\definition differenceZero[V: \Set][space: @Modules.Space V][x: V]: difference V space x space.zero = x :=
+  trans!{V} _ _ _ (congr!{V V} (space.add x) _ _ (negativeZero V space)) (space.additive.group.monoid.rightIdentity x);
+\definition addDifference[V: \Set][space: @Modules.Space V][x, y: V]: space.add (difference V space x y) y = x :=
+  eq_reason_in!{V _
+    "=" _ "by" { space.additive.group.monoid.associative x (space.neg y) y }
+    "=" _ "by" { congr!{V V} (space.add x) _ _ (space.additive.group.leftInverse y) }
+    "=" _ "by" { space.additive.group.monoid.rightIdentity x }
+  };
+
+\definition exactCycle[acyclic: Acyclic][k: Degree][x: cycleCarrier A k]:
+  \exists (v: A.family.Carrier (next k) \where priorValue A k v = x) := \block {
+    \let relation: homologyEquivalent A k x (zeroCycle A k) :=
+      @Quotients.equivalentOfClassEq (cycleCarrier A k) (homologyEquivalent A k) (@AMaps.sourceEquivalence k)
+        x (zeroCycle A k) (acyclic k (classOf A k x)) \then
+    \takefrom v: \Cast[A.family.Carrier (next k)] ({ v: A.family.Carrier (next k) \where priorValue A k v = difference (A.family.Carrier k) (A.family.space k) x (A.family.space k).zero }) \by relation \then
+    \return @Logic.existsIntro[A.family.Carrier (next k), { v: A.family.Carrier (next k) \where priorValue A k v = x }] v
+      (trans!{{A.family.Carrier k}} _ _ _
+        (\bysub(A.family.Carrier (next k), { v: A.family.Carrier (next k) \where priorValue A k v = difference (A.family.Carrier k) (A.family.space k) x (A.family.space k).zero }, v))
+        (differenceZero (A.family.Carrier k) (A.family.space k) x))
+  };
+
+\definition closedPreimage[s: Sequence][k: Degree][a: A.family.Carrier k][b: cycleCarrier B k]
+  [agrees: s.inclusion.apply k a = b]: cycleCarrier A k :=
+  \into[A.family.Carrier k](a, @AMaps.closedAt A k) \by {
+    s.injective (previous k) (A.differential.apply k a) ((A.family.space (previous k)).zero)
+      (eq_reason_in!{{B.family.Carrier (previous k)} _
+        "=" _ "by" { sym!{{B.family.Carrier (previous k)}} _ _ (s.inclusion.commutes k a) }
+        "=" _ "by" { congr!{{B.family.Carrier k} {B.family.Carrier (previous k)}} (B.differential.apply k) _ _ agrees }
+        "=" _ "by" { \bysub(B.family.Carrier k, @AMaps.closedAt B k, b) }
+        "=" _ "by" { sym!{{B.family.Carrier (previous k)}} _ _ (@Inclusion.zeroAt (previous k) s.inclusion) }
+      })
+  };
+
+\definition liftCycle[s: Sequence][acyclic: Acyclic][k: Degree][x: cycleCarrier C k]:
+  \exists (y: cycleCarrier B k \where s.projection.apply k y = x) := \block {
+    \takefrom y: \Cast[B.family.Carrier k] ({ y: B.family.Carrier k \where s.projection.apply k y = x }) \by s.onto k x \then
+    \let projects: s.projection.apply k y = x := \bysub(B.family.Carrier k, { y: B.family.Carrier k \where s.projection.apply k y = x }, y) \then
+    \let killed: s.projection.apply (previous k) (B.differential.apply k y) = (C.family.space (previous k)).zero :=
+      eq_reason_in!{{C.family.Carrier (previous k)} _
+        "=" _ "by" { sym!{{C.family.Carrier (previous k)}} _ _ (s.projection.commutes k y) }
+        "=" _ "by" { congr!{{C.family.Carrier k} {C.family.Carrier (previous k)}} (C.differential.apply k) _ _ projects }
+        "=" _ "by" { \bysub(C.family.Carrier k, @AMaps.closedAt C k, x) }
+      } \then
+    \takefrom a: \Cast[A.family.Carrier (previous k)] ({ a: A.family.Carrier (previous k) \where s.inclusion.apply (previous k) a = B.differential.apply k y }) \by
+      s.kernelImage (previous k) (B.differential.apply k y) killed \then
+    \let agrees: s.inclusion.apply (previous k) a = B.differential.apply k y :=
+      \bysub(A.family.Carrier (previous k), { a: A.family.Carrier (previous k) \where s.inclusion.apply (previous k) a = B.differential.apply k y }, a) \then
+    \let dy: cycleCarrier B (previous k) :=
+      \into[B.family.Carrier (previous k)](B.differential.apply k y, @AMaps.closedAt B (previous k)) \by { B.laws.squareZero k y } \then
+    \takefrom u: \Cast[A.family.Carrier (next (previous k))] ({ u: A.family.Carrier (next (previous k)) \where priorValue A (previous k) u = a }) \by
+      exactCycle acyclic (previous k) (closedPreimage s (previous k) a dy agrees) \then
+    \let v: A.family.Carrier k := @Transport.cast A.family.Carrier (next (previous k)) k (nextPrevious k) u \then
+    \let dv: A.differential.apply k v = a := trans!{{A.family.Carrier (previous k)}} _ _ _ (@APrior.previousInverse k u)
+      (\bysub(A.family.Carrier (next (previous k)), { u: A.family.Carrier (next (previous k)) \where priorValue A (previous k) u = a }, u)) \then
+    \let value: B.family.Carrier k := difference (B.family.Carrier k) (B.family.space k) y (s.inclusion.apply k v) \then
+    \let closed: B.differential.apply k value = (B.family.space (previous k)).zero :=
+      eq_reason_in!{{B.family.Carrier (previous k)} _
+        "=" _ "by" { @Modules.linearPreservesDifference (B.family.Carrier k) (B.family.Carrier (previous k))
+          (B.family.space k) (B.family.space (previous k)) (linearDifferential B k) y (s.inclusion.apply k v) }
+        "=" _ "by" { congr!{{B.family.Carrier (previous k)} {B.family.Carrier (previous k)}}
+          (difference (B.family.Carrier (previous k)) (B.family.space (previous k)) (B.differential.apply k y)) _ _
+          (trans!{{B.family.Carrier (previous k)}} _ _ _ (s.inclusion.commutes k v)
+            (trans!{{B.family.Carrier (previous k)}} _ _ _
+              (congr!{{A.family.Carrier (previous k)} {B.family.Carrier (previous k)}} (s.inclusion.apply (previous k)) _ _ dv) agrees)) }
+        "=" _ "by" { (B.family.space (previous k)).additive.group.rightInverse (B.differential.apply k y) }
+      } \then
+    \return @Logic.existsIntro[cycleCarrier B k, { b: cycleCarrier B k \where s.projection.apply k b = x }]
+      (\into[B.family.Carrier k](value, @AMaps.closedAt B k) \by { closed })
+      (eq_reason_in!{{C.family.Carrier k} _
+        "=" _ "by" { @Modules.linearPreservesDifference (B.family.Carrier k) (C.family.Carrier k)
+          (B.family.space k) (C.family.space k) (@Projection.linearAt k s.projection) y (s.inclusion.apply k v) }
+        "=" _ "by" { congr!{{C.family.Carrier k} {C.family.Carrier k} {C.family.Carrier k}}
+          (difference (C.family.Carrier k) (C.family.space k)) _ _ _ _ projects (s.zero k v) }
+        "=" _ "by" { differenceZero (C.family.Carrier k) (C.family.space k) x }
+      })
+  };
+
+\definition closedDifference[E: Complex][k: Degree][x, y: cycleCarrier E k]: cycleCarrier E k :=
+  \into[E.family.Carrier k](difference (E.family.Carrier k) (E.family.space k) x y, @AMaps.closedAt E k) \by {
+    eq_reason_in!{{E.family.Carrier (previous k)} _
+      "=" _ "by" { @Modules.linearPreservesDifference (E.family.Carrier k) (E.family.Carrier (previous k))
+        (E.family.space k) (E.family.space (previous k)) (linearDifferential E k) x y }
+      "=" _ "by" { congr!{{E.family.Carrier (previous k)} {E.family.Carrier (previous k)} {E.family.Carrier (previous k)}}
+        (difference (E.family.Carrier (previous k)) (E.family.space (previous k))) _ _ _ _
+          (\bysub(E.family.Carrier k, @AMaps.closedAt E k, x)) (\bysub(E.family.Carrier k, @AMaps.closedAt E k, y)) }
+      "=" _ "by" { (E.family.space (previous k)).additive.group.rightInverse ((E.family.space (previous k)).zero) }
+    }
+  };
+
+\definition reflectsBoundary[s: Sequence][acyclic: Acyclic][k: Degree][x, y: cycleCarrier B k]
+  [related: homologyEquivalent C k (@Projection.cycleMapAt k s.projection x) (@Projection.cycleMapAt k s.projection y)]:
+  homologyEquivalent B k x y := \block {
+    \let c: C.family.Carrier k := difference (C.family.Carrier k) (C.family.space k) (s.projection.apply k x) (s.projection.apply k y) \then
+    \takefrom w: \Cast[C.family.Carrier (next k)] ({ w: C.family.Carrier (next k) \where priorValue C k w = c }) \by related \then
+    \takefrom z: \Cast[B.family.Carrier (next k)] ({ z: B.family.Carrier (next k) \where s.projection.apply (next k) z = w }) \by s.onto (next k) w \then
+    \let projected: s.projection.apply k (priorValue B k z) = c :=
+      eq_reason_in!{{C.family.Carrier k} _
+        "=" _ "by" { sym!{{C.family.Carrier k}} _ _ (@Projection.priorCommutes k s.projection z) }
+        "=" _ "by" { congr!{{C.family.Carrier (next k)} {C.family.Carrier k}} (priorValue C k) _ _
+          (\bysub(B.family.Carrier (next k), { z: B.family.Carrier (next k) \where s.projection.apply (next k) z = w }, z)) }
+        "=" _ "by" { \bysub(C.family.Carrier (next k), { w: C.family.Carrier (next k) \where priorValue C k w = c }, w) }
+      } \then
+    \let boundary: cycleCarrier B k :=
+      \into[B.family.Carrier k](priorValue B k z, @AMaps.closedAt B k) \by { @BPrior.squareZero k z } \then
+    \let residual: cycleCarrier B k := closedDifference B k (closedDifference B k x y) boundary \then
+    \let killed: s.projection.apply k residual = (C.family.space k).zero :=
+      eq_reason_in!{{C.family.Carrier k} _
+        "=" _ "by" { @Modules.linearPreservesDifference (B.family.Carrier k) (C.family.Carrier k) (B.family.space k) (C.family.space k)
+          (@Projection.linearAt k s.projection) (closedDifference B k x y) boundary }
+        "=" _ "by" { congr!{{C.family.Carrier k} {C.family.Carrier k} {C.family.Carrier k}}
+          (difference (C.family.Carrier k) (C.family.space k)) _ _ _ _
+          (@Modules.linearPreservesDifference (B.family.Carrier k) (C.family.Carrier k) (B.family.space k) (C.family.space k)
+            (@Projection.linearAt k s.projection) x y) projected }
+        "=" _ "by" { (C.family.space k).additive.group.rightInverse c }
+      } \then
+    \takefrom a: \Cast[A.family.Carrier k] ({ a: A.family.Carrier k \where s.inclusion.apply k a = residual }) \by s.kernelImage k residual killed \then
+    \let agrees: s.inclusion.apply k a = residual := \bysub(A.family.Carrier k, { a: A.family.Carrier k \where s.inclusion.apply k a = residual }, a) \then
+    \takefrom u: \Cast[A.family.Carrier (next k)] ({ u: A.family.Carrier (next k) \where priorValue A k u = a }) \by
+      exactCycle acyclic k (closedPreimage s k a residual agrees) \then
+    \return @Logic.existsIntro[B.family.Carrier (next k), { v: B.family.Carrier (next k) \where priorValue B k v = difference (B.family.Carrier k) (B.family.space k) x y }]
+      ((B.family.space (next k)).add (s.inclusion.apply (next k) u) z)
+      (eq_reason_in!{{B.family.Carrier k} _
+        "=" _ "by" { @BPrior.addition k (s.inclusion.apply (next k) u) z }
+        "=" _ "by" { congr!{{B.family.Carrier k} {B.family.Carrier k}} (\fun (v: B.family.Carrier k) => (B.family.space k).add v boundary) _ _
+          (trans!{{B.family.Carrier k}} _ _ _ (@Inclusion.priorCommutes k s.inclusion u)
+            (trans!{{B.family.Carrier k}} _ _ _
+              (congr!{{A.family.Carrier k} {B.family.Carrier k}} (s.inclusion.apply k) _ _
+                (\bysub(A.family.Carrier (next k), { u: A.family.Carrier (next k) \where priorValue A k u = a }, u))) agrees)) }
+        "=" _ "by" { addDifference (B.family.Carrier k) (B.family.space k) (closedDifference B k x y) boundary }
+      })
+  };
+
+\definition injective[s: Sequence][acyclic: Acyclic][k: Degree]:
+  \forall (x, y: homology B k) -> @Projection.inducedAt k s.projection x = @Projection.inducedAt k s.projection y -> x = y :=
+  @Quotients.induction2 (cycleCarrier B k) (homologyEquivalent B k)
+    (\fun (x, y: homology B k) => @Projection.inducedAt k s.projection x = @Projection.inducedAt k s.projection y -> x = y)
+    (\fun (x, y: cycleCarrier B k)(equal: @Projection.inducedAt k s.projection (classOf B k x) = @Projection.inducedAt k s.projection (classOf B k y)) =>
+      @QuotientTerms.classRelated (cycleCarrier B k) (homologyEquivalent B k) (@Projection.sourceEquivalence k) x y
+        (reflectsBoundary s acyclic k x y
+          (@Quotients.equivalentOfClassEq (cycleCarrier C k) (homologyEquivalent C k) (@Projection.targetEquivalence k)
+            (@Projection.cycleMapAt k s.projection x) (@Projection.cycleMapAt k s.projection y)
+            (eq_reason_in!{{homology C k} _
+              "=" _ "by" { sym!{{homology C k}} _ _ (@Projection.onIndexedClass k s.projection x) }
+              "=" _ "by" { equal }
+              "=" _ "by" { @Projection.onIndexedClass k s.projection y }
+            }))));
+
+\definition cycle[E: Complex][k: Degree][x: E.family.Carrier k]
+  [closed: E.differential.apply k x = (E.family.space (previous k)).zero]: cycleCarrier E k :=
+  \into[E.family.Carrier k](x, @AMaps.closedAt E k) \by { closed };
+\definition forget[E: Complex][k: Degree][x: cycleCarrier E k]: E.family.Carrier k := x;
+\definition cycleExt[E: Complex][k: Degree][x, y: cycleCarrier E k][same: forget E k x = forget E k y]: x = y :=
+  (\idelim forget E k x = forget E k y \with value: E.family.Carrier k =>
+    \forall (closed: E.differential.apply k value = (E.family.space (previous k)).zero) -> x = cycle E k value closed \by {
+      base: \fun (closed: _) => \refl(x), equality: same
+    }) (\bysub(E.family.Carrier k, @AMaps.closedAt E k, y));
+
+\definition onto[s: Sequence][acyclic: Acyclic][k: Degree]:
+  \forall (q: homology C k) -> \exists (v: homology B k \where @Projection.inducedAt k s.projection v = q) :=
+  @Quotients.induction (cycleCarrier C k) (homologyEquivalent C k)
+    (\fun (q: homology C k) => \exists (v: homology B k \where @Projection.inducedAt k s.projection v = q))
+    (\fun (x: cycleCarrier C k) => \block {
+      \takefrom y: \Cast[cycleCarrier B k] ({ y: cycleCarrier B k \where s.projection.apply k y = x }) \by liftCycle s acyclic k x \then
+      \return @Logic.existsIntro[homology B k, { v: homology B k \where @Projection.inducedAt k s.projection v = classOf C k x }] (classOf B k y)
+        (trans!{{homology C k}} _ _ _ (@Projection.onIndexedClass k s.projection y)
+          (congr!{{cycleCarrier C k} {homology C k}} (classOf C k) _ _
+            (cycleExt C k (@Projection.cycleMapAt k s.projection y) x
+              (\bysub(cycleCarrier B k, { y: cycleCarrier B k \where s.projection.apply k y = x }, y)))))
+    });
+
+\definition bijective[s: Sequence][acyclic: Acyclic][k: Degree]: @Projection.Bijective[k, s.projection] :=
+  @Projection.Bijective[k, s.projection] { injective := injective s acyclic k, onto := onto s acyclic k };
+\definition quasiProjection[s: Sequence][acyclic: Acyclic]: \forall (k: Degree) -> @Projection.Bijective[k, s.projection] :=
+  \fun (k: Degree) => bijective s acyclic k;
