@@ -5,6 +5,76 @@
   std.Logic[].Equality[] \as Equality,
   std.Alg[].Ring[] \as ImportedRing,
 };
-\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason };
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason, @Equality.eq_reason_in };
 \module On(G: \Set, group: @Alg.Group[G]);
+\definition unitGroupOne[A: \Set][ring: @ImportedRing.Ring[A]]: A := ring.one;
+\definition unitGroupMul[A: \Set][ring: @ImportedRing.Ring[A]]: A -> A -> A := ring.mul;
+\definition unitGroupAssoc[A: \Set][ring: @ImportedRing.Ring[A]]: \forall (x, y, z: A) -> (unitGroupMul A ring) ((unitGroupMul A ring) x y) z = (unitGroupMul A ring) x ((unitGroupMul A ring) y z) := ring.semiring.multiplicative.associative;
+\definition unitGroupOneLeft[A: \Set][ring: @ImportedRing.Ring[A]]: \forall (x: A) -> (unitGroupMul A ring) (unitGroupOne A ring) x = x := ring.semiring.multiplicative.leftIdentity;
+\definition unitGroupOneRight[A: \Set][ring: @ImportedRing.Ring[A]]: \forall (x: A) -> (unitGroupMul A ring) x (unitGroupOne A ring) = x := ring.semiring.multiplicative.rightIdentity;
+\structure UnitData[A: \Set, ring: @ImportedRing.Ring[A]]: \Set := {
+  value: A,
+  inverse: A,
+};
+\structure UnitLaws[A: \Set, ring: @ImportedRing.Ring[A], data: UnitData[A, ring]]: \Prop := {
+  left: (unitGroupMul A ring) data.inverse data.value = (unitGroupOne A ring),
+  right: (unitGroupMul A ring) data.value data.inverse = (unitGroupOne A ring),
+};
+\definition unitCarrier[A: \Set][ring: @ImportedRing.Ring[A]]: \Set := \Cast[UnitData[A, ring]] ({ data: UnitData[A, ring] \where UnitLaws[A, ring, data] });
+\definition UnitDataEta[A: \Set][ring: @ImportedRing.Ring[A]]: \forall (data: UnitData[A, ring]) -> UnitData[A, ring]::# data.value data.inverse = data :=
+  \induction (data: UnitData[A, ring]) \return UnitData[A, ring]::# data.value data.inverse = data \with {
+    | # : \fun (a, b: A) => \refl(UnitData[A, ring]::# a b)
+  };
+\definition unitGroupInverseEqual[A: \Set][ring: @ImportedRing.Ring[A]]: \forall (x, y: (unitCarrier A ring)) -> x.value = y.value -> x.inverse = y.inverse :=
+  \fun (x, y: (unitCarrier A ring))(same: _) => eq_reason!{
+    x.inverse "=" {(unitGroupMul A ring) x.inverse (unitGroupOne A ring)} "by" {sym!{A} _ _ ((unitGroupOneRight A ring) x.inverse)}
+    "=" {(unitGroupMul A ring) x.inverse ((unitGroupMul A ring) y.value y.inverse)} "by" {congr!{A A} ((unitGroupMul A ring) x.inverse) _ _ (sym!{A} _ _ y.right)}
+    "=" {(unitGroupMul A ring) x.inverse ((unitGroupMul A ring) x.value y.inverse)} "by" {congr!{A A} (\fun (a: A) => (unitGroupMul A ring) x.inverse ((unitGroupMul A ring) a y.inverse)) _ _ (sym!{A} _ _ same)}
+    "=" {(unitGroupMul A ring) ((unitGroupMul A ring) x.inverse x.value) y.inverse} "by" {sym!{A} _ _ ((unitGroupAssoc A ring) x.inverse x.value y.inverse)}
+    "=" {(unitGroupMul A ring) (unitGroupOne A ring) y.inverse} "by" {congr!{A A} (\fun (a: A) => (unitGroupMul A ring) a y.inverse) _ _ x.left}
+    "=" y.inverse "by" {(unitGroupOneLeft A ring) y.inverse}
+  };
+\definition unitGroupExt[A: \Set][ring: @ImportedRing.Ring[A]]: \forall (x, y: (unitCarrier A ring)) -> x.value = y.value -> x = y :=
+  \fun (x, y: (unitCarrier A ring))(same: _) => eq_reason!{
+    x "=" {UnitData[A, ring]::# x.value x.inverse} "by" {sym!{UnitData[A, ring]} _ _ ((UnitDataEta A ring) x)}
+    "=" {UnitData[A, ring]::# y.value y.inverse} "by" {congr!{A A UnitData[A, ring]} UnitData[A, ring]::# _ _ _ _ same ((unitGroupInverseEqual A ring) x y same)}
+    "=" y "by" {(UnitDataEta A ring) y}
+  };
+\definition unitIdentity[A: \Set][ring: @ImportedRing.Ring[A]]: unitCarrier A ring := unitCarrier[A, ring] {
+  value := (unitGroupOne A ring), inverse := (unitGroupOne A ring), left := (unitGroupOneLeft A ring) (unitGroupOne A ring), right := (unitGroupOneLeft A ring) (unitGroupOne A ring),
+};
+\definition unitGroupProduct[A: \Set][ring: @ImportedRing.Ring[A]][x, y: (unitCarrier A ring)]: unitCarrier A ring := unitCarrier[A, ring] {
+  value := (unitGroupMul A ring) x.value y.value,
+  inverse := (unitGroupMul A ring) y.inverse x.inverse,
+  left := eq_reason!{
+    {(unitGroupMul A ring) ((unitGroupMul A ring) y.inverse x.inverse) ((unitGroupMul A ring) x.value y.value)}
+    "=" {(unitGroupMul A ring) y.inverse ((unitGroupMul A ring) x.inverse ((unitGroupMul A ring) x.value y.value))} "by" {(unitGroupAssoc A ring) y.inverse x.inverse _}
+    "=" {(unitGroupMul A ring) y.inverse ((unitGroupMul A ring) ((unitGroupMul A ring) x.inverse x.value) y.value)} "by" {congr!{A A} ((unitGroupMul A ring) y.inverse) _ _ (sym!{A} _ _ ((unitGroupAssoc A ring) x.inverse x.value y.value))}
+    "=" {(unitGroupMul A ring) y.inverse ((unitGroupMul A ring) (unitGroupOne A ring) y.value)} "by" {congr!{A A} (\fun (a: A) => (unitGroupMul A ring) y.inverse ((unitGroupMul A ring) a y.value)) _ _ x.left}
+    "=" {(unitGroupMul A ring) y.inverse y.value} "by" {congr!{A A} ((unitGroupMul A ring) y.inverse) _ _ ((unitGroupOneLeft A ring) y.value)}
+    "=" {(unitGroupOne A ring)} "by" {y.left}
+  },
+  right := eq_reason!{
+    {(unitGroupMul A ring) ((unitGroupMul A ring) x.value y.value) ((unitGroupMul A ring) y.inverse x.inverse)}
+    "=" {(unitGroupMul A ring) x.value ((unitGroupMul A ring) y.value ((unitGroupMul A ring) y.inverse x.inverse))} "by" {(unitGroupAssoc A ring) x.value y.value _}
+    "=" {(unitGroupMul A ring) x.value ((unitGroupMul A ring) ((unitGroupMul A ring) y.value y.inverse) x.inverse)} "by" {congr!{A A} ((unitGroupMul A ring) x.value) _ _ (sym!{A} _ _ ((unitGroupAssoc A ring) y.value y.inverse x.inverse))}
+    "=" {(unitGroupMul A ring) x.value ((unitGroupMul A ring) (unitGroupOne A ring) x.inverse)} "by" {congr!{A A} (\fun (a: A) => (unitGroupMul A ring) x.value ((unitGroupMul A ring) a x.inverse)) _ _ y.right}
+    "=" {(unitGroupMul A ring) x.value x.inverse} "by" {congr!{A A} ((unitGroupMul A ring) x.value) _ _ ((unitGroupOneLeft A ring) x.inverse)}
+    "=" {(unitGroupOne A ring)} "by" {x.right}
+  },
+};
+\definition unitGroupInverse[A: \Set][ring: @ImportedRing.Ring[A]][x: (unitCarrier A ring)]: unitCarrier A ring := unitCarrier[A, ring] {
+  value := x.inverse, inverse := x.value, left := x.right, right := x.left,
+};
+\definition unitGroupGroup[A: \Set][ring: @ImportedRing.Ring[A]]: @Alg.Group[(unitCarrier A ring)] := @Alg.Group[(unitCarrier A ring)] {
+  unit := (unitIdentity A ring), op := (unitGroupProduct A ring), inv := (unitGroupInverse A ring),
+  monoid := @Monoid.MonoidLaws[(unitCarrier A ring), @Monoid.MonoidData[(unitCarrier A ring)]::# (unitIdentity A ring) (unitGroupProduct A ring)] {
+    leftIdentity := \fun (x: (unitCarrier A ring)) => (unitGroupExt A ring) ((unitGroupProduct A ring) (unitIdentity A ring) x) x ((unitGroupOneLeft A ring) x.value),
+    rightIdentity := \fun (x: (unitCarrier A ring)) => (unitGroupExt A ring) ((unitGroupProduct A ring) x (unitIdentity A ring)) x ((unitGroupOneRight A ring) x.value),
+    associative := \fun (x, y, z: (unitCarrier A ring)) => (unitGroupExt A ring) ((unitGroupProduct A ring) ((unitGroupProduct A ring) x y) z) ((unitGroupProduct A ring) x ((unitGroupProduct A ring) y z)) ((unitGroupAssoc A ring) x.value y.value z.value),
+  },
+  leftInverse := \fun (x: (unitCarrier A ring)) => (unitGroupExt A ring) ((unitGroupProduct A ring) ((unitGroupInverse A ring) x) x) (unitIdentity A ring) x.left,
+  rightInverse := \fun (x: (unitCarrier A ring)) => (unitGroupExt A ring) ((unitGroupProduct A ring) x ((unitGroupInverse A ring) x)) (unitIdentity A ring) x.right,
+};
+
 \module Units(A: \Set, ring: @ImportedRing.Ring[A]);
