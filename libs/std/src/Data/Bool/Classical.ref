@@ -1,0 +1,167 @@
+/*
+ * Classical principles used by the real-number developments.
+ *
+ * Excluded middle below is Diaconescu's construction from indefinite choice
+ * and subset extensionality. Bool supplies the finite decidable carrier.
+ */
+
+/* The two subsets used by Diaconescu's argument are supplied explicitly here:
+ * a Set cannot be returned by a top-level function of a proposition. */
+\import {
+  @Logic[].Equality[] \as Equality,
+  @Logic[].Proposition[] \as Logic,
+  @Prop[] \as BoolLaws,
+};
+\use { @Equality.eq_reason_in, @Equality.sym, @Equality.trans, @Logic.either };
+\definition Candidates[Left, Right: \Pow Bool^]: \Pow (\Pow Bool^) :=
+  { T : \Pow Bool^ \where @Logic.Or[T = Left, T = Right] };
+
+\definition Candidate[Left, Right: \Pow Bool^]: \Set :=
+  \Cast[\Pow Bool^] (Candidates Left Right);
+
+\definition leftCandidate[Left, Right: \Pow Bool^]: Candidate Left Right :=
+  \into[\Pow Bool^](Left, Candidates Left Right) \by { @Logic.Or[Left = Left, Left = Right]::left (\refl(Left)) };
+
+\definition rightCandidate[Left, Right: \Pow Bool^]: Candidate Left Right :=
+  \into[\Pow Bool^](Right, Candidates Left Right) \by { @Logic.Or[Right = Left, Right = Right]::right (\refl(Right)) };
+
+\definition candidateInhabited[Left, Right: \Pow Bool^]:
+  \exists \Cast[Bool^] Left ->
+  \exists \Cast[Bool^] Right -> \forall (S: Candidate Left Right) ->
+  \exists \Cast[Bool^] S :=
+    \fun (leftExists: \exists \Cast[Bool^] Left) (rightExists: \exists \Cast[Bool^] Right)
+      (S: Candidate Left Right) =>
+    either!{{(\bysub(\Pow Bool^, Candidates Left Right, S))} {\exists \Cast[Bool^] S}
+        {\fun (e: S = Left) =>
+          \idelim Left = S
+            \with T: \Pow Bool^ => \exists \Cast[Bool^] T
+            \by { base: leftExists, equality:
+              sym!{\Pow Bool^} S Left e }}
+        {\fun (e: S = Right) =>
+          \idelim Right = S
+            \with T: \Pow Bool^ => \exists \Cast[Bool^] T
+            \by { base: rightExists, equality:
+              sym!{\Pow Bool^} S Right e }}
+    };
+
+\definition Selection[Left, Right: \Pow Bool^]: \Set :=
+  \forall (S: Candidate Left Right) ->
+    \Cast[Bool^] S;
+
+\definition selectionExists[Left, Right: \Pow Bool^]:
+  \exists \Cast[Bool^] Left ->
+  \exists \Cast[Bool^] Right ->
+  \exists Selection Left Right :=
+  \fun (leftExists: \exists \Cast[Bool^] Left) (rightExists: \exists \Cast[Bool^] Right) =>
+    \axiom:classicalIndefiniteChoice(
+      Candidate Left Right,
+      (\fun (S: Candidate Left Right) =>
+        \Cast[Bool^] S),
+      candidateInhabited Left Right leftExists rightExists);
+
+\definition leftSelected[Left, Right: \Pow Bool^] [select: Selection Left Right]:
+  \Cast[Bool^] Left :=
+  select (leftCandidate Left Right);
+
+\definition rightSelected[Left, Right: \Pow Bool^] [select: Selection Left Right]:
+  \Cast[Bool^] Right :=
+  select (rightCandidate Left Right);
+
+\definition choose[Left, Right: \Pow Bool^] [select: Selection Left Right] [S: Candidate Left Right]:
+  Bool^ :=
+  select S;
+
+\definition chooseLeft[Left, Right: \Pow Bool^] [select: Selection Left Right]: Bool^ :=
+  choose Left Right select (leftCandidate Left Right);
+
+\definition chooseRight[Left, Right: \Pow Bool^] [select: Selection Left Right]: Bool^ :=
+  choose Left Right select (rightCandidate Left Right);
+
+\definition equalChoicesGiveP[P: \Prop] [u, v: Bool^]:
+  @Logic.Or[u = Bool^::false, P] ->
+  @Logic.Or[v = Bool^::true, P] ->
+  u = v ->
+  P :=
+  \fun (uMember: @Logic.Or[u = Bool^::false, P]) (vMember: @Logic.Or[v = Bool^::true, P])
+    (uv: u = v) =>
+    either!{uMember P
+      {\fun (uf: u = Bool^::false) =>
+      either!{vMember P
+        {\fun (vt: v = Bool^::true) =>
+          @BoolLaws.absurd P
+            (eq_reason_in!{Bool^ { Bool^::false }
+              "=" u "by" { sym!{Bool^} u Bool^::false uf }
+              "=" v "by" uv
+              "=" { Bool^::true } "by" vt
+            })}
+        {\fun (p: P) => p}
+      }}
+      {\fun (p: P) => p}
+    };
+
+\definition selectedEqual[Left, Right: \Pow Bool^] [select: Selection Left Right]:
+  Left = Right ->
+  chooseLeft Left Right select = chooseRight Left Right select :=
+  \fun (e: Left = Right) =>
+    \idelim leftCandidate Left Right = rightCandidate Left Right
+      \with S: Candidate Left Right =>
+        chooseLeft Left Right select =
+          choose Left Right select S
+      \by { base: \refl(chooseLeft Left Right select), equality: e };
+
+\definition excludedMiddleFromSelection[P: \Prop] [Left, Right: \Pow Bool^]
+  [select: Selection Left Right]:
+  @Logic.Or[chooseLeft Left Right select = Bool^::false, P] ->
+  @Logic.Or[chooseRight Left Right select = Bool^::true, P] ->
+  (P -> Left = Right) ->
+  @Logic.Or[P, @Logic.Not P] :=
+  \fun (leftMember: @Logic.Or[chooseLeft Left Right select = Bool^::false, P])
+    (rightMember: @Logic.Or[chooseRight Left Right select = Bool^::true, P])
+    (collapse: P -> Left = Right) =>
+    either!{{(@BoolLaws.eqDecidable
+      (chooseLeft Left Right select) (chooseRight Left Right select))} {@Logic.Or[P, @Logic.Not P]}
+      {\fun (equal:
+        chooseLeft Left Right select = chooseRight Left Right select) =>
+      @Logic.Or[P, @Logic.Not P]::left
+        (equalChoicesGiveP P
+          (chooseLeft Left Right select) (chooseRight Left Right select)
+          leftMember rightMember equal)}
+      {\fun (unequal: @Logic.Not (
+        chooseLeft Left Right select = chooseRight Left Right select)) =>
+      @Logic.Or[P, @Logic.Not P]::right
+        (\fun (p: P) => unequal (selectedEqual Left Right select (collapse p)))}
+    };
+
+\definition excludedMiddle:
+  \forall (P: \Prop) ->
+    @Logic.Or[P, @Logic.Not P] :=
+  \block {
+    \fun (P: \Prop) \then
+    \let Left: \Pow Bool^ :=
+      { b : Bool^ \where @Logic.Or[b = Bool^::false, P] } \then
+    \let Right: \Pow Bool^ :=
+      { b : Bool^ \where @Logic.Or[b = Bool^::true, P] } \then
+    \let leftExists: \exists \Cast[Bool^] Left :=
+      @Logic.existsIntro[Bool^, Left] (Bool^::false)
+      (@Logic.Or[Bool^::false = Bool^::false, P]::left
+            (\refl(Bool^::false))) \then
+    \let rightExists: \exists \Cast[Bool^] Right :=
+      @Logic.existsIntro[Bool^, Right] (Bool^::true)
+      (@Logic.Or[Bool^::true = Bool^::true, P]::left
+            (\refl(Bool^::true))) \then
+    \takefrom select: Selection Left Right
+      \by selectionExists Left Right leftExists rightExists \then
+    \return excludedMiddleFromSelection P Left Right select
+      (\bysub(Bool^, Left, leftSelected Left Right select))
+      (\bysub(Bool^, Right, rightSelected Left Right select))
+      (\fun (p: P) =>
+        \axiom:setext(Left, Right,
+          (\fun (b: Bool^) =>
+            \fun (_: @Logic.Or[b = Bool^::false, P]) =>
+              @Logic.Or[b = Bool^::true, P]::right p),
+          (\fun (b: Bool^) =>
+            \fun (_: @Logic.Or[b = Bool^::true, P]) =>
+              @Logic.Or[b = Bool^::false, P]::right p)))
+  };
+
+\module Cases(A: \Set, P: \Prop);
