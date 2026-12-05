@@ -1,39 +1,49 @@
-\import \parent.\parent.Matrix[m := n, n := m] \as Backward;
-\import \parent.Composition[k := m] \as ForwardComposition;
-\import Backward.Composition[k := n] \as BackwardComposition;
-\import \parent.End[] \as Identity;
-\structure Data: \Set := { inverse: Backward.Matrix };
-\structure Laws[a: Matrix, data: Data]: \Prop := {
-  leftInverse: BackwardComposition.product data.inverse a = Identity.identity,
-  rightInverse: ForwardComposition.product a data.inverse = Identity.targetIdentity,
+\import {
+  @MatrixInverseBasis[m := m, n := n] \as Certificates,
+  @MatrixInverseBasis[m := n, n := m] \as ReversedCertificates,
+  @MatrixTranspose[m := m, n := n] \as ForwardTranspose,
+  @MatrixTranspose[m := n, n := m] \as BackwardTranspose,
+  @MatrixTranspose[m := m, n := m] \as CodomainTranspose,
+  @MatrixTranspose[m := n, n := n] \as DomainTranspose,
+  @MatrixUnit[n := m] \as CodomainUnit,
+  @MatrixUnit[n := n] \as DomainUnit,
+  @MatrixProduct[m := m, n := n, k := m] \as ForwardComposition,
+  @MatrixProduct[m := n, n := m, k := n] \as BackwardComposition,
+  @MatrixTransposeProduct[m := m, n := n, k := m] \as ForwardProduct,
+  @MatrixTransposeProduct[m := n, n := m, k := n] \as BackwardProduct,
+  @MatrixBasis[m := n, n := n] \as DomainSquare,
+  @MatrixBasis[m := m, n := m] \as CodomainSquare,
+  @Modules.Isomorphism[V := @Domain.Carrier, W := @Codomain.Carrier, source := @Domain.space, target := @Codomain.space] \as Iso,
 };
-\definition Inverse[a: Matrix]: \Set := \Cast[Data] ({ data: Data \where Laws[a, data] });
-\import Modules.Isomorphism[V := Domain.Carrier, W := Codomain.Carrier, source := Domain.space, target := Codomain.space] \as Iso;
-\import Modules.Hom[V := Domain.Carrier, W := Domain.Carrier, source := Domain.space, target := Domain.space] \as DomainMaps;
-\import Modules.Hom[V := Codomain.Carrier, W := Codomain.Carrier, source := Codomain.space, target := Codomain.space] \as CodomainMaps;
-\import \parent.\parent.Matrix[m := n, n := n] \as DomainSquare;
-\import \parent.\parent.Matrix[m := m, n := m] \as CodomainSquare;
+\use { @Equality.eq_reason_in };
+\definition Data: \Set := @Certificates.Data;
+\definition Laws[a: Matrix, data: Data]: \Prop := @Certificates.Laws[a, data];
+\definition Inverse[a: Matrix]: \Set := @Certificates.Inverse a;
 \module On(a: Matrix, inverse: Inverse a);
-\definition isomorphism[a: Matrix][inverse: Inverse a]: Iso.Isomorphism := On[a := a, inverse := inverse].isomorphism;
-\definition existence: \forall (a: Matrix) -> (\exists Inverse a) -> \exists Iso.Isomorphism := \block {
+\definition isomorphism[a: Matrix][inverse: Inverse a]: @Iso.Isomorphism := @Certificates.isomorphism a inverse;
+\definition existence: \forall (a: Matrix) -> (\exists Inverse a) -> \exists @Iso.Isomorphism := \block {
   \fun (a: Matrix)(exists: \exists Inverse a) \then
   \takefrom inverse: Inverse a \by exists \then
-  \return \exact(isomorphism a inverse, Iso.Isomorphism)
+  \return \exact(isomorphism a inverse, @Iso.Isomorphism)
 };
-\module FromIsomorphism(e: Iso.Isomorphism);
-\definition fromIsomorphism[e: Iso.Isomorphism]: Inverse (entries e.forward) := FromIsomorphism[e := e].inverse;
-
-\definition transport[a, b: Matrix][equal: a = b][certificate: Inverse a]: Inverse b :=
-  \into[Data](certificate, { data: Data \where Laws[b, data] }) \by { Laws[b, certificate] {
-    leftInverse := trans!{DomainSquare.Matrix} _ _ _
-      (congr!{Matrix DomainSquare.Matrix} (BackwardComposition.product certificate.inverse) b a (sym!{Matrix} a b equal))
-      (\bysub(Data, { data: Data \where Laws[a, data] }, certificate)).leftInverse,
-    rightInverse := trans!{CodomainSquare.Matrix} _ _ _
-      (congr!{Matrix CodomainSquare.Matrix} (\fun (c: Matrix) => ForwardComposition.product c certificate.inverse) b a (sym!{Matrix} a b equal))
-      (\bysub(Data, { data: Data \where Laws[a, data] }, certificate)).rightInverse,
-  } };
-\module Composition(k: N.Nat^);
-
+\module FromIsomorphism(e: @Iso.Isomorphism);
+\definition fromIsomorphism[e: @Iso.Isomorphism]: Inverse (entries e.forward) := @Certificates.fromIsomorphism e;
+\definition transport[a, b: Matrix][equal: a = b][certificate: Inverse a]: Inverse b := @Certificates.transport a b equal certificate;
+\module Composition(k: @N.Nat^);
+\definition transposeLawsOf[a: Matrix][certificate: Inverse a]: Laws[a, certificate] := \bysub(Data, { data: Data \where Laws[a, data] }, certificate);
+\definition transposeData[a: Matrix][certificate: Inverse a]: @ReversedCertificates.Data := @ReversedCertificates.Data { inverse := @BackwardTranspose.transpose certificate.inverse };
+\definition transposeLaws[a: Matrix][certificate: Inverse a]: @ReversedCertificates.Laws[@ForwardTranspose.transpose a, transposeData a certificate] := @ReversedCertificates.Laws[@ForwardTranspose.transpose a, transposeData a certificate] {
+  leftInverse := eq_reason_in!{@CodomainSquare.Matrix { @ForwardComposition.product (transposeData a certificate).inverse (@ForwardTranspose.transpose a) }
+    "=" { @CodomainTranspose.transpose (@ForwardComposition.product a certificate.inverse) } "by" { sym!{@CodomainSquare.Matrix} (@CodomainTranspose.transpose (@ForwardComposition.product a certificate.inverse)) (@ForwardComposition.product (transposeData a certificate).inverse (@ForwardTranspose.transpose a)) (@ForwardProduct.product a certificate.inverse) }
+    "=" { @CodomainTranspose.transpose @CodomainUnit.identity } "by" { congr!{@CodomainSquare.Matrix @CodomainSquare.Matrix} @CodomainTranspose.transpose (@ForwardComposition.product a certificate.inverse) @CodomainUnit.identity (transposeLawsOf a certificate).rightInverse }
+    "=" @CodomainUnit.identity "by" @CodomainUnit.transposeIdentity
+  },
+  rightInverse := eq_reason_in!{@DomainSquare.Matrix { @BackwardComposition.product (@ForwardTranspose.transpose a) (transposeData a certificate).inverse }
+    "=" { @DomainTranspose.transpose (@BackwardComposition.product certificate.inverse a) } "by" { sym!{@DomainSquare.Matrix} (@DomainTranspose.transpose (@BackwardComposition.product certificate.inverse a)) (@BackwardComposition.product (@ForwardTranspose.transpose a) (transposeData a certificate).inverse) (@BackwardProduct.product certificate.inverse a) }
+    "=" { @DomainTranspose.transpose @DomainUnit.identity } "by" { congr!{@DomainSquare.Matrix @DomainSquare.Matrix} @DomainTranspose.transpose (@BackwardComposition.product certificate.inverse a) @DomainUnit.identity (transposeLawsOf a certificate).leftInverse }
+    "=" @DomainUnit.identity "by" @DomainUnit.transposeIdentity
+  },
+};
+\definition transpose[a: Matrix][certificate: Inverse a]: @ReversedCertificates.Inverse (@ForwardTranspose.transpose a) :=
+  \into[@ReversedCertificates.Data](transposeData a certificate, { d: @ReversedCertificates.Data \where @ReversedCertificates.Laws[@ForwardTranspose.transpose a, d] }) \by { transposeLaws a certificate };
 \module Transpose(a: Matrix, certificate: Inverse a);
-\definition transpose[a: Matrix][certificate: Inverse a]: \parent.\parent.Matrix[m := n, n := m].Invertible[].Inverse (\parent.Transpose[].transpose a) :=
-  Transpose[a := a, certificate := certificate].inverse;
