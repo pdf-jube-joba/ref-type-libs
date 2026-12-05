@@ -1,33 +1,100 @@
-\import std.Data[].Nat[] \as N;
-\import std.Arithmetic[].Int[] \as I;
-\import std.Arithmetic[].IntAlgebra[].Calculation[] \as Arithmetic;
-\import I.Math[].Specification[].Prop[] \as Laws;
-\import std.Logic[].Equality[] \as Equality;
-\import std.Program[] \as Programs;
-\use Equality.trans;
-\use Equality.sym;
-\use Equality.congr;
-\use Equality.eq_reason;
-\definition sum: N.Nat^ -> (N.Nat^ -> I.Int^) -> I.Int^ :=
-  \induction (count: N.Nat^) \return (N.Nat^ -> I.Int^) -> I.Int^ \with {
-    | zero: \fun (f: N.Nat^ -> I.Int^) => Arithmetic.zero
-    | succ: \fun (count: N.Nat^)(previous: (N.Nat^ -> I.Int^) -> I.Int^)(f: N.Nat^ -> I.Int^) => Arithmetic.add (previous f) (f count)
-  };
-\definition shift: \forall (count: N.Nat^)(f: N.Nat^ -> I.Int^) -> sum (N.Nat^::succ count) f = Arithmetic.add (f N.Nat^::zero) (sum count (\fun (k: N.Nat^) => f (N.Nat^::succ k))) :=
-  \induction (count: N.Nat^) \return \forall (f: N.Nat^ -> I.Int^) -> sum (N.Nat^::succ count) f = Arithmetic.add (f N.Nat^::zero) (sum count (\fun (k: N.Nat^) => f (N.Nat^::succ k))) \with {
-    | zero: \fun (f: N.Nat^ -> I.Int^) => trans!{I.Int^} _ _ _ (Laws.addZeroLeft (f N.Nat^::zero)) (sym!{I.Int^} _ _ (Laws.addZeroRight (f N.Nat^::zero)))
-    | succ: \fun (count: N.Nat^)(previous: _)(f: N.Nat^ -> I.Int^) => trans!{I.Int^} _ _ _
-      (congr!{I.Int^ I.Int^} (\fun (a: I.Int^) => Arithmetic.add a (f (N.Nat^::succ count))) _ _ (previous f))
-      (Laws.addAssoc (f N.Nat^::zero) (sum count (\fun (k: N.Nat^) => f (N.Nat^::succ k))) (f (N.Nat^::succ count)))
-  };
-\inductive State: \VType := | running: \U(N.Nat -> I.Int) -> N.Nat -> I.Int -> State;
-\module LoopImplementation;
-\definition Loop: Programs.Machine := Programs.Machine {
-  State := State, Output := I.Int,
-  step := LoopImplementation[].step, terminates := LoopImplementation[].certificate,
+\import {
+  @Data[].Nat[] \as N,
+  @Int[] \as I,
+  @IntAlgebra[].Calculation[] \as Arithmetic,
+  @I.Math[].Specification[].Prop[] \as Laws,
+  @Logic[].Equality[] \as Equality,
+  @Program[] \as Programs,
 };
-\module Implementation;
-\definition Sum: Programs.Correspondence := Programs.Correspondence {
-  T := Implementation[].T, program := Implementation[].program,
-  specification := sum, coherence := Implementation[].coherence,
+\use { @Equality.trans, @Equality.sym, @Equality.congr, @Equality.eq_reason };
+\definition sum: @N.Nat^ -> (@N.Nat^ -> @I.Int^) -> @I.Int^ :=
+  \induction (count: @N.Nat^) \return (@N.Nat^ -> @I.Int^) -> @I.Int^ \with {
+    | zero: \fun (f: @N.Nat^ -> @I.Int^) => @Arithmetic.zero
+    | succ: \fun (count: @N.Nat^)(previous: (@N.Nat^ -> @I.Int^) -> @I.Int^)(f: @N.Nat^ -> @I.Int^) => @Arithmetic.add (previous f) (f count)
+  };
+\definition shift: \forall (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^) -> sum (@N.Nat^::succ count) f = @Arithmetic.add (f @N.Nat^::zero) (sum count (\fun (k: @N.Nat^) => f (@N.Nat^::succ k))) :=
+  \induction (count: @N.Nat^) \return \forall (f: @N.Nat^ -> @I.Int^) -> sum (@N.Nat^::succ count) f = @Arithmetic.add (f @N.Nat^::zero) (sum count (\fun (k: @N.Nat^) => f (@N.Nat^::succ k))) \with {
+    | zero: \fun (f: @N.Nat^ -> @I.Int^) => trans!{@I.Int^} _ _ _ (@Laws.addZeroLeft (f @N.Nat^::zero)) (sym!{@I.Int^} _ _ (@Laws.addZeroRight (f @N.Nat^::zero)))
+    | succ: \fun (count: @N.Nat^)(previous: _)(f: @N.Nat^ -> @I.Int^) => trans!{@I.Int^} _ _ _
+      (congr!{@I.Int^ @I.Int^} (\fun (a: @I.Int^) => @Arithmetic.add a (f (@N.Nat^::succ count))) _ _ (previous f))
+      (@Laws.addAssoc (f @N.Nat^::zero) (sum count (\fun (k: @N.Nat^) => f (@N.Nat^::succ k))) (f (@N.Nat^::succ count)))
+  };
+\inductive State: \VType := | running: \U(@N.Nat -> @I.Int) -> @N.Nat -> @I.Int -> State;
+\definition loopImplementationStep: \U(State ~> \F(\RunStep[State, @I.Int])) := \thunk (\cfun (s: State) => \match s \in State \with {
+  | running f count accumulator: \match count \in @N.Nat \with {
+      | zero: \return(\finish[State, @I.Int](accumulator))
+      | succ smaller: \program {
+          \bind term: @I.Int <- (\force f) smaller \then
+          \bind add: \U(@I.Int -> @I.Int) <- (\force @I.Add.program) accumulator \then
+          \bind updated: @I.Int <- (\force add) term \then
+          \return(\continue[State, @I.Int](State::running f smaller updated))
+        }
+    }
+});
+
+\definition loopImplementationAddition: \forall (a, b: @I.Int^) -> @I.Add.program^ a b = @Arithmetic.add a b :=
+  \fun (a, b: @I.Int^) => congr!{@I.Add.T^ @I.Int^} (\fun (f: @I.Add.T^) => f a b) @I.Add.program^ @I.Add.specification @I.Add.coherence;
+
+\definition loopImplementationTerminates: \forall (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) -> (@Programs.Terminates State^ @I.Int^ loopImplementationStep^) (State^::running f count accumulator) :=
+  \induction (count: @N.Nat^) \return \forall (f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) -> (@Programs.Terminates State^ @I.Int^ loopImplementationStep^) (State^::running f count accumulator) \with {
+    | zero: \fun (f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) => (@Programs.terminatesStep State^ @I.Int^ loopImplementationStep^) (State^::running f @N.Nat^::zero accumulator) @Programs.trivial
+    | succ: \fun (count: @N.Nat^)(previous: _)(f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) =>
+      (@Programs.terminatesStep State^ @I.Int^ loopImplementationStep^) (State^::running f (@N.Nat^::succ count) accumulator) (previous f (@I.Add.program^ accumulator (f count)))
+  };
+
+\definition loopImplementationCertificate: \forall (s: State^) -> @Programs.Terminates State^ @I.Int^ loopImplementationStep^ s :=
+  \induction (s: State^) \return (@Programs.Terminates State^ @I.Int^ loopImplementationStep^) s \with {
+    | running: \fun (f: @N.Nat^ -> @I.Int^)(count: @N.Nat^)(accumulator: @I.Int^) => loopImplementationTerminates count f accumulator
+  };
+
+\module LoopImplementation {
+  \definition step: \U(State ~> \F(\RunStep[State, @I.Int])) := loopImplementationStep;
+  \definition addition: \forall (a, b: @I.Int^) -> @I.Add.program^ a b = @Arithmetic.add a b := loopImplementationAddition;
+  \definition terminates: \forall (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) -> (@Programs.Terminates State^ @I.Int^ loopImplementationStep^) (State^::running f count accumulator) := loopImplementationTerminates;
+  \definition certificate: \forall (s: State^) -> @Programs.Terminates State^ @I.Int^ loopImplementationStep^ s := loopImplementationCertificate;
+}
+\definition Loop: @Programs.Machine := @Programs.Machine {
+  State := State, Output := @I.Int,
+  step := loopImplementationStep, terminates := loopImplementationCertificate,
+};
+\definition implementationT: \VType := \U(@N.Nat -> \U(@N.Nat -> @I.Int) -> @I.Int);
+
+\definition implementationProgram: implementationT := \thunk (\cfun (count: @N.Nat) => \return(\thunk (\cfun (f: \U(@N.Nat -> @I.Int)) =>
+  (\force Loop.run) (State::running f count (@I.Int::ofNat @N.Nat::zero)))));
+
+\definition implementationRun: State^ -> @I.Int^ := Loop.run^;
+
+\definition implementationMatchesLoop: \forall (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) ->
+  implementationRun (State^::running f count accumulator) = @Arithmetic.add accumulator (sum count f) :=
+  \induction (count: @N.Nat^) \return \forall (f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) ->
+    implementationRun (State^::running f count accumulator) = @Arithmetic.add accumulator (sum count f) \with {
+    | zero: \fun (f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) => sym!{@I.Int^} _ _ (@Laws.addZeroRight accumulator)
+    | succ: \fun (count: @N.Nat^)(previous: _)(f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) =>
+      eq_reason!{{implementationRun (State^::running f (@N.Nat^::succ count) accumulator)}
+        "=" {@Arithmetic.add (@I.Add.program^ accumulator (f count)) (sum count f)} "by" {previous f (@I.Add.program^ accumulator (f count))}
+        "=" {@Arithmetic.add (@Arithmetic.add accumulator (f count)) (sum count f)} "by" {
+          congr!{@I.Int^ @I.Int^} (\fun (a: @I.Int^) => @Arithmetic.add a (sum count f)) _ _ (loopImplementationAddition accumulator (f count))}
+        "=" {@Arithmetic.add accumulator (@Arithmetic.add (f count) (sum count f))} "by" {@Laws.addAssoc accumulator (f count) (sum count f)}
+        "=" {@Arithmetic.add accumulator (@Arithmetic.add (sum count f) (f count))} "by" {
+          congr!{@I.Int^ @I.Int^} (@Arithmetic.add accumulator) _ _ (@Laws.addComm (f count) (sum count f))}}
+  };
+
+\definition implementationMatches: \forall (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^) -> implementationProgram^ count f = sum count f :=
+  \fun (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^) => trans!{@I.Int^} _ _ _ (implementationMatchesLoop count f @Arithmetic.zero) (@Laws.addZeroLeft (sum count f));
+
+\definition implementationCoherence: implementationProgram^ = sum := \axiom:funext(implementationProgram^, sum,
+  \fun (count: @N.Nat^) => \axiom:funext(implementationProgram^ count, sum count, \fun (f: @N.Nat^ -> @I.Int^) => implementationMatches count f));
+
+\module Implementation {
+  \definition T: \VType := implementationT;
+  \definition program: implementationT := implementationProgram;
+  \definition run: State^ -> @I.Int^ := implementationRun;
+  \definition matchesLoop: \forall (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^)(accumulator: @I.Int^) ->
+    implementationRun (State^::running f count accumulator) = @Arithmetic.add accumulator (sum count f) := implementationMatchesLoop;
+  \definition matches: \forall (count: @N.Nat^)(f: @N.Nat^ -> @I.Int^) -> implementationProgram^ count f = sum count f := implementationMatches;
+  \definition coherence: implementationProgram^ = sum := implementationCoherence;
+}
+\definition Sum: @Programs.Correspondence := @Programs.Correspondence {
+  T := implementationT, program := implementationProgram,
+  specification := sum, coherence := implementationCoherence,
 };

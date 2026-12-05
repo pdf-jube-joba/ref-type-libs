@@ -1,42 +1,69 @@
-\definition Injective[k, n: N.Nat^][f: Fin k -> Fin n]: \Prop := \forall (i, j: Fin k) -> f i = f j -> i = j;
-\module Reduction(k, n: N.Nat^, f: Fin (N.Nat^::succ k) -> Fin (N.Nat^::succ n));
-\definition Impossible[n: N.Nat^]: \Prop := \forall (k: N.Nat^) -> NL.Lt n k ->
-  \forall (f: Fin k -> Fin n) -> Injective k n f -> Logic.False;
-\definition noInjection: \forall (n: N.Nat^) -> Impossible n :=
-  \induction (n: N.Nat^) \return Impossible n \with {
-    | zero: \induction (k: N.Nat^) \return NL.Lt N.Nat^::zero k ->
-      \forall (f: Fin k -> Fin N.Nat^::zero) -> Injective k N.Nat^::zero f -> Logic.False \with {
-        | zero: \fun (large: NL.Lt N.Nat^::zero N.Nat^::zero)(f: Fin N.Nat^::zero -> Fin N.Nat^::zero)(injective: Injective N.Nat^::zero N.Nat^::zero f) => zeroImpossible N.Nat^::zero large
-        | succ: \fun (k: N.Nat^)(unused: NL.Lt N.Nat^::zero k -> \forall (g: Fin k -> Fin N.Nat^::zero) -> Injective k N.Nat^::zero g -> Logic.False)(large: NL.Lt N.Nat^::zero (N.Nat^::succ k))(f: Fin (N.Nat^::succ k) -> Fin N.Nat^::zero)(injective: Injective (N.Nat^::succ k) N.Nat^::zero f) =>
-          zeroImpossible (f (zero k)) (bound N.Nat^::zero (f (zero k)))
+\import {
+  @Bool[].Classical[] \as Classical,
+};
+\definition Injective[k, n: @N.Nat^][f: Fin k -> Fin n]: \Prop := \forall (i, j: Fin k) -> f i = f j -> i = j;
+\definition reductionNormalized[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)][i: Fin (@N.Nat^::succ k)]: Fin (@N.Nat^::succ n) := (transposeApply (@N.Nat^::succ n) (f (zero k)) (zero n)) (f i);
+\definition reductionNormalizedZero[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)]: (reductionNormalized k n f) (zero k) = zero n := (transposeOnFirst (@N.Nat^::succ n) (f (zero k)) (zero n));
+\definition reductionNormalizedInjective[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)]: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f -> Injective (@N.Nat^::succ k) (@N.Nat^::succ n) (reductionNormalized k n f) :=
+  \fun (injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f)(i, j: Fin (@N.Nat^::succ k))(same: (reductionNormalized k n f) i = (reductionNormalized k n f) j) => injective i j ((transposeInjective (@N.Nat^::succ n) (f (zero k)) (zero n)) (f i) (f j) same);
+\definition reductionNonzero[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)]: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f -> \forall (i: Fin k) -> @Logic.Not ((reductionNormalized k n f) (succ k i) = zero n) :=
+  \fun (injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f)(i: Fin k)(same: (reductionNormalized k n f) (succ k i) = zero n) =>
+    @NL.succNeZero i ((reductionNormalizedInjective k n f) injective (succ k i) (zero k)
+      (trans!{{Fin (@N.Nat^::succ n)}} ((reductionNormalized k n f) (succ k i)) (zero n) ((reductionNormalized k n f) (zero k)) same
+        (sym!{{Fin (@N.Nat^::succ n)}} ((reductionNormalized k n f) (zero k)) (zero n) (reductionNormalizedZero k n f))));
+\definition reductionPositive[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)][injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f][i: Fin k]: Nonzero n :=
+  \into[Fin (@N.Nat^::succ n)]((reductionNormalized k n f) (succ k i), Nonzero n) \by { (reductionNonzero k n f) injective i };
+\definition reductionLower[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)][injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f][i: Fin k]: Fin n := predecessor n ((reductionPositive k n f) injective i);
+\definition reductionLowerInjective[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)]: \forall (injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f) -> Injective k n ((reductionLower k n f) injective) :=
+  \fun (injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f)(i, j: Fin k)(same: (reductionLower k n f) injective i = (reductionLower k n f) injective j) =>
+    @NL.succInjective i j ((reductionNormalizedInjective k n f) injective (succ k i) (succ k j)
+      (eq_reason_in!{{Fin (@N.Nat^::succ n)} { (reductionNormalized k n f) (succ k i) }
+        "=" { succ n ((reductionLower k n f) injective i) } "by" { sym!{{Fin (@N.Nat^::succ n)}} (succ n ((reductionLower k n f) injective i)) ((reductionNormalized k n f) (succ k i)) (successorPredecessor n ((reductionPositive k n f) injective i)) }
+        "=" { succ n ((reductionLower k n f) injective j) } "by" { congr!{{Fin n} {Fin (@N.Nat^::succ n)}} (succ n) ((reductionLower k n f) injective i) ((reductionLower k n f) injective j) same }
+        "=" { (reductionNormalized k n f) (succ k j) } "by" { successorPredecessor n ((reductionPositive k n f) injective j) }
+      }));
+\definition reductionImpossible[k, n: @N.Nat^][f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n)]: (\forall (f: Fin k -> Fin n) -> Injective k n f -> @Logic.False) ->
+  \forall (injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f) -> @Logic.False :=
+  \fun (previous: \forall (g: Fin k -> Fin n) -> Injective k n g -> @Logic.False)
+    (injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f) => previous ((reductionLower k n f) injective) ((reductionLowerInjective k n f) injective);
+
+\module Reduction(k, n: @N.Nat^, f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n));
+\definition Impossible[n: @N.Nat^]: \Prop := \forall (k: @N.Nat^) -> @NL.Lt n k ->
+  \forall (f: Fin k -> Fin n) -> Injective k n f -> @Logic.False;
+\definition noInjection: \forall (n: @N.Nat^) -> Impossible n :=
+  \induction (n: @N.Nat^) \return Impossible n \with {
+    | zero: \induction (k: @N.Nat^) \return @NL.Lt @N.Nat^::zero k ->
+      \forall (f: Fin k -> Fin @N.Nat^::zero) -> Injective k @N.Nat^::zero f -> @Logic.False \with {
+        | zero: \fun (large: @NL.Lt @N.Nat^::zero @N.Nat^::zero)(f: Fin @N.Nat^::zero -> Fin @N.Nat^::zero)(injective: Injective @N.Nat^::zero @N.Nat^::zero f) => zeroImpossible @N.Nat^::zero large
+        | succ: \fun (k: @N.Nat^)(unused: @NL.Lt @N.Nat^::zero k -> \forall (g: Fin k -> Fin @N.Nat^::zero) -> Injective k @N.Nat^::zero g -> @Logic.False)(large: @NL.Lt @N.Nat^::zero (@N.Nat^::succ k))(f: Fin (@N.Nat^::succ k) -> Fin @N.Nat^::zero)(injective: Injective (@N.Nat^::succ k) @N.Nat^::zero f) =>
+          zeroImpossible (f (zero k)) (bound @N.Nat^::zero (f (zero k)))
       }
-    | succ: \fun (n: N.Nat^)(previous: Impossible n) => \induction (k: N.Nat^) \return NL.Lt (N.Nat^::succ n) k ->
-      \forall (f: Fin k -> Fin (N.Nat^::succ n)) -> Injective k (N.Nat^::succ n) f -> Logic.False \with {
-        | zero: \fun (large: NL.Lt (N.Nat^::succ n) N.Nat^::zero)(f: Fin N.Nat^::zero -> Fin (N.Nat^::succ n))(injective: Injective N.Nat^::zero (N.Nat^::succ n) f) => zeroImpossible (N.Nat^::succ n) large
-        | succ: \fun (k: N.Nat^)(unused: NL.Lt (N.Nat^::succ n) k -> \forall (g: Fin k -> Fin (N.Nat^::succ n)) -> Injective k (N.Nat^::succ n) g -> Logic.False)(large: NL.Lt (N.Nat^::succ n) (N.Nat^::succ k))
-          (f: Fin (N.Nat^::succ k) -> Fin (N.Nat^::succ n))(injective: Injective (N.Nat^::succ k) (N.Nat^::succ n) f) =>
-            Reduction[k := k, n := n, f := f].impossible (previous k large) injective
+    | succ: \fun (n: @N.Nat^)(previous: Impossible n) => \induction (k: @N.Nat^) \return @NL.Lt (@N.Nat^::succ n) k ->
+      \forall (f: Fin k -> Fin (@N.Nat^::succ n)) -> Injective k (@N.Nat^::succ n) f -> @Logic.False \with {
+        | zero: \fun (large: @NL.Lt (@N.Nat^::succ n) @N.Nat^::zero)(f: Fin @N.Nat^::zero -> Fin (@N.Nat^::succ n))(injective: Injective @N.Nat^::zero (@N.Nat^::succ n) f) => zeroImpossible (@N.Nat^::succ n) large
+        | succ: \fun (k: @N.Nat^)(unused: @NL.Lt (@N.Nat^::succ n) k -> \forall (g: Fin k -> Fin (@N.Nat^::succ n)) -> Injective k (@N.Nat^::succ n) g -> @Logic.False)(large: @NL.Lt (@N.Nat^::succ n) (@N.Nat^::succ k))
+          (f: Fin (@N.Nat^::succ k) -> Fin (@N.Nat^::succ n))(injective: Injective (@N.Nat^::succ k) (@N.Nat^::succ n) f) =>
+            reductionImpossible k n f (previous k large) injective
       }
   };
-\structure Collision[k, n: N.Nat^, f: Fin k -> Fin n]: \Set := {
+\structure Collision[k, n: @N.Nat^, f: Fin k -> Fin n]: \Set := {
   first: Fin k,
   second: Fin k,
-  different: Logic.Not (first = second),
+  different: @Logic.Not (first = second),
   same: f first = f second,
 };
-\import std.Data[].Bool[].Classical[] \as Classical;
-\definition collisionExists: \forall (k, n: N.Nat^)(f: Fin k -> Fin n) -> NL.Lt n k -> \exists Collision[k, n, f] :=
-  \fun (k, n: N.Nat^)(f: Fin k -> Fin n)(large: NL.Lt n k) =>
-    either!{{(Classical.excludedMiddle (\exists Collision[k, n, f]))} {\exists Collision[k, n, f]}
+\definition collisionExists: \forall (k, n: @N.Nat^)(f: Fin k -> Fin n) -> @NL.Lt n k -> \exists Collision[k, n, f] :=
+  \fun (k, n: @N.Nat^)(f: Fin k -> Fin n)(large: @NL.Lt n k) =>
+    either!{{(@Classical.excludedMiddle (\exists Collision[k, n, f]))} {\exists Collision[k, n, f]}
       {\fun (collision: \exists Collision[k, n, f]) => collision}
       {\block {
-        \fun (none: Logic.Not (\exists Collision[k, n, f])) \then
+        \fun (none: @Logic.Not (\exists Collision[k, n, f])) \then
         \let injective: Injective k n f := \fun (i, j: Fin k)(same: f i = f j) =>
-          either!{{(Classical.excludedMiddle (i = j))} {i = j}
+          either!{{(@Classical.excludedMiddle (i = j))} {i = j}
             {\fun (equal: i = j) => equal}
-            {\fun (different: Logic.Not (i = j)) => Logic.falseElim (i = j)
+            {\fun (different: @Logic.Not (i = j)) => @Logic.falseElim (i = j)
               (none (\exact(Collision[k, n, f] { first := i, second := j, different := different, same := same }, Collision[k, n, f])))}
           } \then
-        \return Logic.falseElim (\exists Collision[k, n, f]) (noInjection n k large f injective)
+        \return @Logic.falseElim (\exists Collision[k, n, f]) (noInjection n k large f injective)
       }}
     };

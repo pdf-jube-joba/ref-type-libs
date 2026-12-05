@@ -1,86 +1,257 @@
-\import std.Data[].Nat[] \as N;
-\import N.Basic[].Def[] \as Nat;
-\import N.Basic[].Prop[] \as Bounds;
-\import N.Division[].Def[] \as Division;
-\import N.Division[].Prop[] \as DivisionLaws;
-\import N.Gcd[].Def[] \as Gcd;
-\import std.Arithmetic[].Int[] \as I;
-\import std.Arithmetic[].IntAlgebra[].Calculation[] \as Arithmetic;
-\import I.Math[].Specification[].Prop[] \as IntegerLaws;
-\import IntegerLaws.Multiplication[] \as Product;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.trans;
-\use Equality.sym;
-\use Equality.congr;
-\use Equality.eq_reason;
-\definition natural: N.Nat^ -> I.Int^ := I.Int^::ofNat;
-\definition naturalMul: \forall (a, b: N.Nat^) -> Arithmetic.mul (natural a) (natural b) = natural (Nat.mul a b) :=
-  \fun (a, b: N.Nat^) => congr!{N.Nat^ I.Int^}
-    (\fun (k: N.Nat^) => I.Diff.specification (Nat.add (Nat.mul a b) (Nat.mul N.Nat^::zero N.Nat^::zero))
-      (Nat.add (Nat.mul a N.Nat^::zero) k)) _ _ (Bounds.mulZeroLeft b);
-\definition reconstructs: \forall (a, b: N.Nat^) ->
-  Arithmetic.add (natural (Division.mod a b)) (Arithmetic.mul (natural (Division.div a b)) (natural b)) = natural a :=
-  \fun (a, b: N.Nat^) => eq_reason!{{Arithmetic.add (natural (Division.mod a b)) (Arithmetic.mul (natural (Division.div a b)) (natural b))}
-    "=" {Arithmetic.add (Arithmetic.mul (natural (Division.div a b)) (natural b)) (natural (Division.mod a b))}
-    "by" {IntegerLaws.addComm (natural (Division.mod a b)) (Arithmetic.mul (natural (Division.div a b)) (natural b))}
-    "=" {natural (Nat.add (Nat.mul (Division.div a b) b) (Division.mod a b))}
-    "by" {congr!{I.Int^ I.Int^} (\fun (x: I.Int^) => Arithmetic.add x (natural (Division.mod a b))) _ _ (naturalMul (Division.div a b) b)}
-    "=" {natural (Nat.add (Nat.mul b (Division.div a b)) (Division.mod a b))}
-    "by" {congr!{N.Nat^ I.Int^} (\fun (x: N.Nat^) => natural (Nat.add x (Division.mod a b))) _ _ (Bounds.mulCommutative (Division.div a b) b)}
-    "=" {natural a} "by" {congr!{N.Nat^ I.Int^} natural _ _ (DivisionLaws.divModReconstructs a b)}};
-\definition remainder: \forall (a, b: N.Nat^) ->
-  Arithmetic.difference (natural a) (Arithmetic.mul (natural (Division.div a b)) (natural b)) = natural (Division.mod a b) :=
-  \fun (a, b: N.Nat^) => Arithmetic.cancelRight (Arithmetic.mul (natural (Division.div a b)) (natural b)) _ _
-    (trans!{I.Int^} _ _ _ (Arithmetic.addDifference (natural a) (Arithmetic.mul (natural (Division.div a b)) (natural b)))
-      (sym!{I.Int^} _ _ (reconstructs a b)));
-\inductive State: \VType := | state: N.Nat -> N.Nat -> I.Int -> I.Int -> I.Int -> I.Int -> State;
-\definition left: State^ -> N.Nat^ := \induction (s: State^) \return N.Nat^ \with { | state: \fun (a, b: N.Nat^)(u, v, x, y: I.Int^) => a };
-\definition right: State^ -> N.Nat^ := \induction (s: State^) \return N.Nat^ \with { | state: \fun (a, b: N.Nat^)(u, v, x, y: I.Int^) => b };
-\definition first: State^ -> I.Int^ := \induction (s: State^) \return I.Int^ \with { | state: \fun (a, b: N.Nat^)(u, v, x, y: I.Int^) => u };
-\definition second: State^ -> I.Int^ := \induction (s: State^) \return I.Int^ \with { | state: \fun (a, b: N.Nat^)(u, v, x, y: I.Int^) => v };
-\definition third: State^ -> I.Int^ := \induction (s: State^) \return I.Int^ \with { | state: \fun (a, b: N.Nat^)(u, v, x, y: I.Int^) => x };
-\definition fourth: State^ -> I.Int^ := \induction (s: State^) \return I.Int^ \with { | state: \fun (a, b: N.Nat^)(u, v, x, y: I.Int^) => y };
-\definition advance[a, b: N.Nat^][u, v, x, y: I.Int^]: State^ := State^::state b (Division.mod a b) x y
-  (Arithmetic.difference u (Arithmetic.mul (natural (Division.div a b)) x))
-  (Arithmetic.difference v (Arithmetic.mul (natural (Division.div a b)) y));
+\import {
+  @Data[].Nat[] \as N,
+  @N.Basic[].Def[] \as Nat,
+  @N.Basic[].Prop[] \as Bounds,
+  @N.Division[].Def[] \as Division,
+  @N.Division[].Prop[] \as DivisionLaws,
+  @N.Division[].Program[] \as Programs,
+  @N.Division[].ProgramProp[] \as Correspondence,
+  @N.Gcd[].Def[] \as Gcd,
+  @N.Gcd[].Prop[] \as Divisors,
+  @N.Iteration[] \as Iteration,
+  @Int[] \as I,
+  @IntAlgebra[].Calculation[] \as Arithmetic,
+  @I.Math[].Specification[].Prop[] \as IntegerLaws,
+  @IntegerLaws.Multiplication[] \as Product,
+  @Logic[].Equality[] \as Equality,
+  @Logic[].Proposition[] \as Logic,
+  @Program[] \as ProgramBundles,
+};
+\use { @Equality.trans, @Equality.sym, @Equality.congr, @Equality.eq_reason, @Equality.eq_reason_in };
+\definition natural: @N.Nat^ -> @I.Int^ := @I.Int^::ofNat;
+\definition naturalMul: \forall (a, b: @N.Nat^) -> @Arithmetic.mul (natural a) (natural b) = natural (@Nat.mul a b) :=
+  \fun (a, b: @N.Nat^) => congr!{@N.Nat^ @I.Int^}
+    (\fun (k: @N.Nat^) => @I.Diff.specification (@Nat.add (@Nat.mul a b) (@Nat.mul @N.Nat^::zero @N.Nat^::zero))
+      (@Nat.add (@Nat.mul a @N.Nat^::zero) k)) _ _ (@Bounds.mulZeroLeft b);
+\definition reconstructs: \forall (a, b: @N.Nat^) ->
+  @Arithmetic.add (natural (@Division.mod a b)) (@Arithmetic.mul (natural (@Division.div a b)) (natural b)) = natural a :=
+  \fun (a, b: @N.Nat^) => eq_reason!{{@Arithmetic.add (natural (@Division.mod a b)) (@Arithmetic.mul (natural (@Division.div a b)) (natural b))}
+    "=" {@Arithmetic.add (@Arithmetic.mul (natural (@Division.div a b)) (natural b)) (natural (@Division.mod a b))}
+    "by" {@IntegerLaws.addComm (natural (@Division.mod a b)) (@Arithmetic.mul (natural (@Division.div a b)) (natural b))}
+    "=" {natural (@Nat.add (@Nat.mul (@Division.div a b) b) (@Division.mod a b))}
+    "by" {congr!{@I.Int^ @I.Int^} (\fun (x: @I.Int^) => @Arithmetic.add x (natural (@Division.mod a b))) _ _ (naturalMul (@Division.div a b) b)}
+    "=" {natural (@Nat.add (@Nat.mul b (@Division.div a b)) (@Division.mod a b))}
+    "by" {congr!{@N.Nat^ @I.Int^} (\fun (x: @N.Nat^) => natural (@Nat.add x (@Division.mod a b))) _ _ (@Bounds.mulCommutative (@Division.div a b) b)}
+    "=" {natural a} "by" {congr!{@N.Nat^ @I.Int^} natural _ _ (@DivisionLaws.divModReconstructs a b)}};
+\definition remainder: \forall (a, b: @N.Nat^) ->
+  @Arithmetic.difference (natural a) (@Arithmetic.mul (natural (@Division.div a b)) (natural b)) = natural (@Division.mod a b) :=
+  \fun (a, b: @N.Nat^) => @Arithmetic.cancelRight (@Arithmetic.mul (natural (@Division.div a b)) (natural b)) _ _
+    (trans!{@I.Int^} _ _ _ (@Arithmetic.addDifference (natural a) (@Arithmetic.mul (natural (@Division.div a b)) (natural b)))
+      (sym!{@I.Int^} _ _ (reconstructs a b)));
+\inductive State: \VType := | state: @N.Nat -> @N.Nat -> @I.Int -> @I.Int -> @I.Int -> @I.Int -> State;
+\definition left: State^ -> @N.Nat^ := \induction (s: State^) \return @N.Nat^ \with { | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => a };
+\definition right: State^ -> @N.Nat^ := \induction (s: State^) \return @N.Nat^ \with { | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => b };
+\definition first: State^ -> @I.Int^ := \induction (s: State^) \return @I.Int^ \with { | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => u };
+\definition second: State^ -> @I.Int^ := \induction (s: State^) \return @I.Int^ \with { | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => v };
+\definition third: State^ -> @I.Int^ := \induction (s: State^) \return @I.Int^ \with { | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => x };
+\definition fourth: State^ -> @I.Int^ := \induction (s: State^) \return @I.Int^ \with { | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => y };
+\definition advance[a, b: @N.Nat^][u, v, x, y: @I.Int^]: State^ := State^::state b (@Division.mod a b) x y
+  (@Arithmetic.difference u (@Arithmetic.mul (natural (@Division.div a b)) x))
+  (@Arithmetic.difference v (@Arithmetic.mul (natural (@Division.div a b)) y));
 \definition step: State^ -> State^ := \induction (s: State^) \return State^ \with {
-  | state: \fun (a, b: N.Nat^)(u, v, x, y: I.Int^) => (\induction (b: N.Nat^) \return State^ \with {
-      | zero: State^::state a N.Nat^::zero u v x y
-      | succ: \fun (d: N.Nat^)(before: State^) => advance a (N.Nat^::succ d) u v x y
+  | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => (\induction (b: @N.Nat^) \return State^ \with {
+      | zero: State^::state a @N.Nat^::zero u v x y
+      | succ: \fun (d: @N.Nat^)(before: State^) => advance a (@N.Nat^::succ d) u v x y
     }) b
 };
-\import N.Iteration[].Def[A := State^] \as Iteration;
-\definition initial[a, b: N.Nat^]: State^ := State^::state a b Arithmetic.one Arithmetic.zero Arithmetic.zero Arithmetic.one;
-\definition result[a, b: N.Nat^]: State^ := Iteration.apply step (initial a b) b;
+\definition initial[a, b: @N.Nat^]: State^ := State^::state a b @Arithmetic.one @Arithmetic.zero @Arithmetic.zero @Arithmetic.one;
+\definition result[a, b: @N.Nat^]: State^ := (@Iteration.iterationApply State^) step (initial a b) b;
+\definition euclidProjectionPair[s: State^]: @Gcd.NatPair := @Gcd.pair (left s) (right s);
+
+\definition euclidProjectionStepPair: \forall (s: State^) -> euclidProjectionPair (step s) = @Gcd.gcdNext (euclidProjectionPair s) :=
+  \induction (s: State^) \return euclidProjectionPair (step s) = @Gcd.gcdNext (euclidProjectionPair s) \with {
+    | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) =>
+        (\induction (b: @N.Nat^) \return euclidProjectionPair (step (State^::state a b u v x y)) = @Gcd.gcdNext (@Gcd.pair a b) \with {
+          | zero: \refl(@Gcd.pair a @N.Nat^::zero)
+          | succ: \fun (d: @N.Nat^)(before: _) => \refl(@Gcd.pair (@N.Nat^::succ d) (@Division.mod a (@N.Nat^::succ d)))
+        }) b
+  };
+
+\definition euclidProjectionIterates: \forall (n: @N.Nat^)(s: State^) -> euclidProjectionPair ((@Iteration.iterationApply State^) step s n) = @Gcd.gcdIter (euclidProjectionPair s) n :=
+  \induction (n: @N.Nat^) \return \forall (s: State^) -> euclidProjectionPair ((@Iteration.iterationApply State^) step s n) = @Gcd.gcdIter (euclidProjectionPair s) n \with {
+    | zero: \fun (s: State^) => \refl(euclidProjectionPair s)
+    | succ: \fun (n: @N.Nat^)(before: \forall (s: State^) -> euclidProjectionPair ((@Iteration.iterationApply State^) step s n) = @Gcd.gcdIter (euclidProjectionPair s) n)(s: State^) =>
+        trans!{@Gcd.NatPair} _ _ _ (euclidProjectionStepPair ((@Iteration.iterationApply State^) step s n))
+          (congr!{@Gcd.NatPair @Gcd.NatPair} @Gcd.gcdNext _ _ (before s))
+  };
+
+\definition euclidProjectionGcd: \forall (a, b: @N.Nat^) -> left (result a b) = @Gcd.gcd a b :=
+  \fun (a, b: @N.Nat^) => trans!{@N.Nat^} _ _ _
+    (congr!{@Gcd.NatPair @N.Nat^} @Gcd.first _ _ (euclidProjectionIterates b (initial a b)))
+    (sym!{@N.Nat^} _ _ (@Gcd.gcdMatchesIteration a b));
+
+\definition euclidProjectionSettled: \forall (a, b: @N.Nat^) -> right (result a b) = @N.Nat^::zero :=
+  \fun (a, b: @N.Nat^) => trans!{@N.Nat^} _ _ _
+    (congr!{@Gcd.NatPair @N.Nat^} @Gcd.second _ _ (euclidProjectionIterates b (initial a b))) (@Gcd.gcdFinalSecond a b);
 \module Projection;
-\module Invariant(a, b: N.Nat^);
-\import std.Program[] \as ProgramBundles;
+\definition euclidInvariantEvaluate[a, b: @N.Nat^][u, v: @I.Int^]: @I.Int^ := @Arithmetic.add (@Arithmetic.mul u (natural a)) (@Arithmetic.mul v (natural b));
+\structure EuclidInvariantLaws[a, b: @N.Nat^, s: State^]: \Prop := {
+  left: euclidInvariantEvaluate a b (first s) (second s) = natural (left s),
+  right: euclidInvariantEvaluate a b (third s) (fourth s) = natural (right s),
+};
+\definition euclidInvariantAdvanceInvariant[a, b: @N.Nat^]: \forall (c, d: @N.Nat^)(u, v, x, y: @I.Int^) -> EuclidInvariantLaws[a, b, State^::state c d u v x y] -> EuclidInvariantLaws[a, b, advance c d u v x y] :=
+  \fun (c, d: @N.Nat^)(u, v, x, y: @I.Int^)(laws: EuclidInvariantLaws[a, b, State^::state c d u v x y]) => EuclidInvariantLaws[a, b, advance c d u v x y] {
+    left := laws.right,
+    right := eq_reason_in!{@I.Int^ _
+      "=" _ "by" { @Arithmetic.linearDifference (natural a) (natural b) u v x y (natural (@Division.div c d)) }
+      "=" _ "by" { congr!{@I.Int^ @I.Int^ @I.Int^} @Arithmetic.difference _ _ _ _ (laws.left)
+          (congr!{@I.Int^ @I.Int^} (@Arithmetic.mul (natural (@Division.div c d))) _ _ (laws.right)) }
+      "=" _ "by" { remainder c d }
+    },
+  };
+
+\definition euclidInvariantStepInvariant[a, b: @N.Nat^]: \forall (s: State^) -> EuclidInvariantLaws[a, b, s] -> EuclidInvariantLaws[a, b, step s] :=
+  \induction (s: State^) \return EuclidInvariantLaws[a, b, s] -> EuclidInvariantLaws[a, b, step s] \with {
+    | state: \fun (c, d: @N.Nat^)(u, v, x, y: @I.Int^) =>
+        (\induction (d: @N.Nat^) \return EuclidInvariantLaws[a, b, State^::state c d u v x y] -> EuclidInvariantLaws[a, b, step (State^::state c d u v x y)] \with {
+          | zero: \fun (laws: EuclidInvariantLaws[a, b, State^::state c @N.Nat^::zero u v x y]) => laws
+          | succ: \fun (d: @N.Nat^)(before: _) => (euclidInvariantAdvanceInvariant a b) c (@N.Nat^::succ d) u v x y
+        }) d
+  };
+
+\definition euclidInvariantInitialLaws[a, b: @N.Nat^]: EuclidInvariantLaws[a, b, initial a b] := EuclidInvariantLaws[a, b, initial a b] {
+  left := trans!{@I.Int^} _ _ _ (congr!{@I.Int^ @I.Int^ @I.Int^} @Arithmetic.add _ _ _ _
+    (@Product.mulOneLeft (natural a)) (@Product.mulZeroLeft (natural b))) (@IntegerLaws.addZeroRight (natural a)),
+  right := trans!{@I.Int^} _ _ _ (congr!{@I.Int^ @I.Int^ @I.Int^} @Arithmetic.add _ _ _ _
+    (@Product.mulZeroLeft (natural a)) (@Product.mulOneLeft (natural b))) (@IntegerLaws.addZeroLeft (natural b)),
+};
+
+\definition euclidInvariantResultLaws[a, b: @N.Nat^]: EuclidInvariantLaws[a, b, result a b] := (@Iteration.iterationPreserves State^) step (\fun (s: State^) => EuclidInvariantLaws[a, b, s]) (euclidInvariantStepInvariant a b) b (initial a b) (euclidInvariantInitialLaws a b);
+
+\definition euclidInvariantBezout[a, b: @N.Nat^]: euclidInvariantEvaluate a b (first (result a b)) (second (result a b)) = natural (@Gcd.gcd a b) :=
+  trans!{@I.Int^} _ _ _ ((euclidInvariantResultLaws a b).left) (congr!{@N.Nat^ @I.Int^} natural _ _ (euclidProjectionGcd a b));
+\module Invariant(a, b: @N.Nat^);
+\definition euclidStepT: \VType := \U(State -> State);
+
+\definition euclidStepProgram: euclidStepT := \thunk (\cfun (s: State) => \match s \in State \with {
+  | state a b u v x y: \match b \in @N.Nat \with {
+    | zero: \return(State::state a @N.Nat::zero u v x y)
+    | succ d: \program {
+        \bind divPartial: \U(@N.Nat -> @N.Nat) <- ((\force @Programs.div) a) \then
+        \bind q: @N.Nat <- (\force divPartial) (@N.Nat::succ d) \then
+        \bind modPartial: \U(@N.Nat -> @N.Nat) <- ((\force @Programs.mod) a) \then
+        \bind r: @N.Nat <- (\force modPartial) (@N.Nat::succ d) \then
+        \bind multiply: \U(@I.Int -> @I.Int) <- ((\force @I.Mul.program) (@I.Int::ofNat q)) \then
+        \bind qx: @I.Int <- (\force multiply) x \then
+        \bind qy: @I.Int <- (\force multiply) y \then
+        \bind subtractU: \U(@I.Int -> @I.Int) <- ((\force @I.Sub.program) u) \then
+        \bind subtractV: \U(@I.Int -> @I.Int) <- ((\force @I.Sub.program) v) \then
+        \bind nextU: @I.Int <- (\force subtractU) qx \then
+        \bind nextV: @I.Int <- (\force subtractV) qy \then
+        \return(State::state (@N.Nat::succ d) r x y nextU nextV)
+      }
+    }
+});
+
+\definition euclidStepRaw[a, b: @N.Nat^][u, v, x, y: @I.Int^]: State^ := State^::state b (@Programs.mod^ a b) x y
+  (@I.Sub.program^ u (@I.Mul.program^ (natural (@Programs.div^ a b)) x))
+  (@I.Sub.program^ v (@I.Mul.program^ (natural (@Programs.div^ a b)) y));
+
+\definition euclidStepRawMatches: \forall (a, b: @N.Nat^)(u, v, x, y: @I.Int^) -> euclidStepRaw a b u v x y = advance a b u v x y :=
+  \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) => eq_reason!{{euclidStepRaw a b u v x y}
+    "=" {State^::state b (@Programs.mod^ a b) x y (@I.Sub.program^ u (@I.Mul.program^ (natural (@Division.div a b)) x)) (@I.Sub.program^ v (@I.Mul.program^ (natural (@Division.div a b)) y))} "by" {congr!{@Correspondence.Div.T^ State^} (\fun (operation: @Correspondence.Div.T^) => State^::state b (@Programs.mod^ a b) x y (@I.Sub.program^ u (@I.Mul.program^ (natural (operation a b)) x)) (@I.Sub.program^ v (@I.Mul.program^ (natural (operation a b)) y))) _ _ @Correspondence.Div.coherence}
+    "=" {State^::state b (@Division.mod a b) x y (@I.Sub.program^ u (@I.Mul.program^ (natural (@Division.div a b)) x)) (@I.Sub.program^ v (@I.Mul.program^ (natural (@Division.div a b)) y))} "by" {congr!{@Correspondence.Mod.T^ State^} (\fun (operation: @Correspondence.Mod.T^) => State^::state b (operation a b) x y (@I.Sub.program^ u (@I.Mul.program^ (natural (@Division.div a b)) x)) (@I.Sub.program^ v (@I.Mul.program^ (natural (@Division.div a b)) y))) _ _ @Correspondence.Mod.coherence}
+    "=" {State^::state b (@Division.mod a b) x y (@I.Sub.program^ u (@I.Mul.specification (natural (@Division.div a b)) x)) (@I.Sub.program^ v (@I.Mul.specification (natural (@Division.div a b)) y))} "by" {congr!{@I.Mul.T^ State^} (\fun (operation: @I.Mul.T^) => State^::state b (@Division.mod a b) x y (@I.Sub.program^ u (operation (natural (@Division.div a b)) x)) (@I.Sub.program^ v (operation (natural (@Division.div a b)) y))) _ _ @I.Mul.coherence}
+    "=" {State^::state b (@Division.mod a b) x y (@I.Sub.specification u (@I.Mul.specification (natural (@Division.div a b)) x)) (@I.Sub.specification v (@I.Mul.specification (natural (@Division.div a b)) y))} "by" {congr!{@I.Sub.T^ State^} (\fun (operation: @I.Sub.T^) => State^::state b (@Division.mod a b) x y (operation u (@I.Mul.specification (natural (@Division.div a b)) x)) (operation v (@I.Mul.specification (natural (@Division.div a b)) y))) _ _ @I.Sub.coherence}};
+
+\definition euclidStepMatches: \forall (s: State^) -> euclidStepProgram^ s = step s :=
+  \induction (s: State^) \return euclidStepProgram^ s = step s \with {
+    | state: \fun (a, b: @N.Nat^)(u, v, x, y: @I.Int^) =>
+        (\induction (b: @N.Nat^) \return euclidStepProgram^ (State^::state a b u v x y) = step (State^::state a b u v x y) \with {
+          | zero: \refl(State^::state a @N.Nat^::zero u v x y)
+          | succ: \fun (d: @N.Nat^)(before: _) => euclidStepRawMatches a (@N.Nat^::succ d) u v x y
+        }) b
+  };
+
+\definition euclidStepCoherence: euclidStepProgram^ = step := \axiom:funext(euclidStepProgram^, step, euclidStepMatches);
 \module StepImplementation;
-\definition Step: ProgramBundles.Correspondence := ProgramBundles.Correspondence {
-  T := StepImplementation[].T, program := StepImplementation[].program,
-  specification := step, coherence := StepImplementation[].coherence,
+\definition Step: @ProgramBundles.Correspondence := @ProgramBundles.Correspondence {
+  T := euclidStepT, program := euclidStepProgram,
+  specification := step, coherence := euclidStepCoherence,
 };
-\inductive IterState: \VType := | running: \U(State -> State) -> State -> N.Nat -> IterState;
+\inductive IterState: \VType := | running: \U(State -> State) -> State -> @N.Nat -> IterState;
 \definition EuclidState: \VType := State;
+\definition euclidLoopState: \VType := IterState;
+
+\definition euclidLoopOutput: \VType := EuclidState;
+
+\definition euclidLoopStep: \U(euclidLoopState ~> \F(\RunStep[euclidLoopState, euclidLoopOutput])) := \thunk (\cfun (s: IterState) => \match s \in IterState \with {
+  | running f value count: \match count \in @N.Nat \with {
+      | zero: \return(\finish[euclidLoopState, euclidLoopOutput](value))
+      | succ k: \program {
+          \bind next: euclidLoopOutput <- (\force f) value \then
+          \return(\continue[euclidLoopState, euclidLoopOutput](IterState::running f next k))
+        }
+    }
+});
+
+\definition euclidLoopTerminates: \forall (count: @N.Nat^)(f: euclidLoopOutput^ -> euclidLoopOutput^)(value: euclidLoopOutput^) -> (@ProgramBundles.Terminates euclidLoopState^ euclidLoopOutput^ euclidLoopStep^) (IterState^::running f value count) :=
+  \induction (count: @N.Nat^) \return \forall (f: euclidLoopOutput^ -> euclidLoopOutput^)(value: euclidLoopOutput^) -> (@ProgramBundles.Terminates euclidLoopState^ euclidLoopOutput^ euclidLoopStep^) (IterState^::running f value count) \with {
+    | zero: \fun (f: euclidLoopOutput^ -> euclidLoopOutput^)(value: euclidLoopOutput^) => (@ProgramBundles.terminatesStep euclidLoopState^ euclidLoopOutput^ euclidLoopStep^) (IterState^::running f value @N.Nat^::zero) @ProgramBundles.trivial
+    | succ: \fun (count: @N.Nat^)(before: \forall (f: euclidLoopOutput^ -> euclidLoopOutput^)(value: euclidLoopOutput^) -> (@ProgramBundles.Terminates euclidLoopState^ euclidLoopOutput^ euclidLoopStep^) (IterState^::running f value count))
+        (f: euclidLoopOutput^ -> euclidLoopOutput^)(value: euclidLoopOutput^) => (@ProgramBundles.terminatesStep euclidLoopState^ euclidLoopOutput^ euclidLoopStep^) (IterState^::running f value (@N.Nat^::succ count)) (before f (f value))
+  };
+
+\definition euclidLoopCertificate: \forall (s: euclidLoopState^) -> @ProgramBundles.Terminates euclidLoopState^ euclidLoopOutput^ euclidLoopStep^ s :=
+  \induction (s: euclidLoopState^) \return (@ProgramBundles.Terminates euclidLoopState^ euclidLoopOutput^ euclidLoopStep^) s \with {
+    | running: \fun (f: euclidLoopOutput^ -> euclidLoopOutput^)(value: euclidLoopOutput^)(count: @N.Nat^) => euclidLoopTerminates count f value
+  };
 \module LoopImplementation;
-\definition Loop: ProgramBundles.Machine := ProgramBundles.Machine {
-  State := LoopImplementation[].State, Output := LoopImplementation[].Output,
-  step := LoopImplementation[].step, terminates := LoopImplementation[].certificate,
+\definition Loop: @ProgramBundles.Machine := @ProgramBundles.Machine {
+  State := euclidLoopState, Output := euclidLoopOutput,
+  step := euclidLoopStep, terminates := euclidLoopCertificate,
 };
-\definition iterationProgram: \U(\U(State -> State) -> State -> N.Nat -> State) :=
-  \fun (f: \U(State -> State))(s: State)(count: N.Nat) => (\force Loop.run) (IterState::running f s count);
+\definition iterationProgram: \U(\U(State -> State) -> State -> @N.Nat -> State) :=
+  \fun (f: \U(State -> State))(s: State)(count: @N.Nat) => (\force Loop.run) (IterState::running f s count);
+\definition euclidIterationT: \VType := \U(\U(State -> State) -> State -> @N.Nat -> State);
+
+\definition euclidIterationProgram: euclidIterationT := iterationProgram;
+
+\definition euclidIterationSpecification: euclidIterationT^ := (@Iteration.iterationApply State^);
+
+\definition euclidIterationMatches[f: State^ -> State^]: \forall (count: @N.Nat^)(value: State^) -> euclidIterationProgram^ f value count = euclidIterationSpecification f value count :=
+  \induction (count: @N.Nat^) \return \forall (value: State^) -> euclidIterationProgram^ f value count = euclidIterationSpecification f value count \with {
+    | zero: \fun (value: State^) => \refl(value)
+    | succ: \fun (count: @N.Nat^)(before: \forall (value: State^) -> euclidIterationProgram^ f value count = euclidIterationSpecification f value count)(value: State^) =>
+        \idelim euclidIterationSpecification f (f value) count = f (euclidIterationSpecification f value count) \with x: State^ => euclidIterationProgram^ f value (@N.Nat^::succ count) = x \by {
+          base: before (f value), equality: (@Iteration.iterationAdvance State^) f count value
+        }
+  };
+
+\definition euclidIterationCoherence: euclidIterationProgram^ = euclidIterationSpecification := \axiom:funext(euclidIterationProgram^, euclidIterationSpecification,
+  \fun (f: State^ -> State^) => \axiom:funext(euclidIterationProgram^ f, euclidIterationSpecification f,
+    \fun (value: State^) => \axiom:funext(euclidIterationProgram^ f value, euclidIterationSpecification f value, \fun (count: @N.Nat^) => euclidIterationMatches f count value)));
 \module IterationImplementation;
-\definition Iterate: ProgramBundles.Correspondence := ProgramBundles.Correspondence {
-  T := IterationImplementation[].T, program := iterationProgram,
-  specification := Iteration.apply, coherence := IterationImplementation[].coherence,
+\definition Iterate: @ProgramBundles.Correspondence := @ProgramBundles.Correspondence {
+  T := euclidIterationT, program := iterationProgram,
+  specification := (@Iteration.iterationApply State^), coherence := euclidIterationCoherence,
 };
+\definition euclidEuclidT: \VType := \U(@N.Nat -> @N.Nat -> State);
+
+\definition euclidEuclidProgram: euclidEuclidT := \thunk (\cfun (a: @N.Nat) => \return(\thunk (\cfun (b: @N.Nat) => \program {
+  \bind iterate: \U(State -> @N.Nat -> State) <- ((\force iterationProgram) Step.program) \then
+  \bind count: \U(@N.Nat -> State) <- ((\force iterate) (State::state a b
+    (@I.Int::ofNat (@N.Nat::succ @N.Nat::zero)) (@I.Int::ofNat @N.Nat::zero)
+    (@I.Int::ofNat @N.Nat::zero) (@I.Int::ofNat (@N.Nat::succ @N.Nat::zero)))) \then
+  \bind answer: State <- (\force count) b \then
+  \return answer
+})));
+
+\definition euclidEuclidMatches: \forall (a, b: @N.Nat^) -> euclidEuclidProgram^ a b = result a b :=
+  \fun (a, b: @N.Nat^) => trans!{State^} (euclidEuclidProgram^ a b) ((@Iteration.iterationApply State^) Step.program^ (initial a b) b) (result a b)
+    (congr!{Iterate.T^ State^} (\fun (iterate: Iterate.T^) => iterate Step.program^ (initial a b) b) Iterate.program^ Iterate.specification Iterate.coherence)
+    (congr!{Step.T^ State^} (\fun (f: Step.T^) => (@Iteration.iterationApply State^) f (initial a b) b) Step.program^ Step.specification Step.coherence);
+
+\definition euclidEuclidCoherence: euclidEuclidProgram^ = result := \axiom:funext(euclidEuclidProgram^, result,
+  \fun (a: @N.Nat^) => \axiom:funext(euclidEuclidProgram^ a, result a, \fun (b: @N.Nat^) => euclidEuclidMatches a b));
 \module EuclidImplementation;
-\definition Euclid: ProgramBundles.Correspondence := ProgramBundles.Correspondence {
-  T := EuclidImplementation[].T, program := EuclidImplementation[].program,
-  specification := result, coherence := EuclidImplementation[].coherence,
+\definition Euclid: @ProgramBundles.Correspondence := @ProgramBundles.Correspondence {
+  T := euclidEuclidT, program := euclidEuclidProgram,
+  specification := result, coherence := euclidEuclidCoherence,
 };
-\definition bezout: \forall (a, b: N.Nat^) ->
-  Arithmetic.add (Arithmetic.mul (first (result a b)) (natural a)) (Arithmetic.mul (second (result a b)) (natural b)) = natural (Gcd.gcd a b) :=
-  \fun (a, b: N.Nat^) => Invariant[a := a, b := b].bezout;
-\definition NaturalEuclid: ProgramBundles.Correspondence := Euclid;
+\definition bezout: \forall (a, b: @N.Nat^) ->
+  @Arithmetic.add (@Arithmetic.mul (first (result a b)) (natural a)) (@Arithmetic.mul (second (result a b)) (natural b)) = natural (@Gcd.gcd a b) :=
+  \fun (a, b: @N.Nat^) => euclidInvariantBezout a b;
+\definition NaturalEuclid: @ProgramBundles.Correspondence := Euclid;
+\definition naturalRemainder: \forall (a, b: @N.Nat^) -> @Arithmetic.difference (natural a) (@Arithmetic.mul (natural (@Division.div a b)) (natural b)) = natural (@Division.mod a b) := remainder;
 \module Signed;

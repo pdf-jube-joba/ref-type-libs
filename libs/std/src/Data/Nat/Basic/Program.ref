@@ -1,5 +1,6 @@
-\import std.Program[] \as ProgramBundles;
-\import std.Data[].Bool[] \as B;
+\import {
+  @Bool[] \as B,
+};
 
 \definition zero: Nat := Nat::zero;
 
@@ -9,46 +10,49 @@
 | running: Nat -> Nat -> AddState
 ;
 
+\definition addLoopImplementationState: \VType := AddState;
+
+\definition addLoopImplementationOutput: \VType := Nat;
+
+\definition addLoopImplementationStep: \U(addLoopImplementationState ~> \F(\RunStep[addLoopImplementationState, addLoopImplementationOutput])) := \thunk(\cfun (state: AddState) => \match state \in AddState \with {
+    | running accumulator remaining :
+        \match remaining \in Nat \with {
+          | zero :
+            \return(\finish[AddState, Nat](accumulator))
+          | succ smaller :
+            \return(\continue[AddState, Nat](AddState::running (Nat::succ accumulator) smaller))
+        }
+  });
+
+\definition addLoopImplementationTerminates:
+    \forall (remaining: Nat^) -> \forall (accumulator: Nat^) ->
+      (@ProgramBundles.Terminates AddState^ Nat^ addLoopImplementationStep^) (AddState^::running accumulator remaining) :=
+    \induction (n: Nat^) \return \forall (a: Nat^) -> (@ProgramBundles.Terminates AddState^ Nat^ addLoopImplementationStep^) (AddState^::running a n) \with {
+      | zero : (\fun (a: Nat^) => (@ProgramBundles.terminatesStep AddState^ Nat^ addLoopImplementationStep^) (AddState^::running a Nat^::zero) @ProgramBundles.trivial)
+      | succ : (\fun (n: Nat^) => \fun (ih: _) =>
+        \fun (a: Nat^) => (@ProgramBundles.terminatesStep AddState^ Nat^ addLoopImplementationStep^) (AddState^::running a (Nat^::succ n)) (ih (Nat^::succ a)))
+    };
+
+\definition addLoopImplementationCertificate: \forall (s: addLoopImplementationState^) -> @ProgramBundles.Terminates addLoopImplementationState^ addLoopImplementationOutput^ addLoopImplementationStep^ s := \induction (s: AddState^) \return
+    (@ProgramBundles.Terminates AddState^ Nat^ addLoopImplementationStep^) s \with {
+      | running: \fun (accumulator, remaining: Nat^) => addLoopImplementationTerminates remaining accumulator
+    };
+
 \module AddLoopImplementation {
-  \definition State: \VType := AddState;
-
-  \definition Output: \VType := Nat;
-
-  \definition step: \U(State ~> \F(\RunStep[State, Output])) := \thunk(\cfun (state: AddState) => \match state \in AddState \with {
-      | running accumulator remaining :
-          \match remaining \in Nat \with {
-            | zero :
-              \return(\finish[AddState, Nat](accumulator))
-            | succ smaller :
-              \return(\continue[AddState, Nat](AddState::running (Nat::succ accumulator) smaller))
-          }
-    });
-
-  \import std.Logic[].Termination[State := AddState^, Output := Nat^,
-      step := step^] \as Termination;
-
+  \definition State: \VType := addLoopImplementationState;
+  \definition Output: \VType := addLoopImplementationOutput;
+  \definition step: \U(addLoopImplementationState ~> \F(\RunStep[addLoopImplementationState, addLoopImplementationOutput])) := addLoopImplementationStep;
   \definition terminates:
       \forall (remaining: Nat^) -> \forall (accumulator: Nat^) ->
-        Termination.Holds (AddState^::running accumulator remaining) :=
-      \induction (n: Nat^) \return \forall (a: Nat^) -> Termination.Holds (AddState^::running a n) \with {
-        | zero : (\fun (a: Nat^) => Termination.intro (AddState^::running a Nat^::zero) Termination.trivial)
-        | succ : (\fun (n: Nat^) => \fun (ih: _) =>
-          \fun (a: Nat^) => Termination.intro (AddState^::running a (Nat^::succ n)) (ih (Nat^::succ a)))
-      };
-
-  \definition certificate: \forall (s: State^) -> ProgramBundles.Terminates State^ Output^ step^ s := \induction (s: AddState^) \return
-      Termination.Holds s \with {
-        | running: \fun (accumulator, remaining: Nat^) => terminates remaining accumulator
-      };
+        (@ProgramBundles.Terminates AddState^ Nat^ addLoopImplementationStep^) (AddState^::running accumulator remaining) := addLoopImplementationTerminates;
+  \definition certificate: \forall (s: addLoopImplementationState^) -> @ProgramBundles.Terminates addLoopImplementationState^ addLoopImplementationOutput^ addLoopImplementationStep^ s := addLoopImplementationCertificate;
 }
 
-\import .AddLoopImplementation[] \as AddLoopParts;
-
-\definition AddLoop: ProgramBundles.Machine := ProgramBundles.Machine {
-  State := AddLoopParts.State,
-  Output := AddLoopParts.Output,
-  step := AddLoopParts.step,
-  terminates := AddLoopParts.certificate,
+\definition AddLoop: @ProgramBundles.Machine := @ProgramBundles.Machine {
+  State := addLoopImplementationState,
+  Output := addLoopImplementationOutput,
+  step := addLoopImplementationStep,
+  terminates := addLoopImplementationCertificate,
 };
 
 \definition add: \U(Nat -> Nat -> Nat) :=
@@ -58,57 +62,58 @@
 \definition pred: \U(Nat -> Nat) :=
   \thunk ((\cfun (n: Nat) => \match n \in Nat \with { | zero : \return Nat::zero | succ k : \return k }));
 
-\definition isZero: \U(Nat -> B.Bool) :=
-  \thunk ((\cfun (n: Nat) => \match n \in Nat \with { | zero : \return B.Bool::true | succ k : \return B.Bool::false }));
+\definition isZero: \U(Nat -> @B.Bool) :=
+  \thunk ((\cfun (n: Nat) => \match n \in Nat \with { | zero : \return @B.Bool::true | succ k : \return @B.Bool::false }));
 
 \inductive SubState: \VType := | running: Nat -> Nat -> SubState;
 
-\module SubLoopImplementation {
-  \definition State: \VType := SubState;
+\definition subLoopImplementationState: \VType := SubState;
 
-  \definition Output: \VType := Nat;
+\definition subLoopImplementationOutput: \VType := Nat;
 
-  \definition step: \U(State ~> \F(\RunStep[State, Output])) := \thunk(\cfun (state: SubState) => \match state \in SubState \with { | running a b :
-      \match b \in Nat \with {
-        | zero : \return(\finish[SubState, Nat](a))
-        | succ k : \match a \in Nat \with {
-          | zero : \return(\finish[SubState, Nat](Nat::zero))
-          | succ j : \return(\continue[SubState, Nat](SubState::running j k))
-        }
+\definition subLoopImplementationStep: \U(subLoopImplementationState ~> \F(\RunStep[subLoopImplementationState, subLoopImplementationOutput])) := \thunk(\cfun (state: SubState) => \match state \in SubState \with { | running a b :
+    \match b \in Nat \with {
+      | zero : \return(\finish[SubState, Nat](a))
+      | succ k : \match a \in Nat \with {
+        | zero : \return(\finish[SubState, Nat](Nat::zero))
+        | succ j : \return(\continue[SubState, Nat](SubState::running j k))
       }
-    });
+    }
+  });
 
-  \import std.Logic[].Termination[State := SubState^, Output := Nat^,
-      step := step^] \as Termination;
-
-  \definition terminates: \forall (b, a: Nat^) -> Termination.Holds (SubState^::running a b) :=
-      \induction (b: Nat^) \return \forall (a: Nat^) -> Termination.Holds (SubState^::running a b) \with {
-        | zero : (\induction (a: Nat^) \return Termination.Holds (SubState^::running a Nat^::zero) \with {
-          | zero : (Termination.intro (SubState^::running Nat^::zero Nat^::zero) Termination.trivial)
-          | succ : (\fun (j: Nat^) => \fun (unused: _) => Termination.intro (SubState^::running
-          (Nat^::succ j) Nat^::zero) Termination.trivial)
+\definition subLoopImplementationTerminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates SubState^ Nat^ subLoopImplementationStep^) (SubState^::running a b) :=
+    \induction (b: Nat^) \return \forall (a: Nat^) -> (@ProgramBundles.Terminates SubState^ Nat^ subLoopImplementationStep^) (SubState^::running a b) \with {
+      | zero : (\induction (a: Nat^) \return (@ProgramBundles.Terminates SubState^ Nat^ subLoopImplementationStep^) (SubState^::running a Nat^::zero) \with {
+        | zero : ((@ProgramBundles.terminatesStep SubState^ Nat^ subLoopImplementationStep^) (SubState^::running Nat^::zero Nat^::zero) @ProgramBundles.trivial)
+        | succ : (\fun (j: Nat^) => \fun (unused: _) => (@ProgramBundles.terminatesStep SubState^ Nat^ subLoopImplementationStep^) (SubState^::running
+        (Nat^::succ j) Nat^::zero) @ProgramBundles.trivial)
+      })
+      | succ : (\fun (k: Nat^) => \fun (ih: _) =>
+        \induction (a: Nat^) \return (@ProgramBundles.Terminates SubState^ Nat^ subLoopImplementationStep^) (SubState^::running a (Nat^::succ k)) \with {
+          | zero : ((@ProgramBundles.terminatesStep SubState^ Nat^ subLoopImplementationStep^) (SubState^::running Nat^::zero (Nat^::succ k)) @ProgramBundles.trivial)
+          | succ : (\fun (j: Nat^) => \fun (unused: _) =>
+            (@ProgramBundles.terminatesStep SubState^ Nat^ subLoopImplementationStep^) (SubState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
         })
-        | succ : (\fun (k: Nat^) => \fun (ih: _) =>
-          \induction (a: Nat^) \return Termination.Holds (SubState^::running a (Nat^::succ k)) \with {
-            | zero : (Termination.intro (SubState^::running Nat^::zero (Nat^::succ k)) Termination.trivial)
-            | succ : (\fun (j: Nat^) => \fun (unused: _) =>
-              Termination.intro (SubState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
-          })
-      };
+    };
 
-  \definition certificate: \forall (s: State^) -> ProgramBundles.Terminates State^ Output^ step^ s := \induction (s: SubState^) \return
-      Termination.Holds s \with {
-        | running: \fun (a, b: Nat^) => terminates b a
-      };
+\definition subLoopImplementationCertificate: \forall (s: subLoopImplementationState^) -> @ProgramBundles.Terminates subLoopImplementationState^ subLoopImplementationOutput^ subLoopImplementationStep^ s := \induction (s: SubState^) \return
+    (@ProgramBundles.Terminates SubState^ Nat^ subLoopImplementationStep^) s \with {
+      | running: \fun (a, b: Nat^) => subLoopImplementationTerminates b a
+    };
+
+\module SubLoopImplementation {
+  \definition State: \VType := subLoopImplementationState;
+  \definition Output: \VType := subLoopImplementationOutput;
+  \definition step: \U(subLoopImplementationState ~> \F(\RunStep[subLoopImplementationState, subLoopImplementationOutput])) := subLoopImplementationStep;
+  \definition terminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates SubState^ Nat^ subLoopImplementationStep^) (SubState^::running a b) := subLoopImplementationTerminates;
+  \definition certificate: \forall (s: subLoopImplementationState^) -> @ProgramBundles.Terminates subLoopImplementationState^ subLoopImplementationOutput^ subLoopImplementationStep^ s := subLoopImplementationCertificate;
 }
 
-\import .SubLoopImplementation[] \as SubLoopParts;
-
-\definition SubLoop: ProgramBundles.Machine := ProgramBundles.Machine {
-  State := SubLoopParts.State,
-  Output := SubLoopParts.Output,
-  step := SubLoopParts.step,
-  terminates := SubLoopParts.certificate,
+\definition SubLoop: @ProgramBundles.Machine := @ProgramBundles.Machine {
+  State := subLoopImplementationState,
+  Output := subLoopImplementationOutput,
+  step := subLoopImplementationStep,
+  terminates := subLoopImplementationCertificate,
 };
 
 \definition sub: \U(Nat -> Nat -> Nat) :=
@@ -117,165 +122,168 @@
 
 \inductive EqbState: \VType := | running: Nat -> Nat -> EqbState;
 
-\module EqbLoopImplementation {
-  \definition State: \VType := EqbState;
+\definition eqbLoopImplementationState: \VType := EqbState;
 
-  \definition Output: \VType := B.Bool;
+\definition eqbLoopImplementationOutput: \VType := @B.Bool;
 
-  \definition step: \U(State ~> \F(\RunStep[State, Output])) := \thunk(\cfun (state: EqbState) => \match state \in EqbState \with { | running a b :
-      \match b \in Nat \with {
-        | zero : \match a \in Nat \with { | zero : \return(\finish[EqbState, B.Bool](B.Bool::true)) | succ k :
-          \return(\finish[EqbState, B.Bool](B.Bool::false)) }
-        | succ k : \match a \in Nat \with {
-          | zero : \return(\finish[EqbState, B.Bool](B.Bool::false))
-          | succ j : \return(\continue[EqbState, B.Bool](EqbState::running j k))
-        }
+\definition eqbLoopImplementationStep: \U(eqbLoopImplementationState ~> \F(\RunStep[eqbLoopImplementationState, eqbLoopImplementationOutput])) := \thunk(\cfun (state: EqbState) => \match state \in EqbState \with { | running a b :
+    \match b \in Nat \with {
+      | zero : \match a \in Nat \with { | zero : \return(\finish[EqbState, @B.Bool](@B.Bool::true)) | succ k :
+        \return(\finish[EqbState, @B.Bool](@B.Bool::false)) }
+      | succ k : \match a \in Nat \with {
+        | zero : \return(\finish[EqbState, @B.Bool](@B.Bool::false))
+        | succ j : \return(\continue[EqbState, @B.Bool](EqbState::running j k))
       }
-    });
+    }
+  });
 
-  \import std.Logic[].Termination[State := EqbState^, Output := B.Bool^,
-      step := step^] \as Termination;
-
-  \definition terminates: \forall (b, a: Nat^) -> Termination.Holds (EqbState^::running a b) :=
-      \induction (b: Nat^) \return \forall (a: Nat^) -> Termination.Holds (EqbState^::running a b) \with {
-        | zero : (\induction (a: Nat^) \return Termination.Holds (EqbState^::running a Nat^::zero) \with {
-          | zero : (Termination.intro (EqbState^::running Nat^::zero Nat^::zero) Termination.trivial)
-          | succ : (\fun (j: Nat^) => \fun (unused: _) => Termination.intro (EqbState^::running
-          (Nat^::succ j) Nat^::zero) Termination.trivial)
+\definition eqbLoopImplementationTerminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running a b) :=
+    \induction (b: Nat^) \return \forall (a: Nat^) -> (@ProgramBundles.Terminates EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running a b) \with {
+      | zero : (\induction (a: Nat^) \return (@ProgramBundles.Terminates EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running a Nat^::zero) \with {
+        | zero : ((@ProgramBundles.terminatesStep EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running Nat^::zero Nat^::zero) @ProgramBundles.trivial)
+        | succ : (\fun (j: Nat^) => \fun (unused: _) => (@ProgramBundles.terminatesStep EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running
+        (Nat^::succ j) Nat^::zero) @ProgramBundles.trivial)
+      })
+      | succ : (\fun (k: Nat^) => \fun (ih: _) =>
+        \induction (a: Nat^) \return (@ProgramBundles.Terminates EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running a (Nat^::succ k)) \with {
+          | zero : ((@ProgramBundles.terminatesStep EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running Nat^::zero (Nat^::succ k)) @ProgramBundles.trivial)
+          | succ : (\fun (j: Nat^) => \fun (unused: _) =>
+            (@ProgramBundles.terminatesStep EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
         })
-        | succ : (\fun (k: Nat^) => \fun (ih: _) =>
-          \induction (a: Nat^) \return Termination.Holds (EqbState^::running a (Nat^::succ k)) \with {
-            | zero : (Termination.intro (EqbState^::running Nat^::zero (Nat^::succ k)) Termination.trivial)
-            | succ : (\fun (j: Nat^) => \fun (unused: _) =>
-              Termination.intro (EqbState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
-          })
-      };
+    };
 
-  \definition certificate: \forall (s: State^) -> ProgramBundles.Terminates State^ Output^ step^ s := \induction (s: EqbState^) \return
-      Termination.Holds s \with {
-        | running: \fun (a, b: Nat^) => terminates b a
-      };
+\definition eqbLoopImplementationCertificate: \forall (s: eqbLoopImplementationState^) -> @ProgramBundles.Terminates eqbLoopImplementationState^ eqbLoopImplementationOutput^ eqbLoopImplementationStep^ s := \induction (s: EqbState^) \return
+    (@ProgramBundles.Terminates EqbState^ @B.Bool^ eqbLoopImplementationStep^) s \with {
+      | running: \fun (a, b: Nat^) => eqbLoopImplementationTerminates b a
+    };
+
+\module EqbLoopImplementation {
+  \definition State: \VType := eqbLoopImplementationState;
+  \definition Output: \VType := eqbLoopImplementationOutput;
+  \definition step: \U(eqbLoopImplementationState ~> \F(\RunStep[eqbLoopImplementationState, eqbLoopImplementationOutput])) := eqbLoopImplementationStep;
+  \definition terminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates EqbState^ @B.Bool^ eqbLoopImplementationStep^) (EqbState^::running a b) := eqbLoopImplementationTerminates;
+  \definition certificate: \forall (s: eqbLoopImplementationState^) -> @ProgramBundles.Terminates eqbLoopImplementationState^ eqbLoopImplementationOutput^ eqbLoopImplementationStep^ s := eqbLoopImplementationCertificate;
 }
 
-\import .EqbLoopImplementation[] \as EqbLoopParts;
-
-\definition EqbLoop: ProgramBundles.Machine := ProgramBundles.Machine {
-  State := EqbLoopParts.State,
-  Output := EqbLoopParts.Output,
-  step := EqbLoopParts.step,
-  terminates := EqbLoopParts.certificate,
+\definition EqbLoop: @ProgramBundles.Machine := @ProgramBundles.Machine {
+  State := eqbLoopImplementationState,
+  Output := eqbLoopImplementationOutput,
+  step := eqbLoopImplementationStep,
+  terminates := eqbLoopImplementationCertificate,
 };
 
-\definition eqb: \U(Nat -> Nat -> B.Bool) :=
+\definition eqb: \U(Nat -> Nat -> @B.Bool) :=
   \thunk (\fun (a, b: Nat) =>
       (\force EqbLoop.run) (EqbState::running a b));
 
 \inductive LebState: \VType := | running: Nat -> Nat -> LebState;
 
-\module LebLoopImplementation {
-  \definition State: \VType := LebState;
+\definition lebLoopImplementationState: \VType := LebState;
 
-  \definition Output: \VType := B.Bool;
+\definition lebLoopImplementationOutput: \VType := @B.Bool;
 
-  \definition step: \U(State ~> \F(\RunStep[State, Output])) := \thunk(\cfun (state: LebState) => \match state \in LebState \with { | running a b :
-      \match b \in Nat \with {
-        | zero : \match a \in Nat \with { | zero : \return(\finish[LebState, B.Bool](B.Bool::true)) | succ k :
-          \return(\finish[LebState, B.Bool](B.Bool::false)) }
-        | succ k : \match a \in Nat \with {
-          | zero : \return(\finish[LebState, B.Bool](B.Bool::true))
-          | succ j : \return(\continue[LebState, B.Bool](LebState::running j k))
-        }
+\definition lebLoopImplementationStep: \U(lebLoopImplementationState ~> \F(\RunStep[lebLoopImplementationState, lebLoopImplementationOutput])) := \thunk(\cfun (state: LebState) => \match state \in LebState \with { | running a b :
+    \match b \in Nat \with {
+      | zero : \match a \in Nat \with { | zero : \return(\finish[LebState, @B.Bool](@B.Bool::true)) | succ k :
+        \return(\finish[LebState, @B.Bool](@B.Bool::false)) }
+      | succ k : \match a \in Nat \with {
+        | zero : \return(\finish[LebState, @B.Bool](@B.Bool::true))
+        | succ j : \return(\continue[LebState, @B.Bool](LebState::running j k))
       }
-    });
+    }
+  });
 
-  \import std.Logic[].Termination[State := LebState^, Output := B.Bool^,
-      step := step^] \as Termination;
-
-  \definition terminates: \forall (b, a: Nat^) -> Termination.Holds (LebState^::running a b) :=
-      \induction (b: Nat^) \return \forall (a: Nat^) -> Termination.Holds (LebState^::running a b) \with {
-        | zero : (\induction (a: Nat^) \return Termination.Holds (LebState^::running a Nat^::zero) \with {
-          | zero : (Termination.intro (LebState^::running Nat^::zero Nat^::zero) Termination.trivial)
-          | succ : (\fun (j: Nat^) => \fun (unused: _) => Termination.intro (LebState^::running
-          (Nat^::succ j) Nat^::zero) Termination.trivial)
+\definition lebLoopImplementationTerminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running a b) :=
+    \induction (b: Nat^) \return \forall (a: Nat^) -> (@ProgramBundles.Terminates LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running a b) \with {
+      | zero : (\induction (a: Nat^) \return (@ProgramBundles.Terminates LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running a Nat^::zero) \with {
+        | zero : ((@ProgramBundles.terminatesStep LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running Nat^::zero Nat^::zero) @ProgramBundles.trivial)
+        | succ : (\fun (j: Nat^) => \fun (unused: _) => (@ProgramBundles.terminatesStep LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running
+        (Nat^::succ j) Nat^::zero) @ProgramBundles.trivial)
+      })
+      | succ : (\fun (k: Nat^) => \fun (ih: _) =>
+        \induction (a: Nat^) \return (@ProgramBundles.Terminates LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running a (Nat^::succ k)) \with {
+          | zero : ((@ProgramBundles.terminatesStep LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running Nat^::zero (Nat^::succ k)) @ProgramBundles.trivial)
+          | succ : (\fun (j: Nat^) => \fun (unused: _) =>
+            (@ProgramBundles.terminatesStep LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
         })
-        | succ : (\fun (k: Nat^) => \fun (ih: _) =>
-          \induction (a: Nat^) \return Termination.Holds (LebState^::running a (Nat^::succ k)) \with {
-            | zero : (Termination.intro (LebState^::running Nat^::zero (Nat^::succ k)) Termination.trivial)
-            | succ : (\fun (j: Nat^) => \fun (unused: _) =>
-              Termination.intro (LebState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
-          })
-      };
+    };
 
-  \definition certificate: \forall (s: State^) -> ProgramBundles.Terminates State^ Output^ step^ s := \induction (s: LebState^) \return
-      Termination.Holds s \with {
-        | running: \fun (a, b: Nat^) => terminates b a
-      };
+\definition lebLoopImplementationCertificate: \forall (s: lebLoopImplementationState^) -> @ProgramBundles.Terminates lebLoopImplementationState^ lebLoopImplementationOutput^ lebLoopImplementationStep^ s := \induction (s: LebState^) \return
+    (@ProgramBundles.Terminates LebState^ @B.Bool^ lebLoopImplementationStep^) s \with {
+      | running: \fun (a, b: Nat^) => lebLoopImplementationTerminates b a
+    };
+
+\module LebLoopImplementation {
+  \definition State: \VType := lebLoopImplementationState;
+  \definition Output: \VType := lebLoopImplementationOutput;
+  \definition step: \U(lebLoopImplementationState ~> \F(\RunStep[lebLoopImplementationState, lebLoopImplementationOutput])) := lebLoopImplementationStep;
+  \definition terminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates LebState^ @B.Bool^ lebLoopImplementationStep^) (LebState^::running a b) := lebLoopImplementationTerminates;
+  \definition certificate: \forall (s: lebLoopImplementationState^) -> @ProgramBundles.Terminates lebLoopImplementationState^ lebLoopImplementationOutput^ lebLoopImplementationStep^ s := lebLoopImplementationCertificate;
 }
 
-\import .LebLoopImplementation[] \as LebLoopParts;
-
-\definition LebLoop: ProgramBundles.Machine := ProgramBundles.Machine {
-  State := LebLoopParts.State,
-  Output := LebLoopParts.Output,
-  step := LebLoopParts.step,
-  terminates := LebLoopParts.certificate,
+\definition LebLoop: @ProgramBundles.Machine := @ProgramBundles.Machine {
+  State := lebLoopImplementationState,
+  Output := lebLoopImplementationOutput,
+  step := lebLoopImplementationStep,
+  terminates := lebLoopImplementationCertificate,
 };
 
-\definition leb: \U(Nat -> Nat -> B.Bool) :=
+\definition leb: \U(Nat -> Nat -> @B.Bool) :=
   \thunk (\fun (a, b: Nat) =>
       (\force LebLoop.run) (LebState::running a b));
 
 \inductive LtbState: \VType := | running: Nat -> Nat -> LtbState;
 
-\module LtbLoopImplementation {
-  \definition State: \VType := LtbState;
+\definition ltbLoopImplementationState: \VType := LtbState;
 
-  \definition Output: \VType := B.Bool;
+\definition ltbLoopImplementationOutput: \VType := @B.Bool;
 
-  \definition step: \U(State ~> \F(\RunStep[State, Output])) := \thunk(\cfun (state: LtbState) => \match state \in LtbState \with { | running a b :
-      \match b \in Nat \with {
-        | zero : \return(\finish[LtbState, B.Bool](B.Bool::false))
-        | succ k : \match a \in Nat \with {
-          | zero : \return(\finish[LtbState, B.Bool](B.Bool::true))
-          | succ j : \return(\continue[LtbState, B.Bool](LtbState::running j k))
-        }
+\definition ltbLoopImplementationStep: \U(ltbLoopImplementationState ~> \F(\RunStep[ltbLoopImplementationState, ltbLoopImplementationOutput])) := \thunk(\cfun (state: LtbState) => \match state \in LtbState \with { | running a b :
+    \match b \in Nat \with {
+      | zero : \return(\finish[LtbState, @B.Bool](@B.Bool::false))
+      | succ k : \match a \in Nat \with {
+        | zero : \return(\finish[LtbState, @B.Bool](@B.Bool::true))
+        | succ j : \return(\continue[LtbState, @B.Bool](LtbState::running j k))
       }
-    });
+    }
+  });
 
-  \import std.Logic[].Termination[State := LtbState^, Output := B.Bool^,
-      step := step^] \as Termination;
-
-  \definition terminates: \forall (b, a: Nat^) -> Termination.Holds (LtbState^::running a b) :=
-      \induction (b: Nat^) \return \forall (a: Nat^) -> Termination.Holds (LtbState^::running a b) \with {
-        | zero : (\induction (a: Nat^) \return Termination.Holds (LtbState^::running a Nat^::zero) \with {
-          | zero : (Termination.intro (LtbState^::running Nat^::zero Nat^::zero) Termination.trivial)
-          | succ : (\fun (j: Nat^) => \fun (unused: _) => Termination.intro (LtbState^::running
-          (Nat^::succ j) Nat^::zero) Termination.trivial)
+\definition ltbLoopImplementationTerminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running a b) :=
+    \induction (b: Nat^) \return \forall (a: Nat^) -> (@ProgramBundles.Terminates LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running a b) \with {
+      | zero : (\induction (a: Nat^) \return (@ProgramBundles.Terminates LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running a Nat^::zero) \with {
+        | zero : ((@ProgramBundles.terminatesStep LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running Nat^::zero Nat^::zero) @ProgramBundles.trivial)
+        | succ : (\fun (j: Nat^) => \fun (unused: _) => (@ProgramBundles.terminatesStep LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running
+        (Nat^::succ j) Nat^::zero) @ProgramBundles.trivial)
+      })
+      | succ : (\fun (k: Nat^) => \fun (ih: _) =>
+        \induction (a: Nat^) \return (@ProgramBundles.Terminates LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running a (Nat^::succ k)) \with {
+          | zero : ((@ProgramBundles.terminatesStep LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running Nat^::zero (Nat^::succ k)) @ProgramBundles.trivial)
+          | succ : (\fun (j: Nat^) => \fun (unused: _) =>
+            (@ProgramBundles.terminatesStep LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
         })
-        | succ : (\fun (k: Nat^) => \fun (ih: _) =>
-          \induction (a: Nat^) \return Termination.Holds (LtbState^::running a (Nat^::succ k)) \with {
-            | zero : (Termination.intro (LtbState^::running Nat^::zero (Nat^::succ k)) Termination.trivial)
-            | succ : (\fun (j: Nat^) => \fun (unused: _) =>
-              Termination.intro (LtbState^::running (Nat^::succ j) (Nat^::succ k)) (ih j))
-          })
-      };
+    };
 
-  \definition certificate: \forall (s: State^) -> ProgramBundles.Terminates State^ Output^ step^ s := \induction (s: LtbState^) \return
-      Termination.Holds s \with {
-        | running: \fun (a, b: Nat^) => terminates b a
-      };
+\definition ltbLoopImplementationCertificate: \forall (s: ltbLoopImplementationState^) -> @ProgramBundles.Terminates ltbLoopImplementationState^ ltbLoopImplementationOutput^ ltbLoopImplementationStep^ s := \induction (s: LtbState^) \return
+    (@ProgramBundles.Terminates LtbState^ @B.Bool^ ltbLoopImplementationStep^) s \with {
+      | running: \fun (a, b: Nat^) => ltbLoopImplementationTerminates b a
+    };
+
+\module LtbLoopImplementation {
+  \definition State: \VType := ltbLoopImplementationState;
+  \definition Output: \VType := ltbLoopImplementationOutput;
+  \definition step: \U(ltbLoopImplementationState ~> \F(\RunStep[ltbLoopImplementationState, ltbLoopImplementationOutput])) := ltbLoopImplementationStep;
+  \definition terminates: \forall (b, a: Nat^) -> (@ProgramBundles.Terminates LtbState^ @B.Bool^ ltbLoopImplementationStep^) (LtbState^::running a b) := ltbLoopImplementationTerminates;
+  \definition certificate: \forall (s: ltbLoopImplementationState^) -> @ProgramBundles.Terminates ltbLoopImplementationState^ ltbLoopImplementationOutput^ ltbLoopImplementationStep^ s := ltbLoopImplementationCertificate;
 }
 
-\import .LtbLoopImplementation[] \as LtbLoopParts;
-
-\definition LtbLoop: ProgramBundles.Machine := ProgramBundles.Machine {
-  State := LtbLoopParts.State,
-  Output := LtbLoopParts.Output,
-  step := LtbLoopParts.step,
-  terminates := LtbLoopParts.certificate,
+\definition LtbLoop: @ProgramBundles.Machine := @ProgramBundles.Machine {
+  State := ltbLoopImplementationState,
+  Output := ltbLoopImplementationOutput,
+  step := ltbLoopImplementationStep,
+  terminates := ltbLoopImplementationCertificate,
 };
 
-\definition ltb: \U(Nat -> Nat -> B.Bool) :=
+\definition ltb: \U(Nat -> Nat -> @B.Bool) :=
   \thunk (\fun (a, b: Nat) =>
       (\force LtbLoop.run) (LtbState::running a b));
 
@@ -283,47 +291,49 @@
 | running: \U(Nat -> Nat) -> Nat -> Nat -> IterState
 ;
 
-\module IterLoopImplementation {
-  \definition State: \VType := IterState;
+\definition iterLoopImplementationState: \VType := IterState;
 
-  \definition Output: \VType := Nat;
+\definition iterLoopImplementationOutput: \VType := Nat;
 
-  \definition step: \U(State ~> \F(\RunStep[State, Output])) := \thunk(\cfun (state: IterState) => \match state \in IterState \with {
-      | running f value count : \match count \in Nat \with {
-        | zero : \return(\finish[IterState, Nat](value))
-        | succ k : \program {
-          \bind next: Nat <- (\force f) value \then
-          \return \continue[IterState, Nat](IterState::running f next k)
-        }
+\definition iterLoopImplementationStep: \U(iterLoopImplementationState ~> \F(\RunStep[iterLoopImplementationState, iterLoopImplementationOutput])) := \thunk(\cfun (state: IterState) => \match state \in IterState \with {
+    | running f value count : \match count \in Nat \with {
+      | zero : \return(\finish[IterState, Nat](value))
+      | succ k : \program {
+        \bind next: Nat <- (\force f) value \then
+        \return \continue[IterState, Nat](IterState::running f next k)
       }
-    });
+    }
+  });
 
-  \import std.Logic[].Termination[State := IterState^, Output := Nat^,
-      step := step^] \as Termination;
+\definition iterLoopImplementationTerminates: \forall (count: Nat^) (f: Nat^ -> Nat^) (value: Nat^) ->
+    (@ProgramBundles.Terminates IterState^ Nat^ iterLoopImplementationStep^) (IterState^::running f value count) :=
+    \induction (count: Nat^) \return \forall (f: Nat^ -> Nat^) (value: Nat^) ->
+      (@ProgramBundles.Terminates IterState^ Nat^ iterLoopImplementationStep^) (IterState^::running f value count) \with {
+      | zero: \fun (f: Nat^ -> Nat^) (value: Nat^) =>
+        (@ProgramBundles.terminatesStep IterState^ Nat^ iterLoopImplementationStep^) (IterState^::running f value Nat^::zero) @ProgramBundles.trivial
+      | succ: \fun (k: Nat^) (ih: _) (f: Nat^ -> Nat^) (value: Nat^) =>
+        (@ProgramBundles.terminatesStep IterState^ Nat^ iterLoopImplementationStep^) (IterState^::running f value (Nat^::succ k)) (ih f (f value))
+    };
 
+\definition iterLoopImplementationCertificate: \forall (s: iterLoopImplementationState^) -> @ProgramBundles.Terminates iterLoopImplementationState^ iterLoopImplementationOutput^ iterLoopImplementationStep^ s := \induction (s: IterState^) \return
+    (@ProgramBundles.Terminates IterState^ Nat^ iterLoopImplementationStep^) s \with {
+      | running: \fun (f: Nat^ -> Nat^) (value, count: Nat^) => iterLoopImplementationTerminates count f value
+    };
+
+\module IterLoopImplementation {
+  \definition State: \VType := iterLoopImplementationState;
+  \definition Output: \VType := iterLoopImplementationOutput;
+  \definition step: \U(iterLoopImplementationState ~> \F(\RunStep[iterLoopImplementationState, iterLoopImplementationOutput])) := iterLoopImplementationStep;
   \definition terminates: \forall (count: Nat^) (f: Nat^ -> Nat^) (value: Nat^) ->
-      Termination.Holds (IterState^::running f value count) :=
-      \induction (count: Nat^) \return \forall (f: Nat^ -> Nat^) (value: Nat^) ->
-        Termination.Holds (IterState^::running f value count) \with {
-        | zero: \fun (f: Nat^ -> Nat^) (value: Nat^) =>
-          Termination.intro (IterState^::running f value Nat^::zero) Termination.trivial
-        | succ: \fun (k: Nat^) (ih: _) (f: Nat^ -> Nat^) (value: Nat^) =>
-          Termination.intro (IterState^::running f value (Nat^::succ k)) (ih f (f value))
-      };
-
-  \definition certificate: \forall (s: State^) -> ProgramBundles.Terminates State^ Output^ step^ s := \induction (s: IterState^) \return
-      Termination.Holds s \with {
-        | running: \fun (f: Nat^ -> Nat^) (value, count: Nat^) => terminates count f value
-      };
+      (@ProgramBundles.Terminates IterState^ Nat^ iterLoopImplementationStep^) (IterState^::running f value count) := iterLoopImplementationTerminates;
+  \definition certificate: \forall (s: iterLoopImplementationState^) -> @ProgramBundles.Terminates iterLoopImplementationState^ iterLoopImplementationOutput^ iterLoopImplementationStep^ s := iterLoopImplementationCertificate;
 }
 
-\import .IterLoopImplementation[] \as IterLoopParts;
-
-\definition IterLoop: ProgramBundles.Machine := ProgramBundles.Machine {
-  State := IterLoopParts.State,
-  Output := IterLoopParts.Output,
-  step := IterLoopParts.step,
-  terminates := IterLoopParts.certificate,
+\definition IterLoop: @ProgramBundles.Machine := @ProgramBundles.Machine {
+  State := iterLoopImplementationState,
+  Output := iterLoopImplementationOutput,
+  step := iterLoopImplementationStep,
+  terminates := iterLoopImplementationCertificate,
 };
 
 \definition iter: \U(\U(Nat -> Nat) -> Nat -> Nat -> Nat) :=
@@ -345,21 +355,21 @@
             Nat::zero current))
         one b));
 
-\definition choose: \U(B.Bool -> Nat -> Nat -> Nat) :=
-  \thunk (\fun (test: B.Bool) =>
+\definition choose: \U(@B.Bool -> Nat -> Nat -> Nat) :=
+  \thunk (\fun (test: @B.Bool) =>
       \fun (yes, no: Nat) =>
-        \match test \in B.Bool \with { | false : \return no | true : \return yes });
+        \match test \in @B.Bool \with { | false : \return no | true : \return yes });
 
 \definition min: \U(Nat -> Nat -> Nat) :=
   \thunk (\fun (a, b: Nat) => \program {
-      \bind test: B.Bool <- (\force LtbLoop.run) (LtbState::running a b) \then
-      \bind selected: Nat <- \match test \in B.Bool \with { | false : \return b | true : \return a } \then
+      \bind test: @B.Bool <- (\force LtbLoop.run) (LtbState::running a b) \then
+      \bind selected: Nat <- \match test \in @B.Bool \with { | false : \return b | true : \return a } \then
       \return selected
     });
 
 \definition max: \U(Nat -> Nat -> Nat) :=
   \thunk (\fun (a, b: Nat) => \program {
-      \bind test: B.Bool <- (\force LtbLoop.run) (LtbState::running a b) \then
-      \bind selected: Nat <- \match test \in B.Bool \with { | false : \return a | true : \return b } \then
+      \bind test: @B.Bool <- (\force LtbLoop.run) (LtbState::running a b) \then
+      \bind selected: Nat <- \match test \in @B.Bool \with { | false : \return a | true : \return b } \then
       \return selected
     });

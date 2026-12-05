@@ -1,18 +1,46 @@
-\import std.Logic[].Termination[State := State, Output := Output, step := step] \as Termination;
-\definition Holds: State -> \Prop := Termination.Holds;
-\definition Ready[P: State -> \Prop][t: \RunStep[State, Output]]: \Prop := Termination.ready P t;
-\import std.Data[].Nat[] \as N;
-\import N.Basic[].Prop[] \as Bounds;
-\import std.Logic[].Proposition[] \as Logic;
-\import std.Logic[].Equality[] \as Equality;
-\structure SamePrimary[x, y: State]: \Prop := { primary: primary x = primary y, secondary: Bounds.Lt (secondary x) (secondary y) };
-\definition Less[x, y: State]: \Prop := Logic.Or[Bounds.Lt (primary x) (primary y), SamePrimary[x, y]];
+\import {
+  @Logic[].Termination[State := State, Output := Output, step := step] \as Termination,
+  @Basic[].Prop[] \as Bounds,
+  @Logic[].Proposition[] \as Logic,
+  @Logic[].Equality[] \as Equality,
+};
+\structure SamePrimary[x, y: State]: \Prop := { primary: primary x = primary y, secondary: @Bounds.Lt (secondary x) (secondary y) };
+\definition Holds: State -> \Prop := @Termination.Holds;
+\definition Ready[P: State -> \Prop][t: \RunStep[State, Output]]: \Prop := @Termination.ready P t;
+\definition Less[x, y: State]: \Prop := @Logic.Or[@Bounds.Lt (primary x) (primary y), SamePrimary[x, y]];
 \definition Descending: \Prop := \forall (x, y: State) -> step x = \continue[State, Output](y) -> Less y x;
-\definition Bounded[a, b: N.Nat^]: \Prop := \forall (current: State) -> primary current = a -> secondary current = b -> Holds current;
-\module At(a, b: N.Nat^);
+\definition Bounded[a, b: Nat^]: \Prop := \forall (current: State) -> primary current = a -> secondary current = b -> Holds current;
+\definition atEarlier[a, b: Nat^]: \Prop := \forall (c: Nat^) -> @Bounds.Lt c a -> \forall (d: Nat^) -> Bounded c d;
+
+\definition atSmaller[a, b: Nat^]: \Prop := \forall (d: Nat^) -> @Bounds.Lt d b -> Bounded a d;
+
+\definition atFollowing[a, b: Nat^]: Descending -> (atEarlier a b) -> (atSmaller a b) -> \forall (current: State) -> primary current = a -> secondary current = b ->
+  \forall (next: State) -> step current = \continue[State, Output](next) -> Holds next :=
+  \fun (descending: Descending)(earlier: (atEarlier a b))(smaller: (atSmaller a b))(current: State)(first: _)(second: _)(next: State)(edge: _) =>
+    either!{{(descending current next edge)} {Holds next}
+      {\fun (less: _) => earlier (primary next)
+        (\idelim primary current = a \with value: Nat^ => @Bounds.Lt (primary next) value \by { base: less, equality: first })
+        (secondary next) next (\refl(primary next)) (\refl(secondary next))}
+      {\fun (same: SamePrimary[next, current]) => smaller (secondary next)
+        (\idelim secondary current = b \with value: Nat^ => @Bounds.Lt (secondary next) value \by { base: same.secondary, equality: second })
+        next (trans!{Nat^} (primary next) (primary current) a same.primary first) (\refl(secondary next))}
+    };
+
+\definition atReady[a, b: Nat^]: Descending -> (atEarlier a b) -> (atSmaller a b) -> \forall (current: State) -> primary current = a -> secondary current = b -> \forall (t: \RunStep[State, Output]) -> step current = t -> Ready Holds t :=
+  \fun (descending: Descending)(earlier: (atEarlier a b))(smaller: (atSmaller a b))(current: State)(first: _)(second: _) =>
+    \step-match t: \RunStep[State, Output] \return step current = t -> Ready Holds t \with {
+      | \continue next: (atFollowing a b) descending earlier smaller current first second next
+      | \finish result: \fun (edge: _) => @Termination.trivial
+    };
+
+\definition atLaw[a, b: Nat^]: Descending -> (atEarlier a b) -> (atSmaller a b) -> Bounded a b :=
+  \fun (descending: Descending)(earlier: (atEarlier a b))(smaller: (atSmaller a b))(current: State)(first: _)(second: _) =>
+    @Termination.intro current ((atReady a b) descending earlier smaller current first second (step current) (\refl(step current)));
+
+\module At(a, b: Nat^);
 \definition terminates: Descending -> \forall (current: State) -> Holds current := \block {
   \fun (descending: Descending) \then
-  \let bounded: \forall (a, b: N.Nat^) -> Bounded a b := lexicographic Bounded
-    (\fun (a, b: N.Nat^) => At[a := a, b := b].law descending) \then
+  \let bounded: \forall (a, b: Nat^) -> Bounded a b := lexicographic Bounded
+    (\fun (a, b: Nat^) => atLaw a b descending) \then
   \return \fun (current: State) => bounded (primary current) (secondary current) current (\refl(primary current)) (\refl(secondary current))
 };

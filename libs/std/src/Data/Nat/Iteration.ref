@@ -1,4 +1,5 @@
 \import {
+  @Program[] \as Programs,
   @Logic[].Equality[] \as Equality,
 };
 \use { @Equality.congr };
@@ -11,8 +12,99 @@
     apply f (f value) count = f (apply f value count),
 };
 
-\module Def(A: \Set);
-\module Prop(A: \Set);
+
 
 \inductive IterationState[A: \VType]: \VType := | running: \U(A -> A) -> A -> Nat -> IterationState;
+
+
+\definition iterationApply[A: \Set] [f: A -> A] [value: A] [count: Nat^]: A :=
+  \induction (n: Nat^) \return A \with {
+    | zero: value
+    | succ: \fun (k: Nat^) (previous: A) => f previous
+  } count;
+
+\definition iterationAdvance[A: \Set] [f: A -> A]: \forall (count: Nat^) (value: A) ->
+  (iterationApply A) f (f value) count = f ((iterationApply A) f value count) :=
+  \induction (count: Nat^) \return \forall (value: A) ->
+    (iterationApply A) f (f value) count = f ((iterationApply A) f value count) \with {
+      | zero: \fun (value: A) => \refl(f value)
+      | succ: \fun (k: Nat^) (ih: _) (value: A) =>
+      congr!{A A} f _ _ (ih value)
+    };
+
+\definition iterationSpecification[A: \Set]: Iteration[A] :=
+  Iteration[A] { apply := (iterationApply A),
+
+    zero := \fun (f: A -> A) (value: A) => \refl(value),
+    succ := \fun (f: A -> A) (value: A) (count: Nat^) =>
+      \refl(f ((iterationApply A) f value count)),
+    advance := (iterationAdvance A),
+  };
+
+\definition nativeState[A: \VType]: \VType := IterationState[A];
+
+\definition nativeLoopImplementationStep[A: \VType]: \U((nativeState A) ~> \F(\RunStep[(nativeState A), A])) := \thunk (\cfun (s: (nativeState A)) => \match s \in IterationState \with {
+  | running f value count: \match count \in Nat \with {
+      | zero: \return(\finish[(nativeState A), A](value))
+      | succ k: \program {
+          \bind next: A <- (\force f) value \then
+          \return(\continue[(nativeState A), A](IterationState[A]::running f next k))
+        }
+    }
+});
+
+\definition nativeLoopImplementationTerminates[A: \VType]: \forall (count: Nat^)(f: A^ -> A^)(value: A^) -> (@Programs.Terminates (nativeState^ A) A^ (nativeLoopImplementationStep^ A)) (IterationState^[A^]::running f value count) :=
+  \induction (count: Nat^) \return \forall (f: A^ -> A^)(value: A^) -> (@Programs.Terminates (nativeState^ A) A^ (nativeLoopImplementationStep^ A)) (IterationState^[A^]::running f value count) \with {
+    | zero: \fun (f: A^ -> A^)(value: A^) => (@Programs.terminatesStep (nativeState^ A) A^ (nativeLoopImplementationStep^ A)) (IterationState^[A^]::running f value Nat^::zero) @Programs.trivial
+    | succ: \fun (count: Nat^)(before: \forall (f: A^ -> A^)(value: A^) -> (@Programs.Terminates (nativeState^ A) A^ (nativeLoopImplementationStep^ A)) (IterationState^[A^]::running f value count))
+        (f: A^ -> A^)(value: A^) => (@Programs.terminatesStep (nativeState^ A) A^ (nativeLoopImplementationStep^ A)) (IterationState^[A^]::running f value (Nat^::succ count)) (before f (f value))
+  };
+
+\definition nativeLoopImplementationCertificate[A: \VType]: \forall (s: (nativeState^ A)) -> @Programs.Terminates (nativeState^ A) A^ (nativeLoopImplementationStep^ A) s :=
+  \induction (s: (nativeState^ A)) \return (@Programs.Terminates (nativeState^ A) A^ (nativeLoopImplementationStep^ A)) s \with {
+    | running: \fun (f: A^ -> A^)(value: A^)(count: Nat^) => (nativeLoopImplementationTerminates A) count f value
+  };
+
+\definition nativeLoop[A: \VType]: @Programs.Machine := @Programs.Machine {
+  State := (nativeState A), Output := A, step := (nativeLoopImplementationStep A), terminates := (nativeLoopImplementationCertificate A),
+};
+
+\definition nativeProgram[A: \VType]: \U(\U(A -> A) -> A -> Nat -> A) :=
+  \fun (f: \U(A -> A))(value: A)(count: Nat) => (\force (nativeLoop A).run) (IterationState[A]::running f value count);
+
+\definition nativeCorrespondenceT[A: \VType]: \VType := \U(\U(A -> A) -> A -> Nat -> A);
+
+\definition nativeCorrespondenceSpecification[A: \VType]: (nativeCorrespondenceT^ A) := iterationApply A^;
+
+\definition nativeCorrespondenceMatches[A: \VType][f: A^ -> A^]: \forall (count: Nat^)(value: A^) -> (nativeProgram^ A) f value count = (nativeCorrespondenceSpecification A) f value count :=
+  \induction (count: Nat^) \return \forall (value: A^) -> (nativeProgram^ A) f value count = (nativeCorrespondenceSpecification A) f value count \with {
+    | zero: \fun (value: A^) => \refl(value)
+    | succ: \fun (count: Nat^)(before: \forall (value: A^) -> (nativeProgram^ A) f value count = (nativeCorrespondenceSpecification A) f value count)(value: A^) =>
+        \idelim (nativeCorrespondenceSpecification A) f (f value) count = f ((nativeCorrespondenceSpecification A) f value count) \with x: A^ => (nativeProgram^ A) f value (Nat^::succ count) = x \by {
+          base: before (f value), equality: iterationAdvance A^ f count value
+        }
+  };
+
+\definition nativeCorrespondenceCoherence[A: \VType]: (nativeProgram^ A) = (nativeCorrespondenceSpecification A) := \axiom:funext((nativeProgram^ A), (nativeCorrespondenceSpecification A),
+  \fun (f: A^ -> A^) => \axiom:funext((nativeProgram^ A) f, (nativeCorrespondenceSpecification A) f,
+    \fun (value: A^) => \axiom:funext((nativeProgram^ A) f value, (nativeCorrespondenceSpecification A) f value, \fun (count: Nat^) => (nativeCorrespondenceMatches A) f count value)));
+
+\definition nativeIterate[A: \VType]: @Programs.Correspondence := @Programs.Correspondence {
+  T := \U(\U(A -> A) -> A -> Nat -> A), program := (nativeProgram A),
+  specification := iterationApply A^, coherence := (nativeCorrespondenceCoherence A),
+};
+
+\definition iterationPreserves[A: \Set][f: A -> A] [P: A -> \Prop]:
+  (\forall (value: A) -> P value -> P (f value)) ->
+  \forall (count: Nat^) (value: A) -> P value -> P ((iterationApply A) f value count) :=
+  \fun (step: \forall (value: A) -> P value -> P (f value)) =>
+    \induction (count: Nat^) \return
+      \forall (value: A) -> P value -> P ((iterationApply A) f value count) \with {
+      | zero: \fun (value: A) (h: _) => h
+      | succ: \fun (count: Nat^) (ih: _) (value: A) (h: _) =>
+        step ((iterationApply A) f value count) (ih value h)
+    };
+
+\module Def(A: \Set);
+\module Prop(A: \Set);
 \module Program(A: \VType);

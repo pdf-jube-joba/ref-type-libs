@@ -1,9 +1,12 @@
 /* Finite lists over an arbitrary Set carrier. */
 
 \import {
+  @Logic[].Proposition[] \as Logic,
+  @Logic[].Equality[] \as Equality,
   @Nat[] \as N,
   @N.Basic[].Def[] \as NatOp,
 };
+\use { @Equality.congr, @Logic.either };
 \inductive List[A: \Set]: \Set :=
 | nil: List
 | cons: A -> List -> List
@@ -54,6 +57,53 @@
       append A reversedTail (List[A]::cons head List[A]::nil)
   }
     xs;
+
+\definition mappedLength[A, B: \Set] [f: A -> B]: \forall (xs: List[A]) ->
+  length B (map A B f xs) = length A xs :=
+  \induction (xs: List[A]) \return length B (map A B f xs) = length A xs \with {
+    | nil : (\refl(@N.Nat^::zero))
+    | cons : \block {
+        \fun (head: A) \then
+        \fun (tail: List[A]) \then
+        \fun (ih: length B (map A B f tail) = length A tail) \then
+        \return congr!{@N.Nat^ @N.Nat^} @N.Nat^::succ _ _ ih
+      }
+    };
+
+\definition listOccurs[A: \Set][x: A][xs: List[A]]: \Prop := (\induction (xs: List[A]) \return \Prop \with {
+  | nil: @Logic.False
+  | cons: \fun (head: A)(tail: List[A])(previous: \Prop) => @Logic.Or[x = head, previous]
+}) xs;
+
+\definition listKeys[A: \Set][xs: List[A]]: \Pow A := { x: A \where (listOccurs A) x xs };
+\definition listDistinct[A: \Set][xs: List[A]]: \Prop :=
+  \forall (P: List[A] -> \Prop) -> P List[A]::nil ->
+    (\forall (head: A)(tail: List[A]) -> @Logic.Not ((listOccurs A) head tail) -> P tail -> P (List[A]::cons head tail)) -> P xs;
+\definition listDistinctNil[A: \Set]: (listDistinct A) List[A]::nil :=
+  \fun (P: List[A] -> \Prop)(base: P List[A]::nil)(step: \forall (head: A)(tail: List[A]) ->
+    @Logic.Not ((listOccurs A) head tail) -> P tail -> P (List[A]::cons head tail)) => base;
+\definition listDistinctCons[A: \Set]: \forall (head: A)(tail: List[A]) -> @Logic.Not ((listOccurs A) head tail) -> (listDistinct A) tail -> (listDistinct A) (List[A]::cons head tail) :=
+  \fun (head: A)(tail: List[A])(fresh: @Logic.Not ((listOccurs A) head tail))(previous: (listDistinct A) tail)
+    (P: List[A] -> \Prop)(base: P List[A]::nil)(step: \forall (head: A)(tail: List[A]) ->
+      @Logic.Not ((listOccurs A) head tail) -> P tail -> P (List[A]::cons head tail)) =>
+      step head tail fresh (previous P base step);
+
+\definition ListInjective[A, B: \Set][f: A -> B]: \Prop := \forall (x, y: A) -> f x = f y -> x = y;
+\definition mappedFresh[A, B: \Set]: \forall (f: A -> B) -> (ListInjective A B) f -> \forall (xs: List[A])(x: A) ->
+  @Logic.Not ((listOccurs A) x xs) -> @Logic.Not ((listOccurs B) (f x) (map A B f xs)) :=
+  \fun (f: A -> B)(injective: (ListInjective A B) f) => \induction (xs: List[A]) \return \forall (x: A) ->
+    @Logic.Not ((listOccurs A) x xs) -> @Logic.Not ((listOccurs B) (f x) (map A B f xs)) \with {
+    | nil: \fun (x: A)(outside: @Logic.Not @Logic.False)(member: @Logic.False) => member
+    | cons: \fun (head: A)(tail: List[A])(previous: _)(x: A)(outside: _)(member: _) =>
+      either!{member {@Logic.False}
+        {\fun (equal: f x = f head) => outside (@Logic.Or[_, _]::left (injective x head equal))}
+        {\fun (old: _) => previous x (\fun (inTail: _) => outside (@Logic.Or[_, _]::right inTail)) old}
+      }
+  };
+\definition mappedDistinct[A, B: \Set]: \forall (f: A -> B) -> (ListInjective A B) f -> \forall (xs: List[A]) -> (listDistinct A) xs -> (listDistinct B) (map A B f xs) :=
+  \fun (f: A -> B)(injective: (ListInjective A B) f)(xs: List[A])(distinct: (listDistinct A) xs) =>
+    distinct (\fun (xs: List[A]) => (listDistinct B) (map A B f xs)) (listDistinctNil B)
+      (\fun (head: A)(tail: List[A])(outside: _)(previous: _) => (listDistinctCons B) (f head) (map A B f tail) ((mappedFresh A B) f injective tail head outside) previous);
 
 \module Prop(A: \Set);
 \module Mapping(A, B: \Set);
