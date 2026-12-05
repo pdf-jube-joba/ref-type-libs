@@ -1,4 +1,7 @@
-\import { std.Alg[].Monoid[] \as Monoid };
+\import {
+  std.Alg[].Monoid[] \as Monoid,
+  std.Set[].QuotientCore[] \as Quotients,
+};
 
 \definition Carrier[V: \Set][space: Space V][S: submoduleType V space]: \Set := \Cast[V] (S.carrier);
 
@@ -96,3 +99,46 @@
     },
   }
 };
+
+\definition imagePoints[U, V: \Set][source: Space U][target: Space V][f: LinearMap U V source target]: \Pow V := { y: V \where \exists ( x: U \where f.apply x = y ) };
+\definition imageMember[U, V: \Set][source: Space U][target: Space V][f: LinearMap U V source target][x: U]: \In[V] (imagePoints U V source target f) (f.apply x) :=
+  @Logic.existsIntro[U, { z: U \where f.apply z = f.apply x }] x (\refl(f.apply x));
+\definition imageEliminate[U, V: \Set][source: Space U][target: Space V][f: LinearMap U V source target][y: V][P: \Prop]:
+  (\forall (x: U) -> f.apply x = y -> P) -> \In[V] (imagePoints U V source target f) y -> P := \block {
+    \fun (step: _)(exists: _) \then
+    \takefrom x: \Cast[U] ({ x: U \where f.apply x = y }) \by exists \then
+    \let result: P := step x (\bysub(U, { x: U \where f.apply x = y }, x)) \then
+    \return result
+  };
+\definition image[U, V: \Set][source: Space U][target: Space V][f: LinearMap U V source target]: submoduleType V target :=
+  \block {
+    \let points: \Pow V := imagePoints U V source target f \then
+    \let data: SubmoduleData[V, target] := SubmoduleData[V, target] { carrier := points } \then
+    \return \into[SubmoduleData[V, target]] (data, submoduleType V target) \by {
+      SubmoduleLaws[V, target, data] {
+        zero := \idelim f.apply source.zero = target.zero \with y: V => \In[V] points y \by {
+          base: imageMember U V source target f source.zero, equality: linearPreservesZero U V source target f
+        },
+        addition := \fun (y, z: V)(left: \In[V] points y)(right: \In[V] points z) =>
+          imageEliminate U V source target f y (\In[V] points (target.add y z))
+            (\fun (x: U)(fx: f.apply x = y) => imageEliminate U V source target f z (\In[V] points (target.add y z))
+              (\fun (w: U)(fw: f.apply w = z) => \idelim f.apply (source.add x w) = target.add y z \with v: V => \In[V] points v \by {
+                base: imageMember U V source target f (source.add x w),
+                equality: trans!{V} _ _ _ (f.addition x w) (congr!{V V V} target.add _ _ _ _ fx fw)
+              }) right) left,
+        scalar := \fun (a: R)(y: V)(exists: \In[V] points y) =>
+          imageEliminate U V source target f y (\In[V] points (target.smul a y))
+            (\fun (x: U)(fx: f.apply x = y) => \idelim f.apply (source.smul a x) = target.smul a y \with v: V => \In[V] points v \by {
+              base: imageMember U V source target f (source.smul a x),
+              equality: trans!{V} _ _ _ (f.scalar a x) (congr!{V V} (target.smul a) _ _ fx)
+            }) exists,
+      }
+    }
+  };
+
+\definition quotientEquivalent[V: \Set][space: Space V][S: submoduleType V space][x, y: V]: \Prop :=
+  \In[V] (S.carrier) (space.add x (space.neg y));
+\definition QuotientCarrier[V: \Set][space: Space V][S: submoduleType V space]: \Set :=
+  @Quotients.Carrier V (quotientEquivalent V space S);
+\definition quotientClass[V: \Set][space: Space V][S: submoduleType V space][x: V]: QuotientCarrier V space S :=
+  @Quotients.class V (quotientEquivalent V space S) x;
