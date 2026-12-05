@@ -1,0 +1,97 @@
+\import {
+  @Prior[C := C] \as SourcePrior,
+  @Prior[C := D] \as TargetPrior,
+  @Modules.HomologyTerms[] \as Terms,
+  algebra.QuotientTerms[] \as Lift,
+  std.Logic[].Equality[] \as LocalEquality,
+};
+\use { @LocalEquality.eq_reason_in };
+\structure Data: \Set := {
+  apply: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k,
+};
+\structure Laws[data: Data]: \Prop := {
+  addition: \forall (k: Degree)(x, y: C.family.Carrier k) ->
+    data.apply k ((C.family.space k).add x y) = (D.family.space k).add (data.apply k x) (data.apply k y),
+  scalar: \forall (k: Degree)(a: R)(x: C.family.Carrier k) ->
+    data.apply k ((C.family.space k).smul a x) = (D.family.space k).smul a (data.apply k x),
+  commutes: \forall (k: Degree)(x: C.family.Carrier k) ->
+    D.differential.apply k (data.apply k x) = data.apply (next k) (C.differential.apply k x),
+};
+\definition Map: \Set := \Cast[Data] ({ data: Data \where Laws[data] });
+\definition priorCommutes: \forall (z: Degree)(f: Map)(x: C.family.Carrier (previous z)) ->
+  @TargetPrior.value z (f.apply (previous z) x) = f.apply z (@SourcePrior.value z x) :=
+  \induction (z: Degree) \return \forall (f: Map)(x: C.family.Carrier (previous z)) ->
+    @TargetPrior.value z (f.apply (previous z) x) = f.apply z (@SourcePrior.value z x) \with {
+    | ofNat: \induction (n: @N.Nat^) \return \forall (f: Map)(x: C.family.Carrier (previous (@Integers.Int^::ofNat n))) ->
+      @TargetPrior.value (@Integers.Int^::ofNat n) (f.apply (previous (@Integers.Int^::ofNat n)) x) =
+        f.apply (@Integers.Int^::ofNat n) (@SourcePrior.value (@Integers.Int^::ofNat n) x) \with {
+      | zero: \fun (f: Map) => f.commutes (@Integers.Int^::negSucc @N.Nat^::zero)
+      | succ: \fun (n: @N.Nat^)(unused: _)(f: Map) => f.commutes (@Integers.Int^::ofNat n)
+    }
+    | negSucc: \fun (n: @N.Nat^)(f: Map) => f.commutes (@Integers.Int^::negSucc (@N.Nat^::succ n))
+  };
+\definition dataExt: \forall (f, g: Data) -> f.apply = g.apply -> f = g :=
+  \induction (f: Data) \return \forall (g: Data) -> f.apply = g.apply -> f = g \with {
+    | # : \fun (f: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k) =>
+      \induction (g: Data) \return f = g.apply -> Data::# f = g \with {
+        | # : \fun (g: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k)(equal: f = g) =>
+          congr!{{\forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k} Data} (\fun (h: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k) => Data::# h) f g equal
+      }
+  };
+\definition ext: \forall (f, g: Map) -> (\forall (k: Degree)(x: C.family.Carrier k) -> f.apply k x = g.apply k x) -> f = g :=
+  \fun (f, g: Map)(same: \forall (k: Degree)(x: C.family.Carrier k) -> f.apply k x = g.apply k x) =>
+    dataExt f g (\axiom:funext(f.apply, g.apply, \fun (k: Degree) => \axiom:funext(f.apply k, g.apply k, same k)));
+
+\definition linearAt[k: Degree][f: Map]: @Modules.LinearMap (C.family.Carrier k) (D.family.Carrier k) (C.family.space k) (D.family.space k) :=
+  @Modules.mapBetween (@Modules.bundle (C.family.Carrier k) (C.family.space k))
+    (@Modules.bundle (D.family.Carrier k) (D.family.space k)) (f.apply k) (f.addition k) (f.scalar k);
+\definition zeroAt[k: Degree][f: Map]: f.apply k ((C.family.space k).zero) = (D.family.space k).zero :=
+  @Modules.linearPreservesZero (C.family.Carrier k) (D.family.Carrier k) (C.family.space k) (D.family.space k) (linearAt k f);
+\definition closedAt[E: Complex][k: Degree]: \Pow (E.family.Carrier k) :=
+  { x: E.family.Carrier k \where E.differential.apply k x = (E.family.space (next k)).zero };
+\definition preservesCycleAt[k: Degree][f: Map][x: cycleCarrier C k]:
+  D.differential.apply k (f.apply k x) = (D.family.space (next k)).zero :=
+  eq_reason_in!{{D.family.Carrier (next k)} _
+    "=" _ "by" { f.commutes k x }
+    "=" _ "by" { congr!{{C.family.Carrier (next k)} {D.family.Carrier (next k)}} (f.apply (next k)) _ _
+      (\bysub(C.family.Carrier k, closedAt C k, x)) }
+    "=" _ "by" { zeroAt (next k) f }
+  };
+\definition cycleMapAt[k: Degree][f: Map][x: cycleCarrier C k]: cycleCarrier D k :=
+  \into[D.family.Carrier k](f.apply k x, closedAt D k) \by { preservesCycleAt k f x };
+\definition classAt[E: Complex][k: Degree][x: cycleCarrier E k]: cohomology E k :=
+  @Quotients.class (cycleCarrier E k) (cohomologyEquivalent E k) x;
+\definition representativeMap[k: Degree][f: Map][x: cycleCarrier C k]: cohomology D k :=
+  classAt D k (cycleMapAt k f x);
+\definition sourcePriorAt[k: Degree]: @Modules.LinearMap
+  (C.family.Carrier (previous k)) (C.family.Carrier k) (C.family.space (previous k)) (C.family.space k) :=
+  @Modules.mapBetween (@Modules.bundle (C.family.Carrier (previous k)) (C.family.space (previous k)))
+    (@Modules.bundle (C.family.Carrier k) (C.family.space k)) (@SourcePrior.value k) (@SourcePrior.addition k) (@SourcePrior.scalar k);
+\definition targetPriorAt[k: Degree]: @Modules.LinearMap
+  (D.family.Carrier (previous k)) (D.family.Carrier k) (D.family.space (previous k)) (D.family.space k) :=
+  @Modules.mapBetween (@Modules.bundle (D.family.Carrier (previous k)) (D.family.space (previous k)))
+    (@Modules.bundle (D.family.Carrier k) (D.family.space k)) (@TargetPrior.value k) (@TargetPrior.addition k) (@TargetPrior.scalar k);
+\definition sourceEquivalence[k: Degree]: @Quotients.EquivalenceLaws (cycleCarrier C k) (cohomologyEquivalent C k) :=
+  @Terms.equivalence (C.family.Carrier (previous k)) (C.family.Carrier k) (C.family.space (previous k)) (C.family.space k)
+    (sourcePriorAt k) (closedAt C k);
+\definition targetEquivalence[k: Degree]: @Quotients.EquivalenceLaws (cycleCarrier D k) (cohomologyEquivalent D k) :=
+  @Terms.equivalence (D.family.Carrier (previous k)) (D.family.Carrier k) (D.family.space (previous k)) (D.family.space k)
+    (targetPriorAt k) (closedAt D k);
+\definition respectsAt[k: Degree][f: Map]:
+  @Lift.liftRespects (cycleCarrier C k) (cohomologyEquivalent C k) (cohomology D k) (representativeMap k f) :=
+  \fun (x, y: cycleCarrier C k)(same: cohomologyEquivalent C k x y) =>
+    @Lift.classRelated (cycleCarrier D k) (cohomologyEquivalent D k) (targetEquivalence k)
+      (cycleMapAt k f x) (cycleMapAt k f y)
+      (@Terms.mapsRelated (C.family.Carrier (previous k)) (C.family.Carrier k) (D.family.Carrier (previous k)) (D.family.Carrier k)
+        (C.family.space k) (D.family.space k) (@SourcePrior.value k) (@TargetPrior.value k) (f.apply (previous k)) (linearAt k f)
+        (priorCommutes k f) x y same);
+\definition inducedAt[k: Degree][f: Map]: cohomology C k -> cohomology D k :=
+  @Lift.liftApply (cycleCarrier C k) (cohomologyEquivalent C k) (cohomology D k) (sourceEquivalence k) (representativeMap k f) (respectsAt k f);
+\definition onIndexedClass[k: Degree][f: Map][x: cycleCarrier C k]:
+  inducedAt k f (classAt C k x) = classAt D k (cycleMapAt k f x) :=
+  @Lift.liftOnClass (cycleCarrier C k) (cohomologyEquivalent C k) (cohomology D k) (sourceEquivalence k) (representativeMap k f) (respectsAt k f) x;
+\structure Bijective[k: Degree, f: Map]: \Prop := {
+  injective: \forall (x, y: cohomology C k) -> inducedAt k f x = inducedAt k f y -> x = y,
+  onto: \forall (y: cohomology D k) -> \exists ( x: cohomology C k \where inducedAt k f x = y ),
+};
+\module At(k: Degree);

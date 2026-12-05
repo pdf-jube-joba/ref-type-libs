@@ -1,0 +1,73 @@
+\import {
+  std.Set[].QuotientCore[] \as Quotients,
+  std.Logic[].Equality[] \as Equality,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Relation[] \as Rel,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
+
+\definition difference[V: \Set][space: Space V][x, y: V]: V := space.add x (space.neg y);
+
+\definition differenceChain[V: \Set][space: Space V][x, y, z: V]:
+  space.add (difference V space x y) (difference V space y z) = difference V space x z :=
+  eq_reason_in!{V _
+    "=" _ "by" { space.additive.group.monoid.associative x (space.neg y) (difference V space y z) }
+    "=" _ "by" { congr!{V V} (space.add x) _ _
+      (sym!{V} _ _ (space.additive.group.monoid.associative (space.neg y) y (space.neg z))) }
+    "=" _ "by" { congr!{V V} (\fun (v: V) => space.add x (space.add v (space.neg z))) _ _ (space.additive.group.leftInverse y) }
+    "=" _ "by" { congr!{V V} (space.add x) _ _ (space.additive.group.monoid.leftIdentity (space.neg z)) }
+  };
+
+\definition negativeDifference[V: \Set][space: Space V][x, y: V]:
+  space.neg (difference V space x y) = difference V space y x :=
+  cancelModuleLeft (bundle V space) (difference V space x y) (space.neg (difference V space x y)) (difference V space y x)
+    (trans!{V} _ _ _ (space.additive.group.rightInverse (difference V space x y))
+      (sym!{V} _ _ (trans!{V} _ _ _ (differenceChain V space x y x) (space.additive.group.rightInverse x))));
+
+\definition Equivalent[U, V: \Set][space: Space V][prior: U -> V][x, y: V]: \Prop :=
+  \exists ( v: U \where prior v = difference V space x y );
+
+\definition equivalence[U, V: \Set][source: Space U][target: Space V]
+  [prior: LinearMap U V source target][cycles: \Pow V]:
+  @Quotients.EquivalenceLaws (\Cast[V] cycles) (\fun (x, y: \Cast[V] cycles) => Equivalent U V target prior.apply x y) :=
+  @Rel.Equivalence[\Cast[V] cycles, (\fun (x, y: \Cast[V] cycles) => Equivalent U V target prior.apply x y)] {
+    refl := \fun (x: \Cast[V] cycles) =>
+      @Logic.existsIntro[U, { v: U \where prior.apply v = difference V target x x }] source.zero
+        (trans!{V} _ _ _ (linearPreservesZero U V source target prior) (sym!{V} _ _ (target.additive.group.rightInverse x))),
+    sym := \block {
+      \fun (x, y: \Cast[V] cycles)(xy: Equivalent U V target prior.apply x y) \then
+      \takefrom witness: \Cast[U] ({ v: U \where prior.apply v = difference V target x y }) \by xy \then
+      \return @Logic.existsIntro[U, { v: U \where prior.apply v = difference V target y x }] (source.neg witness)
+        (eq_reason_in!{V _
+          "=" _ "by" { linearPreservesNegative U V source target prior witness }
+          "=" _ "by" { congr!{V V} target.neg _ _ (\bysub(U, { v: U \where prior.apply v = difference V target x y }, witness)) }
+          "=" _ "by" { negativeDifference V target x y }
+        })
+    },
+    trans := \block {
+      \fun (x, y, z: \Cast[V] cycles)(xy: Equivalent U V target prior.apply x y)(yz: Equivalent U V target prior.apply y z) \then
+      \takefrom left: \Cast[U] ({ v: U \where prior.apply v = difference V target x y }) \by xy \then
+      \takefrom right: \Cast[U] ({ v: U \where prior.apply v = difference V target y z }) \by yz \then
+      \return @Logic.existsIntro[U, { v: U \where prior.apply v = difference V target x z }] (source.add left right)
+        (eq_reason_in!{V _
+          "=" _ "by" { prior.addition left right }
+          "=" _ "by" { congr!{V V V} target.add _ _ _ _
+            (\bysub(U, { v: U \where prior.apply v = difference V target x y }, left))
+            (\bysub(U, { v: U \where prior.apply v = difference V target y z }, right)) }
+          "=" _ "by" { differenceChain V target x y z }
+        })
+    },
+  };
+
+\definition mapsRelated[U, V, X, Y: \Set][source: Space V][target: Space Y]
+  [priorSource: U -> V][priorTarget: X -> Y][priorMap: U -> X][f: LinearMap V Y source target]
+  [commutes: \forall (u: U) -> priorTarget (priorMap u) = f.apply (priorSource u)]
+  [x, y: V][related: Equivalent U V source priorSource x y]: Equivalent X Y target priorTarget (f.apply x) (f.apply y) := \block {
+    \takefrom witness: \Cast[U] ({ v: U \where priorSource v = difference V source x y }) \by related \then
+    \return @Logic.existsIntro[X, { v: X \where priorTarget v = difference Y target (f.apply x) (f.apply y) }] (priorMap witness)
+      (eq_reason_in!{Y _
+        "=" _ "by" { commutes witness }
+        "=" _ "by" { congr!{V Y} f.apply _ _ (\bysub(U, { v: U \where priorSource v = difference V source x y }, witness)) }
+        "=" _ "by" { linearPreservesDifference V Y source target f x y }
+      })
+  };
