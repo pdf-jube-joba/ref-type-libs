@@ -1,0 +1,156 @@
+\import {
+  std.Data[].Nat[] \as N,
+  @N.Basic[].Def[] \as Nat,
+  std.Arithmetic[].Int[] \as I,
+  algebra.Group[].Of[Carrier := Carrier, group := group] \as Group,
+  std.Alg[].Monoid[] \as Monoid,
+  algebra.GroupCompletion[].Natural[] \as Natural,
+  algebra.GroupCompletion[].Of[M := @N.Nat^, monoid := @Natural.monoid] \as Completion,
+  @Completion.Universal[K := Carrier, target := group] \as Universal,
+  algebra.Hom[A := @N.Nat^, B := Carrier] \as NatMaps,
+  algebra.Hom[A := @Completion.Carrier, B := Carrier] \as CompletedMaps,
+  std.Arithmetic[].IntAlgebra[] \as Integers,
+  @Integers.Ring[] \as IntegerRing,
+  std.Alg[].Ring[] \as Rings,
+  algebra.Group[].Of[Carrier := @I.Int^, group := @Integers.additiveCommutativeGroup] \as IntegerGroup,
+  algebra.Hom[A := @I.Int^, B := Carrier] \as IntegerMaps,
+};
+\use { @Equality.eq_reason_in };
+\definition target: @Monoid.Monoid[Carrier] := @Monoid.asMonoid Carrier @Group.additive;
+\definition repeat[n: @N.Nat^][x: Carrier]: Carrier :=
+  (\induction (n: @N.Nat^) \return Carrier \with {
+    | zero: @Group.zero
+    | succ: \fun (n: @N.Nat^)(previous: Carrier) => @Group.add x previous
+  }) n;
+\definition repeatAdd: \forall (m, n: @N.Nat^)(x: Carrier) -> repeat (@Nat.add m n) x = @Group.add (repeat m x) (repeat n x) :=
+  \fun (m: @N.Nat^) => \induction (n: @N.Nat^) \return \forall (x: Carrier) -> repeat (@Nat.add m n) x = @Group.add (repeat m x) (repeat n x) \with {
+    | zero: \fun (x: Carrier) => sym!{Carrier} _ _ (@Group.zeroRight (repeat m x))
+    | succ: \fun (n: @N.Nat^)(previous: \forall (x: Carrier) -> repeat (@Nat.add m n) x = @Group.add (repeat m x) (repeat n x))(x: Carrier) =>
+      eq_reason_in!{Carrier _
+        "=" _ "by" { congr!{Carrier Carrier} (@Group.add x) _ _ (previous x) }
+        "=" _ "by" { sym!{Carrier} _ _ (@Group.assoc x (repeat m x) (repeat n x)) }
+        "=" _ "by" { congr!{Carrier Carrier} (\fun (y: Carrier) => @Group.add y (repeat n x)) _ _ (@Group.comm x (repeat m x)) }
+        "=" _ "by" { @Group.assoc (repeat m x) x (repeat n x) }
+      }
+  };
+\definition repeatVectorAdd: \forall (n: @N.Nat^)(x, y: Carrier) -> repeat n (@Group.add x y) = @Group.add (repeat n x) (repeat n y) :=
+  \induction (n: @N.Nat^) \return \forall (x, y: Carrier) -> repeat n (@Group.add x y) = @Group.add (repeat n x) (repeat n y) \with {
+    | zero: \fun (x, y: Carrier) => sym!{Carrier} _ _ (@Group.zeroLeft @Group.zero)
+    | succ: \fun (n: @N.Nat^)(previous: \forall (x, y: Carrier) -> repeat n (@Group.add x y) = @Group.add (repeat n x) (repeat n y))(x, y: Carrier) =>
+      trans!{Carrier} _ _ _ (congr!{Carrier Carrier} (@Group.add (@Group.add x y)) _ _ (previous x y))
+        (@Group.four x y (repeat n x) (repeat n y))
+  };
+\definition naturalMap[x: Carrier]: @Universal.Map := \into[@N.Nat^ -> Carrier](\fun (n: @N.Nat^) => repeat n x, @Universal.Map) \by {
+  @NatMaps.MonoidLaws[@Universal.domain, @Universal.codomain, \fun (n: @N.Nat^) => repeat n x] {
+    unit := \refl(@Group.zero), operation := \fun (m, n: @N.Nat^) => repeatAdd m n x,
+  }
+};
+\definition extension[x: Carrier]: @CompletedMaps.MonoidMap @Completion.asMonoid target := @Universal.extension (naturalMap x);
+\definition action[a: @I.Int^][x: Carrier]: Carrier := extension x (@Natural.fromInt a);
+\definition onNatural: \forall (n: @N.Nat^)(x: Carrier) -> action (@I.Int^::ofNat n) x = repeat n x :=
+  \fun (n: @N.Nat^)(x: Carrier) => @Universal.extendIncludes (naturalMap x) n;
+\definition scalarAdd: \forall (a, b: @I.Int^)(x: Carrier) -> action (@I.Add.specification a b) x = @Group.add (action a x) (action b x) :=
+  \fun (a, b: @I.Int^)(x: Carrier) => trans!{Carrier} _ _ _ (congr!{@Completion.Carrier Carrier} (extension x) _ _ (@Natural.fromIntAdd a b))
+    ((@CompletedMaps.monoidLaws @Completion.asMonoid target (extension x)).operation (@Natural.fromInt a) (@Natural.fromInt b));
+\definition scalarOne: \forall (x: Carrier) -> action @I.One.specification x = x :=
+  \fun (x: Carrier) => trans!{Carrier} _ _ _ (onNatural (@N.Nat^::succ @N.Nat^::zero) x) (@Group.zeroRight x);
+\definition scalarZero: \forall (x: Carrier) -> action @I.Zero.specification x = @Group.zero := onNatural @N.Nat^::zero;
+\definition additionSum[x, y: Carrier]: @CompletedMaps.MonoidMap @Completion.asMonoid target :=
+  \into[@Completion.Carrier -> Carrier](\fun (c: @Completion.Carrier) => @Group.add (extension x c) (extension y c),
+    @CompletedMaps.MonoidMap @Completion.asMonoid target) \by {
+      @CompletedMaps.MonoidLaws[@Completion.asMonoid, target, \fun (c: @Completion.Carrier) => @Group.add (extension x c) (extension y c)] {
+        unit := trans!{Carrier} _ _ _
+          (congr!{Carrier Carrier Carrier} @Group.add _ _ _ _
+            ((@CompletedMaps.monoidLaws @Completion.asMonoid target (extension x)).unit)
+            ((@CompletedMaps.monoidLaws @Completion.asMonoid target (extension y)).unit)) (@Group.zeroLeft @Group.zero),
+        operation := \fun (a, b: @Completion.Carrier) => trans!{Carrier} _ _ _
+          (congr!{Carrier Carrier Carrier} @Group.add _ _ _ _
+            ((@CompletedMaps.monoidLaws @Completion.asMonoid target (extension x)).operation a b)
+            ((@CompletedMaps.monoidLaws @Completion.asMonoid target (extension y)).operation a b))
+          (@Group.four (extension x a) (extension x b) (extension y a) (extension y b)),
+      }
+    };
+\definition additionSame[x, y: Carrier]: extension (@Group.add x y) = (additionSum x y) := @Universal.ext (extension (@Group.add x y)) (additionSum x y)
+  (\fun (n: @N.Nat^) => eq_reason_in!{Carrier _
+    "=" _ "by" { @Universal.extendIncludes (naturalMap (@Group.add x y)) n }
+    "=" _ "by" { repeatVectorAdd n x y }
+    "=" _ "by" { sym!{Carrier} _ _ (congr!{Carrier Carrier Carrier} @Group.add _ _ _ _
+        (@Universal.extendIncludes (naturalMap x) n) (@Universal.extendIncludes (naturalMap y) n)) }
+  });
+\definition additionLaw[x, y: Carrier]: \forall (a: @I.Int^) -> action a (@Group.add x y) = @Group.add (action a x) (action a y) :=
+  \fun (a: @I.Int^) => congr!{{@Completion.Carrier -> Carrier} Carrier} (\fun (f: @Completion.Carrier -> Carrier) => f (@Natural.fromInt a)) _ _ (additionSame x y);
+
+\definition vectorAdd: \forall (a: @I.Int^)(x, y: Carrier) -> action a (@Group.add x y) = @Group.add (action a x) (action a y) :=
+  \fun (a: @I.Int^)(x, y: Carrier) => additionLaw x y a;
+
+\definition integerDomain: @Monoid.Monoid[@I.Int^] := @Monoid.asMonoid @I.Int^ @IntegerGroup.additive;
+\definition IntegerMap: \Set := @IntegerMaps.MonoidMap integerDomain target;
+\definition integerMap[x: Carrier]: IntegerMap :=
+  \into[@I.Int^ -> Carrier](\fun (a: @I.Int^) => action a x, IntegerMap) \by {
+    @IntegerMaps.MonoidLaws[integerDomain, target, \fun (a: @I.Int^) => action a x] {
+      unit := scalarZero x, operation := \fun (a, b: @I.Int^) => scalarAdd a b x,
+    }
+  };
+\definition preservesNegative: \forall (f: IntegerMap)(a: @I.Int^) -> f (@I.Neg.specification a) = @Group.neg (f a) :=
+  \fun (f: IntegerMap)(a: @I.Int^) => @Group.inverseUnique (f a) (f (@I.Neg.specification a))
+    (eq_reason_in!{Carrier _
+      "=" _ "by" { sym!{Carrier} _ _ ((@IntegerMaps.monoidLaws integerDomain target f).operation (@I.Neg.specification a) a) }
+      "=" _ "by" { congr!{@I.Int^ Carrier} f _ _ (@IntegerGroup.inverseLeft a) }
+      "=" _ "by" { (@IntegerMaps.monoidLaws integerDomain target f).unit }
+    });
+\definition agreesOnNaturals: \forall (f, g: IntegerMap) -> f @I.One.specification = g @I.One.specification ->
+  \forall (n: @N.Nat^) -> f (@I.Int^::ofNat n) = g (@I.Int^::ofNat n) :=
+  \fun (f, g: IntegerMap)(one: f @I.One.specification = g @I.One.specification) =>
+    \induction (n: @N.Nat^) \return f (@I.Int^::ofNat n) = g (@I.Int^::ofNat n) \with {
+      | zero: trans!{Carrier} _ _ _ ((@IntegerMaps.monoidLaws integerDomain target f).unit)
+          (sym!{Carrier} _ _ ((@IntegerMaps.monoidLaws integerDomain target g).unit))
+      | succ: \fun (n: @N.Nat^)(previous: f (@I.Int^::ofNat n) = g (@I.Int^::ofNat n)) =>
+          eq_reason_in!{Carrier _
+            "=" _ "by" { (@IntegerMaps.monoidLaws integerDomain target f).operation (@I.Int^::ofNat n) @I.One.specification }
+            "=" _ "by" { congr!{Carrier Carrier Carrier} @Group.add _ _ _ _ previous one }
+            "=" _ "by" { sym!{Carrier} _ _ ((@IntegerMaps.monoidLaws integerDomain target g).operation (@I.Int^::ofNat n) @I.One.specification) }
+          }
+    };
+\definition generatorExt: \forall (f, g: IntegerMap) -> f @I.One.specification = g @I.One.specification -> f = g :=
+  \fun (f, g: IntegerMap)(one: f @I.One.specification = g @I.One.specification) => \axiom:funext(f, g,
+    \induction (a: @I.Int^) \return f a = g a \with {
+      | ofNat: agreesOnNaturals f g one
+      | negSucc: \fun (n: @N.Nat^) => eq_reason_in!{Carrier _
+        "=" _ "by" { preservesNegative f (@I.Int^::ofNat (@N.Nat^::succ n)) }
+        "=" _ "by" { congr!{Carrier Carrier} @Group.neg _ _ (agreesOnNaturals f g one (@N.Nat^::succ n)) }
+        "=" _ "by" { sym!{Carrier} _ _ (preservesNegative g (@I.Int^::ofNat (@N.Nat^::succ n))) }
+      }
+    });
+\definition multiplicationLeft[b: @I.Int^][x: Carrier]: IntegerMap :=
+  \into[@I.Int^ -> Carrier](\fun (a: @I.Int^) => action (@I.Mul.specification a b) x, IntegerMap) \by {
+    @IntegerMaps.MonoidLaws[integerDomain, target, \fun (a: @I.Int^) => action (@I.Mul.specification a b) x] {
+      unit := trans!{Carrier} _ _ _
+        (congr!{@I.Int^ Carrier} (\fun (a: @I.Int^) => action a x) _ _ ((@IntegerRing.ring.semiring).zeroAbsorbsLeft b)) (scalarZero x),
+      operation := \fun (a, c: @I.Int^) => trans!{Carrier} _ _ _
+        (congr!{@I.Int^ Carrier} (\fun (d: @I.Int^) => action d x) _ _ ((@IntegerRing.ring.semiring).rightDistributive a c b))
+        (scalarAdd (@I.Mul.specification a b) (@I.Mul.specification c b) x),
+    }
+  };
+\definition multiplicationRight[b: @I.Int^][x: Carrier]: IntegerMap := integerMap (action b x);
+\definition multiplicationEqual[b: @I.Int^][x: Carrier]: (multiplicationLeft b x) = (multiplicationRight b x) := generatorExt (multiplicationLeft b x) (multiplicationRight b x)
+  (trans!{Carrier} _ _ _
+    (congr!{@I.Int^ Carrier} (\fun (a: @I.Int^) => action a x) _ _ (((@IntegerRing.ring.semiring).multiplicative).leftIdentity b))
+    (sym!{Carrier} _ _ (scalarOne (action b x))));
+\definition multiplicationLaw[b: @I.Int^][x: Carrier]: \forall (a: @I.Int^) -> action (@I.Mul.specification a b) x = action a (action b x) :=
+  \fun (a: @I.Int^) => congr!{{@I.Int^ -> Carrier} Carrier} (\fun (f: @I.Int^ -> Carrier) => f a) _ _ (multiplicationEqual b x);
+
+\definition scalarAssoc: \forall (a, b: @I.Int^)(x: Carrier) -> action (@I.Mul.specification a b) x = action a (action b x) :=
+  \fun (a, b: @I.Int^)(x: Carrier) => multiplicationLaw b x a;
+\definition space: @Rings.RingModule[@I.Int^, Carrier, @IntegerRing.ring] := @Rings.RingModule[@I.Int^, Carrier, @IntegerRing.ring] {
+  zero := @Group.zero, add := @Group.add, neg := @Group.neg, smul := action,
+  additive := @Alg.CommutativeGroupLaws[Carrier, @Alg.CommutativeGroupData[Carrier]::# (@Alg.GroupData[Carrier]::# @Group.zero @Group.add @Group.neg)] {
+    group := @Alg.GroupLaws[Carrier, @Alg.GroupData[Carrier]::# @Group.zero @Group.add @Group.neg] {
+      monoid := @Monoid.MonoidLaws[Carrier, @Monoid.MonoidData[Carrier]::# @Group.zero @Group.add] {
+        leftIdentity := @Group.zeroLeft, rightIdentity := @Group.zeroRight, associative := @Group.assoc,
+      },
+      leftInverse := @Group.inverseLeft, rightInverse := @Group.inverseRight,
+    },
+    commutative := @Group.comm,
+  },
+  scalarOne := scalarOne, scalarAssoc := scalarAssoc, scalarAdd := scalarAdd, vectorAdd := vectorAdd,
+};

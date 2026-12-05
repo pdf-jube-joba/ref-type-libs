@@ -1,33 +1,70 @@
-\import \parent.Presentation[Generators := Generators] \as Expressions;
-\definition noRelations[x, y: Expressions.Expression]: \Prop := Logic.False;
-\import Expressions.Of[relations := noRelations] \as Presented;
-\definition Carrier: \Set := Presented.Carrier;
-\definition space: Space Carrier := Presented.space;
-\definition generator: Generators -> Carrier := Presented.generator;
+\import {
+  @Presentation[Generators := Generators] \as Expressions,
+  @Expressions.Of[relations := (\fun (x, y: @Expressions.Expression) => @Logic.False)] \as Presented,
+};
+\definition noRelations[x, y: @Expressions.Expression]: \Prop := @Logic.False;
+\definition Carrier: \Set := @Presented.Carrier;
+\definition space: Space Carrier := @Presented.space;
+\definition generator: Generators -> Carrier := @Presented.generator;
 \definition bundle: Bundle := Bundle { Carrier := Carrier, space := space };
+\definition accepts[W: \Set][target: Space W][values: Generators -> W]: @Presented.presentedRespectsRelations W target values :=
+  \fun (x, y: @Expressions.Expression)(impossible: @Logic.False) =>
+    @Logic.falseElim (@Presented.presentedEvaluationRelation W target values x y) impossible;
+\definition extension[W: \Set][target: Space W][values: Generators -> W]: LinearMap Carrier W space target :=
+  @Presented.presentedExtension W target values (accepts W target values);
+\definition onGenerator[W: \Set][target: Space W]: \forall (values: Generators -> W)(s: Generators) ->
+  (extension W target values).apply (generator s) = values s :=
+  \fun (values: _) => @Presented.presentedOnGenerator W target values (accepts W target values);
+\definition unique[W: \Set][target: Space W]: \forall (values: Generators -> W)(h: LinearMap Carrier W space target) ->
+  (\forall (s: Generators) -> h.apply (generator s) = values s) -> h.apply = (extension W target values).apply :=
+  \fun (values: _) => @Presented.presentedUnique W target values (accepts W target values);
+
 \module To(W: \Set, target: Space W) {
-  \import Presented.To[W := W, target := target] \as Universal;
-  \import \parent.\parent.Hom[V := Carrier, W := W, source := space, target := target] \as Maps;
-  \definition accepts[values: Generators -> W]: Universal.RespectsRelations values :=
-    \fun (x, y: Expressions.Expression)(impossible: Logic.False) => Logic.falseElim (Universal.EvaluationRelation values x y) impossible;
-  \definition extension[values: Generators -> W]: Maps.Map := Universal.extension values (accepts values);
+  \import { @Hom[V := @Presented.Carrier, W := W, source := @Presented.space, target := target] \as Maps };
+  \definition accepts[values: Generators -> W]: @Presented.presentedRespectsRelations W target values :=
+    \fun (x, y: @Expressions.Expression)(impossible: @Logic.False) =>
+      @Logic.falseElim (@Presented.presentedEvaluationRelation W target values x y) impossible;
+  \definition extension[values: Generators -> W]: @Maps.Map := @Presented.presentedExtension W target values (accepts values);
   \definition onGenerator: \forall (values: Generators -> W)(s: Generators) -> (extension values).apply (generator s) = values s :=
-    \fun (values: _) => Universal.onGenerator values (accepts values);
-  \definition unique: \forall (values: Generators -> W)(h: Maps.Map) ->
+    \fun (values: _) => @Presented.presentedOnGenerator W target values (accepts values);
+  \definition unique: \forall (values: Generators -> W)(h: @Maps.Map) ->
     (\forall (s: Generators) -> h.apply (generator s) = values s) -> h.apply = (extension values).apply :=
-    \fun (values: _) => Universal.unique values (accepts values);
-  \definition ext: \forall (f, g: Maps.Map) ->
-    (\forall (s: Generators) -> (f).apply (generator s) = (g).apply (generator s)) -> f = g :=
-    \fun (f, g: Maps.Map)(same: _) => Maps.dataExt f g
+    \fun (values: _) => @Presented.presentedUnique W target values (accepts values);
+  \definition ext: \forall (f, g: @Maps.Map) ->
+    (\forall (s: Generators) -> f.apply (generator s) = g.apply (generator s)) -> f = g :=
+    \fun (f, g: @Maps.Map)(same: _) => @Maps.dataExt f g
       (trans!{{Carrier -> W}} _ _ _
-        (unique (\fun (s: Generators) => (g).apply (generator s)) f same)
-        (sym!{{Carrier -> W}} _ _ (unique (\fun (s: Generators) => (g).apply (generator s)) g
-          (\fun (s: Generators) => \refl((g).apply (generator s))))));
+        (unique (\fun (s: Generators) => g.apply (generator s)) f same)
+        (sym!{{Carrier -> W}} _ _ (unique (\fun (s: Generators) => g.apply (generator s)) g
+          (\fun (s: Generators) => \refl(g.apply (generator s))))));
 }
+
+\definition projectiveLift[A, B: Bundle][q: MapBetween A B][f: MapBetween bundle B]: Surjective A B q ->
+  \exists ( g: MapBetween bundle A \where \forall (x: Carrier) -> q.apply (g.apply x) = f.apply x ) := \block {
+  \fun (onto: Surjective A B q) \then
+  \let Fiber: Generators -> \Set := \fun (s: Generators) => \Cast[A.Carrier] ({ x: A.Carrier \where q.apply x = f.apply (generator s) }) \then
+  \let inhabited: \forall (s: Generators) -> \exists Fiber s := \fun (s: Generators) => onto (f.apply (generator s)) \then
+  \let sections: \Prop := \exists (\forall (s: Generators) -> Fiber s) \then
+  \let choices: sections := \axiom:classicalIndefiniteChoice(Generators, Fiber, inhabited) \then
+  \takefrom selected: \forall (s: Generators) -> Fiber s \by choices \then
+  \let values: Generators -> A.Carrier := \fun (s: Generators) => selected s \then
+  \let lift: MapBetween bundle A := extension A.Carrier A.space values \then
+  \let composite: (MapBetween bundle B) := composeMaps bundle A B q lift \then
+  \let generatorLaw: \forall (s: Generators) -> composite.apply (generator s) = f.apply (generator s) :=
+    \fun (s: Generators) => trans!{B.Carrier} _ _ _
+      (congr!{A.Carrier B.Carrier} (q.apply) _ _ (onGenerator A.Carrier A.space values s))
+      (\bysub(A.Carrier, { x: A.Carrier \where q.apply x = f.apply (generator s) }, selected s)) \then
+  \let extended: Generators -> B.Carrier := \fun (s: Generators) => f.apply (generator s) \then
+  \let equal: composite.apply = f.apply := trans!{{Carrier -> B.Carrier}} _ _ _
+    (unique B.Carrier B.space extended composite generatorLaw)
+    (sym!{{Carrier -> B.Carrier}} _ _ (unique B.Carrier B.space extended f (\fun (s: Generators) => \refl(f.apply (generator s))))) \then
+  \return @Logic.existsIntro[MapBetween bundle A, { g: MapBetween bundle A \where \forall (x: Carrier) -> q.apply (g.apply x) = f.apply x }] lift
+    (\fun (x: Carrier) => congr!{{Carrier -> B.Carrier} B.Carrier} (\fun (h: Carrier -> B.Carrier) => h x) _ _ equal)
+};
 \module Lifting(A, B: Bundle, q: MapBetween A B, f: MapBetween bundle B);
 \definition projective: Projective bundle :=
   \fun (A, B: Bundle)(q: MapBetween A B)(onto: Surjective A B q)(f: MapBetween bundle B) =>
-    Lifting[A := A, B := B, q := q, f := f].existence onto;
+    projectiveLift A B q f onto;
 \module Reindex(TargetGenerators: \Set);
 \module End;
 \module Coefficients;
