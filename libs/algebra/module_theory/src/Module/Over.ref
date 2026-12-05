@@ -20,6 +20,110 @@
 \module Laws(V: \Set, space: Space V);
 \module Submodule(V: \Set, space: Space V);
 \module Of(V: \Set, space: Space V);
+\structure LinearData[V, W: \Set, source: Space V, target: Space W]: \Set := {
+  apply: V -> W,
+};
+\structure LinearLaws[V, W: \Set, source: Space V, target: Space W, data: LinearData[V, W, source, target]]: \Prop := {
+  addition: \forall (x, y: V) -> data.apply (source.add x y) = target.add (data.apply x) (data.apply y),
+  scalar: \forall (a: R)(x: V) -> data.apply (source.smul a x) = target.smul a (data.apply x),
+};
+\definition LinearMap[V, W: \Set][source: Space V][target: Space W]: \Set :=
+  \Cast[LinearData[V, W, source, target]] ({ data: LinearData[V, W, source, target] \where LinearLaws[V, W, source, target, data] });
+
+\definition MapBetween[A, B: Bundle]: \Set := LinearMap A.Carrier B.Carrier A.space B.space;
+\definition Surjective[A, B: Bundle][f: MapBetween A B]: \Prop := \forall (y: B.Carrier) -> \exists ( x: A.Carrier \where f.apply x = y );
+\definition Injective[A, B: Bundle][f: MapBetween A B]: \Prop := \forall (x, y: A.Carrier) -> f.apply x = f.apply y -> x = y;
+\definition Projective[P: Bundle]: \Prop :=
+  \forall (A, B: Bundle)(q: MapBetween A B) -> Surjective A B q -> \forall (f: MapBetween P B) ->
+    \exists ( g: MapBetween P A \where \forall (x: P.Carrier) -> q.apply (g.apply x) = f.apply x );
+
+\definition mapBetween[A, B: Bundle][apply: A.Carrier -> B.Carrier]
+  [addition: \forall (x, y: A.Carrier) -> apply (A.space.add x y) = B.space.add (apply x) (apply y)]
+  [scalar: \forall (a: R)(x: A.Carrier) -> apply (A.space.smul a x) = B.space.smul a (apply x)]: MapBetween A B :=
+  \into[LinearData[A.Carrier, B.Carrier, A.space, B.space]]
+    (LinearData[A.Carrier, B.Carrier, A.space, B.space] { apply := apply }, MapBetween A B) \by {
+      LinearLaws[A.Carrier, B.Carrier, A.space, B.space, LinearData[A.Carrier, B.Carrier, A.space, B.space] { apply := apply }] {
+        addition := addition, scalar := scalar,
+      }
+    };
+
+\definition composeMaps[A, B, C: Bundle][f: MapBetween B C][g: MapBetween A B]: MapBetween A C :=
+  mapBetween A C (\fun (x: A.Carrier) => f.apply (g.apply x))
+    (\fun (x, y: A.Carrier) =>
+      \idelim B.space.add (g.apply x) (g.apply y) = g.apply (A.space.add x y)
+        \with v: B.Carrier => f.apply v = C.space.add (f.apply (g.apply x)) (f.apply (g.apply y)) \by {
+          base: f.addition (g.apply x) (g.apply y),
+          equality: \idelim g.apply (A.space.add x y) = B.space.add (g.apply x) (g.apply y)
+            \with w: B.Carrier => w = g.apply (A.space.add x y) \by {
+              base: \refl(g.apply (A.space.add x y)), equality: g.addition x y }
+        })
+    (\fun (a: R)(x: A.Carrier) =>
+      \idelim B.space.smul a (g.apply x) = g.apply (A.space.smul a x)
+        \with v: B.Carrier => f.apply v = C.space.smul a (f.apply (g.apply x)) \by {
+          base: f.scalar a (g.apply x),
+          equality: \idelim g.apply (A.space.smul a x) = B.space.smul a (g.apply x)
+            \with w: B.Carrier => w = g.apply (A.space.smul a x) \by {
+              base: \refl(g.apply (A.space.smul a x)), equality: g.scalar a x }
+        });
+
+\definition cancelModuleLeft[M: Bundle][a, b, c: M.Carrier]: M.space.add a b = M.space.add a c -> b = c :=
+  \fun (same: _) => eq_reason_in!{M.Carrier b
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.additive.group.monoid.leftIdentity b) }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (\fun (v: M.Carrier) => M.space.add v b) _ _
+      (sym!{M.Carrier} _ _ (M.space.additive.group.leftInverse a)) }
+    "=" _ "by" { M.space.additive.group.monoid.associative (M.space.neg a) a b }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (M.space.add (M.space.neg a)) _ _ same }
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.additive.group.monoid.associative (M.space.neg a) a c) }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (\fun (v: M.Carrier) => M.space.add v c) _ _
+      (M.space.additive.group.leftInverse a) }
+    "=" c "by" { M.space.additive.group.monoid.leftIdentity c }
+  };
+
+\definition smulZero[M: Bundle][a: R]: M.space.smul a M.space.zero = M.space.zero :=
+  cancelModuleLeft M (M.space.smul a M.space.zero) (M.space.smul a M.space.zero) M.space.zero (eq_reason_in!{M.Carrier _
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.vectorAdd a M.space.zero M.space.zero) }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (M.space.smul a) _ _ (M.space.additive.group.monoid.leftIdentity M.space.zero) }
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.additive.group.monoid.rightIdentity (M.space.smul a M.space.zero)) }
+  });
+
+\definition zeroTwice[M: Bundle]: M.space.zero = M.space.add M.space.zero M.space.zero :=
+  sym!{M.Carrier} _ _ (M.space.additive.group.monoid.leftIdentity M.space.zero);
+\definition zeroSmul[M: Bundle][a: R]: M.space.zero = M.space.smul a M.space.zero :=
+  sym!{M.Carrier} _ _ (smulZero M a);
+
+\definition zeroMapBetween[A, B: Bundle]: MapBetween A B :=
+  mapBetween A B (\fun (x: A.Carrier) => B.space.zero)
+    (\fun (x, y: A.Carrier) => zeroTwice B)
+    (\fun (a: R)(x: A.Carrier) => zeroSmul B a);
+
+\definition mapPreservesZero[A, B: Bundle][f: MapBetween A B]: f.apply A.space.zero = B.space.zero :=
+  cancelModuleLeft B (f.apply A.space.zero) (f.apply A.space.zero) B.space.zero (eq_reason_in!{B.Carrier _
+    "=" _ "by" { sym!{B.Carrier} _ _ (f.addition A.space.zero A.space.zero) }
+    "=" _ "by" { congr!{A.Carrier B.Carrier} (f.apply) _ _ (A.space.additive.group.monoid.leftIdentity A.space.zero) }
+    "=" _ "by" { sym!{B.Carrier} _ _ (B.space.additive.group.monoid.rightIdentity (f.apply A.space.zero)) }
+  });
+
+\definition trivialProjective[P: Bundle][trivial: \forall (x: P.Carrier) -> x = P.space.zero]: Projective P :=
+  \fun (A, B: Bundle)(q: MapBetween A B)(onto: Surjective A B q)(f: MapBetween P B) =>
+    @Logic.existsIntro[MapBetween P A, { g: MapBetween P A \where \forall (x: P.Carrier) -> q.apply (g.apply x) = f.apply x }]
+      (zeroMapBetween P A)
+      (\fun (x: P.Carrier) => trans!{B.Carrier} _ _ _ (mapPreservesZero A B q)
+        (sym!{B.Carrier} _ _ (trans!{B.Carrier} _ _ _ (congr!{P.Carrier B.Carrier} (f.apply) _ _ (trivial x)) (mapPreservesZero P B f))));
+
+\definition retractProjective[P, Q: Bundle][inclusion: MapBetween P Q][retraction: MapBetween Q P]
+  [inverse: \forall (x: P.Carrier) -> retraction.apply (inclusion.apply x) = x][projective: Projective Q]: Projective P :=
+  \fun (domain: Bundle)(codomain: Bundle)(q: MapBetween domain codomain)(onto: Surjective domain codomain q)(f: MapBetween P codomain) => \block {
+    \let given: MapBetween Q codomain := composeMaps Q P codomain f retraction \then
+    \let lifts: \exists \Cast[MapBetween Q domain] ({ g: MapBetween Q domain \where \forall (x: Q.Carrier) -> q.apply (g.apply x) = given.apply x }) :=
+      projective domain.Carrier domain.space codomain.Carrier codomain.space q onto given \then
+    \takefrom lifted: \Cast[MapBetween Q domain] ({ g: MapBetween Q domain \where \forall (x: Q.Carrier) -> q.apply (g.apply x) = given.apply x }) \by lifts \then
+    \let law: \forall (x: Q.Carrier) -> q.apply (lifted.apply x) = f.apply (retraction.apply x) :=
+      \bysub(MapBetween Q domain, { g: MapBetween Q domain \where \forall (x: Q.Carrier) -> q.apply (g.apply x) = given.apply x }, lifted) \then
+    \return @Logic.existsIntro[MapBetween P domain, { g: MapBetween P domain \where \forall (x: P.Carrier) -> q.apply (g.apply x) = f.apply x }]
+      (composeMaps P Q domain lifted inclusion)
+      (\fun (x: P.Carrier) => trans!{codomain.Carrier} _ _ _ (law (inclusion.apply x)) (congr!{P.Carrier codomain.Carrier} (f.apply) _ _ (inverse x)))
+  };
+
 \module Hom(V, W: \Set, source: Space V, target: Space W);
 \module End(V: \Set, space: Space V) {
   \import \parent.Hom[V := V, W := V, source := space, target := space] \as Maps;
@@ -42,12 +146,6 @@
 };
 \module Isomorphism(V, W: \Set, source: Space V, target: Space W);
 \module Functions(X, V: \Set, target: Space V);
-\definition MapBetween[A, B: Bundle]: \Set := Hom[V := A.Carrier, W := B.Carrier, source := A.space, target := B.space].Map;
-\definition Surjective[A, B: Bundle][f: MapBetween A B]: \Prop := \forall (y: B.Carrier) -> \exists ( x: A.Carrier \where f.apply x = y );
-\definition Injective[A, B: Bundle][f: MapBetween A B]: \Prop := \forall (x, y: A.Carrier) -> f.apply x = f.apply y -> x = y;
-\definition Projective[P: Bundle]: \Prop :=
-  \forall (A, B: Bundle)(q: MapBetween A B) -> Surjective A B q -> \forall (f: MapBetween P B) ->
-    \exists ( g: MapBetween P A \where \forall (x: P.Carrier) -> q.apply (g.apply x) = f.apply x );
 \module Presentation(Generators: \Set);
 \module Free(Generators: \Set);
 \module CanonicalFree(M: Bundle);
