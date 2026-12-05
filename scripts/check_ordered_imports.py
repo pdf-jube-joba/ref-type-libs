@@ -11,7 +11,7 @@ STD = set("""
 root Program Logic Logic/Proposition Logic/Equality Logic/Equality/Prop Logic/Equality/Transport
 Logic/Relation Logic/Algebra Logic/Algebra/Def
 Data Data/Bool Data/Bool/Prop Data/Bool/ConditionalLaws Data/Bool/Choose
-Data/Bool/Classical Data/Bool/Classical/Cases
+Data/Bool/Classical Data/Bool/Classical/Cases Data/Pair Data/Pair/Prop
 Data/Nat Data/Nat/Iteration Data/Nat/Iteration/Def Data/Nat/Iteration/Prop Data/Nat/Basic
 Data/Nat/Basic/Def Data/Nat/Basic/Prop Data/List Data/List/Mapping Data/List/Mapping/Prop
 Data/List/Mapping/Composition Data/List/Mapping/Composition/Prop Data/List/Folding Data/List/Folding/Prop
