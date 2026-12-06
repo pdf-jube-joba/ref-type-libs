@@ -1,0 +1,97 @@
+\import {
+  algebra.Group[].Of[Carrier := R, group := @Ring.additiveGroup R ring] \as Scalars,
+};
+\definition Space[V: \Set]: \Set := @Ring.RingModule[R, V, ring];
+\structure Bundle := {
+  Carrier: \Set,
+  space: Space Carrier,
+};
+\definition bundle[V: \Set][space: Space V]: Bundle := Bundle { Carrier := V, space := space };
+\structure LinearData[V, W: \Set, source: Space V, target: Space W]: \Set := {
+  apply: V -> W,
+};
+\structure LinearLaws[V, W: \Set, source: Space V, target: Space W, data: LinearData[V, W, source, target]]: \Prop := {
+  addition: \forall (x, y: V) -> data.apply (source.add x y) = target.add (data.apply x) (data.apply y),
+  scalar: \forall (a: R)(x: V) -> data.apply (source.smul a x) = target.smul a (data.apply x),
+};
+\definition LinearMap[V, W: \Set][source: Space V][target: Space W]: \Set :=
+  \Cast[LinearData[V, W, source, target]] ({ data: LinearData[V, W, source, target] \where LinearLaws[V, W, source, target, data] });
+\definition linearDataExt[V, W: \Set][source: Space V][target: Space W]: \forall (f, g: (LinearData[V, W, source, target])) -> f.apply = g.apply -> f = g :=
+  \induction (f: (LinearData[V, W, source, target])) \return \forall (g: (LinearData[V, W, source, target])) -> f.apply = g.apply -> f = g \with {
+    | # : \fun (f: V -> W) =>
+      \induction (g: (LinearData[V, W, source, target])) \return f = g.apply -> LinearData[V, W, source, target]::# f = g \with {
+        | # : \fun (g: V -> W)(equal: f = g) => congr!{{V -> W} {LinearData[V, W, source, target]}} (\fun (h: V -> W) => LinearData[V, W, source, target]::# h) f g equal
+      }
+  };
+\definition linearExt[V, W: \Set][source: Space V][target: Space W]: \forall (f, g: LinearMap V W source target) -> (\forall (x: V) -> f.apply x = g.apply x) -> f = g :=
+  \fun (f, g: LinearMap V W source target)(same: _) => linearDataExt V W source target f g (\axiom:funext(f.apply, g.apply, same));
+\definition MapBetween[A, B: Bundle]: \Set := LinearMap A.Carrier B.Carrier A.space B.space;
+\definition mapBetween[A, B: Bundle][apply: A.Carrier -> B.Carrier]
+  [addition: \forall (x, y: A.Carrier) -> apply (A.space.add x y) = B.space.add (apply x) (apply y)]
+  [scalar: \forall (a: R)(x: A.Carrier) -> apply (A.space.smul a x) = B.space.smul a (apply x)]: MapBetween A B :=
+  \into[LinearData[A.Carrier, B.Carrier, A.space, B.space]]
+    (LinearData[A.Carrier, B.Carrier, A.space, B.space] { apply := apply }, MapBetween A B) \by {
+      LinearLaws[A.Carrier, B.Carrier, A.space, B.space, LinearData[A.Carrier, B.Carrier, A.space, B.space] { apply := apply }] {
+        addition := addition, scalar := scalar,
+      }
+    };
+\definition composeMaps[A, B, C: Bundle][f: MapBetween B C][g: MapBetween A B]: MapBetween A C :=
+  mapBetween A C (\fun (x: A.Carrier) => f.apply (g.apply x))
+    (\fun (x, y: A.Carrier) =>
+      \idelim B.space.add (g.apply x) (g.apply y) = g.apply (A.space.add x y)
+        \with v: B.Carrier => f.apply v = C.space.add (f.apply (g.apply x)) (f.apply (g.apply y)) \by {
+          base: f.addition (g.apply x) (g.apply y),
+          equality: \idelim g.apply (A.space.add x y) = B.space.add (g.apply x) (g.apply y)
+            \with w: B.Carrier => w = g.apply (A.space.add x y) \by {
+              base: \refl(g.apply (A.space.add x y)), equality: g.addition x y }
+        })
+    (\fun (a: R)(x: A.Carrier) =>
+      \idelim B.space.smul a (g.apply x) = g.apply (A.space.smul a x)
+        \with v: B.Carrier => f.apply v = C.space.smul a (f.apply (g.apply x)) \by {
+          base: f.scalar a (g.apply x),
+          equality: \idelim g.apply (A.space.smul a x) = B.space.smul a (g.apply x)
+            \with w: B.Carrier => w = g.apply (A.space.smul a x) \by {
+              base: \refl(g.apply (A.space.smul a x)), equality: g.scalar a x }
+        });
+\definition cancelModuleLeft[M: Bundle][a, b, c: M.Carrier]: M.space.add a b = M.space.add a c -> b = c :=
+  \fun (same: _) => eq_reason_in!{M.Carrier b
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.additive.group.monoid.leftIdentity b) }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (\fun (v: M.Carrier) => M.space.add v b) _ _
+      (sym!{M.Carrier} _ _ (M.space.additive.group.leftInverse a)) }
+    "=" _ "by" { M.space.additive.group.monoid.associative (M.space.neg a) a b }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (M.space.add (M.space.neg a)) _ _ same }
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.additive.group.monoid.associative (M.space.neg a) a c) }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (\fun (v: M.Carrier) => M.space.add v c) _ _
+      (M.space.additive.group.leftInverse a) }
+    "=" c "by" { M.space.additive.group.monoid.leftIdentity c }
+  };
+\definition smulZero[M: Bundle][a: R]: M.space.smul a M.space.zero = M.space.zero :=
+  cancelModuleLeft M (M.space.smul a M.space.zero) (M.space.smul a M.space.zero) M.space.zero (eq_reason_in!{M.Carrier _
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.vectorAdd a M.space.zero M.space.zero) }
+    "=" _ "by" { congr!{M.Carrier M.Carrier} (M.space.smul a) _ _ (M.space.additive.group.monoid.leftIdentity M.space.zero) }
+    "=" _ "by" { sym!{M.Carrier} _ _ (M.space.additive.group.monoid.rightIdentity (M.space.smul a M.space.zero)) }
+  });
+\definition zeroTwice[M: Bundle]: M.space.zero = M.space.add M.space.zero M.space.zero :=
+  sym!{M.Carrier} _ _ (M.space.additive.group.monoid.leftIdentity M.space.zero);
+\definition zeroSmul[M: Bundle][a: R]: M.space.zero = M.space.smul a M.space.zero :=
+  sym!{M.Carrier} _ _ (smulZero M a);
+\definition zeroMapBetween[A, B: Bundle]: MapBetween A B :=
+  mapBetween A B (\fun (x: A.Carrier) => B.space.zero)
+    (\fun (x, y: A.Carrier) => zeroTwice B)
+    (\fun (a: R)(x: A.Carrier) => zeroSmul B a);
+\definition mapPreservesZero[A, B: Bundle][f: MapBetween A B]: f.apply A.space.zero = B.space.zero :=
+  cancelModuleLeft B (f.apply A.space.zero) (f.apply A.space.zero) B.space.zero (eq_reason_in!{B.Carrier _
+    "=" _ "by" { sym!{B.Carrier} _ _ (f.addition A.space.zero A.space.zero) }
+    "=" _ "by" { congr!{A.Carrier B.Carrier} (f.apply) _ _ (A.space.additive.group.monoid.leftIdentity A.space.zero) }
+    "=" _ "by" { sym!{B.Carrier} _ _ (B.space.additive.group.monoid.rightIdentity (f.apply A.space.zero)) }
+  });
+\definition zeroLinear[V, W: \Set][source: Space V][target: Space W]: LinearMap V W source target :=
+  zeroMapBetween (bundle V source) (bundle W target);
+\definition linearPreservesZero[V, W: \Set][source: Space V][target: Space W][f: LinearMap V W source target]:
+  f.apply source.zero = target.zero :=
+  mapPreservesZero (bundle V source) (bundle W target) f;
+\definition composeLinear[U, V, W: \Set][domain: Space U][source: Space V][target: Space W]
+  [f: LinearMap V W source target][g: LinearMap U V domain source]: LinearMap U W domain target :=
+  composeMaps (bundle U domain) (bundle V source) (bundle W target) f g;
+\module Laws(V: \Set, space: Space V);
+\module Hom(V, W: \Set, source: Space V, target: Space W);
