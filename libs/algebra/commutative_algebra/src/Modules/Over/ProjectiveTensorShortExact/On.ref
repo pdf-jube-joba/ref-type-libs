@@ -1,38 +1,80 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\definition rightSequence: RightExact.Sequence := RightExact.Sequence {
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @ProjectiveTensor[P := P, A := A, B := B].On[f := sequence.inclusion] \as Injectivity,
+};
+\use { @ImportedEquality.eq_reason_in };
+\definition rightSequence: @RightExact.Sequence := @RightExact.Sequence {
   inclusion := sequence.inclusion, projection := sequence.projection,
   onto := sequence.onto, zero := sequence.zero, kernelImage := sequence.kernelImage,
 };
-\import Reverse.On[sequence := rightSequence] \as Original;
-\definition originalPair: OriginalPair.Sequence := OriginalPair.Sequence {
-  first := Original.inclusion, last := Original.projection, zero := Original.zero, kernelImage := Original.kernelImage,
+\definition originalPair: @OriginalPair.Sequence := @OriginalPair.Sequence {
+  first := @Reverse.inclusion rightSequence, last := @Reverse.projection rightSequence,
+  zero := @Reverse.zero rightSequence, kernelImage := @Reverse.kernelImage rightSequence,
 };
-\definition inclusion: Modules.MapBetween leftBundle middleBundle := Inclusion.map Identity.identity sequence.inclusion;
-\definition projection: Modules.MapBetween middleBundle rightBundle := Projection.map Identity.identity sequence.projection;
-\import OriginalPair.Transport[A1 := leftBundle, B1 := middleBundle, C1 := rightBundle, sequence := originalPair,
-  f := inclusion, g := projection, a := LeftSwap.isomorphism, b := MiddleSwap.isomorphism, c := RightSwap.isomorphism] \as Transport;
-\definition firstCommutes: Transport.FirstCommutes := InclusionSwap.commutes sequence.inclusion Identity.identity;
-\definition lastCommutes: Transport.LastCommutes := ProjectionSwap.commutes sequence.projection Identity.identity;
-\definition zero: \forall (x: Left.Carrier) -> projection.apply (inclusion.apply x) = Right.space.zero := Transport.zero firstCommutes lastCommutes;
-\definition kernelImage: \forall (x: Middle.Carrier) -> projection.apply x = Right.space.zero ->
-  \exists ( y: Left.Carrier \where inclusion.apply y = x ) := Transport.kernelImage firstCommutes lastCommutes;
-\definition onto: \forall (q: Right.Carrier) -> \exists ( y: Middle.Carrier \where projection.apply y = q ) := \block {
-  \fun (q: Right.Carrier) \then
-  \takefrom y: \Cast[ReverseMiddle.Carrier] ({ y: ReverseMiddle.Carrier \where Original.projection.apply y = RightSwap.backward.apply q })
-    \by Original.onto (RightSwap.backward.apply q) \then
-  \return Logic.existsIntro[Middle.Carrier, { y: Middle.Carrier \where projection.apply y = q }] (MiddleSwap.forward.apply y)
-    (eq_reason_in!{Right.Carrier _
-      "=" _ "by" { sym!{Right.Carrier} _ _ (lastCommutes y) }
-      "=" _ "by" { congr!{ReverseRight.Carrier Right.Carrier} (RightSwap.forward.apply) _ _
-          (\bysub(ReverseMiddle.Carrier, { y: ReverseMiddle.Carrier \where Original.projection.apply y = RightSwap.backward.apply q }, y)) }
-      "=" _ "by" { RightSwap.rightInverse q }
+\definition inclusion: @Modules.MapBetween leftBundle middleBundle := @Inclusion.map @Identity.identity sequence.inclusion;
+\definition projection: @Modules.MapBetween middleBundle rightBundle := @Projection.map @Identity.identity sequence.projection;
+\definition firstCommutes: \forall (x: @ReverseLeft.Carrier) ->
+  @MiddleSwap.forward.apply (originalPair.first.apply x) = inclusion.apply (@LeftSwap.forward.apply x) :=
+  @InclusionSwap.commutes sequence.inclusion @Identity.identity;
+\definition lastCommutes: \forall (x: @ReverseMiddle.Carrier) ->
+  @RightSwap.forward.apply (originalPair.last.apply x) = projection.apply (@MiddleSwap.forward.apply x) :=
+  @ProjectionSwap.commutes sequence.projection @Identity.identity;
+\definition inclusionOnInverse[x: @Left.Carrier]:
+  inclusion.apply x = @MiddleSwap.forward.apply (originalPair.first.apply (@LeftSwap.backward.apply x)) :=
+  trans!{@Middle.Carrier} _ _ _
+    (congr!{@Left.Carrier @Middle.Carrier} (inclusion.apply) x (@LeftSwap.forward.apply (@LeftSwap.backward.apply x))
+      (sym!{@Left.Carrier} _ _ (@LeftSwap.rightInverse x)))
+    (sym!{@Middle.Carrier} _ _ (firstCommutes (@LeftSwap.backward.apply x)));
+\definition projectionOnInverse[x: @Middle.Carrier]:
+  projection.apply x = @RightSwap.forward.apply (originalPair.last.apply (@MiddleSwap.backward.apply x)) :=
+  trans!{@Right.Carrier} _ _ _
+    (congr!{@Middle.Carrier @Right.Carrier} (projection.apply) x (@MiddleSwap.forward.apply (@MiddleSwap.backward.apply x))
+      (sym!{@Middle.Carrier} _ _ (@MiddleSwap.rightInverse x)))
+    (sym!{@Right.Carrier} _ _ (lastCommutes (@MiddleSwap.backward.apply x)));
+\definition zero: \forall (x: @Left.Carrier) -> projection.apply (inclusion.apply x) = @Right.space.zero :=
+  \fun (x: @Left.Carrier) => eq_reason_in!{@Right.Carrier _
+    "=" _ "by" { congr!{@Middle.Carrier @Right.Carrier} (projection.apply) _ _ (inclusionOnInverse x) }
+    "=" _ "by" { sym!{@Right.Carrier} _ _ (lastCommutes (originalPair.first.apply (@LeftSwap.backward.apply x))) }
+    "=" _ "by" { congr!{@ReverseRight.Carrier @Right.Carrier} (@RightSwap.forward.apply) _ _ (originalPair.zero (@LeftSwap.backward.apply x)) }
+    "=" _ "by" { @Modules.linearPreservesZero @ReverseRight.Carrier @Right.Carrier @ReverseRight.space @Right.space @RightSwap.forward }
+  };
+\definition kernelImage: \forall (x: @Middle.Carrier) -> projection.apply x = @Right.space.zero ->
+  \exists ( y: @Left.Carrier \where inclusion.apply y = x ) := \block {
+  \fun (x: @Middle.Carrier)(closed: projection.apply x = @Right.space.zero) \then
+  \let liftedClosed: originalPair.last.apply (@MiddleSwap.backward.apply x) = @ReverseRight.space.zero :=
+    eq_reason_in!{@ReverseRight.Carrier _
+      "=" _ "by" { sym!{@ReverseRight.Carrier} _ _ (@RightSwap.leftInverse (originalPair.last.apply (@MiddleSwap.backward.apply x))) }
+      "=" _ "by" { congr!{@Right.Carrier @ReverseRight.Carrier} (@RightSwap.backward.apply) _ _
+        (trans!{@Right.Carrier} _ _ _ (sym!{@Right.Carrier} _ _ (projectionOnInverse x)) closed) }
+      "=" _ "by" { @Modules.linearPreservesZero @Right.Carrier @ReverseRight.Carrier @Right.space @ReverseRight.space @RightSwap.backward }
+    } \then
+  \takefrom y: \Cast[@ReverseLeft.Carrier] ({ y: @ReverseLeft.Carrier \where originalPair.first.apply y = @MiddleSwap.backward.apply x })
+    \by originalPair.kernelImage (@MiddleSwap.backward.apply x) liftedClosed \then
+  \return @Logic.existsIntro[@Left.Carrier, { y: @Left.Carrier \where inclusion.apply y = x }] (@LeftSwap.forward.apply y)
+    (eq_reason_in!{@Middle.Carrier _
+      "=" _ "by" { sym!{@Middle.Carrier} _ _ (firstCommutes y) }
+      "=" _ "by" { congr!{@ReverseMiddle.Carrier @Middle.Carrier} (@MiddleSwap.forward.apply) _ _
+        (\bysub(@ReverseLeft.Carrier, { y: @ReverseLeft.Carrier \where originalPair.first.apply y = @MiddleSwap.backward.apply x }, y)) }
+      "=" _ "by" { @MiddleSwap.rightInverse x }
     })
 };
-\import \parent.\parent.ProjectiveTensor[P := P, A := A, B := B].On[f := sequence.inclusion] \as Injectivity;
-\definition injective: Modules.Projective P -> \forall (x, y: Left.Carrier) -> inclusion.apply x = inclusion.apply y -> x = y :=
-  \fun (projective: Modules.Projective P) => Injectivity.injective projective (sequence.injective);
-\definition data: Result.Data := Result.Data { inclusion := inclusion, projection := projection };
-\definition laws: Modules.Projective P -> Result.Laws[data] := \fun (projective: Modules.Projective P) => Result.Laws[data] {
+\definition onto: \forall (q: @Right.Carrier) -> \exists ( y: @Middle.Carrier \where projection.apply y = q ) := \block {
+  \fun (q: @Right.Carrier) \then
+  \takefrom y: \Cast[@ReverseMiddle.Carrier] ({ y: @ReverseMiddle.Carrier \where originalPair.last.apply y = @RightSwap.backward.apply q })
+    \by @Reverse.onto rightSequence (@RightSwap.backward.apply q) \then
+  \return @Logic.existsIntro[@Middle.Carrier, { y: @Middle.Carrier \where projection.apply y = q }] (@MiddleSwap.forward.apply y)
+    (eq_reason_in!{@Right.Carrier _
+      "=" _ "by" { sym!{@Right.Carrier} _ _ (lastCommutes y) }
+      "=" _ "by" { congr!{@ReverseRight.Carrier @Right.Carrier} (@RightSwap.forward.apply) _ _
+          (\bysub(@ReverseMiddle.Carrier, { y: @ReverseMiddle.Carrier \where originalPair.last.apply y = @RightSwap.backward.apply q }, y)) }
+      "=" _ "by" { @RightSwap.rightInverse q }
+    })
+};
+\definition injective: @Modules.Projective P -> \forall (x, y: @Left.Carrier) -> inclusion.apply x = inclusion.apply y -> x = y :=
+  \fun (projective: @Modules.Projective P) => @Injectivity.injective projective sequence.injective;
+\definition data: @Result.Data := @Result.Data { inclusion := inclusion, projection := projection };
+\definition laws: @Modules.Projective P -> @Result.Laws[data] := \fun (projective: @Modules.Projective P) => @Result.Laws[data] {
   injective := injective projective, onto := onto, zero := zero, kernelImage := kernelImage,
 };
-\definition sequence[projective: Modules.Projective P]: Result.Sequence := \into[Result.Data](data, { data: Result.Data \where Result.Laws[data] }) \by { laws projective };
+\definition sequence[projective: @Modules.Projective P]: @Result.Sequence :=
+  \into[@Result.Data](data, @Result.Sequence) \by { laws projective };
