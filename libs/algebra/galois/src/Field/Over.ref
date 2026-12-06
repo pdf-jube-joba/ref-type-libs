@@ -1,45 +1,83 @@
-\import std.Logic[].Proposition[] \as Logic;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.sym;
-\use Equality.trans;
-\use Equality.congr;
-\use Equality.eq_reason;
-\import std.Data[].Nat[] \as N;
-\import std.Data[].List[] \as Lists;
+\import {
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  std.Data[].Nat[] \as N,
+  std.Data[].List[] \as Lists,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason, @Logic.either };
 
 \definition zero: K := field.zero;
 \definition one: K := field.one;
 \definition add: K -> K -> K := field.add;
 \definition neg: K -> K := field.neg;
 \definition mul: K -> K -> K := field.mul;
+\definition InverseValues[input: K]: \Pow K :=
+  { y: K \where @Logic.Or[@Logic.And[input = zero, y = zero], @Logic.And[@Logic.Not (input = zero), y = (field.inv input)]] };
+\definition InverseValue[input: K]: \Set := \Cast[K] (InverseValues input);
+
+\definition inverseExists: \forall (input: K) -> \exists InverseValue input :=
+  \fun (input: K) => either!{{(@Classical.excludedMiddle (input = zero))} {\exists InverseValue input}
+    {\fun (proof: _) => \exact(\into[K](zero, InverseValues input) \by {
+      @Logic.Or[_, _]::left (@Logic.And[_, _]::# proof (\refl(zero))) }, InverseValue input)}
+    {\fun (proof: _) => \exact(\into[K]((field.inv input), InverseValues input) \by {
+      @Logic.Or[_, _]::right (@Logic.And[_, _]::# proof (\refl((field.inv input)))) }, InverseValue input)}
+  };
+
+\definition inverseUnique: \forall (input: K)(x, y: InverseValue input) -> x = y :=
+  \fun (input: K)(x, y: _) =>
+    either!{{(\bysub(K, InverseValues input, x))} {x = y}
+      {\fun (xp: @Logic.And[input = zero, x = zero]) => either!{{(\bysub(K, InverseValues input, y))} {x = y}
+        {\fun (yp: @Logic.And[input = zero, y = zero]) => trans!{K} _ _ _ (xp.right) (sym!{K} _ _ (yp.right))}
+        {\fun (yn: @Logic.And[@Logic.Not (input = zero), y = (field.inv input)]) => @Logic.falseElim (x = y) (yn.left (xp.left))}
+      }}
+      {\fun (xn: @Logic.And[@Logic.Not (input = zero), x = (field.inv input)]) => either!{{(\bysub(K, InverseValues input, y))} {x = y}
+        {\fun (yp: @Logic.And[input = zero, y = zero]) => @Logic.falseElim (x = y) (xn.left (yp.left))}
+        {\fun (yn: @Logic.And[@Logic.Not (input = zero), y = (field.inv input)]) => trans!{K} _ _ _ (xn.right) (sym!{K} _ _ (yn.right))}
+      }}
+    };
+
+\definition inv[input: K]: K :=
+  \choice InverseValue input \by { existence: inverseExists input, uniqueness: inverseUnique input };
+
+\definition inverseAtZero: \forall (input: K) -> input = zero -> inv input = zero :=
+  \fun (input: K)(proof: _) => sym!{K} _ _
+    (\choiceeq \into[K](zero, InverseValues input) \by {
+      @Logic.Or[_, _]::left (@Logic.And[_, _]::# proof (\refl(zero))) }
+      \of InverseValue input \by { existence: inverseExists input, uniqueness: inverseUnique input });
+
+\definition inverseAtNonzero: \forall (input: K) -> @Logic.Not (input = zero) -> inv input = (field.inv input) :=
+  \fun (input: K)(proof: _) => sym!{K} _ _
+    (\choiceeq \into[K]((field.inv input), InverseValues input) \by {
+      @Logic.Or[_, _]::right (@Logic.And[_, _]::# proof (\refl((field.inv input)))) }
+      \of InverseValue input \by { existence: inverseExists input, uniqueness: inverseUnique input });
+
 \module InverseAt(x: K) {
-  \import std.Data[].Bool[].Classical[].Cases[A := K, P := x = zero] \as Cases;
-  \definition value: K := Cases.select zero (field.inv x);
-  \definition atZero: x = zero -> value = zero := Cases.whenTrue zero (field.inv x);
-  \definition atNonzero: Logic.Not (x = zero) -> value = field.inv x := Cases.whenFalse zero (field.inv x);
+  \definition value: K := inv x;
+  \definition atZero: x = zero -> value = zero := inverseAtZero x;
+  \definition atNonzero: @Logic.Not (x = zero) -> value = field.inv x := inverseAtNonzero x;
 }
-\definition inv[x: K]: K := InverseAt[x := x].value;
-\definition invZero: inv zero = zero := InverseAt[x := zero].atZero (\refl(zero));
-\definition inverseLaw: \forall (x: K) -> Logic.Not (x = zero) -> mul (inv x) x = one :=
-  \fun (x: K)(nonzero: _) => trans!{K} _ _ _
-    (congr!{K K} (\fun (y: K) => mul y x) _ _ (InverseAt[x := x].atNonzero nonzero))
+\definition invZero: inv zero = zero := inverseAtZero zero (\refl(zero));
+\definition inverseLaw: \forall (x: K) -> @Logic.Not (x = zero) -> mul (inv x) x = one :=
+  \fun (x: K)(nonzero: _) => trans!{K} (mul (inv x) x) (mul (field.inv x) x) one
+    (congr!{K K} (\fun (y: K) => mul y x) (inv x) (field.inv x) (inverseAtNonzero x nonzero))
     (field.inverse x nonzero);
-\definition power[x: K]: N.Nat^ -> K :=
-  \induction (n: N.Nat^) \return K \with {
+\definition power[x: K]: @N.Nat^ -> K :=
+  \induction (n: @N.Nat^) \return K \with {
     | zero: one
-    | succ: \fun (n: N.Nat^)(previous: K) => mul x previous
+    | succ: \fun (n: @N.Nat^)(previous: K) => mul x previous
   };
 \definition square[x: K]: K := mul x x;
-\definition two: N.Nat^ := N.Nat^::succ (N.Nat^::succ N.Nat^::zero);
+\definition two: @N.Nat^ := @N.Nat^::succ (@N.Nat^::succ @N.Nat^::zero);
 \definition squarePower: \forall (x: K) -> power x two = square x :=
   \fun (x: K) => congr!{K K} (mul x) _ _
     ((field.ring.ring.semiring.multiplicative).rightIdentity x);
 
 \module Subfield;
-\module Morphism(L: \Set, target: Fields.Field[L]);
+\module Morphism(L: \Set, target: @Fields.Field[L]);
 \module Automorphism;
 \module Correspondence;
-\module Polynomial;
 \module Generation;
 \module Arithmetic;
+\module Polynomial;
 \module Partial;
