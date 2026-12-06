@@ -1,0 +1,106 @@
+\import {
+  std.Data[].Nat[] \as N,
+  std.Data[].FinSet[] \as Fin,
+  std.Data[].Pair[] \as Pair,
+  std.Data[].FiniteSets[] \as Finite,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  @Fin.Empty[A := K] \as Empty,
+  @Fin.Tuples[A := K] \as Tuples,
+  topology.Structures[] \as Topology,
+  topology.TopologyGeneration[] \as Sets,
+  topology.ContinuityCore[] \as Maps,
+  topology.CompactnessTerms[] \as Compact,
+  topology.Topology[Carrier := K] \as Scalars,
+  topology.Topology[Carrier := (@N.Nat^ -> K)] \as StreamSpace,
+  @StreamSpace.Compactness[] \as StreamCompact,
+  topological_constructions.Product[A := K, B := (@N.Nat^ -> K)] \as Product,
+  @Product.Maps[] \as Projections,
+  @Product.Compactness[] \as ProductCompact,
+  @CoordinateTerms[] \as Coordinates,
+};
+\use { @Equality.sym, @Equality.congr };
+\definition Stream: \Set := @N.Nat^ -> K;
+\definition streamTopology[scalar: @Scalars.Topology]: @StreamSpace.Topology := @Coordinates.topology K @N.Nat^ scalar;
+\definition constant[base: K]: Stream := \fun (i: @N.Nat^) => base;
+\definition prepend[point: @Product.CarrierSet]: Stream :=
+  \induction (i: @N.Nat^) \return K \with {
+    | zero: @Pair.first K Stream point
+    | succ: \fun (i: @N.Nat^)(previous: K) => @Pair.second K Stream point i
+  };
+\definition prependComponents[scalar: @Scalars.Topology]: \forall (i: @N.Nat^) ->
+  @Maps.Continuous @Product.CarrierSet K (@Product.topology scalar (streamTopology scalar)) scalar
+    (\fun (p: @Product.CarrierSet) => prepend p i) :=
+  \induction (i: @N.Nat^) \return
+    @Maps.Continuous @Product.CarrierSet K (@Product.topology scalar (streamTopology scalar)) scalar
+      (\fun (p: @Product.CarrierSet) => prepend p i) \with {
+    | zero: @Projections.firstContinuous scalar (streamTopology scalar)
+    | succ: \fun (i: @N.Nat^)(previous: @Maps.Continuous @Product.CarrierSet K (@Product.topology scalar (streamTopology scalar)) scalar
+        (\fun (p: @Product.CarrierSet) => prepend p i))(U: \Pow K)(opened: @Sets.IsOpenIn K scalar U) =>
+      @Projections.secondContinuous scalar (streamTopology scalar) (@Maps.Preimage Stream K (\fun (v: Stream) => v i) U)
+        (@Coordinates.evaluationContinuous K @N.Nat^ scalar i U opened)
+  };
+\definition prependContinuous[scalar: @Scalars.Topology]:
+  @Maps.Continuous @Product.CarrierSet Stream (@Product.topology scalar (streamTopology scalar)) (streamTopology scalar) prepend :=
+  @Coordinates.continuous @Product.CarrierSet K @N.Nat^ (@Product.topology scalar (streamTopology scalar)) scalar prepend (prependComponents scalar);
+\definition prefix[base: K]: @N.Nat^ -> \Pow Stream :=
+  \induction (n: @N.Nat^) \return \Pow Stream \with {
+    | zero: @StreamSpace.Singleton (constant base)
+    | succ: \fun (n: @N.Nat^)(previous: \Pow Stream) =>
+      @Finite.imageImage @Product.CarrierSet Stream prepend (@Product.Rectangle @Scalars.Whole previous)
+  };
+\definition prefixCompact[scalar: @Scalars.Topology][factor: @Scalars.IsCompact scalar][base: K]: \forall (n: @N.Nat^) ->
+  @StreamSpace.IsCompactIn (streamTopology scalar) (prefix base n) :=
+  \induction (n: @N.Nat^) \return @StreamSpace.IsCompactIn (streamTopology scalar) (prefix base n) \with {
+    | zero: @StreamCompact.singletonCompact (streamTopology scalar) (constant base)
+    | succ: \fun (n: @N.Nat^)(previous: @StreamSpace.IsCompactIn (streamTopology scalar) (prefix base n)) =>
+      @Compact.continuousImage @Product.CarrierSet Stream (@Product.topology scalar (streamTopology scalar)) (streamTopology scalar)
+        prepend (prependContinuous scalar) (@Product.Rectangle @Scalars.Whole (prefix base n))
+        (@ProductCompact.productCompactIn scalar (streamTopology scalar) @Scalars.Whole (prefix base n) factor previous)
+  };
+\definition restrict[n: @N.Nat^][v: Stream][i: @Fin.Fin n]: K := v (@Fin.value n i);
+\definition restrictContinuous[scalar: @Scalars.Topology][n: @N.Nat^]:
+  @Maps.Continuous Stream (@Fin.Fin n -> K) (streamTopology scalar) (@Coordinates.topology K (@Fin.Fin n) scalar) (restrict n) :=
+  @Coordinates.continuous Stream K (@Fin.Fin n) (streamTopology scalar) scalar (restrict n)
+    (\fun (i: @Fin.Fin n) => @Coordinates.evaluationContinuous K @N.Nat^ scalar (@Fin.value n i));
+\definition extends[base: K][n: @N.Nat^][x: @Fin.Fin n -> K]: \Set :=
+  \Cast[Stream] ({ v: Stream \where @Logic.And[\In[Stream] (prefix base n) v, restrict n v = x] });
+\definition extendPrefix[base: K]: \forall (n: @N.Nat^)(x: @Fin.Fin n -> K) -> \exists extends base n x :=
+  \induction (n: @N.Nat^) \return \forall (x: @Fin.Fin n -> K) -> \exists extends base n x \with {
+    | zero: \fun (x: @Fin.Fin @N.Nat^::zero -> K) => @Logic.existsIntro[Stream,
+        { v: Stream \where @Logic.And[\In[Stream] (prefix base @N.Nat^::zero) v, restrict @N.Nat^::zero v = x] }]
+        (constant base) (@Logic.And[_, _]::# (\refl(constant base)) (@Empty.unique (restrict @N.Nat^::zero (constant base)) x))
+    | succ: \block {
+      \fun (n: @N.Nat^)(previous: \forall (x: @Fin.Fin n -> K) -> \exists extends base n x)
+        (x: @Fin.Fin (@N.Nat^::succ n) -> K) \then
+      \let tail: @Fin.Fin n -> K := \fun (i: @Fin.Fin n) => x (@Fin.succ n i) \then
+      \takefrom v: extends base n tail \by previous tail \then
+      \let evidence: @Logic.And[\In[Stream] (prefix base n) v, restrict n v = tail] :=
+        \bysub(Stream, { w: Stream \where @Logic.And[\In[Stream] (prefix base n) w, restrict n w = tail] }, v) \then
+      \let p: @Product.CarrierSet := @Pair.pair K Stream (x (@Fin.zero n)) v \then
+      \let included: \In[Stream] (prefix base (@N.Nat^::succ n)) (prepend p) :=
+        @Finite.imageMember @Product.CarrierSet Stream prepend (@Product.Rectangle @Scalars.Whole (prefix base n)) p
+          (@Logic.And[_, _]::# (\refl(x (@Fin.zero n))) (evidence.left)) \then
+      \let equal: restrict (@N.Nat^::succ n) (prepend p) = x :=
+        @Tuples.extensionality n (restrict (@N.Nat^::succ n) (prepend p)) x (\refl(x (@Fin.zero n)))
+          (\fun (i: @Fin.Fin n) => congr!{{@Fin.Fin n -> K} K}
+            (\fun (f: @Fin.Fin n -> K) => f i) (restrict n v) tail (evidence.right)) \then
+      \return @Logic.existsIntro[Stream,
+        { w: Stream \where @Logic.And[\In[Stream] (prefix base (@N.Nat^::succ n)) w, restrict (@N.Nat^::succ n) w = x] }]
+        (prepend p) (@Logic.And[_, _]::# included equal)
+    }
+  };
+\definition prefixImage[base: K][n: @N.Nat^]:
+  @Finite.imageImage Stream (@Fin.Fin n -> K) (restrict n) (prefix base n) = @Sets.Whole (@Fin.Fin n -> K) :=
+  \axiom:setext(@Finite.imageImage Stream (@Fin.Fin n -> K) (restrict n) (prefix base n), @Sets.Whole (@Fin.Fin n -> K),
+    (\fun (x: @Fin.Fin n -> K)(member: _) => \refl(x)),
+    (\fun (x: @Fin.Fin n -> K)(whole: x = x) => extendPrefix base n x));
+\definition compactPointed[scalar: @Scalars.Topology][factor: @Scalars.IsCompact scalar][base: K][n: @N.Nat^]:
+  @Compact.IsCompact (@Fin.Fin n -> K) (@Coordinates.topology K (@Fin.Fin n) scalar) :=
+  \idelim @Finite.imageImage Stream (@Fin.Fin n -> K) (restrict n) (prefix base n) = @Sets.Whole (@Fin.Fin n -> K)
+    \with U: \Pow (@Fin.Fin n -> K) => @Compact.IsCompactIn (@Fin.Fin n -> K) (@Coordinates.topology K (@Fin.Fin n) scalar) U
+    \by {
+      base: @Compact.continuousImage Stream (@Fin.Fin n -> K) (streamTopology scalar) (@Coordinates.topology K (@Fin.Fin n) scalar)
+        (restrict n) (restrictContinuous scalar n) (prefix base n) (prefixCompact scalar factor base n),
+      equality: prefixImage base n
+    };
