@@ -14,6 +14,7 @@
   @Shuffle[I := V] \as Shuffle,
   @Shuffle.Alternation[] \as SeriesAlternation,
   @Shuffle.Vector[space := space] \as SeriesLinear,
+  @Shuffle.GradedTerms[] \as GradedTerms,
   @Alternating.DegreeZero[] \as ZeroForms,
   @Alternating.HeadContraction[] \as Contract,
   @Alternating.TwoSlotTerms[] \as Slots,
@@ -80,6 +81,33 @@
       | succ: \fun (k: @N.Nat^)(previous: \forall (f: Series) -> @SeriesAlternation.Laws[f] ->
         \forall (arguments: @Multilinear.Arguments k)(i, j: @Fin.Fin k) -> @Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero) => restrictionStep k previous
     };
+\definition linearAt[k: @N.Nat^]: \forall (f: Series) -> @SeriesLinear.Linear f -> @Multilinear.Laws[k, restriction k f] :=
+  \fun (f: Series)(laws: @SeriesLinear.Linear f) => @Multilinear.Laws[k, restriction k f] {
+    addition := \fun (arguments: @Multilinear.Arguments k)(i: @Fin.Fin k)(x, y: V) => eq_reason!{
+      {restriction k f (@Multilinear.update k arguments i (space.add x y))}
+      "=" {f (@Replacement.apply (@TuplesList.list k arguments) i (space.add x y))} "by" {congr!{{@Lists.List[V]} K} f _ _ (@ArgumentsList.updateList k arguments i (space.add x y))}
+      "=" {add (f (@Replacement.apply (@TuplesList.list k arguments) i x)) (f (@Replacement.apply (@TuplesList.list k arguments) i y))} "by" {
+        laws.addition (@TuplesList.list k arguments) i (\idelim k = @Lists.length V (@TuplesList.list k arguments) \with n: @N.Nat^ => @NatLaws.Lt i n
+          \by { base: @Fin.bound k i, equality: sym!{{@N.Nat^}} _ _ (@TuplesList.listLength k arguments) }) x y}
+      "=" {add (restriction k f (@Multilinear.update k arguments i x)) (restriction k f (@Multilinear.update k arguments i y))} "by" {congr!{K K K} add _ _ _ _
+        (sym!{K} _ _ (congr!{{@Lists.List[V]} K} f _ _ (@ArgumentsList.updateList k arguments i x)))
+        (sym!{K} _ _ (congr!{{@Lists.List[V]} K} f _ _ (@ArgumentsList.updateList k arguments i y)))}
+    },
+    scalar := \fun (arguments: @Multilinear.Arguments k)(i: @Fin.Fin k)(a: K)(x: V) => eq_reason!{
+      {restriction k f (@Multilinear.update k arguments i (space.smul a x))}
+      "=" {f (@Replacement.apply (@TuplesList.list k arguments) i (space.smul a x))} "by" {congr!{{@Lists.List[V]} K} f _ _ (@ArgumentsList.updateList k arguments i (space.smul a x))}
+      "=" {mul a (f (@Replacement.apply (@TuplesList.list k arguments) i x))} "by" {
+        laws.scalar (@TuplesList.list k arguments) i (\idelim k = @Lists.length V (@TuplesList.list k arguments) \with n: @N.Nat^ => @NatLaws.Lt i n
+          \by { base: @Fin.bound k i, equality: sym!{{@N.Nat^}} _ _ (@TuplesList.listLength k arguments) }) a x}
+      "=" {mul a (restriction k f (@Multilinear.update k arguments i x))} "by" {congr!{K K} (mul a) _ _
+        (sym!{K} _ _ (congr!{{@Lists.List[V]} K} f _ _ (@ArgumentsList.updateList k arguments i x)))}
+    },
+  };
+\definition formAt[k: @N.Nat^][f: Series][multilinear: @SeriesLinear.Linear f][alternating: @SeriesAlternation.Laws[f]]: Form k :=
+  \into[@Multilinear.Function k](restriction k f, Form k) \by {
+    @Alternating.AlternatingLaws[k, restriction k f] { linear := linearAt k f multilinear, alternating := restrictionAlternating k f alternating }
+  };
+
 \module Restriction(k: @N.Nat^);
 \definition seriesContraction[k: @N.Nat^][f: @Multilinear.Function (@N.Nat^::succ k)][head: V]: @Multilinear.Function k := \fun (arguments: @Multilinear.Arguments k) => f (@Tuples.extend k head arguments);
 \definition seriesAtCons[k: @N.Nat^]: \forall (f: @Multilinear.Function (@N.Nat^::succ k))(head: V)(xs: @Lists.List[V]) ->
@@ -230,6 +258,20 @@
     | zero: zeroAlternating
     | succ: \fun (k: @N.Nat^)(previous: \forall (f: Form k) -> @SeriesAlternation.Laws[component k f]) => componentStep k previous
   };
+\definition seriesAt[p, q: @N.Nat^][f: Form p][g: Form q]: Series := @Shuffle.product (component p f) (component q g);
+\definition multilinearAt[p, q: @N.Nat^]: \forall (f: Form p)(g: Form q) -> @SeriesLinear.Linear (seriesAt p q f g) :=
+  \fun (f: Form p)(g: Form q) => @SeriesLinear.linear (component p f) (component q g)
+    (@ListSeries.linear p (@Alternating.asMultilinear p f)) (@ListSeries.linear q (@Alternating.asMultilinear q g));
+\definition alternatingAt[p, q: @N.Nat^]: \forall (f: Form p)(g: Form q) -> @SeriesAlternation.Laws[seriesAt p q f g] :=
+  \fun (f: Form p)(g: Form q) => @SeriesAlternation.alternating (component p f) (component q g) (componentAlternating p f) (componentAlternating q g);
+\definition wedgeAt[p, q: @N.Nat^][f: Form p][g: Form q]: Form (@Nat.add p q) := formAt (@Nat.add p q) (seriesAt p q f g) (multilinearAt p q f g) (alternatingAt p q f g);
+\definition supportAt[p, q: @N.Nat^]: \forall (f: Form p)(g: Form q) -> @ListSeries.Supported (@Nat.add p q) (seriesAt p q f g) :=
+  \fun (f: Form p)(g: Form q) => @GradedTerms.homogeneous p q (component p f) (component q g) (@ListSeries.outside p f) (@ListSeries.outside q g);
+\definition componentWedgeAt[p, q: @N.Nat^]: \forall (f: Form p)(g: Form q) -> component (@Nat.add p q) (wedgeAt p q f g) = seriesAt p q f g :=
+  \fun (f: Form p)(g: Form q) => @ListSeries.supportedRecover (@Nat.add p q) (seriesAt p q f g) (supportAt p q f g);
+\definition atArgumentsAt[p, q: @N.Nat^]: \forall (f: Form p)(g: Form q)(arguments: @Multilinear.Arguments (@Nat.add p q)) -> wedgeAt p q f g arguments = seriesAt p q f g (@TuplesList.list (@Nat.add p q) arguments) :=
+  \fun (f: Form p)(g: Form q)(arguments: @Multilinear.Arguments (@Nat.add p q)) => \refl(seriesAt p q f g (@TuplesList.list (@Nat.add p q) arguments));
+
 \module Degrees(p, q: @N.Nat^);
 \module Components(k: @N.Nat^);
 \module Bilinearity(p, q: @N.Nat^);
@@ -239,4 +281,15 @@
 \module Unit;
 \module UnitLaws(k: @N.Nat^);
 \module Pullback(W: \Set, target: VectorSpace W);
+\definition regradeConvert[k, l: @N.Nat^][omega: Form k]: Form l := formAt l (component k omega)
+  (@ListSeries.linear k (@Alternating.asMultilinear k omega)) (componentAlternating k omega);
+\definition regradeCast[k, l: @N.Nat^][omega: Form k][same: k = l]: Form l := regradeConvert k l omega;
+\definition regradeSeries[k, l: @N.Nat^]: \forall (omega: Form k)(same: k = l) -> component l (regradeCast k l omega same) = component k omega :=
+  \fun (omega: Form k)(same: k = l) => @ListSeries.supportedRecover l (component k omega)
+    (\fun (xs: @Lists.List[V])(wrong: @Logic.Not (@Lists.length V xs = l)) => @ListSeries.outside k omega xs
+      (\fun (equal: @Lists.length V xs = k) => wrong (trans!{{@N.Nat^}} (@Lists.length V xs) k l equal same)));
+\definition regradeEvaluation[k, l: @N.Nat^]: \forall (omega: Form k)(same: k = l)(arguments: @Multilinear.Arguments l) ->
+  regradeCast k l omega same arguments = component k omega (@TuplesList.list l arguments) :=
+  \fun (omega: Form k)(same: k = l)(arguments: @Multilinear.Arguments l) => \refl(component k omega (@TuplesList.list l arguments));
+
 \module Regrade(k, l: @N.Nat^);
