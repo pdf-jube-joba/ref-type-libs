@@ -1,0 +1,66 @@
+\import WholeDomain.Quantization[].Left[].Polynomial[].Distributions[] \as Products;
+\import Tests.On[U := Open.whole] \as LocalTests;
+\import Tests.TestOperations[] \as TestOps;
+\import Open.Smooth[].Algebra[U := Open.whole] \as Functions;
+\import Open.Smooth[].Derivative[].Linear[U := Open.whole] \as Differential;
+\import Fourier.Translation[] \as Translation;
+\import Fourier.Transform[] \as Transform;
+\import Fourier.Kernel[] \as Kernel;
+\import Open.Analysis[] \as Analysis;
+\import Analysis.Operations[] \as PartialProof;
+\import Blocks.On[U := Open.whole, V := Open.whole] \as GlobalProduct;
+\import Quantization.SpatialIntegrand[m := m] \as SpatialProof;
+\import JointOpen.Smooth[].Derivative[].Linear[U := WholeDomain.domain] \as JointDerivative;
+
+\definition translate[y: Point][f: Fourier.Function]: Fourier.Function := Translation.function (Coordinates.negPoint y) f;
+\definition displacement[x, y: Point]: Translation.point (Coordinates.negPoint y) x = Coordinates.subPoint x y :=
+  Smoothing.Separated[].pointEqual _ _ (\fun (i: Coordinate) => Laws.addComm (Real.neg (y i)) (x i));
+\definition shifted[y: Point][f: Tests.Test]: Fourier.Function := translate y (Inputs.smoothTest f);
+\definition shiftedValue[x, y: Point][f: Tests.Test]:
+  shifted y f (Whole.point x) = f (Coordinates.subPoint x y) :=
+  congr!{Point Real.Real} (\fun (z: Point) => f z) _ _ (displacement x y);
+
+\definition local[f: Tests.Test]: LocalTests.Test :=
+  \into[Tests.Test](f, LocalTests.Test) \by { \fun (x: Point)(within: _) => \refl(x) };
+\definition cutoffTest[f: Tests.Test][y: Point]: LocalTests.Test := Products.multiply (shifted y b) (local f);
+\definition cutoffTestValue[f: Tests.Test][x, y: Point]:
+  cutoffTest f y x = Real.mul (b (Coordinates.subPoint x y)) (f x) :=
+  trans!{Real.Real} _ _ _ (Products.Product[g := shifted y b].value (local f) (Whole.point x))
+    (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (f x)) _ _ (shiftedValue x y b));
+\definition cutoffTestSupport[f: Tests.Test][y: Point]:
+  Sets.Subset (Bumps.support (cutoffTest f y)) (Bumps.support f) :=
+  Products.Product[g := shifted y b].support (local f);
+
+\module Slice(xi: Point);
+\definition coefficient[xi: Point][part: Spatial.Component]: Fourier.Function :=
+  (\induction (k: Spatial.Component) \return Fourier.Function \with {
+    | real: Slice[xi := xi].function (a r c).realPart
+    | imaginary: Slice[xi := xi].function (a r c).imaginaryPart
+  }) part;
+\definition test[f: Tests.Test][y, xi: Point][part: Spatial.Component]: LocalTests.Test :=
+  Products.multiply (coefficient xi part) (cutoffTest f y);
+\definition testValue[f: Tests.Test][x, y, xi: Point][part: Spatial.Component]:
+  test f y xi part x = Real.mul
+    (Spatial.project part (value WholeDomain.domain a (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c))
+    (Real.mul (b (Coordinates.subPoint x y)) (f x)) :=
+  (\induction (k: Spatial.Component) \return test f y xi k x = Real.mul
+    (Spatial.project k (value WholeDomain.domain a (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c))
+    (Real.mul (b (Coordinates.subPoint x y)) (f x)) \with {
+    | real: trans!{Real.Real} _ _ _
+      (Products.Product[g := coefficient xi Spatial.Component::real].value (cutoffTest f y) (Whole.point x))
+      (congr!{Real.Real Real.Real} (Real.mul (coefficient xi Spatial.Component::real (Whole.point x))) _ _ (cutoffTestValue f x y))
+    | imaginary: trans!{Real.Real} _ _ _
+      (Products.Product[g := coefficient xi Spatial.Component::imaginary].value (cutoffTest f y) (Whole.point x))
+      (congr!{Real.Real Real.Real} (Real.mul (coefficient xi Spatial.Component::imaginary (Whole.point x))) _ _ (cutoffTestValue f x y))
+  }) part;
+\definition testSupport[f: Tests.Test][y, xi: Point][part: Spatial.Component]:
+  Sets.Subset (Bumps.support (test f y xi part)) (Bumps.support f) :=
+  Sets.subsetTrans (Bumps.support (test f y xi part)) (Bumps.support (cutoffTest f y)) (Bumps.support f)
+    (Products.Product[g := coefficient xi part].support (cutoffTest f y)) (cutoffTestSupport f y);
+\definition fiber[f: Tests.Test][y, xi: Point]: Schwartz.Function :=
+  Schwartz.Function { real := Inputs.schwartz (test f y xi Spatial.Component::real),
+    imaginary := Inputs.schwartz (test f y xi Spatial.Component::imaginary) };
+\definition spectralTerm[f: Tests.Test][y, xi: Point]: Complex.Complex :=
+  C.mul (Kernel.value y xi) (Transform.function (fiber f y xi) (Coordinates.negPoint xi));
+\module OnWindow(K: \Pow Point, compact: Sets.IsCompactIn Ambient.topology K);
+\module FourierFormula;

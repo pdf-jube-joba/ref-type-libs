@@ -1,0 +1,71 @@
+\import \parent.Growth[] \as G;
+\import Fourier.Operations[] \as SchwartzOps;
+\import Complex.Prop[] \as ComplexLaws;
+\import Smoothing.Separated[].Bounds[] \as ScalarBounds;
+\definition sum: \forall (k: N.Nat^) -> (Fin.Fin k -> G.Family) -> G.Family :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> G.Family) -> G.Family \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> G.Family) => G.zero
+    | succ: \fun (k: N.Nat^)(previous: (Fin.Fin k -> G.Family) -> G.Family)(f: Fin.Fin (N.Nat^::succ k) -> G.Family) =>
+      G.add (f (Fin.zero k)) (previous (\fun (j: Fin.Fin k) => f (Fin.succ k j)))
+  };
+\definition sumControl: \forall (k: N.Nat^)(f: Fin.Fin k -> G.Family) ->
+  (\forall (j: Fin.Fin k) -> G.Controlled[f j]) -> G.Controlled[sum k f] :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> G.Family) ->
+    (\forall (j: Fin.Fin k) -> G.Controlled[f j]) -> G.Controlled[sum k f] \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> G.Family)(laws: _) => G.zeroControlled
+    | succ: \fun (k: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ k) -> G.Family)(laws: _) =>
+      G.sum (f (Fin.zero k)) (sum k (\fun (j: Fin.Fin k) => f (Fin.succ k j))) (laws (Fin.zero k))
+        (previous (\fun (j: Fin.Fin k) => f (Fin.succ k j)) (\fun (j: Fin.Fin k) => laws (Fin.succ k j)))
+  };
+\definition negativeSecond[f: G.Family][i: Coordinate]: G.Family :=
+  G.scale (Real.neg Real.one) (G.partial (G.partial f i) i);
+\definition negativeControl[f: G.Family][i: Coordinate]: G.Controlled[f] -> G.Controlled[negativeSecond f i] :=
+  \fun (law: G.Controlled[f]) => G.scaled (Real.neg Real.one) (G.partial (G.partial f i) i)
+    (G.differentiated (G.partial f i) i (G.differentiated f i law));
+\definition operator[f: G.Family]: G.Family := G.add f (sum n (negativeSecond f));
+\definition controlled[f: G.Family]: G.Controlled[f] -> G.Controlled[operator f] :=
+  \fun (law: G.Controlled[f]) => G.sum f (sum n (negativeSecond f)) law
+    (sumControl n (negativeSecond f) (\fun (i: Coordinate) => negativeControl f i law));
+\definition iterate[f: G.Family]: N.Nat^ -> G.Family :=
+  \induction (q: N.Nat^) \return G.Family \with {
+    | zero: f
+    | succ: \fun (q: N.Nat^)(previous: G.Family) => operator previous
+  };
+\definition iterateControl[f: G.Family][law: G.Controlled[f]]: \forall (q: N.Nat^) -> G.Controlled[iterate f q] :=
+  \induction (q: N.Nat^) \return G.Controlled[iterate f q] \with {
+    | zero: law
+    | succ: \fun (q: N.Nat^)(previous: G.Controlled[iterate f q]) => controlled (iterate f q) previous
+  };
+\module Lift(y, xi: Point);
+\definition Weighted[f, g: G.Family][q: N.Nat^][B: Tests.Nonnegative]: \Prop :=
+  \forall (y, xi, eta: Point) ->
+    R.Le (Real.mul (Fourier.weight q eta) (Absolute.abs (Transform.function (complexTest (f y xi) (g y xi)) eta)))
+      (Real.mul B (weight m xi));
+\definition coefficient[BR, BI: Tests.Nonnegative]: Tests.Nonnegative := \block {
+  \let E: Real.Real := Real.mul (Real.add BR BI) volume \then
+  \let nonnegative: R.Le Real.zero E := Laws.fieldMulNonnegative _ _ (Exponents.baseNonnegative (G.total BR BI)) volumeNonnegative \then
+  \return \into[Real.Real](Real.add E E, Tests.Nonnegative) \by { Laws.addNonnegative E E nonnegative nonnegative }
+};
+\module Certificate(f, g: G.Family, q: N.Nat^, BR, BI: Tests.Nonnegative,
+  supportsReal: \forall (y, xi: Point) -> Sets.Subset (Bumps.support (iterate f q y xi)) K,
+  supportsImaginary: \forall (y, xi: Point) -> Sets.Subset (Bumps.support (iterate g q y xi)) K,
+  leftBound: G.pointBound (iterate f q) Directions::nil BR,
+  rightBound: G.pointBound (iterate g q) Directions::nil BI);
+\definition bound[f, g: G.Family][q: N.Nat^]:
+  G.Controlled[f] -> G.Controlled[g] -> \exists (B: Tests.Nonnegative \where Weighted f g q B) :=
+  \fun (L: G.Controlled[f])(R0: G.Controlled[g]) => \block {
+    \let left: G.Family := iterate f q \then
+    \let right: G.Family := iterate g q \then
+    \let leftLaw: G.Controlled[left] := iterateControl f L q \then
+    \let rightLaw: G.Controlled[right] := iterateControl g R0 q \then
+    \takefrom BR: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where G.pointBound left Directions::nil b }) \by leftLaw.jets Directions::nil \then
+    \takefrom BI: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where G.pointBound right Directions::nil b }) \by rightLaw.jets Directions::nil \then
+    \let leftBound: G.pointBound left Directions::nil BR :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where G.pointBound left Directions::nil b }, BR) \then
+    \let rightBound: G.pointBound right Directions::nil BI :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where G.pointBound right Directions::nil b }, BI) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { B: Tests.Nonnegative \where Weighted f g q B }]
+      (coefficient BR BI) Certificate[f := f, g := g, q := q, BR := BR, BI := BI,
+        supportsReal := leftLaw.support, supportsImaginary := rightLaw.support,
+        leftBound := leftBound, rightBound := rightBound].bound
+  };

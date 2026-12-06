@@ -1,0 +1,64 @@
+\import L2.Geometry[] \as L2Geometry;
+\definition J: \Pow Point := Partitions.support data.value;
+\definition included: Sets.Subset K J :=
+  \fun (x: Point)(member: _) => Closure.contains Ambient.topology (Partitions.Nonzero data.value) x
+    (\fun (zero: _) => Order.ltNotEq Real.zero Real.one Product.onePositive
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ zero) (data.oneOn x member)));
+\definition offSupport[x: Point]: Logic.Not (Sets.Member J x) -> data.value x = Real.zero :=
+  SupportFacts.zeroOutsideSupport Ambient.topology data.value x;
+\definition smooth: Partitions.IsSmooth data.value := SmoothScalars.regular data.value;
+\definition bounded[x: Point]: R.Le (Product.abs (data.value x)) Real.one :=
+  R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Product.absOfNonnegative _ (data.lower x))) (data.upper x);
+\definition symbol: Mult.Symbol := Cut.realSymbol data.value
+  (CompactL2.continuousMeasurable data.value (CompactL2.smoothContinuous data.value smooth)) Cut.one bounded;
+\import Mult.By[symbol := symbol] \as Apply;
+
+\definition fixed[f: L2.Representatives]: Apply.value (L2.ofFunction (Cut.representative f)) = L2.ofFunction (Cut.representative f) :=
+  trans!{Space} _ _ _ (Apply.onClass (Cut.representative f))
+    (L2.classPointwise (Apply.representative (Cut.representative f)) (Cut.representative f)
+      (\fun (x: Point) => Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member K x))
+        (\fun (member: _) => trans!{C.Complex} _ _ _
+          (congr!{Real.Real C.Complex} (\fun (a: Real.Real) => D.mul (D.ofReal a) (Cut.representative f x)) _ _ (data.oneOn x member))
+          (CL.mulOneLeft (Cut.representative f x)))
+        (\fun (absent: _) => eq_reason_in!{C.Complex _
+          "=" _ "by" { congr!{C.Complex C.Complex} (D.mul (D.ofReal (data.value x))) _ _ (Cut.offMember f x absent) }
+          "=" _ "by" { CL.mulZeroRight _ }
+          "=" _ "by" { sym!{C.Complex} _ _ (Cut.offMember f x absent) }
+        })));
+
+\definition multiplied[f: E.Schwartz]: LE.SmoothCompact := \block {
+  \let g: Point -> Real.Real := \fun (x: Point) => Real.mul (data.value x) (E.value f x) \then
+  \return \into[LE.Function](g, LE.SmoothCompact) \by {
+    LE.SmoothCompactLaws[g] {
+      smooth := Open.Smooth[].Operations[].mulSmooth Open.whole _ _ smooth (E.Integrability[].regular f),
+      compact := SupportFacts.compactSupportWithin Ambient.topology g J data.supportCompact
+        (SupportFacts.supportWithinClosed Ambient.topology g J (SupportFacts.supportClosed Ambient.topology data.value)
+        (\fun (x: Point)(outside: _) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (E.value f x)) _ _ (offSupport x outside))
+          (Laws.fieldMulZeroLeft (E.value f x)))),
+    }
+  }
+};
+\definition schwartz[f: S.Function]: S.Function := Density.complex (multiplied f.real) (multiplied f.imaginary);
+\definition schwartzValue[f: S.Function][x: Point]: S.value (schwartz f) x = D.scale (data.value x) (S.value f x) :=
+  \refl(S.value (schwartz f) x);
+\definition cutoffClass[f: S.Function]: Embedding.value (schwartz f) = Apply.value (Embedding.value f) :=
+  trans!{Space} _ _ _ (L2.classPointwise (Embedding.representative (schwartz f))
+    (Apply.representative (Embedding.representative f))
+    (\fun (x: Point) => trans!{C.Complex} _ _ _ (schwartzValue f x)
+      (sym!{C.Complex} _ _ (Scalars.realProduct _ _)))) (sym!{Space} _ _ (Apply.onClass (Embedding.representative f)));
+\definition schwartzOff[f: S.Function][x: Point]: Logic.Not (Sets.Member J x) -> S.value (schwartz f) x = D.zero :=
+  \fun (outside: _) => eq_reason_in!{C.Complex _
+    "=" _ "by" { schwartzValue f x }
+    "=" _ "by" { congr!{Real.Real C.Complex} (\fun (a: Real.Real) => D.scale a (S.value f x)) _ _ (offSupport x outside) }
+    "=" _ "by" { sym!{C.Complex} _ _ (Scalars.realProduct _ _) }
+    "=" _ "by" { CL.mulZeroLeft _ }
+  };
+\definition contraction[f: L2.Representatives][s: S.Function]:
+  R.Le (L2Geometry.metric.distance (Embedding.value (schwartz s)) (L2.ofFunction (Cut.representative f)))
+    (L2Geometry.metric.distance (Embedding.value s) (L2.ofFunction (Cut.representative f))) :=
+  R.leReplace _ _ _ _
+    (congr!{Space Space Real.Real} L2Geometry.metric.distance _ _ _ _
+      (sym!{Space} _ _ (cutoffClass s)) (fixed f))
+    (Laws.fieldMulOneLeft _)
+    (L2E.multiplierDistance symbol (Embedding.value s) (L2.ofFunction (Cut.representative f)));

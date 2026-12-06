@@ -1,0 +1,109 @@
+\import calculus.Real[].Multivariable[n := DomainBlocks.dimension].Space[].Def[] \as Space;
+\import calculus.Real[].Multivariable[n := DomainBlocks.dimension].Space[].Prop[] \as SpaceLaws;
+\import calculus.Real[].Limit[].Operations[] \as Limits;
+\import R.Estimates[] \as Estimates;
+\import Order.Arithmetic[].Prop[] \as Laws;
+\import Order.Order[] \as Inequalities;
+\import Domain.Analysis[] \as Analysis;
+\import Plots.Differential[U := domain, V := Output.whole, f := map, a := u] \as Family;
+\definition timeIndex: Fin.Fin DomainBlocks.dimension := SourceIndices.left One.index;
+\definition firstBasis: Input.first = Space.basis timeIndex :=
+  Input.ext _ _
+    (trans!{R.Real} _ R.one _ Input.firstHead (sym!{R.Real} _ _ (SpaceLaws.replaceSame Space.origin timeIndex R.one)))
+    (trans!{TangentCoordinates.Vector} _ TangentCoordinates.space.zero _ Input.firstTail
+      (\axiom:funext(TangentCoordinates.space.zero, Input.tail (Space.basis timeIndex), \fun (j: Fin.Fin n) =>
+        sym!{R.Real} _ _ (SpaceLaws.replaceDifferent Space.origin timeIndex (SourceIndices.right j) R.one (SourceIndices.different One.index j)))));
+\definition timePoint[t: R.Real]: Time.Carrier Time.whole :=
+  \into[Clock.Point]((\fun (_: One.Index) => t), Time.whole.points) \by { \refl(\fun (_: One.Index) => t) };
+\definition sample[t: R.Real]: Point := Coordinates.joinPoint (timePoint t) (Coordinates.rightPoint u);
+\definition atTime[t: R.Real]: time (sample t) = t :=
+  congr!{Clock.Point R.Real} (\fun (v: Clock.Point) => v One.index) _ _
+    (DomainBlocks.leftJoin (timePoint t) (Coordinates.rightPoint u));
+\definition atBase[t: R.Real]: base (sample t) = base u :=
+  congr!{{ChartOpen.Carrier c.image} M.Point} (Charts.point c) _ _
+    (boundary_manifolds.Refinement[A := TangentCoordinates.Vector].equality c.image.points
+      (Coordinates.rightPoint (sample t)) (Coordinates.rightPoint u) (DomainBlocks.rightJoin (timePoint t) (Coordinates.rightPoint u)));
+\definition replaced[t: R.Real]: sample t = Space.replace u timeIndex t :=
+  Input.ext _ _
+    (trans!{R.Real} _ t _ (atTime t) (sym!{R.Real} _ _ (SpaceLaws.replaceSame u timeIndex t)))
+    (trans!{TangentCoordinates.Vector} _ (Input.tail u) _ (DomainBlocks.rightJoin (timePoint t) (Coordinates.rightPoint u))
+      (\axiom:funext(Input.tail u, Input.tail (Space.replace u timeIndex t), \fun (j: Fin.Fin n) =>
+        sym!{R.Real} _ _ (SpaceLaws.replaceDifferent u timeIndex (SourceIndices.right j) t (SourceIndices.different One.index j)))));
+\definition partial[j: Fin.Fin dimension]: Analysis.HasPartialDerivativeAt domain (Family.component j) timeIndex u (velocity u j) :=
+  \idelim (Family.row j).apply (Space.basis timeIndex) = velocity u j
+    \with s: R.Real => Analysis.HasPartialDerivativeAt domain (Family.component j) timeIndex u s \by {
+      base: Analysis.Differential[U := domain, f := Family.component j, a := u, d := Family.row j].Partial[i := timeIndex].law (Family.componentLaw j),
+      equality: congr!{InputE.Vector R.Real} (Family.row j).apply _ _ (sym!{InputE.Vector} _ _ firstBasis)
+    };
+\definition values[t: R.Real][same: Step.value t = Step.value (time u)]:
+  Plots.apply domain Output.whole map (sample t) = Plots.apply domain Output.whole map u :=
+  eq_reason_in!{Raw.Vector _
+    "=" _ "by" { Plot.formula (sample t) }
+    "=" _ "by" { congr!{R.Real M.Point Raw.Vector} G05.value _ _ _ _
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} Step.value _ _ (atTime t)) same) (atBase t) }
+    "=" _ "by" { sym!{Raw.Vector} _ _ (Plot.formula u) }
+  };
+\structure Neighbor[radius: R.Real]: \Set := {
+  value: R.Real,
+  near: Order.Lt (R.distance value (time u)) radius,
+  different: Logic.Not (value = time u),
+};
+\definition future[radius: R.Real][positive: Order.Lt R.zero radius]: Neighbor[radius] :=
+  Neighbor[radius] { value := Limits.nearby (time u) radius, near := Limits.nearbyClose (time u) radius positive,
+    different := Limits.nearbyDifferent (time u) radius positive };
+\definition past[radius: R.Real][positive: Order.Lt R.zero radius]: Neighbor[radius] := \block {
+  \let a: R.Real := time u \then
+  \let s: R.Real := Limits.nearby (R.neg a) radius \then
+  \return Neighbor[radius] {
+    value := R.neg s,
+    near := Order.ltReplaceLeft (R.distance s (R.neg a)) (R.distance (R.neg s) a) radius
+      (trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (Estimates.Product[].distanceNeg s (R.neg a)))
+        (congr!{R.Real R.Real} (R.distance (R.neg s)) _ _ (Laws.negInvolutive a)))
+      (Limits.nearbyClose (R.neg a) radius positive),
+    different := \fun (same: R.neg s = a) => Limits.nearbyDifferent (R.neg a) radius positive
+      (trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (Laws.negInvolutive s)) (congr!{R.Real R.Real} R.neg _ _ same)),
+  }
+};
+\definition later[a, radius: R.Real][positive: Order.Lt R.zero radius]: Order.Lt a (Limits.nearby a radius) :=
+  Order.ltReplaceLeft (R.add a R.zero) a (Limits.nearby a radius) (Laws.addZeroRight a)
+    (Laws.ltAddLeft a R.zero (R.mul R.half radius) (Estimates.halfOfPositive radius positive));
+\definition stationary[approach: \forall (radius: R.Real)(positive: Order.Lt R.zero radius) ->
+  \exists (p: Neighbor[radius] \where Step.value p.value = Step.value (time u))]: velocity u = Raw.space.zero :=
+  \axiom:funext(velocity u, Raw.space.zero, \fun (j: Fin.Fin dimension) =>
+    sym!{R.Real} R.zero (velocity u j) (Estimates.separatedBySmall R.zero (velocity u j) (\block {
+      \fun (epsilon: R.Real)(positive: Order.Lt R.zero epsilon) \then
+      \takefrom delta: \Cast[R.Real] ({ r: R.Real \where Analysis.PartialControl[domain, Family.component j, u, timeIndex, velocity u j, epsilon, r] })
+        \by partial j epsilon positive \then
+      \let control: Analysis.PartialControl[domain, Family.component j, u, timeIndex, velocity u j, epsilon, delta] :=
+        \bysub(R.Real, { r: R.Real \where Analysis.PartialControl[domain, Family.component j, u, timeIndex, velocity u j, epsilon, r] }, delta) \then
+      \takefrom p: \Cast[Neighbor[delta]] ({ p: Neighbor[delta] \where Step.value p.value = Step.value (time u) })
+        \by approach delta control.positive \then
+      \let equal: Family.component j (sample p.value) = Family.component j u :=
+        congr!{Raw.Vector R.Real} (\fun (w: Raw.Vector) => w j) _ _ (values p.value
+          (\bysub(Neighbor[delta], { q: Neighbor[delta] \where Step.value q.value = Step.value (time u) }, p))) \then
+      \let inverse: R.Real := Laws.fieldInv (R.sub p.value (time u)) \then
+      \let slope: R.mul (R.sub (Family.component j (sample p.value)) (Family.component j u)) inverse = R.zero :=
+        trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (\fun (b: R.Real) => R.mul (R.sub b (Family.component j u)) inverse) _ _ equal)
+          (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (\fun (b: R.Real) => R.mul b inverse) _ _ (Laws.subSelf (Family.component j u)))
+            (Laws.fieldMulZeroLeft inverse)) \then
+      \return Inequalities.leOfLt _ _ (Order.ltReplaceLeft _ _ epsilon
+        (congr!{R.Real R.Real} (\fun (s: R.Real) => R.distance s (velocity u j)) _ _ slope)
+        (control.estimate p.value (sample p.value) (replaced p.value) p.different p.near))
+    })));
+\definition before[outside: Order.Le (time u) R.zero]: velocity u = Raw.space.zero :=
+  stationary (\fun (radius: R.Real)(positive: _) => \block {
+    \let p: Neighbor[radius] := past radius positive \then
+    \let below: Order.Lt p.value (time u) := Order.ltReplaceRight _ _ _ (Laws.negInvolutive (time u))
+      (Laws.negStrictAntitone (R.neg (time u)) (Limits.nearby (R.neg (time u)) radius) (later (R.neg (time u)) radius positive)) \then
+    \return Logic.existsIntro[Neighbor[radius], { q: Neighbor[radius] \where Step.value q.value = Step.value (time u) }] p
+      (trans!{R.Real} _ R.zero _ (Step.zeroOn p.value (Inequalities.leOfLt _ _ (Order.ltLeTrans _ _ _ below outside)))
+        (sym!{R.Real} _ _ (Step.zeroOn (time u) outside)))
+  });
+\definition after[outside: Order.Le R.one (time u)]: velocity u = Raw.space.zero :=
+  stationary (\fun (radius: R.Real)(positive: _) => \block {
+    \let p: Neighbor[radius] := future radius positive \then
+    \return Logic.existsIntro[Neighbor[radius], { q: Neighbor[radius] \where Step.value q.value = Step.value (time u) }] p
+      (trans!{R.Real} _ R.one _ (Step.oneOn p.value
+        (Order.leTrans _ _ _ outside (Inequalities.leOfLt _ _ (later (time u) radius positive))))
+        (sym!{R.Real} _ _ (Step.oneOn (time u) outside)))
+  });

@@ -1,0 +1,76 @@
+\import \parent.\parent.Chart[patch := patch] \as Given;
+\import Output.Coordinates[c := patch.chart] \as Read;
+\import Assemble.In[c := patch.chart] \as Section;
+\import Normal.InChart[c := patch.chart] \as Derivative;
+\import Spaces.CoordinateSum[n := n, m := stableRank] \as TangentBlocks;
+\import Open.Smooth[] \as Smoothness;
+\import Smoothness.Operations[] \as Operations;
+\definition Point: \Set := Open.Carrier patch.chart.image;
+\definition normalCoordinates[u: Point][v: Coordinates.Vector]: Values.Vector :=
+  (Given.matrix u).backward.apply (TangentBlocks.right v);
+\definition modelAmbient[u: Point][v: Coordinates.Vector]: Ambient.Vector :=
+  Ambient.space.add ((Derivative.fullMatrix u).apply (TangentBlocks.left v))
+    ((patch.decode (Given.point u)).apply (NormalBlocks.right (normalCoordinates u v)));
+\definition modelTrivial[u: Point][v: Coordinates.Vector]: Trivial.Vector := NormalBlocks.left (normalCoordinates u v);
+\definition model[u: Point][v: Coordinates.Vector]: Coordinates.Vector :=
+  Reindex.isomorphism.forward.apply (Blocks.join (modelAmbient u v) (modelTrivial u v));
+\module At(u: Point);
+\import Fin.Sum[m := l, n := p] \as NormalIndices;
+\import Fin.Sum[m := ambientDimension, n := l] \as OutputIndices;
+\import OutputIndices.Tuples[A := R.Real] \as OutputTuples;
+\import calculus.MatrixFamily[d := n, p := stableRank, q := stableRank] \as NormalFrameMatrix;
+\import calculus.MatrixFamily[d := n, p := n, q := ambientDimension] \as EmbeddingMatrix;
+\import calculus.MatrixFamily[d := n, p := p, q := ambientDimension] \as NormalMatrix;
+\import calculus.MatrixFamily[d := n, p := Blocks.dimension, q := Native.rank] \as ReindexMatrix;
+\import calculus.MatrixFamily[d := n, p := Native.rank, q := Native.rank] \as Matrices;
+\definition normalRegular[v: Coordinates.Vector]:
+  NormalFrameMatrix.VectorSmooth patch.chart.image (\fun (u: Point) => normalCoordinates u v) :=
+  NormalFrameMatrix.evaluate patch.chart.image (\fun (u: Point) => (Given.matrix u).backward)
+    (Given.inverseRegular (regular patch)) (TangentBlocks.right v);
+\definition ambientRegular[v: Coordinates.Vector][i: Fin.Fin ambientDimension]:
+  Smoothness.SmoothOn patch.chart.image (\fun (u: Point) => modelAmbient u v i) :=
+  Operations.addSmooth patch.chart.image
+    (\fun (u: Point) => (Derivative.fullMatrix u).apply (TangentBlocks.left v) i)
+    (\fun (u: Point) => (patch.decode (Given.point u)).apply (NormalBlocks.right (normalCoordinates u v)) i)
+    (EmbeddingMatrix.evaluate patch.chart.image Derivative.fullMatrix Derivative.fullRegular (TangentBlocks.left v) i)
+    (NormalMatrix.action patch.chart.image (\fun (u: Point) => patch.decode (Given.point u)) patch.decodeSmooth
+      (\fun (u: Point) => NormalBlocks.right (normalCoordinates u v))
+      (\fun (j: Fin.Fin p) => normalRegular v (NormalIndices.right j)) i);
+\module Joint(v: Coordinates.Vector);
+\definition actualRegular: Matrices.Regular patch.chart.image (\fun (u: Point) => (Section.group u).backward) :=
+  \fun (i,j: Fin.Fin Native.rank) =>
+    \idelim (\fun (u: Point) => model u (Coordinates.basis j) i) =
+      (\fun (u: Point) => (Section.group u).backward.apply (Coordinates.basis j) i)
+    \with f: (Point -> R.Real) => Smoothness.SmoothOn patch.chart.image f \by {
+      base: ReindexMatrix.action patch.chart.image (\fun (u: Point) => Reindex.isomorphism.forward)
+        (\fun (a: Fin.Fin Native.rank)(b: Fin.Fin Blocks.dimension) =>
+          Operations.constantSmooth patch.chart.image (Reindex.isomorphism.forward.apply (Packed.basis b) a))
+        (\fun (u: Point) => Blocks.join (modelAmbient u (Coordinates.basis j)) (modelTrivial u (Coordinates.basis j)))
+        Joint[v := Coordinates.basis j].smooth i,
+      equality: \axiom:funext((\fun (u: Point) => model u (Coordinates.basis j) i),
+        (\fun (u: Point) => (Section.group u).backward.apply (Coordinates.basis j) i),
+        \fun (u: Point) => congr!{{Coordinates.Vector} {R.Real}} (\fun (v: Coordinates.Vector) => v i) _ _
+          (sym!{{Coordinates.Vector}} _ _ (At[u := u].agrees (Coordinates.basis j))))
+    };
+\definition groupRegular: Matrices.Regular patch.chart.image (\fun (u: Point) => (Section.group u).forward) :=
+  calculus.InverseFamily[d := n, r := Native.rank].regular patch.chart.image
+    (\fun (u: Point) => (Section.group u).backward) (\fun (u: Point) => (Section.group u).forward)
+    (\fun (u: Point)(v: Coordinates.Vector) => (Section.group u).rightInverse v)
+    (\fun (u: Point)(v: Coordinates.Vector) => (Section.group u).leftInverse v) actualRegular;
+\import bundle_operations.Operations[].Over[K := R.Real, field := R.Algebra[].field,
+  conjugation := linear_algebra.Hermitian[].Real[].scalar, scalar := vector_bundles.Bundles[].Real[].scalar].PairIndices[
+  n := Native.rank, m := Native.rank] \as Index;
+\import std.Data[].ListIndex[A := Index.Pair].Selected[S := Index.Whole].Listed[xs := enumeration] \as Listing;
+\import std.Data[].Pair[] \as Pair;
+\definition row[j: Fin.Fin Listing.rank]: Fin.Fin Native.rank :=
+  Pair.first (Fin.Fin Native.rank) (Fin.Fin Native.rank) (Listing.enumerate j);
+\definition column[j: Fin.Fin Listing.rank]: Fin.Fin Native.rank :=
+  Pair.second (Fin.Fin Native.rank) (Fin.Fin Native.rank) (Listing.enumerate j);
+\definition smooth: Section.Regular := \fun (j: Fin.Fin Listing.rank) =>
+  \idelim (\fun (u: Point) => (Section.group u).forward.apply (Coordinates.basis (column j)) (row j)) =
+    (\fun (u: Point) => Section.flat u j) \with f: (Point -> R.Real) => Smoothness.SmoothOn patch.chart.image f \by {
+      base: groupRegular (row j) (column j),
+      equality: \axiom:funext((\fun (u: Point) => (Section.group u).forward.apply (Coordinates.basis (column j)) (row j)),
+        (\fun (u: Point) => Section.flat u j), \fun (u: Point) => congr!{{Coordinates.Vector} {R.Real}}
+          (\fun (v: Coordinates.Vector) => (Section.group u).forward.apply v (row j)) _ _ (Read.sameBasis (column j)))
+    };

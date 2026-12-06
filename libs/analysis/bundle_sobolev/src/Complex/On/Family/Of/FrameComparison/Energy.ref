@@ -1,0 +1,97 @@
+\import Left.Energy[] \as LeftEnergy;
+\import Right.Energy[] \as RightEnergy;
+\import \parent.Uniform[A := Transition.forward, smooth := Transition.forwardSmooth] \as Forward;
+\import \parent.Uniform[A := Transition.backward, smooth := Transition.backwardSmooth] \as Backward;
+\import Left.CompareDensity[otherDensity := density, otherPositive := positive] \as PositiveScaling;
+\import R.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Product;
+\import Integral.Absolute[] \as IntegralOrder;
+\import Integral.Scaling[] \as Scaling;
+
+\definition leftSquared[s: Left.Section][x: Open.Carrier Left.U]: R.Real :=
+  Matrices.vectorSquared (coordinate s i x);
+\definition rightSquared[s: Left.Section][x: Open.Carrier Left.U]: R.Real :=
+  Matrices.vectorSquared (coordinate s j (Transition.rightPoint x));
+\structure LocalEnergy[f: Integral.Representatives, squared: Open.ScalarFunction Left.U]: \Prop := {
+  inside: \forall (x: Open.Carrier Left.U) -> f x = R.mul (density x) (squared x),
+  outside: \forall (x: Point) -> Logic.Not (PointSets.Member Left.coordinateSupport x) -> f x = R.zero,
+};
+
+\definition leftLaw[s: Left.Section]: LocalEnergy[LeftEnergy.integrand s, leftSquared s] :=
+  LocalEnergy[LeftEnergy.integrand s, leftSquared s] { inside := LeftEnergy.onChart s, outside := LeftEnergy.outside s };
+\definition rightLaw[s: Left.Section]: LocalEnergy[RightEnergy.integrand s, rightSquared s] :=
+  LocalEnergy[RightEnergy.integrand s, rightSquared s] {
+    inside := \fun (x: Open.Carrier Left.U) => trans!{R.Real} _ _ _
+      (RightEnergy.onChart s (Transition.rightPoint x))
+      (congr!{R.Real R.Real} (\fun (d: R.Real) => R.mul d (rightSquared s x)) _ _ (densityValue (chart j) sameChart x)),
+    outside := \fun (x: Point)(absent: _) => RightEnergy.outside s x (rightOutside x absent),
+  };
+
+\definition integrandEstimate[f,g: Integral.Representatives][p,q: Open.ScalarFunction Left.U]
+  [first: LocalEnergy[f,p]][second: LocalEnergy[g,q]][c: R.Real]
+  [small: \forall (x: Open.Carrier Left.U) -> PointSets.Member Left.coordinateSupport x -> RealOrder.Le (q x) (R.mul c (p x))]
+  [x: Point]: RealOrder.Le (g x) (R.mul c (f x)) :=
+  Logic.orElim (PointSets.Member Left.coordinateSupport x) (Logic.Not (PointSets.Member Left.coordinateSupport x))
+    (RealOrder.Le (g x) (R.mul c (f x)))
+    (Classical.excludedMiddle (PointSets.Member Left.coordinateSupport x))
+    (\fun (member: PointSets.Member Left.coordinateSupport x) => \block {
+      \let y: Open.Carrier Left.U := \into[Point](x, Left.U.points) \by { Left.coordinateWithin x member } \then
+      \return RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (second.inside y))
+        (eq_reason_in!{R.Real _
+          "=" { R.mul (R.mul (density y) c) (p y) } "by" { sym!{R.Real} _ _ (Laws.fieldMulAssoc (density y) c (p y)) }
+          "=" { R.mul (R.mul c (density y)) (p y) } "by" {
+            congr!{R.Real R.Real} (\fun (d: R.Real) => R.mul d (p y)) _ _ (Laws.fieldMulComm (density y) c) }
+          "=" { R.mul c (R.mul (density y) (p y)) } "by" { Laws.fieldMulAssoc c (density y) (p y) }
+          "=" _ "by" { congr!{R.Real R.Real} (R.mul c) _ _ (sym!{R.Real} _ _ (first.inside y)) }
+        })
+        (Estimates.mulMonotone (density y) _ _ (Order.leOfLt _ _ (positive y)) (small y member))
+    })
+    (\fun (absent: _) => RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (second.outside x absent))
+      (sym!{R.Real} _ _ (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.mul c) _ _ (first.outside x absent))
+        (Laws.fieldMulZeroRight c))) (RealOrder.leRefl R.zero));
+\definition integralEstimate[f,g: Integral.Representatives][p,q: Open.ScalarFunction Left.U]
+  [first: LocalEnergy[f,p]][second: LocalEnergy[g,q]][c: R.Real]
+  [small: \forall (x: Open.Carrier Left.U) -> PointSets.Member Left.coordinateSupport x -> RealOrder.Le (q x) (R.mul c (p x))]:
+  RealOrder.Le (Integral.integral g) (R.mul c (Integral.integral f)) :=
+  RealOrder.leReplaceRight _ _ _ (Scaling.integralScalar c f)
+    (IntegralOrder.integralMono g (Scaling.scalarRepresentative c f) (integrandEstimate f g p q first second c small));
+
+\definition forwardEstimate[s: Left.Section][c: R.Real][bound: Forward.Bound[c]]:
+  RealOrder.Le (RightEnergy.energy s) (R.mul c (LeftEnergy.energy s)) :=
+  integralEstimate (LeftEnergy.integrand s) (RightEnergy.integrand s) (leftSquared s) (rightSquared s)
+    (leftLaw s) (rightLaw s) c
+    (\fun (x: Open.Carrier Left.U)(member: _) => RealOrder.leReplaceLeft _ _ _
+      (congr!{{Vectors.Vector} {R.Real}} Matrices.vectorSquared _ _ (Transition.forwardAction s x))
+      (bound.estimate x member (coordinate s i x)));
+\definition backwardEstimate[s: Left.Section][d: R.Real][bound: Backward.Bound[d]]:
+  RealOrder.Le (LeftEnergy.energy s) (R.mul d (RightEnergy.energy s)) :=
+  integralEstimate (RightEnergy.integrand s) (LeftEnergy.integrand s) (rightSquared s) (leftSquared s)
+    (rightLaw s) (leftLaw s) d
+    (\fun (x: Open.Carrier Left.U)(member: _) => RealOrder.leReplaceLeft _ _ _
+      (congr!{{Vectors.Vector} {R.Real}} Matrices.vectorSquared _ _ (Transition.backwardAction s x))
+      (bound.estimate x member (coordinate s j (Transition.rightPoint x))));
+
+\structure Comparison[lower, upper: R.Real]: \Prop := {
+  lowerPositive: RealOrder.Lt R.zero lower,
+  upperPositive: RealOrder.Lt R.zero upper,
+  estimate: \forall (s: Left.Section) -> Logic.And[
+    RealOrder.Le (R.mul lower (LeftEnergy.energy s)) (RightEnergy.energy s),
+    RealOrder.Le (RightEnergy.energy s) (R.mul upper (LeftEnergy.energy s))],
+};
+\definition energyComparison: \exists (lower: R.Real \where \exists (upper: R.Real \where Comparison[lower, upper])) := \block {
+  \takefrom c: \Cast[R.Real] ({ c: R.Real \where Forward.Bound[c] }) \by Forward.existsBound \then
+  \takefrom d: \Cast[R.Real] ({ d: R.Real \where Backward.Bound[d] }) \by Backward.existsBound \then
+  \let forward: Forward.Bound[c] := \bysub(R.Real, { c: R.Real \where Forward.Bound[c] }, c) \then
+  \let backward: Backward.Bound[d] := \bysub(R.Real, { d: R.Real \where Backward.Bound[d] }, d) \then
+  \let lower: R.Real := Laws.fieldInv d \then
+  \return Logic.existsIntro[R.Real, { lo: R.Real \where \exists (hi: R.Real \where Comparison[lo, hi]) }] lower
+    (Logic.existsIntro[R.Real, { hi: R.Real \where Comparison[lower, hi] }] c
+      (Comparison[lower, c] {
+        lowerPositive := Product.invPositive d backward.positive,
+        upperPositive := forward.positive,
+        estimate := \fun (s: Left.Section) => Logic.And[_, _]::#
+          (PositiveScaling.cancelBound d (LeftEnergy.energy s) (RightEnergy.energy s)
+            backward.positive (backwardEstimate s d backward))
+          (forwardEstimate s c forward),
+      }))
+};

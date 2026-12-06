@@ -1,0 +1,87 @@
+\import \root.ConstantMap[n := Collared.dimension, m := One.dimension].Between[M := Band.manifold, N := Interval.manifold, value := parameter] \as Constant;
+\import boundary_manifolds.MapIdentity[n := Collared.dimension].On[M := Band.manifold] \as Identity;
+\import manifold_gluing.PairDifferential[p := Collared.dimension, n := One.dimension, m := Collared.dimension].Between[
+  P := Band.manifold, M := Interval.manifold, N := Band.manifold].Of[f := Constant.map, g := Identity.map] \as Include;
+\definition at[x: Band.Point]: Joint.Point := Include.map.apply x;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := dimension, l := Collared.dimension].Between[
+  M := Band.manifold, N := Joint.manifold, P := Band.manifold].Of[f := Include.map, g := sample] \as Samples;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := Collared.dimension, l := Collared.dimension].Between[
+  M := Band.manifold, N := Band.manifold, P := Parameters.manifold].Of[f := Samples.map, g := germ.map] \as Original;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := Collared.dimension, l := Half.dimension].Between[
+  M := Band.manifold, N := Parameters.manifold, P := Half.manifold].Of[f := Original.map, g := Embedded.map] \as Embedding;
+\import manifold_gluing.SmoothChainRule[n := Collared.dimension, m := Half.dimension, l := horizontal].Between[
+  M := Band.manifold, N := Half.manifold, P := HorizontalCorners.manifold].Of[f := Embedding.map, g := AmbientProjections.First[].map] \as Horizontal;
+\import compact_embeddings.Neat[n := Collared.dimension].Graph[k := horizontal].Between[M := Band.manifold, E := HorizontalCorners.manifold].Of[
+  f := Horizontal.map, h := Band.heightMap] \as Graph;
+\definition value: boundary_manifolds.SmoothMap[n := Collared.dimension, m := Half.dimension].Between[M := Band.manifold, N := Half.manifold].Map := Graph.map;
+\definition evaluates[x: Band.Point]: value.apply x = map.apply (at x) := \refl(value.apply x);
+\definition sampled: boundary_manifolds.SmoothMap[n := Collared.dimension, m := Collared.dimension].Between[M := Band.manifold, N := Band.manifold].Map := Samples.map;
+\definition original: Band.InverseMap := Original.map;
+\definition retime[t: Time.Point]: Time.Point := schedule.apply (Pair.pair Interval.manifold.Point Time.Point parameter t);
+\import boundary_manifolds.Product[n := horizontal, m := One.dimension].Of[M := HorizontalCorners.manifold, N := Ray.halfLine] \as Ambient;
+\definition formed[x: Band.Point]: Level.Point := requested (Parameters.first x) (retime (Parameters.second x));
+\definition exact[x: Band.Point]: level (original.apply x) = formed x := germ.exact (sampled.apply x);
+\definition sampledHeight[x: Band.Point]: Ambient.second (Embedding.map.apply x) = TimeInclusion.map.apply (retime (Parameters.second x)) :=
+  congr!{{Level.Point} {Ray.halfLine.Point}} Level.second _ _ (exact x);
+\definition fixedTime[x: Band.Point][same: retime (Parameters.second x) = Parameters.second x]: value.apply x = Embedded.map.apply (germ.map.apply x) := \block {
+  \let p: Parameters.Point := original.apply x \then
+  \let q: Parameters.Point := germ.map.apply x \then
+  \let originalEqual: p = q := germ.window.input.injective p q (germ.inside (sampled.apply x)) (germ.inside x)
+    (eq_reason_in!{{Level.Point} _
+      "=" _ "by" { exact x }
+      "=" _ "by" { congr!{{Time.Point} {Level.Point}} (requested (Parameters.first x)) _ _ same }
+      "=" _ "by" { sym!{{Level.Point}} _ _ (germ.exact x) }
+    }) \then
+  \return Pair.Prop[A := HorizontalCorners.manifold.Point, B := Ray.halfLine.Point].ext (value.apply x) (Embedded.map.apply q)
+    (congr!{{Parameters.Point} {HorizontalCorners.manifold.Point}} (\fun (z: Parameters.Point) => Ambient.first (Embedded.map.apply z)) _ _ originalEqual)
+    (sym!{{Ray.halfLine.Point}} _ _ (congr!{{Level.Point} {Ray.halfLine.Point}} Level.second _ _ (germ.exact x)))
+};
+\definition zeroTime[x: Band.Point][same: retime (Parameters.second x) = Time.zero]:
+  value.apply x = Pair.pair HorizontalCorners.manifold.Point Ray.halfLine.Point
+    (Ambient.first (Embedded.map.apply (center (Parameters.first x)))) (Band.heightMap.apply x) := \block {
+  \let b: Converted.manifold.Point := Parameters.first x \then
+  \let p: Parameters.Point := original.apply x \then
+  \let recovered: p = center b := germ.window.input.injective p (center b) (germ.inside (sampled.apply x)) germ.window.input.positive
+    (eq_reason_in!{{Level.Point} _
+      "=" _ "by" { exact x }
+      "=" _ "by" { congr!{{Time.Point} {Level.Point}} (requested b) _ _ same }
+      "=" _ "by" { sym!{{Level.Point}} _ _ (zeroLevel b) }
+    }) \then
+  \return congr!{{Parameters.Point} {Half.manifold.Point}}
+    (\fun (z: Parameters.Point) => Pair.pair HorizontalCorners.manifold.Point Ray.halfLine.Point
+      (Ambient.first (Embedded.map.apply z)) (Band.heightMap.apply x)) _ _ recovered
+};
+\definition injective[x,y: Band.Point][same: value.apply x = value.apply y]: x = y := \block {
+  \let t: Parameters.second x = Parameters.second y :=
+    manifold_gluing.ParameterLaws[].equality (Parameters.second x) (Parameters.second y)
+      (congr!{{Half.manifold.Point} {R.Real}} Half.height _ _ same) \then
+  \let retimed: retime (Parameters.second x) = retime (Parameters.second y) :=
+    congr!{{Time.Point} {Time.Point}} retime _ _ t \then
+  \let ray: Ambient.second (Embedding.map.apply x) = Ambient.second (Embedding.map.apply y) :=
+    eq_reason_in!{{Ray.halfLine.Point} _
+      "=" _ "by" { sampledHeight x }
+      "=" _ "by" { congr!{{Time.Point} {Ray.halfLine.Point}} TimeInclusion.map.apply _ _ retimed }
+      "=" _ "by" { sym!{{Ray.halfLine.Point}} _ _ (sampledHeight y) }
+    } \then
+  \let originalEqual: original.apply x = original.apply y :=
+    embeddedPointInjective (original.apply x) (original.apply y)
+      (Pair.Prop[A := HorizontalCorners.manifold.Point, B := Ray.halfLine.Point].ext (Embedding.map.apply x) (Embedding.map.apply y)
+        (congr!{{Half.manifold.Point} {HorizontalCorners.manifold.Point}} Ambient.first _ _ same) ray) \then
+  \let sameBase: Parameters.first x = Parameters.first y := eq_reason_in!{{Converted.manifold.Point} _
+    "=" _ "by" { sym!{{Converted.manifold.Point}} _ _ (congr!{{Level.Point} {Converted.manifold.Point}} Level.first _ _ (exact x)) }
+    "=" _ "by" { congr!{{Parameters.Point} {Converted.manifold.Point}} Parameters.first _ _ originalEqual }
+    "=" _ "by" { congr!{{Level.Point} {Converted.manifold.Point}} Level.first _ _ (exact y) }
+  } \then
+  \return boundary_manifolds.Refinement[A := Parameters.Point].equality Band.region x y
+    (Pair.Prop[A := Converted.manifold.Point, B := Time.Point].ext (x \of Parameters.Point) (y \of Parameters.Point) sameBase t)
+};
+\module Differentials;
+\module Topology(S: \Pow Band.Point, open: topology.Topology[Carrier := Band.Point].IsOpenIn Band.manifold.space S);
+\import boundary_manifolds.Immersion[n := Collared.dimension, m := Half.dimension].Between[M := Band.manifold, N := Half.manifold] \as Embeddings;
+\definition laws: Embeddings.EmbeddingLaws[value] := Embeddings.EmbeddingLaws[value] {
+  immersion := \fun (x: Band.Point) => Differentials[].At[x := x].injective,
+  injective := injective,
+  openLift := \fun (S: \Pow Band.Point)(open: _) => Topology[S := S, open := open].exists,
+};
+\definition neat: boundary_manifolds.Neat[n := Collared.dimension, m := Half.dimension].Between[M := Band.manifold, N := Half.manifold].Embedding :=
+  Graph.With[embedded := laws, noBoundary := Half.noBoundary, height := Band.heightLaws].neat;

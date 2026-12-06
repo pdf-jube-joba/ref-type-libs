@@ -1,0 +1,136 @@
+\import fourier_schwartz.Euclidean[n := n] \as Jets;
+\import Jets.Transform[].Preservation[] \as SmoothSums;
+\import Fourier.Derivatives[] \as Derivatives;
+\import N.Basic[].Prop[] \as Nat;
+\import Distribution.TestOperations[] \as Tests;
+
+\structure Term: \Set := {
+  re: Coefficient,
+  im: Coefficient,
+  word: Jets.Directions,
+};
+\inductive Sum: \Set :=
+| zero: Sum
+| single: Term -> Sum
+| add: Sum -> Sum -> Sum
+;
+\definition fold[A: \Set][zero: A][add: A -> A -> A][term: Term -> A]: Sum -> A :=
+  \induction (s: Sum) \return A \with {
+    | zero: zero
+    | single: term
+    | add: \fun (p: Sum)(left: A)(q: Sum)(right: A) => add left right
+  };
+\definition rows: \forall (m: N.Nat^) -> (Fin.Fin m -> Term) -> Sum :=
+  \induction (m: N.Nat^) \return (Fin.Fin m -> Term) -> Sum \with {
+    | zero: \fun (v: Fin.Fin N.Nat^::zero -> Term) => Sum::zero
+    | succ: \fun (m: N.Nat^)(previous: _)(v: Fin.Fin (N.Nat^::succ m) -> Term) =>
+      Sum::add (Sum::single (v (Fin.zero m))) (previous (\fun (j: Fin.Fin m) => v (Fin.succ m j)))
+  };
+\definition Holds[P: Term -> \Prop]: Sum -> \Prop :=
+  \induction (s: Sum) \return \Prop \with {
+    | zero: Logic.True
+    | single: P
+    | add: \fun (p: Sum)(left: \Prop)(q: Sum)(right: \Prop) => Logic.And[left,right]
+  };
+\definition rowsHold[P: Term -> \Prop]: \forall (m: N.Nat^)(v: Fin.Fin m -> Term) ->
+  (\forall (j: Fin.Fin m) -> P (v j)) -> Holds P (rows m v) :=
+  \induction (m: N.Nat^) \return \forall (v: Fin.Fin m -> Term) ->
+    (\forall (j: Fin.Fin m) -> P (v j)) -> Holds P (rows m v) \with {
+    | zero: \fun (v: _)(each: _) => Logic.True::intro
+    | succ: \fun (m: N.Nat^)(previous: _)(v: _)(each: _) =>
+      Logic.And[_, _]::# (each (Fin.zero m))
+        (previous (\fun (j: Fin.Fin m) => v (Fin.succ m j)) (\fun (j: Fin.Fin m) => each (Fin.succ m j)))
+  };
+
+\definition seed: Term := Term { re := a, im := b, word := Jets.Directions::nil };
+\definition productTerm[t: Term][i: Fin.Fin n]: Term := Term { re := partial t.re i, im := partial t.im i, word := t.word };
+\definition chainTerm[t: Term][i,j: Fin.Fin n]: Term :=
+  Term { re := chain t.re i j, im := chain t.im i j, word := Jets.Directions::cons j t.word };
+\definition deriveTerm[i: Fin.Fin n][t: Term]: Sum :=
+  Sum::add (Sum::single (productTerm t i)) (rows n (chainTerm t i));
+\definition derive[i: Fin.Fin n]: Sum -> Sum := fold Sum Sum::zero (Sum::add) (deriveTerm i);
+\definition expansion: Jets.Directions -> Sum :=
+  \induction (d: Jets.Directions) \return Sum \with {
+    | nil: Sum::single seed
+    | cons: \fun (i: Fin.Fin n)(tail: Jets.Directions)(previous: Sum) => derive i previous
+  };
+\definition deriveHolds[i: Fin.Fin n][P,Q: Term -> \Prop]
+  [leaf: \forall (t: Term) -> P t -> Holds Q (deriveTerm i t)]:
+  \forall (s: Sum) -> Holds P s -> Holds Q (derive i s) :=
+  \induction (s: Sum) \return Holds P s -> Holds Q (derive i s) \with {
+    | zero: \fun (known: Logic.True) => Logic.True::intro
+    | single: leaf
+    | add: \fun (p: Sum)(left: Holds P p -> Holds Q (derive i p))(q: Sum)(right: Holds P q -> Holds Q (derive i q))
+      (known: Logic.And[Holds P p,Holds P q]) => Logic.And[_, _]::# (left known.left) (right known.right)
+  };
+\definition Degree[k: N.Nat^][t: Term]: \Prop := Nat.Le (Derivatives.order t.word) k;
+\definition degreeStep[k: N.Nat^][i: Fin.Fin n][t: Term][degree: Degree k t]:
+  Holds (Degree (N.Nat^::succ k)) (deriveTerm i t) :=
+  Logic.And[_, _]::# (Nat.leStep k (Derivatives.order t.word) degree)
+    (rowsHold (Degree (N.Nat^::succ k)) n (chainTerm t i)
+      (\fun (j: Fin.Fin n) => Nat.leSuccSucc (Derivatives.order t.word) k degree));
+\definition degrees: \forall (d: Jets.Directions) -> Holds (Degree (Derivatives.order d)) (expansion d) :=
+  \induction (d: Jets.Directions) \return Holds (Degree (Derivatives.order d)) (expansion d) \with {
+    | nil: Nat.leRefl N.Nat^::zero
+    | cons: \fun (i: Fin.Fin n)(tail: Jets.Directions)(previous: _) =>
+      deriveHolds i (Degree (Derivatives.order tail)) (Degree (N.Nat^::succ (Derivatives.order tail)))
+        (degreeStep (Derivatives.order tail) i) (expansion tail) previous
+  };
+\definition Supported[t: Term]: \Prop := Logic.And[
+  PointSets.Subset (ScalarSupport.support t.re) (ScalarSupport.support a),
+  PointSets.Subset (ScalarSupport.support t.im) (ScalarSupport.support b)];
+\definition chainSupport[c: Coefficient][i,j: Fin.Fin n]:
+  PointSets.Subset (ScalarSupport.support (chain c i j)) (ScalarSupport.support c) :=
+  Transfer.LocalProduct[a := c, h := Chart.innerPartial j i].support;
+\definition supportStep[i: Fin.Fin n][t: Term][known: Supported t]: Holds Supported (deriveTerm i t) :=
+  Logic.And[_, _]::#
+    (Logic.And[_, _]::# (PointSets.subsetTrans _ _ _ (Tests.partialSupport t.re i) known.left)
+      (PointSets.subsetTrans _ _ _ (Tests.partialSupport t.im i) known.right))
+    (rowsHold Supported n (chainTerm t i) (\fun (j: Fin.Fin n) => Logic.And[_, _]::#
+      (PointSets.subsetTrans _ _ _ (chainSupport t.re i j) known.left)
+      (PointSets.subsetTrans _ _ _ (chainSupport t.im i j) known.right)));
+\definition supports: \forall (d: Jets.Directions) -> Holds Supported (expansion d) :=
+  \induction (d: Jets.Directions) \return Holds Supported (expansion d) \with {
+    | nil: Logic.And[_, _]::# (\fun (x: Point)(inside: PointSets.Member (ScalarSupport.support a) x) => inside)
+      (\fun (x: Point)(inside: PointSets.Member (ScalarSupport.support b) x) => inside)
+    | cons: \fun (i: Fin.Fin n)(tail: Jets.Directions)(previous: _) =>
+      deriveHolds i Supported Supported (supportStep i) (expansion tail) previous
+  };
+\definition smoothTerm[f: Core.Function][t: Term]: Core.Function :=
+  SmoothTransport.Weighted[a := t.re, b := t.im].value (Derivatives.iterated f t.word);
+\definition smoothSum[f: Core.Function]: Sum -> Core.Function :=
+  fold Core.Function Schwartz.zero Schwartz.add (smoothTerm f);
+\definition smoothRows[f: Core.Function]: \forall (m: N.Nat^)(v: Fin.Fin m -> Term) ->
+  smoothSum f (rows m v) = SmoothSums.sum m (\fun (j: Fin.Fin m) => smoothTerm f (v j)) :=
+  \induction (m: N.Nat^) \return \forall (v: Fin.Fin m -> Term) ->
+    smoothSum f (rows m v) = SmoothSums.sum m (\fun (j: Fin.Fin m) => smoothTerm f (v j)) \with {
+    | zero: \fun (v: _) => \refl(Schwartz.zero)
+    | succ: \fun (m: N.Nat^)(previous: _)(v: _) =>
+      congr!{Core.Function Core.Function} (Schwartz.add (smoothTerm f (v (Fin.zero m)))) _ _
+        (previous (\fun (j: Fin.Fin m) => v (Fin.succ m j)))
+  };
+\module Differentiate(i: Fin.Fin n);
+\definition smooth[f: Core.Function]: Core.Function := smoothTerm f seed;
+\definition smoothFormula[f: Core.Function]: \forall (d: Jets.Directions) ->
+  Derivatives.iterated (smooth f) d = smoothSum f (expansion d) :=
+  \induction (d: Jets.Directions) \return Derivatives.iterated (smooth f) d = smoothSum f (expansion d) \with {
+    | nil: \refl(smooth f)
+    | cons: \fun (i: Fin.Fin n)(tail: Jets.Directions)(previous: _) =>
+      trans!{Core.Function} _ _ _
+        (congr!{Core.Function Core.Function} (\fun (g: Core.Function) => Schwartz.partial g i) _ _ previous)
+        (Differentiate[i := i].sum f (expansion tail))
+  };
+\definition holdsMap[P,Q: Term -> \Prop][implication: \forall (t: Term) -> P t -> Q t]:
+  \forall (p: Sum) -> Holds P p -> Holds Q p :=
+  \induction (p: Sum) \return Holds P p -> Holds Q p \with {
+    | zero: \fun (known: Logic.True) => Logic.True::intro
+    | single: implication
+    | add: \fun (p: Sum)(left: _)(q: Sum)(right: _)(known: Logic.And[Holds P p,Holds P q]) =>
+      Logic.And[_, _]::# (left known.left) (right known.right)
+  };
+
+\definition TermBound[t: Term]: \Set := Lower.By[a := t.re, b := t.im].Constants;
+\definition BoundFamily: \Set := \forall (t: Term) -> TermBound t;
+\definition boundFamily: \exists BoundFamily :=
+  \axiom:classicalIndefiniteChoice(Term, TermBound, \fun (t: Term) => Lower.By[a := t.re, b := t.im].constants);
+\module AtOrder(k: N.Nat^);

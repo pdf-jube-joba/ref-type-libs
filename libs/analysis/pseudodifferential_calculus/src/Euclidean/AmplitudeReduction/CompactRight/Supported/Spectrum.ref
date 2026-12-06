@@ -1,0 +1,60 @@
+\import Tests.TestOperations[] \as TestOps;
+\import A13.DisplacementCutoff[b := TestOps.zero].TransposeDecay[m := m, a := b, r := row, c := column].OnWindow[K := H, compact := compact] \as Window;
+\import Window.Growth[] \as Growth;
+\import Window.Elliptic[] \as Elliptic;
+\import Real.Distance[] \as Distance;
+\import std.Logic[].Classical[] \as Classical;
+\import lp_spaces.Powers[] \as Exponents;
+\import Fourier.Transform[] \as Transform;
+\definition sections[part: Frequency.Component]: Growth.Family :=
+  \fun (unused,xi: A13.Point) => \parent.Section[xi := xi].representative part;
+\definition boundAt[d: A13.Directions][part: Frequency.Component][B: Tests.Nonnegative]
+  [estimate: A13Whole.JetEstimate m b H d A13.Directions::nil row column B][xi,x: A13.Point]:
+  R.Le (Product.abs (TestOps.jet d (\parent.Section[xi := xi].representative part) x)) (Real.mul B (A13.weight m xi)) := \block {
+  \let f: Tests.Test := TestOps.jet d (\parent.Section[xi := xi].representative part) \then
+  \let z: Complex.Complex := A13.value A13Whole.domain (A13.jet A13Whole.domain b d A13.Directions::nil)
+    (ProductDomain.joinPoint (Whole.point x) (Whole.point xi)) row column \then
+  \return Logic.orElim (Sets.Member H x) (Logic.Not (Sets.Member H x))
+    (R.Le (Product.abs (f x)) (Real.mul B (A13.weight m xi)))
+    (Classical.excludedMiddle (Sets.Member H x))
+    (\fun (inside: Sets.Member H x) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (\parent.Section[xi := xi].Jet[].derivativeValue d part x)))
+      (congr!{Real.Real Real.Real} (\fun (k: Real.Real) => Real.mul B (A13.weight k xi)) _ _
+        (A13.decreaseZero m))
+      (R.leTrans _ _ _ (\parent.Section[xi := xi].Jet[].projection z part) (estimate (Whole.point x) inside (Whole.point xi))))
+    (\fun (off: Logic.Not (Sets.Member H x)) => R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} Product.abs _ _
+          (Supports.zeroOutsideSupport Ambient.topology f x
+            (\fun (member: _) => off (\parent.Section[xi := xi].Jet[].supportedJet d part x member))))
+        (Distance.distanceSelf Real.zero)))
+      (RealLaws.fieldMulNonnegative _ _ (Exponents.baseNonnegative B) (Growth.positiveWeight xi)))
+};
+\definition jetBound[part: Frequency.Component][d: A13.Directions]: Growth.JetBound (sections part) d := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where A13Whole.JetEstimate m b H d A13.Directions::nil row column t })
+    \by A13Whole.estimates m b H (Logic.And[_, _]::# compact (\fun (x: A13.Point)(inside: _) => \refl(x)))
+      d A13.Directions::nil row column \then
+  \let estimate: A13Whole.JetEstimate m b H d A13.Directions::nil row column B :=
+    \bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where A13Whole.JetEstimate m b H d A13.Directions::nil row column t }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { t: Tests.Nonnegative \where Growth.pointBound (sections part) d t }] B
+    (\fun (unused,xi,x: A13.Point) => boundAt d part B estimate xi x)
+};
+\definition controlled[part: Frequency.Component]: Growth.Controlled[sections part] :=
+  Growth.Controlled[sections part] {
+    support := \fun (unused,xi: A13.Point) => \parent.Section[xi := xi].Jet[].support part,
+    jets := jetBound part,
+  };
+\definition spectrum[xi,eta: A13.Point]: Complex.Complex := Transform.function \parent.Section[xi := xi].test eta;
+\definition Tail[q: N.Nat^][B: Tests.Nonnegative]: \Prop :=
+  \forall (xi,eta: A13.Point) ->
+    R.Le (Real.mul (Fourier.weight q eta) (Absolute.abs (spectrum xi eta))) (Real.mul B (A13.weight m xi));
+\definition decay[q: N.Nat^]: \exists (B: Tests.Nonnegative \where Tail q B) := \block {
+  \let f: Growth.Family := sections Frequency.Component::real \then
+  \let g: Growth.Family := sections Frequency.Component::imaginary \then
+  \takefrom B: \Cast[Tests.Nonnegative] ({ t: Tests.Nonnegative \where Elliptic.Weighted f g q t })
+    \by Elliptic.bound f g q (controlled Frequency.Component::real) (controlled Frequency.Component::imaginary) \then
+  \let full: Elliptic.Weighted f g q B :=
+    \bysub(Tests.Nonnegative, { t: Tests.Nonnegative \where Elliptic.Weighted f g q t }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { t: Tests.Nonnegative \where Tail q t }] B
+    (\fun (xi,eta: A13.Point) => full Coordinates.origin xi eta)
+};

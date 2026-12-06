@@ -1,0 +1,73 @@
+\import boundary_manifolds.SmoothMap[n := dimension,m := dimension].Between[M := Joint.manifold,N := Joint.manifold] \as JointEndomorphisms;
+\import calculus.Maps[n := dimension, m := dimension] \as EuclideanMaps;
+\import JointOpen.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as Regularity;
+\import End.Composition[U := Ambient.Vector, domain := Ambient.space] \as Composition;
+\import End.Operations[] \as Operations;
+\import Spaces.Eigen[V := Ambient.Vector, space := Ambient.space] \as Linear;
+\import \parent.Transport[] \as MatrixDifference;
+\definition Field: \Set := Joint.Point -> End.Map;
+\structure Local[F: Field, c: JointCharts.Chart, center: JointVectors.Vector]: \Set := {
+  domain: JointOpen.OpenSet,
+  included: JointOpen.Included domain c.image,
+  contains: \In[JointVectors.Vector] domain.points center,
+  field: JointOpen.Carrier domain -> End.Map,
+  regular: AmbientMatrix.Regular domain field,
+  agrees: \forall (u: JointModel.Carrier c.constraints domain) ->
+    field u = F (JointCharts.point c (widen c domain included u)),
+};
+\definition Weak[F: Field]: \Prop :=
+  \forall (z: Joint.Point) -> \exists (c: JointTangent.At[x := z].Chart \where \exists Local[F, c, JointTangent.At[x := z].coordinate c]);
+\definition Regular[F: Field]: \Prop :=
+  \forall (z: Joint.Point)(c: JointTangent.At[x := z].Chart) -> \exists Local[F, c, JointTangent.At[x := z].coordinate c];
+\definition projectors[z: Joint.Point]: End.Map := (projection z).map;
+\module Projected(z: Joint.Point, c: JointTangent.At[x := z].Chart, patch: Patch[c, JointTangent.At[x := z].coordinate c]);
+\definition localProjection: Weak projectors := \block {
+  \fun (z: Joint.Point) \then
+  \takefrom c: \Cast[JointTangent.At[x := z].Chart] ({ c: JointTangent.At[x := z].Chart \where \exists Patch[c, JointTangent.At[x := z].coordinate c] })
+    \by smooth z \then
+  \takefrom patch: Patch[c, JointTangent.At[x := z].coordinate c] \by
+    \bysub(JointTangent.At[x := z].Chart,{ c: JointTangent.At[x := z].Chart \where \exists Patch[c, JointTangent.At[x := z].coordinate c] },c) \then
+  \return Logic.existsIntro[JointTangent.At[x := z].Chart,
+    { a: JointTangent.At[x := z].Chart \where \exists Local[projectors, a, JointTangent.At[x := z].coordinate a] }] c
+    (\exact(Projected[z := z, c := c, patch := patch].local, Local[projectors, c, JointTangent.At[x := z].coordinate c]))
+};
+\module Pull(F: Field, f: JointEndomorphisms.Map);
+\definition identity[z: Joint.Point]: End.Map := Linear.identity;
+\module Identity(z: Joint.Point, c: JointTangent.At[x := z].Chart);
+\definition regularIdentity: Regular identity :=
+  \fun (z: Joint.Point)(c: JointTangent.At[x := z].Chart) => Identity[z := z, c := c].exists;
+
+\definition Binary: \Set := End.Map -> End.Map -> End.Map;
+\definition Preserves[op: Binary]: \Prop :=
+  \forall (U: JointOpen.OpenSet)(F,G: JointOpen.Carrier U -> End.Map) ->
+    AmbientMatrix.Regular U F -> AmbientMatrix.Regular U G ->
+    AmbientMatrix.Regular U (\fun (u: JointOpen.Carrier U) => op (F u) (G u));
+\module Zip(F,G: Field, op: Binary, preserves: Preserves op);
+\definition product: Binary := Composition.compose;
+\definition sum: Binary := Operations.plus;
+\definition difference: Binary := MatrixDifference.difference;
+\definition productRegular: Preserves product :=
+  \fun (U: JointOpen.OpenSet)(F,G: JointOpen.Carrier U -> End.Map)(f: AmbientMatrix.Regular U F)(g: AmbientMatrix.Regular U G)(i,j: Fin.Fin Half.dimension) =>
+    AmbientMatrix.action U F f (\fun (x: JointOpen.Carrier U) => (G x).apply (Ambient.basis j)) (\fun (l: Fin.Fin Half.dimension) => g l j) i;
+\definition sumRegular: Preserves sum :=
+  \fun (U: JointOpen.OpenSet)(F,G: JointOpen.Carrier U -> End.Map)(f: AmbientMatrix.Regular U F)(g: AmbientMatrix.Regular U G)(i,j: Fin.Fin Half.dimension) =>
+    Regularity.addSmooth U (\fun (x: JointOpen.Carrier U) => (F x).apply (Ambient.basis j) i)
+      (\fun (x: JointOpen.Carrier U) => (G x).apply (Ambient.basis j) i) (f i j) (g i j);
+\definition differenceRegular: Preserves difference :=
+  \fun (U: JointOpen.OpenSet)(F,G: JointOpen.Carrier U -> End.Map)(f: AmbientMatrix.Regular U F)(g: AmbientMatrix.Regular U G)(i,j: Fin.Fin Half.dimension) =>
+    Regularity.subSmooth U (\fun (x: JointOpen.Carrier U) => (F x).apply (Ambient.basis j) i)
+      (\fun (x: JointOpen.Carrier U) => (G x).apply (Ambient.basis j) i) (f i j) (g i j);
+\definition compose[F,G: Field]: Field := \fun (z: Joint.Point) => product (F z) (G z);
+\definition add[F,G: Field]: Field := \fun (z: Joint.Point) => sum (F z) (G z);
+\definition complement[F: Field]: Field := \fun (z: Joint.Point) => difference (identity z) (F z);
+\definition regularCompose[F,G: Field][f: Regular F][g: Regular G]: Regular (compose F G) :=
+  Zip[F := F,G := G,op := product,preserves := productRegular].regular f g;
+\definition regularAdd[F,G: Field][f: Regular F][g: Regular G]: Regular (add F G) :=
+  Zip[F := F,G := G,op := sum,preserves := sumRegular].regular f g;
+\definition regularComplement[F: Field][regular: Regular F]: Regular (complement F) :=
+  Zip[F := identity,G := F,op := difference,preserves := differenceRegular].regular regularIdentity regular;
+
+\module Inverse(F,G: Field, right: \forall (z: Joint.Point)(v: Ambient.Vector) -> (F z).apply ((G z).apply v) = v);
+
+\module Action(F: Field,c: JointCharts.Chart,z: JointVectors.Vector,patch: Local[F,c,z]);

@@ -1,0 +1,92 @@
+\import Source.ProfileJets[] \as OriginalJets;
+\import Shifted.ProfileJets[] \as TranslatedJets;
+\import distributions.Euclidean[n := Blocks.dimension].TestOperations[] \as ProfileOps;
+\import A13.On[U := Open.whole].Quantization[].SpatialIntegrand[m := targetOrder] \as Frequency;
+\import Open.Analysis[] \as Analysis;
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Properties[] \as SmoothLaws;
+\import Smooth.Derivative[] \as Derivative;
+\import N.Basic[].Prop[] \as Nat;
+\import Fourier.Integral[] \as Integral;
+\import Integral.Identities[] \as IntegralLaws;
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as Indices;
+\definition shiftProfile[xi: A13.Point][p: OriginalJets.Profile]: TranslatedJets.Profile := TranslatedJets.Profile {
+  real := shifted xi p.real,
+  imaginary := shifted xi p.imaginary,
+  laws := shiftedAdmissible xi p.real p.imaginary p.laws,
+};
+\definition realProfile[xi: A13.Point][d: A13.Directions]: A13.Point -> JointTests.Test :=
+  (TranslatedJets.jet (shiftProfile xi data) d).real;
+\definition imaginaryProfile[xi: A13.Point][d: A13.Directions]: A13.Point -> JointTests.Test :=
+  (TranslatedJets.jet (shiftProfile xi data) d).imaginary;
+\definition realJets[xi: A13.Point]: \forall (d: A13.Directions)(eta: A13.Point) ->
+  realProfile xi d eta = (OriginalJets.jet data d).real (Weight.shift xi eta) :=
+  \induction (d: A13.Directions) \return \forall (eta: A13.Point) ->
+    realProfile xi d eta = (OriginalJets.jet data d).real (Weight.shift xi eta) \with {
+      | nil: \fun (eta: A13.Point) => \refl(data.real (Weight.shift xi eta))
+      | cons: \fun (i: Coordinate)(tail: A13.Directions)(prior: _)(eta: A13.Point) =>
+        congr!{JointTests.Test JointTests.Test}
+          (\fun (h: JointTests.Test) => ProfileOps.add (ProfileOps.partial h (Indices.left i)) (ProfileOps.partial h (Indices.right i)))
+          _ _ (prior eta)
+    };
+\definition imaginaryJets[xi: A13.Point]: \forall (d: A13.Directions)(eta: A13.Point) ->
+  imaginaryProfile xi d eta = (OriginalJets.jet data d).imaginary (Weight.shift xi eta) :=
+  \induction (d: A13.Directions) \return \forall (eta: A13.Point) ->
+    imaginaryProfile xi d eta = (OriginalJets.jet data d).imaginary (Weight.shift xi eta) \with {
+      | nil: \fun (eta: A13.Point) => \refl(data.imaginary (Weight.shift xi eta))
+      | cons: \fun (i: Coordinate)(tail: A13.Directions)(prior: _)(eta: A13.Point) =>
+        congr!{JointTests.Test JointTests.Test}
+          (\fun (h: JointTests.Test) => ProfileOps.add (ProfileOps.partial h (Indices.left i)) (ProfileOps.partial h (Indices.right i)))
+          _ _ (prior eta)
+    };
+\module Jet(xi: A13.Point, d: A13.Directions);
+\definition family[xi: A13.Point][p: Frequency.Component][d: A13.Directions][x: Open.Carrier Open.whole]: Real.Real :=
+  Jet[xi := xi, d := d].value p x;
+\definition base[xi: A13.Point][p: Frequency.Component]: Open.ScalarFunction Open.whole := family xi p A13.Directions::nil;
+\definition familyLaws[xi: A13.Point][p: Frequency.Component][k: N.Nat^]:
+  Smooth.PartialFamilyLaws[Open.whole, base xi p, k, family xi p] :=
+  Smooth.PartialFamilyLaws[Open.whole, base xi p, k, family xi p] {
+    function := \refl(base xi p),
+    derivative := \fun (d: A13.Directions)(below: _)(i: Coordinate) => Jet[xi := xi, d := d].partial p i,
+  };
+\definition regular[xi: A13.Point][p: Frequency.Component]: Smooth.SmoothOn Open.whole (base xi p) :=
+  \fun (k: N.Nat^) => Logic.existsIntro[Smooth.PartialFamily Open.whole,
+    { jets: Smooth.PartialFamily Open.whole \where Smooth.ContDiffLaws[Open.whole, base xi p, k, jets] }] (family xi p)
+    (Smooth.ContDiffLaws[Open.whole, base xi p, k, family xi p] {
+      partials := familyLaws xi p k,
+      continuous := \fun (d: A13.Directions)(below: _) => Jet[xi := xi, d := d].continuous p,
+    });
+\definition smoothComponent[xi: A13.Point][p: Frequency.Component]: Fourier.Function :=
+  \into[Open.ScalarFunction Open.whole](base xi p, Fourier.Function) \by { regular xi p };
+\definition actualLaws[xi: A13.Point][p: Frequency.Component][k: N.Nat^]:
+  Smooth.PartialFamilyLaws[Open.whole, base xi p, k, (\fun (d: A13.Directions) => Fourier.jet (smoothComponent xi p) d)] :=
+  Smooth.PartialFamilyLaws[Open.whole, base xi p, k, (\fun (d: A13.Directions) => Fourier.jet (smoothComponent xi p) d)] {
+    function := \refl(base xi p),
+    derivative := \fun (d: A13.Directions)(below: _)(i: Coordinate) =>
+      Derivative.partialLaw Open.whole (Fourier.jet (smoothComponent xi p) d) i,
+  };
+\definition differentiated[xi: A13.Point][p: Frequency.Component][d: A13.Directions][x: Open.Carrier Open.whole]:
+  Fourier.jet (smoothComponent xi p) d x = family xi p d x :=
+  SmoothLaws.partialFamilyUnique Open.whole (base xi p) (Smooth.order d)
+    (\fun (e: A13.Directions) => Fourier.jet (smoothComponent xi p) e) (family xi p)
+    (actualLaws xi p (Smooth.order d)) (familyLaws xi p (Smooth.order d)) d (Nat.leRefl (Smooth.order d)) x;
+\definition candidateValue[xi: A13.Point][p: Frequency.Component][x: Open.Carrier Open.whole]:
+  base xi p x = Frequency.project p (\parent.Evaluation[xi := xi, f := data.real, g := data.imaginary, laws := data.laws].value x) :=
+  trans!{Real.Real} _ _ _ (Jet[xi := xi, d := A13.Directions::nil].componentValue p x)
+    (congr!{Complex.Complex Real.Real} (Frequency.project p) _ _ (Jet[xi := xi, d := A13.Directions::nil].transport x));
+\definition estimate[d: A13.Directions]:
+  \exists (B: Tests.Nonnegative \where \forall (x,xi: A13.Point) ->
+    R.Le (Absolute.abs (Jet[xi := xi, d := d].complexValue x)) (Real.mul B (A13.weight m xi))) := \block {
+  \let p: OriginalJets.Profile := OriginalJets.jet data d \then
+  \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where
+    \forall (x,xi: A13.Point) -> R.Le (Absolute.abs (\parent.Evaluation[xi := xi, f := p.real, g := p.imaginary, laws := p.laws].value x)) (Real.mul B (A13.weight m xi)) })
+    \by \parent.Uniform[f := p.real, g := p.imaginary, laws := p.laws].orderEstimate \then
+  \let bound: \forall (x,xi: A13.Point) -> R.Le (Absolute.abs (\parent.Evaluation[xi := xi, f := p.real, g := p.imaginary, laws := p.laws].value x)) (Real.mul B (A13.weight m xi)) :=
+    \bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where \forall (x,xi: A13.Point) ->
+      R.Le (Absolute.abs (\parent.Evaluation[xi := xi, f := p.real, g := p.imaginary, laws := p.laws].value x)) (Real.mul B (A13.weight m xi)) }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { B: Tests.Nonnegative \where \forall (x,xi: A13.Point) ->
+    R.Le (Absolute.abs (Jet[xi := xi, d := d].complexValue x)) (Real.mul B (A13.weight m xi)) }] B
+    (\fun (x,xi: A13.Point) => R.leReplaceLeft _ _ _
+      (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (sym!{Complex.Complex} _ _ (Jet[xi := xi, d := d].transport x)))
+      (bound x xi))
+};

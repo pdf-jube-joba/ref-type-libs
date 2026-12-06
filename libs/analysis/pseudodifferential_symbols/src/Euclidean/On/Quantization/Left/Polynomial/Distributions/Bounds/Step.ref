@@ -1,0 +1,67 @@
+\definition sum: Real.Real := Sums.sum n (\fun (i: Coordinate) => D i);
+\definition total: Real.Real := Real.add sum C;
+\definition coefficient: Tests.Nonnegative :=
+  \into[Real.Real](Distance.max A total, Tests.Nonnegative) \by {
+    R.leTrans _ _ _ (Exponents.baseNonnegative A) (Distance.maxLeft A total)
+  };
+\definition coordinateBound[i: Coordinate]: R.Le (Real.add (D i) C) coefficient :=
+  R.leTrans _ _ _
+    (Estimates.addLe (D i) C sum C (Sums.coordinateUpper n (\fun (j: Coordinate) => D j)
+      (\fun (j: Coordinate) => Exponents.baseNonnegative (D j)) i) (R.leRefl C))
+    (Distance.maxRight A total);
+\definition enlarge[p, q: Real.Real][b: Tests.Nonnegative]:
+  R.Le p q -> R.Le (Real.mul p b) (Real.mul q b) :=
+  \fun (bound: _) => R.leReplace _ _ _ _ (Laws.fieldMulComm b p) (Laws.fieldMulComm b q)
+    (Estimates.mulMonotone b _ _ (Exponents.baseNonnegative b) bound);
+\definition partialBound[f: TestsOn.Test][b: Tests.Nonnegative][i: Coordinate]:
+  Tests.JetBound f (N.Nat^::succ m) b -> Tests.JetBound (TestsOn.partial f i) m b :=
+  \fun (bounded: _)(d: Directions)(length: _)(x: Point) => R.leReplaceLeft _ _ _
+    (congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => Product.abs (h x)) _ _
+      (sym!{Tests.Test} _ _ (TestOps.jetPartial i d f)))
+    (bounded (TestOps.shift i d)
+      (\idelim (N.Nat^::succ (Tests.order d)) = Tests.order (TestOps.shift i d)
+        \with k: N.Nat^ => Nat.Le k (N.Nat^::succ m) \by {
+          base: Nat.leSuccSucc (Tests.order d) m length,
+          equality: sym!{N.Nat^} _ _ (TestOps.orderShift i d)
+        }) x);
+\definition jetLaw[f: TestsOn.Test][i: Coordinate][d: Directions][x: Point]:
+  TestOps.jet (Directions::cons i d) (multiply g f) x =
+    Real.add (TestOps.jet d (multiply (Derivatives.apply i g) f) x)
+      (TestOps.jet d (multiply g (TestsOn.partial f i)) x) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => h x) _ _ (TestJets.jetPartialCommute d (multiply g f) i) }
+    "=" _ "by" { congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => TestOps.jet d h x) _ _ (productPartial g f i) }
+    "=" _ "by" { congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => h x) _ _
+      (TestOps.jetAdd d (multiply (Derivatives.apply i g) f) (multiply g (TestsOn.partial f i))) }
+  };
+\definition higher[f: TestsOn.Test][b: Tests.Nonnegative][i: Coordinate][d: Directions][x: Point]:
+  Sets.Subset (Bumps.support f) K -> Tests.JetBound f (N.Nat^::succ m) b -> Nat.Le (Tests.order d) m ->
+  R.Le (Product.abs (TestOps.jet (Directions::cons i d) (multiply g f) x)) (Real.mul coefficient b) :=
+  \fun (supported: _)(bounded: _)(length: _) => \block {
+    \let fLower: Tests.JetBound f m b := \fun (e: Directions)(lower: _)(y: Point) =>
+      bounded e (Nat.leStep m (Tests.order e) lower) y \then
+    \let partialSupported: Sets.Subset (Bumps.support (TestsOn.partial f i)) K :=
+      Sets.subsetTrans _ _ _ (TestOps.partialSupport f i) supported \then
+    \return R.leTrans _ _ _
+      (R.leReplaceLeft _ _ _
+        (congr!{Real.Real Real.Real} Product.abs _ _ (sym!{Real.Real} _ _ (jetLaw f i d x)))
+        (triangle (TestOps.jet d (multiply (Derivatives.apply i g) f) x)
+          (TestOps.jet d (multiply g (TestsOn.partial f i)) x)))
+      (R.leTrans _ _ _
+        (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Algebra.mulAddRight (D i) C b))
+          (Estimates.addLe _ _ _ _ (derivatives i f supported b fLower d length x)
+            (own (TestsOn.partial f i) partialSupported b (partialBound f b i bounded) d length x)))
+        (enlarge (Real.add (D i) C) coefficient b (coordinateBound i)))
+  };
+\definition estimate: Bound g K (N.Nat^::succ m) coefficient :=
+  \fun (f: TestsOn.Test)(supported: _)(b: Tests.Nonnegative)(bounded: _) =>
+    \induction (d: Directions) \return Nat.Le (Tests.order d) (N.Nat^::succ m) ->
+      \forall (x: Point) -> R.Le (Product.abs (TestOps.jet d (multiply g f) x)) (Real.mul coefficient b) \with {
+        | nil: \fun (length: _)(x: Point) => R.leTrans _ _ _
+          (valueBound g A f b scalar supported (bounded Directions::nil length) x)
+          (enlarge A coefficient b (Distance.maxLeft A total))
+        | cons: \fun (i: Coordinate)(tail: Directions)(previous: _)(length: _)(x: Point) =>
+          higher f b i tail x supported bounded (Nat.leOfSuccSucc (Tests.order tail) m length)
+      };
+\definition existsBound: \exists (c: Tests.Nonnegative \where Bound g K (N.Nat^::succ m) c) :=
+  Logic.existsIntro[Tests.Nonnegative, { c: Tests.Nonnegative \where Bound g K (N.Nat^::succ m) c }] coefficient estimate;

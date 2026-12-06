@@ -1,0 +1,79 @@
+\import Polynomial.Distributions[] \as Distributions;
+\import Distributions.ComplexAction[] \as Action;
+\import Action.Expressions[] \as Expressions;
+\import Action.Compatibility[] \as Compatibility;
+\import Distributions.Linear[] \as Linear;
+\import \parent.Functions[] \as Smooth;
+\import \parent.NormalForm[] \as Normal;
+\import fourier_schwartz.Phase[] \as Phase;
+\definition embed[f: Inputs.ComplexTest]: Local.Function :=
+  Local.Function { realPart := Distributions.testScalar f.realPart, imaginaryPart := Distributions.testScalar f.imaginaryPart };
+\definition injective[f,g: Inputs.ComplexTest]: embed f = embed g -> f = g :=
+  \fun (same: _) => Action.testEquality f g
+    (Distributions.testExt f.realPart g.realPart (\fun (x: Position) => congr!{Local.Function Real.Real}
+      (\fun (h: Local.Function) => h.realPart x) _ _ same))
+    (Distributions.testExt f.imaginaryPart g.imaginaryPart (\fun (x: Position) => congr!{Local.Function Real.Real}
+      (\fun (h: Local.Function) => h.imaginaryPart x) _ _ same));
+\definition add[f,g: Inputs.ComplexTest]: embed (Action.testAdd f g) = Local.add (embed f) (embed g) :=
+  Smooth.ext _ _ (\fun (x: Position) => \refl(Action.testValue (Action.testAdd f g) x));
+\definition scale[c: Real.Real][f: Inputs.ComplexTest]: embed (Action.testScale c f) = Smooth.scale c (embed f) :=
+  Smooth.ext _ _ (\fun (x: Position) => \refl(Action.testValue (Action.testScale c f) x));
+\definition zero: embed Action.testZero = Local.zero :=
+  Smooth.ext _ _ (\fun (x: Position) => \refl(C.zero));
+\definition partial[i: Coordinate][f: Inputs.ComplexTest]: embed (Inputs.partial f i) = Local.partial i (embed f) :=
+  Smooth.ext (embed (Inputs.partial f i)) (Local.partial i (embed f)) (\fun (x: Position) =>
+    ComplexLaws.ext (Local.value (embed (Inputs.partial f i)) x) (Local.value (Local.partial i (embed f)) x)
+      (sym!{Real.Real} _ _ (Distributions.testPartial f.realPart i x))
+      (sym!{Real.Real} _ _ (Distributions.testPartial f.imaginaryPart i x)));
+\definition rotate[f: Inputs.ComplexTest][x: Position]:
+  Action.testValue (Action.testRotate f) x = Phase.rotate (Action.testValue f x) :=
+  ComplexLaws.ext _ _ (Linear.negValue (f.imaginaryPart x)) (\refl(f.realPart x));
+\module Differential(i: Coordinate, f: Inputs.ComplexTest);
+\definition differential[i: Coordinate][f: Inputs.ComplexTest]:
+  embed (Action.testDifferential i f) = Smooth.differential i (embed f) :=
+  Differential[i := i, f := f].law;
+\definition multiply[g: Local.Function][f: Inputs.ComplexTest]:
+  embed (Action.testComplexMultiply g f) = Local.product g (embed f) :=
+  Smooth.ext _ _ (\fun (x: Position) => trans!{Complex.Complex} _ _ _
+    (Compatibility.coefficientValue g f x)
+    (sym!{Complex.Complex} _ _ (Local.productValue g (embed f) x)));
+\definition polynomial[f: Inputs.ComplexTest]: \forall (p: P.Expression) ->
+  embed (Expressions.testApply f p) = Smooth.polynomial (embed f) p :=
+  \induction (p: P.Expression) \return embed (Expressions.testApply f p) = Smooth.polynomial (embed f) p \with {
+    | constant: \fun (c: Real.Real) => scale c f
+    | add: \fun (p: P.Expression)(left: _)(q: P.Expression)(right: _) =>
+      trans!{Local.Function} _ _ _ (add (Expressions.testApply f p) (Expressions.testApply f q))
+        (congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _ left right)
+    | scale: \fun (c: Real.Real)(p: P.Expression)(prior: _) =>
+      trans!{Local.Function} _ _ _ (scale c (Expressions.testApply f p))
+        (congr!{Local.Function Local.Function} (Smooth.scale c) _ _ prior)
+    | coordinate: \fun (i: Coordinate)(p: P.Expression)(prior: _) =>
+      trans!{Local.Function} _ _ _ (differential i (Expressions.testApply f p))
+        (congr!{Local.Function Local.Function} (Smooth.differential i) _ _ prior)
+  };
+\definition term[t: Term][f: Inputs.ComplexTest]: Inputs.ComplexTest :=
+  Action.testComplexMultiply t.coefficient (Expressions.testApply f t.frequency);
+\definition termAgreement[t: Term][f: Inputs.ComplexTest]: embed (term t f) = Normal.applyTerm t (embed f) :=
+  trans!{Local.Function} _ _ _ (multiply t.coefficient (Expressions.testApply f t.frequency))
+    (congr!{Local.Function Local.Function} (Local.product t.coefficient) _ _ (polynomial f t.frequency));
+\definition apply[f: Inputs.ComplexTest]: Expansion -> Inputs.ComplexTest :=
+  \induction (a: Expansion) \return Inputs.ComplexTest \with {
+    | nil: Action.testZero
+    | cons: \fun (t: Term)(tail: Expansion)(prior: Inputs.ComplexTest) => Action.testAdd (term t f) prior
+  };
+\definition agreement[f: Inputs.ComplexTest]: \forall (a: Expansion) -> embed (apply f a) = Normal.apply (embed f) a :=
+  \induction (a: Expansion) \return embed (apply f a) = Normal.apply (embed f) a \with {
+    | nil: zero
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) =>
+      trans!{Local.Function} _ _ _ (add (term t f) (apply f tail))
+        (congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _ (termAgreement t f) prior)
+  };
+\definition composition[left,right: Expansion][f: Inputs.ComplexTest]:
+  apply f (Normal.compose right left) = apply (apply f right) left :=
+  injective _ _ (eq_reason_in!{Local.Function _
+    "=" _ "by" { agreement f (Normal.compose right left) }
+    "=" _ "by" { Normal.composition right (embed f) left }
+    "=" _ "by" { congr!{Local.Function Local.Function} (\fun (h: Local.Function) => Normal.apply h left) _ _
+      (sym!{Local.Function} _ _ (agreement f right)) }
+    "=" _ "by" { sym!{Local.Function} _ _ (agreement (apply f right) left) }
+  });

@@ -1,0 +1,69 @@
+\import JointDerivative.Linear[U := JointOpen.whole] \as Linear;
+\import JointSmooth.Sums[] \as SmoothSums;
+\import \root.Euclidean[n := n].AmplitudeReduction[].Taylor[].Basis[] \as Basis;
+\definition functionSum[k: N.Nat^][f: Fin.Fin k -> Functions.Function]: Functions.Function :=
+  \into[JointOpen.ScalarFunction JointOpen.whole](SmoothSums.sum JointOpen.whole k f, Functions.Function) \by {
+    SmoothSums.smooth JointOpen.whole k f (\fun (i: Fin.Fin k) =>
+      \bysub(JointOpen.ScalarFunction JointOpen.whole, Functions.Predicate, f i))
+  };
+\definition derivativeSum: \forall (k: N.Nat^)(f: Fin.Fin k -> Functions.Function)(j: A13.JointCoordinate) ->
+  Linear.apply j (functionSum k f) = functionSum k (\fun (i: Fin.Fin k) => Linear.apply j (f i)) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Functions.Function)(j: A13.JointCoordinate) ->
+    Linear.apply j (functionSum k f) = functionSum k (\fun (i: Fin.Fin k) => Linear.apply j (f i)) \with {
+      | zero: \fun (f: _)(j: A13.JointCoordinate) => Linear.constant j Real.zero
+      | succ: \fun (k: N.Nat^)(prior: _)(f: _)(j: A13.JointCoordinate) => \block {
+        \let head: Functions.Function := f (Fin.zero k) \then
+        \let tail: Fin.Fin k -> Functions.Function := \fun (i: Fin.Fin k) => f (Fin.succ k i) \then
+        \return trans!{Functions.Function} _ _ _ (Linear.addition j head (functionSum k tail))
+          (congr!{Functions.Function Functions.Function} (Functions.plus (Linear.apply j head)) _ _ (prior tail j))
+      }
+    };
+\definition contract[f: Functions.Function]: Functions.Function :=
+  functionSum n (\fun (i: Coordinate) => Functions.scale (eta i) (Linear.apply (toRight i) f));
+\definition CoordinateFamily: \Set := Coordinate -> Functions.Function;
+\definition commuteContract[f: Functions.Function][j: A13.JointCoordinate]: Linear.apply j (contract f) = contract (Linear.apply j f) :=
+  trans!{Functions.Function} _ _ _ (derivativeSum n (\fun (i: Coordinate) => Functions.scale (eta i) (Linear.apply (toRight i) f)) j)
+    (congr!{CoordinateFamily Functions.Function} (functionSum n) _ _
+      (\axiom:funext((\fun (i: Coordinate) => Linear.apply j (Functions.scale (eta i) (Linear.apply (toRight i) f))),
+        (\fun (i: Coordinate) => Functions.scale (eta i) (Linear.apply (toRight i) (Linear.apply j f))),
+        \fun (i: Coordinate) => trans!{Functions.Function} _ _ _ (Linear.scalar j (eta i) (Linear.apply (toRight i) f))
+          (congr!{Functions.Function Functions.Function} (Functions.scale (eta i)) _ _
+            (Mixed.commute JointOpen.whole f (toRight i) j)))));
+\definition iterate: N.Nat^ -> Functions.Function -> Functions.Function :=
+  \induction (q: N.Nat^) \return Functions.Function -> Functions.Function \with {
+    | zero: \fun (f: Functions.Function) => f
+    | succ: \fun (q: N.Nat^)(prior: Functions.Function -> Functions.Function)(f: Functions.Function) => contract (prior f)
+  };
+\definition commuteIterate: \forall (q: N.Nat^)(f: Functions.Function)(j: A13.JointCoordinate) ->
+  Linear.apply j (iterate q f) = iterate q (Linear.apply j f) :=
+  \induction (q: N.Nat^) \return \forall (f: Functions.Function)(j: A13.JointCoordinate) ->
+    Linear.apply j (iterate q f) = iterate q (Linear.apply j f) \with {
+      | zero: \fun (f: Functions.Function)(j: A13.JointCoordinate) => \refl(Linear.apply j f)
+      | succ: \fun (q: N.Nat^)(prior: _)(f: Functions.Function)(j: A13.JointCoordinate) =>
+        trans!{Functions.Function} _ _ _ (commuteContract (iterate q f) j)
+          (congr!{Functions.Function Functions.Function} contract _ _ (prior f j))
+    };
+\definition derivative[d: Word][part: Component][q: N.Nat^][j: A13.JointCoordinate]:
+  Linear.apply j (iterate q (component d part)) = iterate q (component (Word::cons j d) part) :=
+  trans!{Functions.Function} _ _ _ (commuteIterate q (component d part) j)
+    (congr!{Functions.Function Functions.Function} (iterate q) _ _ (componentDerivative d part j));
+\definition term[q: N.Nat^][d: Word][part: Component]: Functions.Function :=
+  Functions.scale (Basis.basis q Real.one) (iterate q (component d part));
+\definition polynom: N.Nat^ -> Word -> Component -> Functions.Function :=
+  \induction (q: N.Nat^) \return Word -> Component -> Functions.Function \with {
+    | zero: \fun (d: Word)(part: Component) => Functions.origin
+    | succ: \fun (q: N.Nat^)(prior: Word -> Component -> Functions.Function)(d: Word)(part: Component) =>
+      Functions.plus (prior d part) (term q d part)
+  };
+\definition polynomialDerivative: \forall (q: N.Nat^)(d: Word)(part: Component)(j: A13.JointCoordinate) ->
+  Linear.apply j (polynom q d part) = polynom q (Word::cons j d) part :=
+  \induction (q: N.Nat^) \return \forall (d: Word)(part: Component)(j: A13.JointCoordinate) ->
+    Linear.apply j (polynom q d part) = polynom q (Word::cons j d) part \with {
+      | zero: \fun (d: Word)(part: Component)(j: A13.JointCoordinate) => Linear.constant j Real.zero
+      | succ: \fun (q: N.Nat^)(prior: _)(d: Word)(part: Component)(j: A13.JointCoordinate) =>
+        trans!{Functions.Function} _ _ _ (Linear.addition j (polynom q d part) (term q d part))
+          (congr!{Functions.Function Functions.Function Functions.Function} Functions.plus _ _ _ _ (prior d part j)
+            (trans!{Functions.Function} _ _ _ (Linear.scalar j (Basis.basis q Real.one) (iterate q (component d part)))
+              (congr!{Functions.Function Functions.Function} (Functions.scale (Basis.basis q Real.one)) _ _ (derivative d part q j))))
+    };
+\module AtPoint(z: JointOpen.Carrier JointOpen.whole, part: Component);

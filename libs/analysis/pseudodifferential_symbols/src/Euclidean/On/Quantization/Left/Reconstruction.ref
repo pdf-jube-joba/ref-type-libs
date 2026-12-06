@@ -1,0 +1,61 @@
+\import Fourier.Kernel[] \as Kernel;
+\import Tests.On[U := Open.whole] \as WholeTests;
+\import lp_spaces.Euclidean[n := n] \as L;
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+\import std.Data[].Bool[] \as Bool;
+\import N.Basic[].Def[] \as NatOps;
+\import N.Basic[].Prop[] \as NatLaws;
+\definition wholeTest[f: Tests.Test]: WholeTests.Test :=
+  \into[Tests.Test](f, WholeTests.Test) \by { \fun (xi: Point)(member: _) => \refl(xi) };
+\definition smoothLaw[f: Fourier.Function]: LocalSmooth.SmoothOn Open.whole f :=
+  \bysub(Open.ScalarFunction Open.whole, { h: Open.ScalarFunction Open.whole \where LocalSmooth.SmoothOn Open.whole h }, f);
+\module Spectrum(f,g: Fourier.Function, cutoff: Tests.Test);
+\definition realKernel[s: Point]: Fourier.Function :=
+  \into[Open.ScalarFunction Open.whole]((\fun (xi: FrequencyPoint) => Complex.re (Kernel.value xi s)), Fourier.Function) \by {
+    Kernel.Smooth[xi := s].real
+  };
+\definition imaginaryKernel[s: Point]: Fourier.Function :=
+  \into[Open.ScalarFunction Open.whole]((\fun (xi: FrequencyPoint) => Complex.im (Kernel.value xi s)), Fourier.Function) \by {
+    Kernel.Smooth[xi := s].imaginary
+  };
+\definition phaseFrequency[x: Position][y: Point]: Point := Coordinates.addPoint x (Coordinates.negPoint y);
+\definition probeSpectrum[x: Position][y: Point][cutoff: Tests.Test]: Schwartz.Function :=
+  Spectrum[f := realKernel (phaseFrequency x y), g := imaginaryKernel (phaseFrequency x y), cutoff := cutoff].value;
+\definition probeValue[x: Position][y: Point][cutoff: Tests.Test][xi: Point]:
+  Schwartz.value (probeSpectrum x y cutoff) xi = C.scale (cutoff xi) (Kernel.value xi (phaseFrequency x y)) :=
+  trans!{Complex.Complex} _ _ _
+    (Spectrum[f := realKernel (phaseFrequency x y), g := imaginaryKernel (phaseFrequency x y), cutoff := cutoff].pointwise xi)
+    (congr!{Complex.Complex Complex.Complex} (C.scale (cutoff xi)) _ _
+      (ComplexLaws.eta (Kernel.value xi (phaseFrequency x y))));
+\definition injection[f: Schwartz.Function][c,d: Column]: Schwartz.Function :=
+  Bool.ite Schwartz.Function (NatOps.eqb (Fin.value columns d) (Fin.value columns c)) f Schwartz.zero;
+\definition atColumn[f: Schwartz.Function][c: Column]: injection f c c = f :=
+  congr!{{Bool.Bool^} Schwartz.Function} (\fun (b: Bool.Bool^) => Bool.ite Schwartz.Function b f Schwartz.zero)
+    _ _ (NatLaws.eqbRefl (Fin.value columns c));
+\definition offColumn[f: Schwartz.Function][c,d: Column]: Logic.Not (d = c) -> injection f c d = Schwartz.zero :=
+  \fun (different: _) => congr!{{Bool.Bool^} Schwartz.Function} (\fun (b: Bool.Bool^) => Bool.ite Schwartz.Function b f Schwartz.zero)
+    _ _ (NatLaws.eqbFalseOfNe (Fin.value columns d) (Fin.value columns c) different);
+\definition probe[x: Position][y: Point][cutoff: Tests.Test][c: Column]: Column -> Schwartz.Function :=
+  injection (Inversion.inverseSchwartz (probeSpectrum x y cutoff)) c;
+\module SumColumn;
+\module At(m: Real.Real, a: Symbol m, x: Position, r: Row, c: Column, cutoff: Tests.Test);
+\module AtFrequency(xi: Point);
+\definition fromProbes[m,k: Real.Real][a: Symbol m][b: Symbol k]:
+  (\forall (x: Position)(y: Point)(cutoff: Tests.Test)(r: Row)(c: Column) ->
+    quantize m a (probe x y cutoff c) x r = quantize k b (probe x y cutoff c) x r) ->
+  \forall (x: Position)(xi: Point)(r: Row)(c: Column) ->
+    value domain a (ProductDomain.joinPoint x (Whole.point xi)) r c =
+    value domain b (ProductDomain.joinPoint x (Whole.point xi)) r c :=
+  \fun (same: _)(x: Position)(xi: Point)(r: Row)(c: Column) => \block {
+    \takefrom cutoff: \Cast[Tests.Test] ({ h: Tests.Test \where h xi = Real.one }) \by AtFrequency[xi := xi].exists \then
+    \let one: cutoff xi = Real.one := \bysub(Tests.Test, { h: Tests.Test \where h xi = Real.one }, cutoff) \then
+    \return AtFrequency[xi := xi].recover m k a b x r c cutoff one (\fun (y: Point) => same x y cutoff r c)
+  };
+\definition injective[m,k: Real.Real][a: Symbol m][b: Symbol k]:
+  (\forall (u: Column -> Schwartz.Function)(x: Position)(r: Row) -> quantize m a u x r = quantize k b u x r) ->
+  \forall (x: Position)(xi: Point)(r: Row)(c: Column) ->
+    value domain a (ProductDomain.joinPoint x (Whole.point xi)) r c =
+    value domain b (ProductDomain.joinPoint x (Whole.point xi)) r c :=
+  \fun (same: _) => fromProbes m k a b
+    (\fun (x: Position)(y: Point)(cutoff: Tests.Test)(r: Row)(c: Column) => same (probe x y cutoff c) x r);
+\module Principal;

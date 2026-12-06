@@ -1,0 +1,127 @@
+\import Lists.Membership[A := Patch] \as Members;
+\definition outside[patch: Patch]: \Pow Graph.CarrierSet :=
+  { z: Graph.CarrierSet \where Space.Member (Space.Complement patch.domain) (Pair.first M.Point N.Point z) };
+\definition inside[patch: Patch]: \Pow Graph.CarrierSet :=
+  { z: Graph.CarrierSet \where Charts.Contains patch.chart (Pair.second M.Point N.Point z) };
+\definition guard[patch: Patch]: \Pow Graph.CarrierSet := GraphSets.Finite[].Join (outside patch) (inside patch);
+\module Guard(patch: Patch);
+\definition nested[steps: Schedule]: \Pow Graph.CarrierSet :=
+  Lists.foldr Patch (\Pow Graph.CarrierSet) (\fun (p: Patch)(tail: \Pow Graph.CarrierSet) => GraphSets.Intersection (guard p) tail) W steps;
+\definition nestedOpen: \forall (steps: Schedule) -> GraphSets.IsOpenIn graphTopology (nested steps) :=
+  \induction (steps: Schedule) \return GraphSets.IsOpenIn graphTopology (nested steps) \with {
+    | nil: openWindow
+    | cons: \fun (patch: Patch)(tail: Schedule)(opened: GraphSets.IsOpenIn graphTopology (nested tail)) =>
+      (GraphSets.topologyLaws graphTopology).intersectionOpen (guard patch) (nested tail) Guard[patch := patch].opened opened
+  };
+\definition inNested: \forall (steps: Schedule)(z: Graph.CarrierSet) -> GraphSets.Member W z ->
+  (\forall (p: Patch) -> Members.Occurs p steps -> GraphSets.Member (guard p) z) -> GraphSets.Member (nested steps) z :=
+  \induction (steps: Schedule) \return \forall (z: Graph.CarrierSet) -> GraphSets.Member W z ->
+    (\forall (p: Patch) -> Members.Occurs p steps -> GraphSets.Member (guard p) z) -> GraphSets.Member (nested steps) z \with {
+    | nil: \fun (z: Graph.CarrierSet)(inWindow: GraphSets.Member W z)(fits: _) => inWindow
+    | cons: \fun (head: Patch)(tail: Schedule)
+      (prior: \forall (z: Graph.CarrierSet) -> GraphSets.Member W z ->
+        (\forall (p: Patch) -> Members.Occurs p tail -> GraphSets.Member (guard p) z) -> GraphSets.Member (nested tail) z)
+      (z: Graph.CarrierSet)(inWindow: GraphSets.Member W z)
+      (fits: \forall (p: Patch) -> Members.Occurs p (Lists.List[Patch]::cons head tail) -> GraphSets.Member (guard p) z) =>
+      Logic.And[_, _]::# (fits head (Logic.Or[_, _]::left (\refl(head))))
+        (prior z inWindow (\fun (p: Patch)(member: Members.Occurs p tail) => fits p (Logic.Or[_, _]::right member)))
+  };
+\definition initialInNested[steps: Schedule][before: Map]
+  [charts: \forall (p: Patch) -> Members.Occurs p steps -> \parent.Step[patch := p, before := before].InChart]
+  [x: M.Point]: GraphSets.Member (nested steps) (graph x (before.apply x)) :=
+  inNested steps (graph x (before.apply x)) (before.inWindow x)
+    (\fun (p: Patch)(member: Members.Occurs p steps) =>
+      Logic.orElim (Space.Member p.domain x) (Space.Member (Space.Complement p.domain) x)
+        (GraphSets.Member (guard p) (graph x (before.apply x))) (Classical.excludedMiddle (Space.Member p.domain x))
+        (\fun (inside: Space.Member p.domain x) => Logic.Or[_, _]::right
+          (charts p member (\into[M.Point](x, p.domain) \by { inside })))
+        (\fun (outside: Space.Member (Space.Complement p.domain) x) => Logic.Or[_, _]::left outside));
+\definition chartOfMember: \forall (steps: Schedule)(patch: Patch) -> Members.Occurs patch steps -> GraphSets.Subset (nested steps) (guard patch) :=
+  \induction (steps: Schedule) \return \forall (patch: Patch) -> Members.Occurs patch steps -> GraphSets.Subset (nested steps) (guard patch) \with {
+    | nil: \fun (patch: Patch)(missing: Logic.False) => Logic.falseElim (GraphSets.Subset W (guard patch)) missing
+    | cons: \fun (head: Patch)(tail: Schedule)(prior: \forall (patch: Patch) -> Members.Occurs patch tail -> GraphSets.Subset (nested tail) (guard patch))
+      (patch: Patch)(member: Members.Occurs patch (Lists.List[Patch]::cons head tail))(z: Graph.CarrierSet)
+      (fits: GraphSets.Member (nested (Lists.List[Patch]::cons head tail)) z) =>
+      Logic.orElim (patch = head) (Members.Occurs patch tail) (GraphSets.Member (guard patch) z) member
+        (\fun (same: patch = head) => \idelim head = patch \with p: Patch => GraphSets.Member (guard p) z \by {
+          base: fits.left, equality: sym!{Patch} _ _ same
+        })
+        (\fun (inTail: Members.Occurs patch tail) => prior patch inTail z fits.right)
+  };
+\definition Safe[patch: Patch]: \Prop := GraphSets.Subset W (guard patch);
+\definition chartInput[patch: Patch][current: Map][safe: Safe patch]: \parent.Step[patch := patch, before := current].InChart :=
+  \fun (x: \Cast[M.Point] patch.domain) =>
+    Logic.orElim (Space.Member (Space.Complement patch.domain) x) (Charts.Contains patch.chart (current.apply x))
+      (Charts.Contains patch.chart (current.apply x))
+      (safe (graph x (current.apply x)) (current.inWindow x))
+      (\fun (outside: Space.Member (Space.Complement patch.domain) x) =>
+        Logic.falseElim (Charts.Contains patch.chart (current.apply x)) (outside (\bysub(M.Point, patch.domain, x))))
+      (\fun (inside: Charts.Contains patch.chart (current.apply x)) => inside);
+\structure Conditions[patch: Patch, current: Map]: \Prop := {
+  safe: Safe patch,
+  regular: \parent.Step[patch := patch, before := current].At[inChart := chartInput patch current safe].Regular,
+};
+\definition ConditionsOn[steps: Schedule][current: Map]: \Prop :=
+  \forall (p: Patch) -> Members.Occurs p steps -> Conditions[p, current];
+\definition Stable[earlier, later: Patch]: \Prop :=
+  \forall (x: \Cast[M.Point] later.domain) -> Space.Member later.smoothRegion x ->
+    Logic.Or[Space.Member (Space.Complement earlier.support) x, Space.Member earlier.protected x];
+\definition Ordered: Schedule -> \Prop :=
+  \induction (steps: Schedule) \return \Prop \with {
+    | nil: Logic.True
+    | cons: \fun (head: Patch)(tail: Schedule)(prior: \Prop) =>
+      Logic.And[\forall (later: Patch) -> Members.Occurs later tail -> Stable head later, prior]
+  };
+\module Transfer(patch: Patch, before, after: Map, inputs: Conditions[patch, before],
+  equal: \forall (x: \Cast[M.Point] patch.domain) -> Space.Member patch.smoothRegion x -> before.apply x = after.apply x);
+\module Follow(head: Patch, tail: Schedule, before: Map,
+  inputs: ConditionsOn (Lists.List[Patch]::cons head tail) before,
+  order: Ordered (Lists.List[Patch]::cons head tail),
+  proceed: \forall (current: Map) -> ConditionsOn tail current -> Ordered tail -> Compatible tail current);
+\definition compatible: \forall (steps: Schedule)(before: Map) ->
+  ConditionsOn steps before -> Ordered steps -> Compatible steps before :=
+  \induction (steps: Schedule) \return \forall (before: Map) -> ConditionsOn steps before -> Ordered steps -> Compatible steps before \with {
+    | nil: \fun (before: Map)(inputs: ConditionsOn (Lists.List[Patch]::nil) before)(order: Logic.True) => Logic.True::intro
+    | cons: \fun (head: Patch)(tail: Schedule)
+      (proceed: \forall (current: Map) -> ConditionsOn tail current -> Ordered tail -> Compatible tail current)
+      (before: Map)(inputs: ConditionsOn (Lists.List[Patch]::cons head tail) before)(order: Ordered (Lists.List[Patch]::cons head tail)) =>
+      Follow[head := head, tail := tail, before := before, inputs := inputs, order := order, proceed := proceed].compatible
+  };
+\definition Covers[steps: Schedule][region: \Pow M.Point]: \Prop :=
+  \forall (x: M.Point) -> Space.Member region x -> \exists (p: Patch \where Logic.And[Members.Occurs p steps, Space.Member p.domain x]);
+\definition patchMember: \forall (steps: Schedule)(patch: Patch)(x: M.Point) ->
+  Members.Occurs patch steps -> Space.Member patch.domain x -> Space.Member (patches steps) x :=
+  \induction (steps: Schedule) \return \forall (patch: Patch)(x: M.Point) ->
+    Members.Occurs patch steps -> Space.Member patch.domain x -> Space.Member (patches steps) x \with {
+      | nil: \fun (patch: Patch)(x: M.Point)(missing: Logic.False)(inPatch: Space.Member patch.domain x) =>
+        Logic.falseElim (Space.Member Space.Empty x) missing
+      | cons: \fun (head: Patch)(tail: Schedule)
+        (prior: \forall (patch: Patch)(x: M.Point) -> Members.Occurs patch tail -> Space.Member patch.domain x -> Space.Member (patches tail) x)
+        (patch: Patch)(x: M.Point)(member: Members.Occurs patch (Lists.List[Patch]::cons head tail))(inPatch: Space.Member patch.domain x) =>
+        Logic.orElim (patch = head) (Members.Occurs patch tail) (Space.Member (patches (Lists.List[Patch]::cons head tail)) x) member
+          (\fun (same: patch = head) => Logic.Or[_, _]::left
+            (\idelim patch = head \with p: Patch => Space.Member p.domain x \by { base: inPatch, equality: same }))
+          (\fun (inTail: Members.Occurs patch tail) => Logic.Or[_, _]::right (prior patch x inTail inPatch))
+    };
+\structure Approximation[steps: Schedule, before: Map, region, fixed: \Pow M.Point]: \Set := {
+  sequence: Result[steps, before],
+  fixedOn: \forall (x: M.Point) -> Space.Member fixed x -> sequence.after.apply x = before.apply x,
+  smoothOn: \forall (x: M.Point) -> Space.Member region x -> SmoothAt sequence.after.apply x,
+};
+\definition approximate[steps: Schedule][before: Map][region, fixed: \Pow M.Point]
+  [inputs: ConditionsOn steps before][order: Ordered steps][covers: Covers steps region]
+  [protects: Space.Subset fixed (protected steps)]: \exists Approximation[steps, before, region, fixed] := \block {
+  \takefrom sequence: Result[steps, before] \by exists steps before (compatible steps before inputs order) \then
+  \return \exact(Approximation[steps, before, region, fixed] {
+    sequence := sequence,
+    fixedOn := \fun (x: M.Point)(member: Space.Member fixed x) =>
+      sequence.agrees x (sequence.containsProtected x (protects x member)),
+    smoothOn := \block {
+      \fun (x: M.Point)(member: Space.Member region x) \then
+      \takefrom p: \Cast[Patch] ({ q: Patch \where Logic.And[Members.Occurs q steps, Space.Member q.domain x] }) \by covers x member \then
+      \let data: Logic.And[Members.Occurs p steps, Space.Member p.domain x] :=
+        \bysub(Patch, { q: Patch \where Logic.And[Members.Occurs q steps, Space.Member q.domain x] }, p) \then
+      \return sequence.smoothOnPatches x (patchMember steps p x data.left data.right)
+    },
+  }, Approximation[steps, before, region, fixed])
+};

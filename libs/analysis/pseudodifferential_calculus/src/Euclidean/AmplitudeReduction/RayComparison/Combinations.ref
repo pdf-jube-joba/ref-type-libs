@@ -1,0 +1,63 @@
+\import \root.Euclidean[n := n].AmplitudeReduction[].ScalarSums[] \as Scalar;
+\import A13Whole.Quantization[] \as Quantization;
+\import Real.SquareRoot[] \as Root;
+\definition constant[f: Response][a: Complex.Complex][source: Control[f,a]][g: Response]
+  [equal: \forall (t: Log.Positive) -> f (Classical.dilate t direction) = g (Classical.dilate t direction)]:
+  Control[g,a] := Control[g,a] {
+    threshold := source.threshold, cap := source.cap,
+    error := \fun (t: Log.Positive)(one: _)(large: _)(exterior: _) =>
+      R.leReplaceLeft _ _ _
+        (congr!{Complex.Complex Real.Real} (\fun (z: Complex.Complex) => Absolute.abs (C.sub z (value t a))) _ _ (equal t))
+        (source.error t one large exterior),
+  };
+\definition zeroCap: Tests.Nonnegative := \into[Real.Real](Real.zero, Tests.Nonnegative) \by { R.leRefl Real.zero };
+\definition zeroResponse[xi: A13.Point]: Complex.Complex := C.zero;
+\definition zeroNorm: Absolute.abs C.zero = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} Root.sqrt _ _ (eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (RealLaws.fieldMulZeroLeft Real.zero) (RealLaws.fieldMulZeroLeft Real.zero) }
+      "=" _ "by" { RealLaws.addZeroLeft Real.zero }
+    })) Root.sqrtZero;
+\definition zeroBound[t: Log.Positive]: Offset zeroResponse C.zero t = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.sub C.zero) _ _ (ComplexLaws.scaleZero (Powers.power t m)))
+    (ComplexLaws.addNegRight C.zero);
+\definition zero: Control[zeroResponse,C.zero] := Control[zeroResponse,C.zero] {
+  threshold := zeroCap, cap := zeroCap,
+  error := \fun (t: Log.Positive)(one: _)(large: _)(exterior: _) =>
+    R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (zeroBound t)) zeroNorm))
+      (sym!{Real.Real} _ _ (RealLaws.fieldMulZeroRight (weight t))) (R.leRefl Real.zero),
+};
+\definition add[f,g: Response][xi: A13.Point]: Complex.Complex := C.add (f xi) (g xi);
+\definition multiply[c: Complex.Complex][f: Response][xi: A13.Point]: Complex.Complex := C.mul c (f xi);
+\module Add(f,g: Response, a,b: Complex.Complex, left: Control[f,a], right: Control[g,b]);
+\module Multiply(c: Complex.Complex, f: Response, a: Complex.Complex, source: Control[f,a]);
+\definition sum[k: N.Nat^][f: Fin.Fin k -> Response][xi: A13.Point]: Complex.Complex :=
+  Quantization.complexSum k (\fun (j: Fin.Fin k) => f j xi);
+\definition finite: \forall (k: N.Nat^)(f: Fin.Fin k -> Response)(a: Fin.Fin k -> Complex.Complex) ->
+  (\forall (j: Fin.Fin k) -> \exists Control[f j, a j]) -> \exists Control[sum k f, Quantization.complexSum k a] :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Response)(a: Fin.Fin k -> Complex.Complex) ->
+    (\forall (j: Fin.Fin k) -> \exists Control[f j, a j]) -> \exists Control[sum k f, Quantization.complexSum k a] \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Response)(a: Fin.Fin N.Nat^::zero -> Complex.Complex)
+        (given: \forall (j: Fin.Fin N.Nat^::zero) -> \exists Control[f j, a j]) =>
+        \exact(zero, Control[sum N.Nat^::zero f, Quantization.complexSum N.Nat^::zero a])
+      | succ: \fun (k: N.Nat^)(prior: \forall (f: Fin.Fin k -> Response)(a: Fin.Fin k -> Complex.Complex) ->
+        (\forall (j: Fin.Fin k) -> \exists Control[f j, a j]) -> \exists Control[sum k f, Quantization.complexSum k a])
+        (f: Fin.Fin (N.Nat^::succ k) -> Response)(a: Fin.Fin (N.Nat^::succ k) -> Complex.Complex)
+        (given: \forall (j: Fin.Fin (N.Nat^::succ k)) -> \exists Control[f j, a j]) => \block {
+        \let rest: Fin.Fin k -> Response := \fun (j: Fin.Fin k) => f (Fin.succ k j) \then
+        \let coefficients: Fin.Fin k -> Complex.Complex := \fun (j: Fin.Fin k) => a (Fin.succ k j) \then
+        \let step: \forall (j: Fin.Fin k) -> \exists Control[rest j, coefficients j] :=
+          \fun (j: Fin.Fin k) => given (Fin.succ k j) \then
+        \let first: \exists Control[f (Fin.zero k), a (Fin.zero k)] := given (Fin.zero k) \then
+        \let other: \exists Control[sum k rest, Quantization.complexSum k coefficients] := prior rest coefficients step \then
+        \takefrom left: Control[f (Fin.zero k), a (Fin.zero k)] \by first \then
+        \takefrom right: Control[sum k rest, Quantization.complexSum k coefficients] \by other \then
+        \let result: Control[sum (N.Nat^::succ k) f, Quantization.complexSum (N.Nat^::succ k) a] :=
+          Add[f := f (Fin.zero k), g := sum k rest, a := a (Fin.zero k), b := Quantization.complexSum k coefficients,
+            left := left, right := right].control \then
+        \return \exact(result, Control[sum (N.Nat^::succ k) f, Quantization.complexSum (N.Nat^::succ k) a])
+      }
+    };

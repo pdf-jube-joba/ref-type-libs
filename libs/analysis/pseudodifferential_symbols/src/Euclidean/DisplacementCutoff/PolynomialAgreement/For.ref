@@ -1,0 +1,46 @@
+\import \parent.\parent.RegularInput[u := u, r := r, c := c] \as Input;
+\import Input.Forward[m := m, a := a] \as Forward;
+\import Forward.Ordinary[] \as Ordinary;
+\import Formula.For[u := \fun (j: Column) => Inputs.lift Ordinary.test] \as OrdinaryFormula;
+\definition differentialValue[x: Point]: Complex.Complex :=
+  Quantization.complexSum k (\fun (j: Fin.Fin k) =>
+    C.mul (Local.value ((terms j).coefficient r c) (Whole.point x))
+      (Schwartz.value (LeftPolynomial.action (Inputs.lift Ordinary.test) (terms j).polynomial) x));
+\module At(x: Point);
+\definition agreement[x: Point]: Forward.output x = Ordinary.valueAt x :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { At[x := x].formula }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (OrdinaryFormula.channelFormula (Whole.point x) r c) }
+    "=" _ "by" { OrdinaryFormula.channelValue (Whole.point x) r c }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (OrdinaryFormula.channelAgreement (Whole.point x) r c) }
+  };
+\definition polynomialTest: Inputs.ComplexTest := Finite.testChannel Ordinary.test r c;
+\definition polynomialValue[x: Point]: ComplexAction.testValue polynomialTest (Whole.point x) = differentialValue x :=
+  trans!{Complex.Complex} _ _ _
+    (Agreement.testSumValue (Whole.point x) k (Finite.testTerm Ordinary.test r c))
+    (Left.sumCongruence k
+      (\fun (j: Fin.Fin k) => ComplexAction.testValue (Finite.testTerm Ordinary.test r c j) (Whole.point x))
+      (\fun (j: Fin.Fin k) => C.mul (Local.value ((terms j).coefficient r c) (Whole.point x))
+        (Schwartz.value (LeftPolynomial.action (Inputs.lift Ordinary.test) (terms j).polynomial) x))
+      (Agreement.testTermValue Ordinary.test (Whole.point x) r c));
+\definition componentTest: Spatial.Component -> Tests.Test :=
+  \induction (part: Spatial.Component) \return Tests.Test \with {
+    | real: polynomialTest.realPart
+    | imaginary: polynomialTest.imaginaryPart
+  };
+\definition componentValue[x: Point]: \forall (part: Spatial.Component) ->
+  componentTest part x = Spatial.project part (ComplexAction.testValue polynomialTest (Whole.point x)) :=
+  \induction (part: Spatial.Component) \return componentTest part x = Spatial.project part (ComplexAction.testValue polynomialTest (Whole.point x)) \with {
+    | real: \refl(polynomialTest.realPart x)
+    | imaginary: \refl(polynomialTest.imaginaryPart x)
+  };
+\definition testAgreement[part: Spatial.Component]: Forward.TestOutput[part := part].test = componentTest part :=
+  TestOps.ext Forward.TestOutput[part := part].test (componentTest part) (\fun (x: Point) => eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (At[x := x].formula) }
+    "=" _ "by" { congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (sym!{Complex.Complex} _ _ (polynomialValue x)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (componentValue x part) }
+  });
+\module Distribution(chi: N.Nat^ -> Tests.Test,
+  cutoffBound: \forall (j: N.Nat^)(xi: Point) -> R.Le (Product.abs (chi j xi)) Real.one,
+  pointwise: \forall (xi: Point) -> CutoffSequence.Converges (\fun (j: N.Nat^) => chi j xi) Real.one,
+  part: Spatial.Component);

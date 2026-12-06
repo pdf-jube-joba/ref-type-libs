@@ -1,0 +1,40 @@
+\import std.Data[].FinSet[] \as Fin;
+\import Fin.Sum[m := Nat.add One.dimension n, n := m] \as Indices;
+\import Indices.Tuples[A := R.Real] \as Tuples;
+\import calculus.Blocks[n := Nat.add One.dimension n, m := m] \as Blocks;
+\import Raw.At[x := x].InCharts[c := c, d := d] \as Geometry;
+\import T.Coordinate[chart := Geometry.total] \as Coordinate;
+\import L.Coordinate[chart := c] \as LeftCoordinate;
+\import H.Coordinate[chart := d] \as RightCoordinate;
+\definition activeAt[i: ProductModel.Coordinate]: \Prop := ProductModel.Active Geometry.total.constraints (T.coordinate Geometry.total) i;
+\definition leftActive[i: LeftModel.Coordinate][active: activeAt (Indices.left i)]: LeftModel.Active c.constraints (L.coordinate c) i :=
+  Logic.And[_, _]::#
+    (\idelim Indices.split (Indices.left i) = Indices.Index::inl i \with t: Indices.Index =>
+      LocalProduct.Selected c.constraints d.constraints t \by { base: active.left, equality: Indices.splitInflate (Indices.Index::inl i) })
+    (trans!{{R.Real}} _ _ _ (sym!{{R.Real}} _ _ (Tuples.atLeft (L.coordinate c) (H.coordinate d) i)) active.right);
+\definition rightActive[i: RightModel.Coordinate][active: activeAt (Indices.right i)]: RightModel.Active d.constraints (H.coordinate d) i :=
+  Logic.And[_, _]::#
+    (\idelim Indices.split (Indices.right i) = Indices.Index::inr i \with t: Indices.Index =>
+      LocalProduct.Selected c.constraints d.constraints t \by { base: active.left, equality: Indices.splitInflate (Indices.Index::inr i) })
+    (trans!{{R.Real}} _ _ _ (sym!{{R.Real}} _ _ (Tuples.atRight (L.coordinate c) (H.coordinate d) i)) active.right);
+\definition rightEmpty[i: RightModel.Coordinate][active: activeAt (Indices.right i)]: Logic.False :=
+  ClosedFactor.At[x := Raw.second x].noBoundary (RightCones.boundaryOfCoordinate d
+    (Logic.existsIntro[RightModel.Coordinate, { j: RightModel.Coordinate \where RightModel.Active d.constraints (H.coordinate d) j }] i (rightActive i active)));
+\definition joined[v: L.Vector]: ProductModel.Point := Blocks.join (LeftCoordinate.decode v) (RightCoordinate.decode H.space.zero);
+\definition coordinates[v: L.Vector]: Coordinate.decode (raw v) = joined v :=
+  Split.Coordinates[c := c, d := d].pairCoordinates v H.space.zero;
+\definition nonnegative[v: L.Vector][inside: LeftCones.Inward v]: \forall (s: Indices.Index) ->
+  activeAt (Indices.inflate s) -> Order.Le R.zero (joined v (Indices.inflate s)) :=
+  \induction (s: Indices.Index) \return activeAt (Indices.inflate s) -> Order.Le R.zero (joined v (Indices.inflate s)) \with {
+    | inl: \fun (i: LeftModel.Coordinate)(active: activeAt (Indices.left i)) =>
+      Order.leReplaceRight R.zero (LeftCoordinate.decode v i) (joined v (Indices.left i))
+        (sym!{{R.Real}} _ _ (Tuples.atLeft (LeftCoordinate.decode v) (RightCoordinate.decode H.space.zero) i)) (inside c i (leftActive i active))
+    | inr: \fun (i: RightModel.Coordinate)(active: activeAt (Indices.right i)) =>
+      Logic.falseElim (Order.Le R.zero (joined v (Indices.right i))) (rightEmpty i active)
+  };
+\definition inward[v: L.Vector][inside: LeftCones.Inward v]: RawCones.Inward (raw v) :=
+  RawCones.criterion Geometry.total (raw v) (\fun (i: ProductModel.Coordinate)(active: activeAt i) =>
+    Order.leReplaceRight R.zero (joined v i) (Coordinate.decode (raw v) i)
+      (congr!{{ProductModel.Point} {R.Real}} (\fun (w: ProductModel.Point) => w i) _ _ (sym!{{ProductModel.Point}} _ _ (coordinates v)))
+      ((\idelim Indices.inflate (Indices.split i) = i \with j: ProductModel.Coordinate => activeAt j -> Order.Le R.zero (joined v j)
+        \by { base: nonnegative v inside (Indices.split i), equality: Indices.inflateSplit i }) active));

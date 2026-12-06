@@ -1,0 +1,107 @@
+\import TargetForms.Pointwise[k := One.dimension] \as Pointwise;
+\import manifolds.Tangent[n := m].On[M := M] \as Tangent;
+\import boundary_manifolds.Refinement[A := Coordinates.Point] \as Refined;
+\import boundary_manifolds.Refinement[A := M.Point] \as PointEquality;
+\import topology.Topology[Carrier := M.Point] \as Space;
+\module AtPoint(x: M.Point, i: Index, inPatch: Space.Member (region i) x);
+\module Between(x: M.Point, i,j: Index, first: Space.Member (region i) x, second: Space.Member (region j) x);
+\definition Values[x: M.Point]: \Pow (TargetForms.PointForm One.dimension x) :=
+  { a: TargetForms.PointForm One.dimension x \where \forall (i: Index)(inPatch: Space.Member (region i) x) ->
+    a = AtPoint[x := x, i := i, inPatch := inPatch].value };
+\definition existsValue[x: M.Point]: \exists \Cast[TargetForms.PointForm One.dimension x] (Values x) :=
+  \block {
+    \takefrom i: \Cast[Index] ({ i: Index \where Space.Member (region i) x }) \by covers x \then
+    \let first: Space.Member (region i) x := \bysub(Index, { i: Index \where Space.Member (region i) x }, i) \then
+    \return Logic.existsIntro[TargetForms.PointForm One.dimension x, Values x] AtPoint[x := x, i := i, inPatch := first].value
+      (\fun (j: Index)(second: Space.Member (region j) x) => Between[x := x, i := i, j := j, first := first, second := second].law)
+  };
+\definition uniqueValue[x: M.Point][a,b: \Cast[TargetForms.PointForm One.dimension x] (Values x)]: a = b :=
+  \block {
+    \takefrom i: \Cast[Index] ({ i: Index \where Space.Member (region i) x }) \by covers x \then
+    \let inPatch: Space.Member (region i) x := \bysub(Index, { i: Index \where Space.Member (region i) x }, i) \then
+    \return boundary_manifolds.Refinement[A := TargetForms.PointForm One.dimension x].equality (Values x) a b
+      (trans!{{TargetForms.PointForm One.dimension x}} _ _ _
+        ((\bysub(TargetForms.PointForm One.dimension x, Values x, a)) i inPatch)
+        (sym!{{TargetForms.PointForm One.dimension x}} _ _ ((\bysub(TargetForms.PointForm One.dimension x, Values x, b)) i inPatch)))
+  };
+\definition chosen[x: M.Point]: \Cast[TargetForms.PointForm One.dimension x] (Values x) :=
+  \choice \Cast[TargetForms.PointForm One.dimension x] (Values x) \by { existence: existsValue x, uniqueness: uniqueValue x };
+\definition family: TargetForms.PointFamily One.dimension := \fun (x: M.Point) => chosen x;
+\definition agrees[x: M.Point][i: Index][inPatch: Space.Member (region i) x]:
+    family x = AtPoint[x := x, i := i, inPatch := inPatch].value :=
+  (\bysub(TargetForms.PointForm One.dimension x, Values x, chosen x)) i inPatch;
+\module Neighborhood(chart: TargetForms.Chart, i: Index);
+\module InChart(chart: TargetForms.Chart);
+\definition regular: Pointwise.SmoothPointFamily family :=
+  \fun (chart: TargetForms.Chart) => InChart[chart := chart].smooth;
+\definition omega: TargetForms.Form One.dimension :=
+  Pointwise.fromPointwise (\into[TargetForms.PointFamily One.dimension](family, Pointwise.RegularPointFamily) \by { regular });
+\module ClosedOn(chart: TargetForms.Chart, i: Index);
+\definition closed: TargetD.apply omega = TwoForms.zero :=
+  TargetForms.ext two (TargetD.apply omega) TwoForms.zero
+    (\fun (chart: TargetForms.Chart) => Euclidean.On[U := chart.image].ext two (TargetD.apply omega chart) (TwoForms.zero chart)
+      (\fun (a: TargetOpen.Carrier chart.image)(args: Fin.Fin two -> Coordinates.Point) => \block {
+        \let x: M.Point := Charts.point chart a \then
+        \takefrom i: \Cast[Index] ({ i: Index \where Space.Member (region i) x }) \by covers x \then
+        \let member: Space.Member (region i) x := \bysub(Index, { i: Index \where Space.Member (region i) x }, i) \then
+        \return ClosedOn[chart := chart, i := i].atPoint a member args
+      }));
+\definition cycle: Source.CycleCarrier := Source.cycle omega closed;
+\module PatchRestriction(i: Index);
+\import \parent.\parent.\parent.SmoothSubdivision[] \as SmoothSubdivision;
+\definition DomainFamily: \Pow (\Pow M.Point) :=
+  { U: \Pow M.Point \where \exists (i: Index \where region i = U) };
+\definition openCover: Space.IsOpenCover[M.space, DomainFamily, Space.Whole] :=
+  Space.IsOpenCover[M.space, DomainFamily, Space.Whole] {
+    open := \block {
+      \fun (U: \Pow M.Point)(member: Space.FamilyMember DomainFamily U) \then
+      \takefrom i: \Cast[Index] ({ i: Index \where region i = U }) \by member \then
+      \return \idelim region i = U \with V: \Pow M.Point => Space.IsOpenIn M.space V \by {
+        base: \parent.\parent.ForPatch[p := patch i].open,
+        equality: \bysub(Index, { j: Index \where region j = U }, i)
+      }
+    },
+    covers := \block {
+      \fun (x: M.Point)(member: Space.Member Space.Whole x) \then
+      \takefrom i: \Cast[Index] ({ i: Index \where Space.Member (region i) x }) \by covers x \then
+      \return Space.unionMemberOf DomainFamily (region i) x
+        (Logic.existsIntro[Index, { j: Index \where region j = region i }] i (\refl(region i)))
+        (\bysub(Index, { j: Index \where Space.Member (region j) x }, i))
+    },
+  };
+\definition exactCochain: OneCochain.Carrier := delta0.apply (correction z);
+\definition exactMember: CochainSubmodules.Member boundaries exactCochain :=
+  Image.introduce delta0 exactCochain (correction z) (\refl(exactCochain));
+\definition exactCycle: Cycle :=
+  \into[OneCochain.Carrier](exactCochain, cycles.carrier) \by { boundaryClosed exactCochain exactMember };
+\definition adjusted: Cycle := Cycles.moduleSpace.add z (Cycles.moduleSpace.neg exactCycle);
+\definition adjustedAt[tau: SmoothEdge]:
+    adjusted.apply (Edges.generator tau) =
+      Real.sub (value z tau) ((delta0.apply (correction z)).apply (Edges.generator tau)) :=
+  \refl(adjusted.apply (Edges.generator tau));
+\module Comparison(tau: SmoothEdge, extension: EdgeModel.Extension[tau]);
+\definition onGenerator[tau: SmoothEdge]: (edgeCochain omega).apply (Edges.generator tau) = adjusted.apply (Edges.generator tau) :=
+  \block {
+    \takefrom e: EdgeModel.Extension[tau] \by \bysub(Simplices.Carrier One.dimension, EdgeModel.Smooth, tau) \then
+    \return Comparison[tau := tau, extension := e].law
+  };
+\definition cochainLaw: edgeCochain omega = (adjusted \of OneCochain.Carrier) :=
+  EdgeValues.ext _ _ onGenerator;
+\import boundary_manifolds.Refinement[A := OneCochain.Carrier] \as RefineCycle;
+\import RealModules.Laws[V := Cycle, space := Cycles.moduleSpace] \as CycleValues;
+\import algebra.Group[].Of[Carrier := Cycle, group := CycleValues.additive] \as CycleGroup;
+\import RealModules.Laws[V := H, space := space] \as ClassValues;
+\import algebra.Group[].Of[Carrier := H, group := ClassValues.additive] \as ClassGroup;
+\definition classLaw: map.apply (Source.classOf cycle) = classOf z :=
+  eq_reason_in!{H _
+    "=" {classOf (integrated cycle)} "by" { onClass cycle }
+    "=" {classOf adjusted} "by" {
+      congr!{Cycle H} classOf _ _ (RefineCycle.equality cycles.carrier (integrated cycle) adjusted cochainLaw) }
+    "=" {space.add (classOf adjusted) space.zero} "by" {
+      sym!{H} _ _ (ClassGroup.zeroRight (classOf adjusted)) }
+    "=" {space.add (classOf adjusted) (classOf exactCycle)} "by" {
+      congr!{H H} (space.add (classOf adjusted)) _ _
+        (sym!{H} _ _ (Classes.classZero exactCycle exactMember)) }
+    "=" {classOf (Cycles.moduleSpace.add adjusted exactCycle)} "by" { sym!{H} _ _ (Classes.projection.addition adjusted exactCycle) }
+    "=" _ "by" { congr!{Cycle H} classOf _ _ (CycleGroup.addDifference z exactCycle) }
+  };

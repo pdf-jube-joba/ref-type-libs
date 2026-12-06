@@ -1,0 +1,58 @@
+\import \parent.Energy[] \as Energy;
+\import \parent.\parent.Chart[i := i, K := K, compact := compact, contained := contained, density := otherDensity, positive := otherPositive] \as Other;
+\import Other.Energy[] \as OtherEnergy;
+\import R.Estimates[] \as Estimates;
+\import R.FiniteSums[] \as Sums;
+\import Integral.Absolute[] \as IntegralOrder;
+\import Integral.Scaling[] \as Scaling;
+\import \root.Complex[n := n, r := r].CompactBounds[U := U, K := coordinateSupport,
+  compact := coordinateCompact, within := coordinateWithin].Ratio[first := density, second := otherDensity, positive := positive] \as Ratio;
+
+\definition ratio[x: Open.Carrier U]: R.Real := Ratio.ratio x;
+\definition ratioSmooth: Smooth.SmoothOn U ratio := Ratio.regular;
+\definition timesDensity[x: Open.Carrier U]: R.mul (ratio x) (density x) = otherDensity x := Ratio.timesFirst x;
+\definition Bounds[c: R.Real]: \Prop := \forall (x: Open.Carrier U) -> PointSets.Member coordinateSupport x ->
+  RealOrder.Le (otherDensity x) (R.mul c (density x));
+\structure PositiveBound[c: R.Real]: \Prop := {
+  positive: RealOrder.Lt R.zero c,
+  bound: Bounds c,
+};
+\definition existsBound: \exists (c: R.Real \where PositiveBound[c]) := \block {
+  \takefrom c: \Cast[R.Real] ({ c: R.Real \where Ratio.RatioBound[c] }) \by Ratio.existsBound \then
+  \let bound: Ratio.RatioBound[c] := \bysub(R.Real, { c: R.Real \where Ratio.RatioBound[c] }, c) \then
+  \return Logic.existsIntro[R.Real, { c: R.Real \where PositiveBound[c] }] c
+    (PositiveBound[c] { positive := bound.positive, bound := bound.estimate })
+};
+
+\definition squaredLength[s: Section][x: Open.Carrier U]: R.Real :=
+  Sums.sum r (\fun (a: Fin.Fin r) => Op.normSq (component s a x));
+\definition lengthNonnegative[s: Section][x: Open.Carrier U]: RealOrder.Le R.zero (squaredLength s x) :=
+  Sums.nonnegative r _ (\fun (a: Fin.Fin r) => ComplexLaws.normSqNonnegative (component s a x));
+\definition integrandBound[s: Section][c: R.Real][bound: Bounds c][x: Point]:
+  RealOrder.Le (OtherEnergy.integrand s x) (R.mul c (Energy.integrand s x)) :=
+  Logic.orElim (PointSets.Member coordinateSupport x) (Logic.Not (PointSets.Member coordinateSupport x))
+    (RealOrder.Le (OtherEnergy.integrand s x) (R.mul c (Energy.integrand s x)))
+    (Classical.excludedMiddle (PointSets.Member coordinateSupport x))
+    (\fun (member: PointSets.Member coordinateSupport x) => \block {
+      \let y: Open.Carrier U := \into[Point](x, U.points) \by { coordinateWithin x member } \then
+      \let q: R.Real := squaredLength s y \then
+      \return RealOrder.leReplace _ _ _ _
+        (trans!{R.Real} _ _ _ (Laws.fieldMulComm q (otherDensity y))
+          (sym!{R.Real} _ _ (OtherEnergy.onChart s y)))
+        (eq_reason_in!{R.Real _
+          "=" { R.mul (R.mul c (density y)) q } "by" { Laws.fieldMulComm q (R.mul c (density y)) }
+          "=" { R.mul c (R.mul (density y) q) } "by" { Laws.fieldMulAssoc c (density y) q }
+          "=" _ "by" { congr!{R.Real R.Real} (R.mul c) _ _ (sym!{R.Real} _ _ (Energy.onChart s y)) }
+        })
+        (Estimates.mulMonotone q _ _ (lengthNonnegative s y) (bound y member))
+    })
+    (\fun (outside: _) => RealOrder.leReplace _ _ _ _
+      (sym!{R.Real} _ _ (OtherEnergy.outside s x outside))
+      (sym!{R.Real} _ _ (trans!{R.Real} _ _ _
+        (congr!{R.Real R.Real} (R.mul c) _ _ (Energy.outside s x outside)) (Laws.fieldMulZeroRight c)))
+      (RealOrder.leRefl R.zero));
+\definition upperEnergy[c: R.Real][bound: Bounds c][s: Section]:
+  RealOrder.Le (OtherEnergy.energy s) (R.mul c (Energy.energy s)) :=
+  RealOrder.leReplaceRight _ _ _ (Scaling.integralScalar c (Energy.integrand s))
+    (IntegralOrder.integralMono (OtherEnergy.integrand s) (Scaling.scalarRepresentative c (Energy.integrand s))
+      (integrandBound s c bound));

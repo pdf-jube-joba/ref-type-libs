@@ -1,0 +1,70 @@
+\import \parent.SmoothDifference[z := z, a := a, b := b] \as Difference;
+\import TargetOpen.Smooth[].Operations[] \as Operations;
+\import TargetOpen.Restriction[] \as Restriction;
+\import std.Set[].Extension[A := M.Point, B := Real.Real, domain := RightRegion.points] \as Extend;
+\import Space.Closure[] \as Closure;
+\import Space.Finite[] \as Sets;
+\definition rightPotential[p: RightRegion.Point]: Real.Real := Right.potential z b (RightRegion.coordinate p);
+\definition extended: M.Point -> Real.Real := Extend.extend rightPotential Real.zero;
+\definition weight[x: Left.Coordinate]: Real.Real := w (Left.point x);
+\definition term[x: Left.Coordinate]: Real.Real :=
+  Real.mul (weight x) (Real.sub (Left.potential z a x) (extended (Left.point x)));
+\definition included: TargetOpen.Included coordinates U := \fun (x: Coordinates.Point)(member: _) =>
+  OpenTrace.imageIncluded preimage x member;
+\definition chartRegular: TargetOpen.Smooth[].SmoothOn U weight :=
+  Restriction.localSmooth U left.image leftIncluded (\fun (x: TargetOpen.Carrier left.image) => w (Charts.point left x))
+    ((\bysub(M.Point -> Real.Real, { f: M.Point -> Real.Real \where Functions.Smooth f }, w)) left);
+\definition agrees[x: Coordinate]:
+    term (leftPoint x) = Real.mul (weight (leftPoint x)) (difference z a b x) :=
+  congr!{Real.Real Real.Real} (Real.mul (weight (leftPoint x))) _ _
+    (congr!{Real.Real Real.Real} (Real.sub (Left.potential z a (leftPoint x))) _ _
+      (Extend.inside rightPotential Real.zero (toRight x)));
+\definition regularOnOverlap: TargetOpen.Smooth[].SmoothOn coordinates (TargetOpen.restrict coordinates U included term) :=
+  euclidean_forms.Euclidean[n := m].On[U := coordinates].smoothOfEqual
+    (\fun (x: Coordinate) => Real.mul (weight (leftPoint x)) (difference z a b x))
+    (TargetOpen.restrict coordinates U included term)
+    (\fun (x: Coordinate) => sym!{Real.Real} _ _ (agrees x))
+    (Operations.mulSmooth coordinates (TargetOpen.restrict coordinates U included weight) (difference z a b)
+      (Restriction.localSmooth coordinates U included weight chartRegular) Difference.smooth);
+\definition away: \Pow Left.Coordinate := IntoManifold.Preimage Left.point (Space.Complement (support w));
+\definition awayPoints: \Pow Coordinates.Point := OpenTrace.image away;
+\definition awayOpen: TargetOpen.OpenSet := OpenTopology.ofOpen awayPoints
+  (OpenTrace.imageOpen Euclidean.topology (OpenTopology.open U) away
+    (pointContinuous (Space.Complement (support w)) (Closure.closed M.space (nonzero w))));
+\definition awayIncluded: TargetOpen.Included awayOpen U := \fun (x: Coordinates.Point)(member: _) =>
+  OpenTrace.imageIncluded away x member;
+\definition vanishesOutsideSupport[x: Left.Coordinate][outside: Logic.Not (Space.Member (support w) (Left.point x))]:
+    term x = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.mul s (Real.sub (Left.potential z a x) (extended (Left.point x)))) _ _
+      (Sets.doubleNegElim (weight x = Real.zero)
+        (\fun (different: Logic.Not (weight x = Real.zero)) => outside (Closure.contains M.space (nonzero w) (Left.point x) different))))
+    (Laws.fieldMulZeroLeft (Real.sub (Left.potential z a x) (extended (Left.point x))));
+\definition vanishesOnAway[x: TargetOpen.Carrier awayOpen]: TargetOpen.restrict awayOpen U awayIncluded term x = Real.zero :=
+  OpenTrace.imageElim away x (TargetOpen.restrict awayOpen U awayIncluded term x = Real.zero)
+    (\fun (y: Left.Coordinate)(member: LeftSpace.Member away y)(same: y = x) =>
+      trans!{Real.Real} _ _ _
+        (congr!{{Left.Coordinate} Real.Real} term _ _
+          (Refine.equality U.points (TargetOpen.inclusion awayOpen U awayIncluded x) y (sym!{{Coordinates.Point}} _ _ same)))
+        (vanishesOutsideSupport y member))
+    (\bysub(Coordinates.Point, awayPoints, x));
+\definition regularAway: TargetOpen.Smooth[].SmoothOn awayOpen (TargetOpen.restrict awayOpen U awayIncluded term) :=
+  euclidean_forms.Euclidean[n := m].On[U := awayOpen].smoothOfEqual
+    (\fun (_: TargetOpen.Carrier awayOpen) => Real.zero) (TargetOpen.restrict awayOpen U awayIncluded term)
+    (\fun (x: TargetOpen.Carrier awayOpen) => sym!{Real.Real} _ _ (vanishesOnAway x))
+    (Operations.constantSmooth awayOpen Real.zero);
+\import TargetOpen.LocalSmooth[U := U, f := term] \as Local;
+\definition local[x: Left.Coordinate]: \exists \Cast[Local.Patch] (Local.Patches x) :=
+  Logic.orElim (Space.Member RightRegion.points (Left.point x)) (Logic.Not (Space.Member RightRegion.points (Left.point x)))
+    (\exists \Cast[Local.Patch] (Local.Patches x))
+    (Classical.excludedMiddle (Space.Member RightRegion.points (Left.point x)))
+    (\fun (inRight: Space.Member RightRegion.points (Left.point x)) =>
+      Logic.existsIntro[Local.Patch, Local.Patches x]
+        (Local.Patch { domain := coordinates, included := included, smooth := regularOnOverlap })
+        (OpenTrace.imageMember preimage x inRight))
+    (\fun (outside: Logic.Not (Space.Member RightRegion.points (Left.point x))) =>
+      Logic.existsIntro[Local.Patch, Local.Patches x]
+        (Local.Patch { domain := awayOpen, included := awayIncluded, smooth := regularAway })
+        (OpenTrace.imageMember away x
+          (\fun (member: Space.Member (support w) (Left.point x)) => outside (subordinate (Left.point x) member))));
+\definition smooth: TargetOpen.Smooth[].SmoothOn U term := Local.smooth local;

@@ -1,0 +1,89 @@
+\import Open.Smooth[].Algebra[U := U] \as RealSmooth;
+\import Open.Smooth[].Derivative[].Linear[U := U] \as Partial;
+\import Open.Projection[U := U] \as Projection;
+\import real.Analysis[].FiniteSums[] \as RealSums;
+\import linear_algebra.Euclidean[n := n] \as Geometry;
+\definition sum: \forall (k: N.Nat^) -> (Fin.Fin k -> RealSmooth.Function) -> RealSmooth.Function :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> RealSmooth.Function) -> RealSmooth.Function \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> RealSmooth.Function) => RealSmooth.origin
+    | succ: \fun (k: N.Nat^)(prior: (Fin.Fin k -> RealSmooth.Function) -> RealSmooth.Function)
+      (f: Fin.Fin (N.Nat^::succ k) -> RealSmooth.Function) =>
+      RealSmooth.plus (f (Fin.zero k)) (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j)))
+  };
+\definition sumValue[y: Position]: \forall (k: N.Nat^)(f: Fin.Fin k -> RealSmooth.Function) ->
+  sum k f y = RealSums.sum k (\fun (j: Fin.Fin k) => f j y) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> RealSmooth.Function) ->
+    sum k f y = RealSums.sum k (\fun (j: Fin.Fin k) => f j y) \with {
+      | zero: \fun (f: _) => \refl(Real.zero)
+      | succ: \fun (k: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ k) -> RealSmooth.Function) =>
+        congr!{Real.Real Real.Real} (Real.add (f (Fin.zero k) y)) _ _ (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j)))
+    };
+\definition sumPartial[i: Coordinate]: \forall (k: N.Nat^)(f: Fin.Fin k -> RealSmooth.Function) ->
+  Partial.apply i (sum k f) = sum k (\fun (j: Fin.Fin k) => Partial.apply i (f j)) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> RealSmooth.Function) ->
+    Partial.apply i (sum k f) = sum k (\fun (j: Fin.Fin k) => Partial.apply i (f j)) \with {
+      | zero: \fun (f: _) => Partial.constant i Real.zero
+      | succ: \fun (k: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ k) -> RealSmooth.Function) =>
+        trans!{RealSmooth.Function} _ _ _ (Partial.addition i (f (Fin.zero k)) (sum k (\fun (j: Fin.Fin k) => f (Fin.succ k j))))
+          (congr!{RealSmooth.Function RealSmooth.Function} (RealSmooth.plus (Partial.apply i (f (Fin.zero k)))) _ _
+            (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j))))
+    };
+\definition centered[j: Coordinate]: RealSmooth.Function :=
+  RealSmooth.plus (Projection.function j) (RealSmooth.constant (Real.neg (x j)));
+\definition term[j: Coordinate]: RealSmooth.Function := RealSmooth.scale (xi j) (centered j);
+\definition linear: RealSmooth.Function := sum n term;
+\definition baseValue: linear x = Real.zero :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sumValue x n term }
+    "=" _ "by" { RealSums.congruent n (\fun (j: Coordinate) => term j x) (\fun (j: Coordinate) => Real.zero)
+      (\fun (j: Coordinate) => trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (xi j)) _ _ (RealLaws.subSelf (x j))) (RealLaws.fieldMulZeroRight (xi j))) }
+    "=" _ "by" { RealSums.zeroSum n }
+  };
+\definition partialTerm[i,j: Coordinate][y: Position]: Partial.apply i (term j) y = Real.mul (xi j) (Projection.kronecker j i) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{RealSmooth.Function Real.Real} (\fun (f: RealSmooth.Function) => f y) _ _ (Partial.scalar i (xi j) (centered j)) }
+    "=" _ "by" { congr!{RealSmooth.Function Real.Real} (\fun (f: RealSmooth.Function) => Real.mul (xi j) (f y)) _ _
+      (Partial.addition i (Projection.function j) (RealSmooth.constant (Real.neg (x j)))) }
+    "=" _ "by" { congr!{RealSmooth.Function RealSmooth.Function Real.Real}
+      (\fun (f,g: RealSmooth.Function) => Real.mul (xi j) (Real.add (f y) (g y))) _ _ _ _
+      (Projection.partial j i) (Partial.constant i (Real.neg (x j))) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (xi j)) _ _ (RealLaws.addZeroRight (Projection.kronecker j i)) }
+  };
+\definition linearPartial[i: Coordinate][y: Position]: Partial.apply i linear y = xi i :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{RealSmooth.Function Real.Real} (\fun (f: RealSmooth.Function) => f y) _ _ (sumPartial i n term) }
+    "=" _ "by" { sumValue y n (\fun (j: Coordinate) => Partial.apply i (term j)) }
+    "=" _ "by" { RealSums.congruent n (\fun (j: Coordinate) => Partial.apply i (term j) y)
+      (\fun (j: Coordinate) => Real.mul (xi j) (Projection.kronecker j i)) (\fun (j: Coordinate) => partialTerm i j y) }
+    "=" _ "by" { Geometry.symmetric xi (Geometry.basis i) }
+    "=" _ "by" { Geometry.dotBasis i xi }
+  };
+\definition phase: Local.Function := Local.Function { realPart := RealSmooth.origin, imaginaryPart := linear };
+\definition phaseZero: Local.value phase x = C.zero :=
+  ComplexLaws.ext _ _ (\refl(Real.zero)) baseValue;
+\definition rotateBack[c: Real.Real]: C.mul (C.neg C.i) (Complex.make Real.zero c) = C.ofReal c :=
+  ComplexLaws.ext _ _
+    (eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (RealLaws.fieldMulZeroRight (Real.neg Real.zero)) (RealLaws.fieldMulNegLeft Real.one c) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.sub Real.zero (Real.neg s)) _ _
+        (RealLaws.fieldMulOneLeft c) }
+      "=" _ "by" { RealLaws.addZeroLeft (Real.neg (Real.neg c)) }
+      "=" _ "by" { RealLaws.negInvolutive c }
+    })
+    (trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a c) _ _ RealLaws.negZero)
+          (RealLaws.fieldMulZeroLeft c))
+        (RealLaws.fieldMulZeroRight (Real.neg Real.one)))
+      (RealLaws.addZeroLeft Real.zero));
+\definition phaseDerivative[i: Coordinate]: Smooth.differential i phase = Smooth.constant (C.ofReal (xi i)) :=
+  Smooth.ext _ _ (\fun (y: Position) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Smooth.differentialValue i phase y }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _
+      (ComplexLaws.ext _ _
+        (congr!{RealSmooth.Function Real.Real} (\fun (f: RealSmooth.Function) => f y) _ _ (Partial.constant i Real.zero))
+        (linearPartial i y)) }
+    "=" _ "by" { rotateBack (xi i) }
+  });

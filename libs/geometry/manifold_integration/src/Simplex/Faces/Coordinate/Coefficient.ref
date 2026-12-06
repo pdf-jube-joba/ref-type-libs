@@ -1,0 +1,72 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import std.Data[].Bool[] \as Bool;
+\import N.Basic[].Def[] \as Nat;
+\import N.Basic[].Prop[] \as NatLaws;
+\import calculus.Real[].OneDimension[] \as One;
+\import std.Data[].List[] \as Lists;
+\import Fin.FromList[A := Ambient] \as Arguments;
+\import Fin.Tuples[A := Ambient].Omission[] \as Omission;
+\import Fin.Tuples[A := Fin.Fin dimension].Mapping[B := Ambient] \as ColumnMapping;
+\import Fin.Skipping[].Before[] \as Before;
+\import Fin.Skipping[].After[] \as After;
+\import Spaces.Shuffle[I := Ambient] \as Shuffle;
+\import Shuffle.Boundary[].OneCovector[] \as Covectors;
+\import Spaces.Exterior[V := Ambient, space := Vectors.space] \as Exterior;
+\import Spaces.Multilinear[V := Ambient, space := Vectors.space].ListSeries[k := n] \as TailSeries;
+\import Spaces.Sign[] \as Sign;
+\import Basis.Top[] \as Top;
+\import \parent.\parent.Orientation[] \as Orientation;
+\import \parent.\parent.Slanted[].Coefficient[] \as Wedges;
+\definition avoids[j: Fin.Fin n]: Logic.Not (position j = i) :=
+  (\induction (compared: Bool.Bool^) \return Nat.ltb j i = compared -> Logic.Not (position j = i) \with {
+    | true: \fun (less: Nat.ltb j i = Bool.Bool^::true)(same: position j = i) =>
+      NatLaws.ltIrrefl i
+        (\idelim (j \of N.Nat^) = (i \of N.Nat^) \with t: N.Nat^ => NatLaws.Lt t i \by {
+          base: less,
+          equality: trans!{{N.Nat^}} _ _ _ (sym!{{N.Nat^}} _ _ (Before.law n i j less)) same
+        })
+    | false: \fun (notLess: Nat.ltb j i = Bool.Bool^::false)(same: position j = i) =>
+      NatLaws.ltIrrefl i
+        (\idelim N.Nat^::succ (j \of N.Nat^) = (i \of N.Nat^) \with t: N.Nat^ => NatLaws.Lt i t \by {
+          base: NatLaws.ltOfSuccLe (N.Nat^::succ (j \of N.Nat^)) i (NatLaws.leSuccSucc i j (NatLaws.leOfLtbFalse j i notLess)),
+          equality: trans!{{N.Nat^}} _ _ _ (sym!{{N.Nat^}} _ _ (After.law n i j (NatLaws.leOfLtbFalse j i notLess))) same
+        })
+  }) (Nat.ltb j i) (\refl(Nat.ltb j i));
+\definition zero[j: Fin.Fin n]: column j i = Real.zero := Kronecker.different (position j) i (avoids j);
+\definition headValue: Basis.vectors i i = Real.one := Kronecker.self i;
+\definition basisOmission: Omission.omit n i Top.basisArguments = column :=
+  trans!{{Fin.Fin n -> Ambient}} _ _ _
+    (congr!{{Fin.Fin dimension -> Ambient} {Fin.Fin n -> Ambient}} (Omission.omit n i) _ _
+      (\axiom:funext(Top.basisArguments, (\fun (j: Fin.Fin dimension) => Basis.vectors j),
+        \fun (j: Fin.Fin dimension) => \refl(Basis.vectors j))))
+    (sym!{{Fin.Fin n -> Ambient}} _ _
+      (ColumnMapping.omitMap n i Basis.vectors (\fun (j: Fin.Fin dimension) => j)));
+\definition listFrame:
+    Arguments.list dimension (Orientation.frame Top.basisArguments i) =
+      Lists.List[Ambient]::cons (Basis.vectors i) (Arguments.list n column) :=
+  trans!{{Lists.List[Ambient]}} _ _ _
+    (Orientation.extended n (Basis.vectors i) (Omission.omit n i Top.basisArguments))
+    (congr!{{Fin.Fin n -> Ambient} {Lists.List[Ambient]}}
+      (\fun (t: Fin.Fin n -> Ambient) => Lists.List[Ambient]::cons (Basis.vectors i) (Arguments.list n t))
+      _ _ basisOmission);
+\definition frameEvaluation[omega: Exterior.Form n]:
+    Wedges.wedge i omega (Orientation.frame Top.basisArguments i) = omega column :=
+  eq_reason_in!{Real.Real _
+    "=" {Shuffle.product (Covectors.value (Wedges.normal i)) (Exterior.component n omega)
+      (Arguments.list dimension (Orientation.frame Top.basisArguments i))} "by" {
+      Wedges.wedgeSeries i omega (Orientation.frame Top.basisArguments i) }
+    "=" {Shuffle.product (Covectors.value (Wedges.normal i)) (Exterior.component n omega)
+      (Lists.List[Ambient]::cons (Basis.vectors i) (Arguments.list n column))} "by" {
+      congr!{{Lists.List[Ambient]} Real.Real} (Shuffle.product (Covectors.value (Wedges.normal i)) (Exterior.component n omega))
+        _ _ listFrame }
+    "=" {Real.mul (Basis.vectors i i) (Exterior.component n omega (Arguments.list n column))} "by" {
+      Covectors.atHead (Basis.vectors i) (Arguments.list n column) (Wedges.normal i) (Exterior.component n omega)
+        (Arguments.all n column (\fun (v: Ambient) => v i = Real.zero) zero) }
+    "=" {Real.mul Real.one (omega column)} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ headValue (TailSeries.onArguments omega column) }
+    "=" _ "by" { Laws.fieldMulOneLeft (omega column) }
+  };
+\definition law[omega: Exterior.Form n]:
+    omega column = Sign.power i (Wedges.wedge i omega Top.basisArguments) :=
+  trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (frameEvaluation omega))
+    (Orientation.law (Wedges.wedge i omega) Top.basisArguments i);

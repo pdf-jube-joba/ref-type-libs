@@ -1,0 +1,72 @@
+\import Open.Smooth[] \as Smooth;
+\import Open.Restriction[] \as Restriction;
+\import Spaces.Sums[I := Coefficients.Tuple] \as Sums;
+\definition functions[i: Coefficients.Tuple]: Smooth.SmoothFunction Open.whole :=
+  \into[Open.ScalarFunction Open.whole](Restriction.function Open.whole (components i).value, Smooth.SmoothFunction Open.whole) \by {
+    (components i).smooth
+  };
+\definition value: WholeForms.Form k := Frame.assemble enumeration functions;
+\definition carrier: Lists.List[Coefficients.Tuple] -> \Pow Model.Point :=
+  \induction (terms: Lists.List[Coefficients.Tuple]) \return \Pow Model.Point \with {
+    | nil: Sets.Empty
+    | cons: \fun (i: Coefficients.Tuple)(tail: Lists.List[Coefficients.Tuple])(previous: \Pow Model.Point) =>
+      Finite.Join (components i).carrier previous
+  };
+\definition compactCarrier: \forall (terms: Lists.List[Coefficients.Tuple]) -> Sets.IsCompactIn Euclidean.topology (carrier terms) :=
+  \induction (terms: Lists.List[Coefficients.Tuple]) \return Sets.IsCompactIn Euclidean.topology (carrier terms) \with {
+    | nil: Compactness.emptyCompact Euclidean.topology
+    | cons: \fun (i: Coefficients.Tuple)(tail: Lists.List[Coefficients.Tuple])(previous: Sets.IsCompactIn Euclidean.topology (carrier tail)) =>
+      Compactness.joinCompact Euclidean.topology (components i).carrier (carrier tail) (components i).compact previous
+  };
+\definition within: \forall (terms: Lists.List[Coefficients.Tuple]) -> Sets.Subset (carrier terms) U.points :=
+  \induction (terms: Lists.List[Coefficients.Tuple]) \return Sets.Subset (carrier terms) U.points \with {
+    | nil: \fun (x: Model.Point)(empty: Logic.False) => Logic.falseElim (Sets.Member U.points x) empty
+    | cons: \fun (i: Coefficients.Tuple)(tail: Lists.List[Coefficients.Tuple])(previous: Sets.Subset (carrier tail) U.points)
+        (x: Model.Point)(member: Sets.Member (carrier (Lists.List[Coefficients.Tuple]::cons i tail)) x) =>
+      Logic.orElim _ _ (Sets.Member U.points x) member ((components i).within x) (previous x)
+  };
+\definition agrees[a: Model.Carrier C U]: value (Whole.point a) = f a :=
+  trans!{FiberForm} _ _ _ (Frame.assembleAt enumeration functions (Whole.point a))
+    (trans!{FiberForm} _ _ _
+      (congr!{{Coefficients.Tuple -> Real.Real} FiberForm} (Coefficients.assemble enumeration) _ _
+        (\axiom:funext((\fun (i: Coefficients.Tuple) => functions i (Whole.point a)), (Coefficients.coefficient (f a)),
+          \fun (i: Coefficients.Tuple) => (components i).agrees a)))
+      (Coefficients.reconstruction (f a) enumeration));
+\definition term[x: Model.Point][v: Multilinear.Arguments k][i: Coefficients.Tuple]: Real.Real :=
+  Real.mul (functions i (Whole.point x)) (Spaces.FiniteCoordinates[n := n].Exterior[].word k i v);
+\definition termOutside[x: Model.Point][v: Multilinear.Arguments k][i: Coefficients.Tuple]
+    [away: Logic.Not (Sets.Member (components i).carrier x)]: term x v i = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real}
+      (\fun (c: Real.Real) => Real.mul c (Spaces.FiniteCoordinates[n := n].Exterior[].word k i v)) _ _ ((components i).vanishes x away))
+    (Laws.fieldMulZeroLeft (Spaces.FiniteCoordinates[n := n].Exterior[].word k i v));
+\definition sumOutside: \forall (terms: Lists.List[Coefficients.Tuple])(x: Model.Point)(v: Multilinear.Arguments k) ->
+    Logic.Not (Sets.Member (carrier terms) x) -> Sums.sum terms (term x v) = Real.zero :=
+  \induction (terms: Lists.List[Coefficients.Tuple]) \return \forall (x: Model.Point)(v: Multilinear.Arguments k) ->
+    Logic.Not (Sets.Member (carrier terms) x) -> Sums.sum terms (term x v) = Real.zero \with {
+      | nil: \fun (x: Model.Point)(v: Multilinear.Arguments k)(_: Logic.Not (Sets.Member Sets.Empty x)) => \refl(Real.zero)
+      | cons: \fun (i: Coefficients.Tuple)(tail: Lists.List[Coefficients.Tuple])
+          (previous: \forall (x: Model.Point)(v: Multilinear.Arguments k) ->
+            Logic.Not (Sets.Member (carrier tail) x) -> Sums.sum tail (term x v) = Real.zero)
+          (x: Model.Point)(v: Multilinear.Arguments k)(away: Logic.Not (Sets.Member (Finite.Join (components i).carrier (carrier tail)) x)) =>
+        \block {
+          \let zeroHead: term x v i = Real.zero :=
+            termOutside x v i (\fun (left: Sets.Member (components i).carrier x) => away
+              (Logic.Or[Sets.Member (components i).carrier x, Sets.Member (carrier tail) x]::left left)) \then
+          \let zeroTail: Sums.sum tail (term x v) = Real.zero :=
+            previous x v (\fun (right: Sets.Member (carrier tail) x) => away
+              (Logic.Or[Sets.Member (components i).carrier x, Sets.Member (carrier tail) x]::right right)) \then
+          \return trans!{Real.Real} (Real.add (term x v i) (Sums.sum tail (term x v))) (Real.add Real.zero Real.zero) Real.zero
+            (congr!{Real.Real Real.Real Real.Real} Real.add (term x v i) Real.zero (Sums.sum tail (term x v)) Real.zero zeroHead zeroTail)
+            (Laws.addZeroLeft Real.zero)
+        }
+    };
+\definition vanishesOutside[x: Model.Point][away: Logic.Not (Sets.Member (carrier enumeration) x)]: value (Whole.point x) = Fiber.origin :=
+  Fiber.ext (value (Whole.point x)) Fiber.origin (\fun (v: Multilinear.Arguments k) => trans!{Real.Real} _ _ _
+    (congr!{FiberForm Real.Real} (\fun (u: FiberForm) => u v) _ _ (Frame.assembleAt enumeration functions (Whole.point x)))
+    (trans!{Real.Real} _ _ _ (Coefficients.evaluateAssemble enumeration (\fun (i: Coefficients.Tuple) => functions i (Whole.point x)) v)
+      (sumOutside enumeration x v away)));
+\definition data: Data := Data {
+  value := value, carrier := carrier enumeration, compact := compactCarrier enumeration, within := within enumeration,
+  agrees := agrees, vanishes := vanishesOutside,
+};

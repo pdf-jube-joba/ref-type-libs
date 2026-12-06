@@ -1,0 +1,91 @@
+\import manifold_gluing.Parameter[] \as HeightTime;
+\import calculus.Real[].Multivariable[n := n].Open[] \as BoundaryOpen;
+\import \root.FramedCollar[n := n,k := k].Flatten[U := BoundaryOpen.whole,radius := Cutoff.start,positive := Cutoff.startPositive] \as Cut;
+\import smooth_partitions.Exponential[].Step[] \as Step;
+\import Step.Affine[a := R.neg R.one,b := Cut.speed] \as Ramp;
+\import Reals.Arithmetic[].Prop[] \as Laws;
+\definition ramp[h: R.Real]: R.Real := Step.value (Cut.threshold h);
+\definition stamp[a: R.Real]: R.Real := R.add (R.neg R.one) (R.add a a);
+\definition zero: stamp R.zero = R.neg R.one :=
+  trans!{{R.Real}} _ _ _ (congr!{{R.Real} {R.Real}} (R.add (R.neg R.one)) _ _ (Laws.addZeroLeft R.zero)) (Laws.addZeroRight (R.neg R.one));
+\definition one: stamp R.one = R.one := Laws.addNegCancelLeft R.one R.one;
+\definition scalar[h: R.Real]: R.Real := stamp (ramp h);
+\definition monotone[a,b: R.Real][ordered: Reals.Le a b]: Reals.Le (stamp a) (stamp b) :=
+  Laws.addMonotoneLeft _ _ (R.neg R.one)
+    (Reals.leTrans (R.add a a) (R.add b a) (R.add b b) (Laws.addMonotoneRight a b a ordered) (Laws.addMonotoneLeft a b b ordered));
+\definition bounds[h: R.Real]: Interval.Bounds (scalar h) := Logic.And[_,_]::#
+  (Reals.leReplaceLeft _ _ _ zero (monotone R.zero (ramp h) (Step.nonnegative (Cut.threshold h))))
+  (Reals.leReplaceRight _ _ _ one (monotone (ramp h) R.one (Step.atMostOne (Cut.threshold h))));
+\import calculus.Maps[n := One.dimension,m := One.dimension] \as CoordinateMaps;
+\import RayOpen.Smooth[].Operations[] \as Operations;
+\definition weight[u: RayOpen.Carrier HeightTime.domain]: R.Real := ramp (u One.index);
+\definition weightSmooth: RayOpen.Smooth[].SmoothOn HeightTime.domain weight :=
+  RayOpen.Restriction[].localSmooth HeightTime.domain RayOpen.whole (\fun (u: Line.Vector)(member: _) => \refl(u))
+    (\fun (u: RayOpen.Carrier RayOpen.whole) => ramp (u One.index)) Ramp.smoothPullback;
+\definition raw: CoordinateMaps.Map HeightTime.domain RayOpen.whole := CoordinateMaps.Map[HeightTime.domain,RayOpen.whole] {
+  apply := \fun (u: RayOpen.Carrier HeightTime.domain) => Interval.coordinate (scalar (u One.index)),
+  smooth := \fun (i: One.Index) => Operations.addSmooth HeightTime.domain
+    (\fun (u: RayOpen.Carrier HeightTime.domain) => R.neg R.one) (\fun (u: RayOpen.Carrier HeightTime.domain) => R.add (weight u) (weight u))
+    (Operations.constantSmooth HeightTime.domain (R.neg R.one)) (Operations.addSmooth HeightTime.domain weight weight weightSmooth weightSmooth),
+};
+\import boundary_manifolds.Disk[n := Nat.Nat^::zero] \as Disk;
+\import boundary_manifolds.Sublevel[n := Nat.Nat^::zero].Of[U := RayOpen.whole,f := Disk.function] \as DiskGeometry;
+\import manifolds.Dimension[n := One.dimension].Examples[].Euclidean[].Subspace[U := HeightTime.domain] \as Input;
+\import manifolds.Dimension[n := One.dimension].Chart[M := Input.smoothManifold.Point,space := Input.smoothManifold.space] \as OrdinaryCharts;
+\import manifolds.Dimension[n := One.dimension].Atlas[M := Input.smoothManifold.Point,space := Input.smoothManifold.space] \as OrdinaryAtlas;
+\definition region: \Pow Input.smoothManifold.Point :=
+  RayModel.region HeightTime.constraints HeightTime.domain;
+\import boundary_manifolds.Ambient[n := One.dimension].Over[M := Input.smoothManifold,S := region] \as InputAdapted;
+\definition standard: InputAdapted.OldChart := \into[OrdinaryCharts.Chart](Input.standard,Input.smoothManifold.atlas.charts) \by {
+  OrdinaryAtlas.includedInSaturation Input.atlas Input.standard (\refl(Input.standard))
+};
+\definition data: InputAdapted.Data := InputAdapted.Data {
+  source := standard,image := HeightTime.domain,constraints := HeightTime.constraints,
+  change := calculus.Diffeomorphism[n := One.dimension,m := One.dimension].Identity[].value HeightTime.domain,
+};
+\definition patch: InputAdapted.Adapted := \into[InputAdapted.Data](data,{ d: InputAdapted.Data \where InputAdapted.Laws[d] }) \by {
+  InputAdapted.Laws[data] {
+    forward := \fun (x: OrdinaryCharts.LocalPoint standard)(member: _) => member,
+    backward := \fun (x: OrdinaryCharts.LocalPoint standard)(member: _) => member,
+  }
+};
+\definition cover: InputAdapted.Cover := \fun (x: InputAdapted.Point) =>
+  Logic.existsIntro[InputAdapted.Adapted, { p: InputAdapted.Adapted \where InputAdapted.ChartContains p x }] patch (\refl(x));
+\import InputAdapted.Build[cover := cover] \as Source;
+\import boundary_manifolds.Dimension[n := One.dimension].Chart[M := InputAdapted.Point,space := InputAdapted.topology] \as SourceCharts;
+\definition chart: SourceCharts.Chart := InputAdapted.On[patch := patch].chart;
+\definition member: \In[SourceCharts.Chart] Source.manifold.atlas.charts chart :=
+  Logic.existsIntro[InputAdapted.Adapted, { p: InputAdapted.Adapted \where chart = InputAdapted.On[patch := p].chart }] patch (\refl(chart));
+\definition covers[x: Source.manifold.Point]: SourceCharts.Contains chart x := \refl(x);
+\import manifold_gluing.ChartModel[n := One.dimension].On[M := Source.manifold].At[c := chart,member := member,covers := covers] \as Axis;
+\import manifolds.EuclideanMap[n := One.dimension,m := One.dimension].Between[U := HeightTime.domain,V := RayOpen.whole] \as Ordinary;
+\definition stays[x: Input.smoothManifold.Point][inside: \In[Input.smoothManifold.Point] region x]:
+  \In[DiskGeometry.ambient.Point] DiskGeometry.points ((Ordinary.map raw).apply x) :=
+  Interval.ofBounds (scalar (x One.index)) (bounds (x One.index));
+\import tubular_neighborhoods.AmbientMaps[n := One.dimension,m := One.dimension].Between[
+  M := Input.smoothManifold,N := DiskGeometry.ambient,S := region,T := DiskGeometry.points].With[
+  sourceCover := cover,targetCover := DiskGeometry.cover Disk.regular].Of[f := Ordinary.map raw,into := stays] \as Smooth;
+\import boundary_manifolds.MapComposition[n := One.dimension,m := One.dimension,l := One.dimension].Between[
+  M := HeightTime.manifold,N := Source.manifold,P := Interval.manifold].Of[f := Axis.backwardMap,g := Smooth.map] \as Map;
+\definition axis: boundary_manifolds.SmoothMap[n := One.dimension,m := One.dimension].Between[M := HeightTime.manifold,N := Interval.manifold].Map := Map.map;
+\definition evaluates[h: HeightTime.Point]: axis.apply h One.index = scalar (HeightTime.value h) := \refl(scalar (HeightTime.value h));
+\definition start: R.Real := Cut.width;
+\definition startPositive: Reals.Lt R.zero start := Cut.widthPositive;
+\definition stop: R.Real := Cut.twoWidths;
+\definition insideProduct: Reals.Lt stop Cutoff.start := Cut.outerWithin;
+\definition insideExterior: Reals.Lt stop Cutoff.stop :=
+  Reals.ltLeTrans stop Cutoff.start Cutoff.stop insideProduct
+    (Reals.leReplaceLeft (R.add Cutoff.start R.zero) Cutoff.start Cutoff.stop (Laws.addZeroRight Cutoff.start)
+      (Laws.addMonotoneLeft R.zero Cutoff.start Cutoff.start (Order.leOfLt _ _ Cutoff.startPositive)));
+\definition inner[h: HeightTime.Point][small: Reals.Le (HeightTime.value h) start]: axis.apply h = Interval.left :=
+  Interval.equalCoordinate (axis.apply h) Interval.left
+    (trans!{{R.Real}} _ _ _ (evaluates h)
+      (trans!{{R.Real}} _ _ _ (congr!{{R.Real} {R.Real}} stamp _ _
+        (Step.zeroOn (Cut.threshold (HeightTime.value h))
+          (Reals.leReplaceRight _ _ R.zero (Laws.addNegLeft R.one)
+            (Laws.addMonotoneLeft _ _ (R.neg R.one) (Cut.smallTime (HeightTime.value h) small))))) zero));
+\definition outer[h: HeightTime.Point][large: Reals.Le stop (HeightTime.value h)]: axis.apply h = Interval.right :=
+  Interval.equalCoordinate (axis.apply h) Interval.right
+    (trans!{{R.Real}} _ _ _ (evaluates h)
+      (trans!{{R.Real}} _ _ _ (congr!{{R.Real} {R.Real}} stamp _ _
+        (Step.oneOn (Cut.threshold (HeightTime.value h)) (Cut.largeTime (HeightTime.value h) large))) one));

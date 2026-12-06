@@ -1,0 +1,134 @@
+\module PullThrough(d, m, k: N.Nat^,
+    S: calculus.Real[].Multivariable[n := d].Open[].OpenSet,
+    U: calculus.Real[].Multivariable[n := m].Open[].OpenSet,
+    f: calculus.Maps[n := d, m := m].Map S U,
+    g: calculus.Maps[n := m, m := dimension].Map U V) {
+  \import euclidean_forms.Euclidean[n := d].On[U := S] \as Source;
+  \import euclidean_forms.Euclidean[n := m].On[U := U] \as Middle;
+  \import euclidean_forms.Euclidean[n := d].Pullback[m := m, U := S, V := U, f := f] \as First;
+  \import euclidean_forms.Euclidean[n := m].Pullback[m := dimension, U := U, V := V, f := g] \as Second;
+  \import First.After[l := dimension, W := V, g := g] \as Composition;
+  \import calculus.Maps[n := d, m := m].Composition[U := S, V := U, f := f]
+    .After[l := dimension, W := V, g := g] \as Composite;
+  \import euclidean_forms.Euclidean[n := d].Pullback[m := dimension, U := S, V := V, f := Composite.compose] \as Pull;
+  \definition map: calculus.Maps[n := d, m := dimension].Map S V := Composite.compose;
+  \definition vanishes[above: Naturals.Lt m k][omega: ChartForms.Form k]:
+      Pull.apply k omega = Source.At[k := k].zero :=
+    eq_reason_in!{{Source.Form k} _
+      "=" {First.apply k (Second.apply k omega)} "by" { Composition.law k omega }
+      "=" {First.apply k Middle.At[k := k].zero} "by" {
+        congr!{{Middle.Form k} {Source.Form k}} (First.apply k) _ _
+          (Middle.Above[k := k].zero above (Second.apply k omega)) }
+      "=" _ "by" { (First.At[k := k].map).preservesZero }
+    };
+}
+\import \parent.\parent.\parent.\parent.Regional[d := two, K := Square.points, compact := SquareCylinder.compactDomain] \as Bulk;
+\import Forms.At[k := two] \as PlaneTwo;
+\definition zeroBulk: bulkIntegral PlaneTwo.zero = R.zero :=
+  Bulk.zero (SquareOpen.function (Top.coefficient PlaneTwo.zero)) (\fun (z: SquareRegion.Carrier) => \refl(R.zero));
+\module Square(U: calculus.Real[].Multivariable[n := one].Open[].OpenSet,
+    f: calculus.Maps[n := two, m := one].Map Plane.whole U, g: calculus.Maps[n := one, m := dimension].Map U V) {
+  \import \parent.PullThrough[d := two, m := one, k := two, S := Plane.whole, U := U, f := f, g := g] \as Factor;
+  \definition plot: SquarePlot := Factor.map;
+  \definition law[omega: ChartForms.Form two]: onSquare omega plot = R.zero :=
+    trans!{R.Real} _ _ _
+      (congr!{{Forms.Form two} R.Real} bulkIntegral _ _ (Factor.vanishes (\refl(Bool.Bool^::true)) omega)) zeroBulk;
+}
+\import calculus.Maps[n := two, m := one] \as Projections;
+\import Plane.Examples[] \as Smooth;
+\definition coordinate[j: Index][z: Plane.Carrier Plane.whole]: Line.Carrier Line.whole :=
+  Faces.linePoint (z j);
+\definition projection[j: Index]: Projections.Map Plane.whole Line.whole :=
+  \into[Projections.Data[Plane.whole, Line.whole]](Projections.Data[Plane.whole, Line.whole]::# (coordinate j),
+    Projections.Map Plane.whole Line.whole) \by {
+    Projections.Laws[Plane.whole, Line.whole, Projections.Data[Plane.whole, Line.whole]::# (coordinate j)] {
+      smooth := \fun (a: Axis.Index) => Smooth.projectionSmooth Plane.whole j,
+    }
+  };
+\import \parent.\parent.\parent.\parent.Regional[d := one, K := AxisBox.points, compact := AxisBox.compact] \as EdgeIntegral;
+\import LineForms.At[k := one] \as LineOne;
+\import Interval.Scalar[f := LineTop.coefficient LineOne.zero] \as ZeroScalar;
+\import AxisBox.Of[f := ZeroScalar.continuous] \as ZeroBox;
+\definition zeroEdge: Interval.integral LineOne.zero = R.zero :=
+  trans!{R.Real} _ _ _ (sym!{R.Real} _ _ ZeroBox.integral)
+    (EdgeIntegral.zero ZeroBox.coefficient
+      (\fun (a: AxisBox.carrier) => ZeroScalar.agrees (AxisBox.parameter a)));
+\import calculus.Maps[n := one, m := zero] \as Collapse;
+\definition pointData: Collapse.Data[Line.whole, PointDomain.whole] :=
+  Collapse.Data[Line.whole, PointDomain.whole]::# (\fun (t: Line.Carrier Line.whole) => point);
+\definition toPoint: Collapse.Map Line.whole PointDomain.whole :=
+  \into[Collapse.Data[Line.whole, PointDomain.whole]](pointData, Collapse.Map Line.whole PointDomain.whole) \by {
+    Collapse.Laws[Line.whole, PointDomain.whole, pointData] {
+      smooth := \fun (j: Fin.Fin zero) => Logic.falseElim _ (Fin.zeroImpossible j (Fin.bound zero j)),
+    }
+  };
+\module Edge(v: Vertex) {
+  \import \parent.PullThrough[d := one, m := zero, k := one, S := Line.whole, U := PointDomain.whole, f := toPoint, g := pointPlot v] \as Factor;
+  \definition plot: EdgePlot := Factor.map;
+  \definition law[eta: ChartForms.Form one]: onEdge eta plot = R.zero :=
+    trans!{R.Real} _ _ _
+      (congr!{{LineForms.Form one} R.Real} Interval.integral _ _ (Factor.vanishes (\refl(Bool.Bool^::true)) eta)) zeroEdge;
+}
+\definition constantEdge[e: EdgePlot][v: Vertex][same: \forall (t: Line.Carrier Line.whole) -> e.apply t = v]
+    [eta: ChartForms.Form one]: onEdge eta e = R.zero :=
+  trans!{R.Real} _ _ _
+    (congr!{EdgePlot R.Real} (onEdge eta) _ _
+      (EdgeMaps.ext Line.whole V e Edge[v := v].plot (\axiom:funext(e.apply, Edge[v := v].plot.apply, same))))
+    (Edge[v := v].law eta);
+\module Constant(v: Vertex) {
+  \import \parent.Edge[v := v] \as ConstEdge;
+  \import \parent.Square[U := Line.whole, f := projection first, g := ConstEdge.plot] \as ConstSquare;
+  \definition law[s: SquarePlot][same: \forall (z: Plane.Carrier Plane.whole) -> s.apply z = v][omega: ChartForms.Form two]:
+      onSquare omega s = R.zero :=
+    trans!{R.Real} _ _ _
+      (congr!{SquarePlot R.Real} (onSquare omega) _ _
+        (CoordinateMaps.ext Plane.whole V s ConstSquare.plot (\axiom:funext(s.apply, ConstSquare.plot.apply, same))))
+      (ConstSquare.law omega);
+}
+\import std.Data[].Pair[] \as Pair;
+\definition SquareIndex: \Set := Pair.Times^[Index, EdgePlot];
+\definition squareCellFrom[a: SquareIndex]: Cell two :=
+  squareCell Square[U := Line.whole, f := projection (Pair.first Index EdgePlot a), g := Pair.second Index EdgePlot a].plot;
+\definition edgeCellFrom[v: Vertex]: Cell one := edgeCell Edge[v := v].plot;
+\import Modules.Free[Generators := SquareIndex] \as SquareChains;
+\import Modules.Free[Generators := Vertex] \as EdgeChains;
+\import SquareChains.Reindex[TargetGenerators := Cell two] \as SquareGenerators;
+\import EdgeChains.Reindex[TargetGenerators := Cell one] \as EdgeGenerators;
+\definition squares: _ := SquareGenerators.push squareCellFrom;
+\definition edges: _ := EdgeGenerators.push edgeCellFrom;
+\module SquareLinear(omega: ChartForms.Form two) {
+  \import \parent.\parent.Cochain[k := two] \as Cochain;
+  \import SquareChains.To[W := R.Real, target := values] \as Free;
+  \import Modules.Hom[V := SquareChains.Carrier, W := R.Real, source := SquareChains.space, target := values] \as Hom;
+  \import Modules.Hom[V := Carrier two, W := R.Real, source := space two, target := values]
+    .Composition[U := SquareChains.Carrier, domain := SquareChains.space] \as Compose;
+  \definition onGenerator[a: SquareIndex]: (atSquare omega).apply (squares.apply (SquareChains.generator a)) = R.zero :=
+    eq_reason_in!{R.Real _
+      "=" {(atSquare omega).apply (generator two (squareCellFrom a))} "by" {
+        congr!{{Carrier two} R.Real} (atSquare omega).apply _ _ (SquareGenerators.onGenerator squareCellFrom a) }
+      "=" {cellSquare omega (squareCellFrom a)} "by" { Cochain.onCell (cellSquare omega) (squareCellFrom a) }
+      "=" _ "by" { \parent.Square[U := Line.whole, f := projection (Pair.first Index EdgePlot a), g := Pair.second Index EdgePlot a].law omega }
+    };
+  \definition law[c: SquareChains.Carrier]: (atSquare omega).apply (squares.apply c) = R.zero :=
+    congr!{Hom.Map R.Real} (\fun (h: Hom.Map) => h.apply c) _ _
+      (Free.ext (Compose.compose (atSquare omega) squares) Hom.zeroMap onGenerator);
+}
+\module EdgeLinear(eta: ChartForms.Form one) {
+  \import \parent.\parent.Cochain[k := one] \as Cochain;
+  \import EdgeChains.To[W := R.Real, target := values] \as Free;
+  \import Modules.Hom[V := EdgeChains.Carrier, W := R.Real, source := EdgeChains.space, target := values] \as Hom;
+  \import Modules.Hom[V := Carrier one, W := R.Real, source := space one, target := values]
+    .Composition[U := EdgeChains.Carrier, domain := EdgeChains.space] \as Compose;
+  \definition onGenerator[v: Vertex]: (atEdge eta).apply (edges.apply (EdgeChains.generator v)) = R.zero :=
+    eq_reason_in!{R.Real _
+      "=" {(atEdge eta).apply (generator one (edgeCellFrom v))} "by" {
+        congr!{{Carrier one} R.Real} (atEdge eta).apply _ _ (EdgeGenerators.onGenerator edgeCellFrom v) }
+      "=" {cellEdge eta (edgeCellFrom v)} "by" { Cochain.onCell (cellEdge eta) (edgeCellFrom v) }
+      "=" _ "by" { \parent.Edge[v := v].law eta }
+    };
+  \definition law[c: EdgeChains.Carrier]: (atEdge eta).apply (edges.apply c) = R.zero :=
+    congr!{Hom.Map R.Real} (\fun (h: Hom.Map) => h.apply c) _ _
+      (Free.ext (Compose.compose (atEdge eta) edges) Hom.zeroMap onGenerator);
+}
+\definition SquareDegenerateChains: \Set := SquareChains.Carrier;
+\definition EdgeDegenerateChains: \Set := EdgeChains.Carrier;

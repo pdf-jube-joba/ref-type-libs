@@ -1,0 +1,68 @@
+\import std.Logic[].Classical[] \as Classical;
+\import \parent.Coordinates[] \as Charts;
+\import \parent.Supported[] \as Cutoff;
+\import boundary_manifolds.Interval[] \as Interval;
+\definition dimension: Nat.Nat^ := Cutoff.dimension;
+\import boundary_manifolds.Product[n := One.dimension, m := Collared.dimension].Of[M := Interval.manifold, N := W] \as Joint;
+\import topology.Topology[Carrier := Joint.Point] \as JointSpace;
+\import manifold_gluing.ProductMaps[n := One.dimension, m := Collared.dimension].Of[M := Interval.manifold, N := W] \as Projections;
+\definition window: \Pow Joint.Point := { z: Joint.Point \where BulkTopology.Member low (Joint.second z) };
+\definition open: JointSpace.IsOpenIn Joint.topology window := Projections.Second[].map.continuous low lowOpen;
+\definition support: \Pow Joint.Point := { z: Joint.Point \where BulkTopology.Member (closedSublevel Cutoff.stop) (Joint.second z) };
+\definition closed: JointSpace.IsClosedIn Joint.topology support :=
+  JointSpace.Finite[].openComplementClosed Joint.topology ({ z: Joint.Point \where Reals.Lt Cutoff.stop (value (Joint.second z)) })
+    (Projections.Second[].map.continuous ({ x: W.Point \where Reals.Lt Cutoff.stop (value x) })
+      (continuous (RealLine.Rays[].Above Cutoff.stop) (RealLine.Rays[].aboveOpen Cutoff.stop)));
+\definition included: JointSpace.Subset support window := \fun (z: Joint.Point)(member: JointSpace.Member support z) =>
+  closedInside Cutoff.stop Cutoff.stopInside (Joint.second z) member;
+\import manifold_gluing.OpenManifold[n := dimension].On[M := Joint.manifold].Within[U := window, open := open] \as Source;
+\import boundary_manifolds.MapComposition[n := dimension, m := dimension, l := Collared.dimension].Between[
+  M := Source.manifold, N := Joint.manifold, P := W].Of[f := Source.Inclusion[].map, g := Projections.Second[].map] \as Base;
+\definition within[z: Source.Point]: BulkTopology.Member low (Base.map.apply z) := \bysub(Joint.Point, window, z);
+\import manifold_gluing.OpenCorestriction[n := dimension, m := Collared.dimension].Between[M := Source.manifold, N := W].Into[
+  U := low, open := lowOpen].Of[f := Base.map, inside := within] \as InLow;
+\import boundary_manifolds.MapComposition[n := dimension, m := Collared.dimension, l := Collared.dimension].Between[
+  M := Source.manifold, N := Charts.lowManifold, P := Charts.parameterManifold].Of[f := InLow.map, g := Charts.diffeomorphism.backward] \as LocalPoint;
+\import boundary_manifolds.MapComposition[n := dimension, m := dimension, l := One.dimension].Between[
+  M := Source.manifold, N := Joint.manifold, P := Interval.manifold].Of[f := Source.Inclusion[].map, g := Projections.First[].map] \as Parameter;
+\import manifold_gluing.PairDifferential[p := dimension, n := One.dimension, m := Collared.dimension].Between[
+  P := Source.manifold, M := Interval.manifold, N := Charts.parameterManifold].Of[f := Parameter.map, g := LocalPoint.map] \as LocalInput;
+\import boundary_manifolds.MapComposition[n := dimension, m := dimension, l := Half.dimension].Between[
+  M := Source.manifold, N := Cutoff.domain, P := Half.manifold].Of[f := LocalInput.map, g := Cutoff.map] \as Changed;
+\import boundary_manifolds.MapComposition[n := dimension, m := Collared.dimension, l := Half.dimension].Between[
+  M := Joint.manifold, N := W, P := Half.manifold].Of[f := Projections.Second[].map, g := embedding] \as Original;
+\module In(z: Source.Point);
+\definition beyond[z: Joint.Point][outside: Logic.Not (JointSpace.Member support z)]: Reals.Le Cutoff.stop (value (Joint.second z)) :=
+  Order.leOfLt _ _ (JointSpace.Finite[].doubleNegElim (Reals.Lt Cutoff.stop (value (Joint.second z))) outside);
+\definition agrees[z: Source.Point][outside: Logic.Not (JointSpace.Member support z)]: Changed.map.apply z = Original.map.apply z :=
+  In[z := z].unchanged (beyond z outside);
+\import manifold_gluing.OpenSmoothExtension[n := dimension, m := Half.dimension].Between[M := Joint.manifold, N := Half.manifold].Within[
+  U := window, K := support, open := open, closed := closed, included := included].Of[f := Changed.map, g := Original.map, agrees := agrees] \as Glue;
+\definition map: boundary_manifolds.SmoothMap[n := dimension, m := Half.dimension].Between[M := Joint.manifold, N := Half.manifold].Map := Glue.map;
+\import boundary_manifolds.Dimension[n := dimension] \as JointModels;
+\definition domain: JointModels.Manifold := Joint.manifold;
+\definition exterior[z: Joint.Point][outside: Logic.Not (JointSpace.Member support z)]: map.apply z = embedding.apply (Joint.second z) :=
+  Glue.unchanged z outside;
+\definition fixedBeyond[z: Joint.Point][large: Reals.Lt Cutoff.stop (value (Joint.second z))]: map.apply z = embedding.apply (Joint.second z) :=
+  exterior z (\fun (member: JointSpace.Member support z) => member large);
+\definition preservesHeight[z: Joint.Point]: Half.height (map.apply z) = value (Joint.second z) :=
+  Logic.orElim (JointSpace.Member window z) (Logic.Not (JointSpace.Member window z)) (Half.height (map.apply z) = value (Joint.second z))
+    (Classical.excludedMiddle (JointSpace.Member window z))
+    (\fun (inside: JointSpace.Member window z) =>
+      trans!{{R.Real}} _ _ _ (congr!{{Half.manifold.Point} {R.Real}} Half.height _ _ (Glue.inside (\into[Joint.Point](z, window) \by { inside })))
+        (Cutoff.preservesHeight (LocalInput.map.apply (\into[Joint.Point](z, window) \by { inside }))))
+    (\fun (outside: Logic.Not (JointSpace.Member window z)) => congr!{{Half.manifold.Point} {R.Real}} Half.height _ _ (Glue.outside z outside));
+\module Face(y: Half.manifold.Point);
+\definition boundaryZero[x: W.Point][member: Tangent.At[x := x].Cones[].Boundary]: value x = R.zero := \block {
+  \takefrom b: \Cast[Converted.manifold.Point] ({ b: Converted.manifold.Point \where collar.apply (center b) = x })
+    \by coversBoundary x member \then
+  \return eq_reason_in!{{R.Real} _
+    "=" _ "by" { congr!{{W.Point} {R.Real}} value _ _ (sym!{{W.Point}} _ _ (\bysub(Converted.manifold.Point, { b: Converted.manifold.Point \where collar.apply (center b) = x }, b))) }
+    "=" _ "by" { onCollar (center b) }
+    "=" R.zero "by" { zeroOfSection b }
+  }
+};
+
+\module Slice(parameter: Interval.manifold.Point);
+
+\module Normals;

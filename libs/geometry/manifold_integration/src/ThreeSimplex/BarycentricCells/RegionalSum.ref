@@ -1,0 +1,192 @@
+\import \root.Simplex[n := three].On[U := U, within := within] \as Parent;
+\import \root.Region[n := three].On[K := Tetrahedron.points, compact := Tetrahedron.compact] \as ParentRegion;
+\import ParentRegion.Of[f := Parent.coefficient omega] \as Standard;
+\import \parent.Partition[] \as Partition;
+\import \parent.Coincidences[] \as Coincidences;
+\import functional_analysis.Measure[A := E.Point] \as Measure;
+\import Measure.Integral[mu := Lebesgue.measure] \as Integral;
+\import Integral.Linear[] \as Add;
+\import Integral.Zero[] \as Zero;
+\import Integral.Null[] \as Null;
+\import Measure.AlmostEverywhere[mu := Lebesgue.measure] \as AE;
+\import std.Logic[].Classical[] \as Classical;
+\definition contains[x: E.Point][i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: \Prop :=
+  Sets.Member (Partition.Region i j k) x;
+\definition value[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: Real.Real :=
+  \parent.Piece[i := i, j := j, k := k].Regional[U := U, included := within, omega := omega].pullbackIntegral;
+\definition representative[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: Integral.Representatives :=
+  \parent.Piece[i := i, j := j, k := k].Regional[U := U, included := within, omega := omega].representative;
+\definition sum: \forall (n: N.Nat^) -> (Fin.Fin n -> Integral.Representatives) -> Integral.Representatives :=
+  \induction (n: N.Nat^) \return (Fin.Fin n -> Integral.Representatives) -> Integral.Representatives \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Integral.Representatives) => Zero.representative
+    | succ: \fun (n: N.Nat^)(tail: (Fin.Fin n -> Integral.Representatives) -> Integral.Representatives)
+        (f: Fin.Fin (N.Nat^::succ n) -> Integral.Representatives) =>
+      Add.addRepresentative (f (Fin.zero n)) (tail (\fun (i: Fin.Fin n) => f (Fin.succ n i)))
+  };
+\definition evaluation: \forall (n: N.Nat^)(f: Fin.Fin n -> Integral.Representatives)(x: E.Point) ->
+    sum n f x = Sums.sum n (\fun (i: Fin.Fin n) => f i x) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Integral.Representatives)(x: E.Point) ->
+    sum n f x = Sums.sum n (\fun (i: Fin.Fin n) => f i x) \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Integral.Representatives)(_: E.Point) => \refl(Real.zero)
+    | succ: \fun (n: N.Nat^)(tail: _)(f: Fin.Fin (N.Nat^::succ n) -> Integral.Representatives)(x: E.Point) =>
+      congr!{Real.Real Real.Real} (Real.add (f (Fin.zero n) x)) _ _ (tail (\fun (i: Fin.Fin n) => f (Fin.succ n i)) x)
+  };
+\definition integration: \forall (n: N.Nat^)(f: Fin.Fin n -> Integral.Representatives) ->
+    Integral.integral (sum n f) = Sums.sum n (\fun (i: Fin.Fin n) => Integral.integral (f i)) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Integral.Representatives) ->
+    Integral.integral (sum n f) = Sums.sum n (\fun (i: Fin.Fin n) => Integral.integral (f i)) \with {
+    | zero: \fun (_: Fin.Fin N.Nat^::zero -> Integral.Representatives) => Zero.integralZero
+    | succ: \fun (n: N.Nat^)(tail: _)(f: Fin.Fin (N.Nat^::succ n) -> Integral.Representatives) =>
+      trans!{Real.Real} _ _ _ (Add.integralAdd (f (Fin.zero n)) (sum n (\fun (i: Fin.Fin n) => f (Fin.succ n i))))
+        (congr!{Real.Real Real.Real} (Real.add (Integral.integral (f (Fin.zero n)))) _ _ (tail (\fun (i: Fin.Fin n) => f (Fin.succ n i))))
+  };
+\definition identicallyZero[n: N.Nat^][f: Fin.Fin n -> Real.Real][zeroes: \forall (i: Fin.Fin n) -> f i = Real.zero]:
+    Sums.sum n f = Real.zero :=
+  trans!{Real.Real} _ _ _ (Sums.congruent n f (\fun (_: Fin.Fin n) => Real.zero) zeroes) (Sums.zeroSum n);
+\definition oneTerm: \forall (n: N.Nat^)(f: Fin.Fin n -> Real.Real)(i: Fin.Fin n) ->
+    (\forall (j: Fin.Fin n) -> Logic.Not (i = j) -> f j = Real.zero) -> Sums.sum n f = f i :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin n -> Real.Real)(i: Fin.Fin n) ->
+    (\forall (j: Fin.Fin n) -> Logic.Not (i = j) -> f j = Real.zero) -> Sums.sum n f = f i \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Real.Real)(i: Fin.Fin N.Nat^::zero)(_: _) =>
+      Logic.falseElim _ (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))
+    | succ: \fun (n: N.Nat^)(tail: _)(f: Fin.Fin (N.Nat^::succ n) -> Real.Real) =>
+      Fin.cases n (\fun (i: Fin.Fin (N.Nat^::succ n)) =>
+        (\forall (j: Fin.Fin (N.Nat^::succ n)) -> Logic.Not (i = j) -> f j = Real.zero) -> Sums.sum (N.Nat^::succ n) f = f i)
+        (\fun (other: _) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (Real.add (f (Fin.zero n))) _ _
+            (identicallyZero n (\fun (j: Fin.Fin n) => f (Fin.succ n j))
+              (\fun (j: Fin.Fin n) => other (Fin.succ n j) (Nat.zeroNeSucc j))))
+          (Laws.addZeroRight (f (Fin.zero n))))
+        (\fun (i: Fin.Fin n)(other: _) => trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+            (other (Fin.zero n) (\fun (same: Fin.succ n i = Fin.zero n) => Nat.zeroNeSucc i (sym!{{Fin.Fin (N.Nat^::succ n)}} _ _ same)))
+            (tail (\fun (j: Fin.Fin n) => f (Fin.succ n j)) i
+              (\fun (j: Fin.Fin n)(different: Logic.Not (i = j)) => other (Fin.succ n j)
+                (\fun (same: Fin.succ n i = Fin.succ n j) => different (Nat.succInjective i j same)))))
+          (Laws.addZeroLeft (f (Fin.succ n i))))
+  };
+\definition total: Integral.Representatives :=
+  sum four (\fun (i: Faces.Face) => sum three (\fun (j: Fin.Fin three) => sum two (representative i j)));
+\definition rawTotal[x: E.Point]: Real.Real :=
+  Sums.sum four (\fun (i: Faces.Face) => Sums.sum three (\fun (j: Fin.Fin three) =>
+    Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x)));
+\definition innerAt[x: E.Point][i: Faces.Face][j: Fin.Fin three]:
+    sum two (representative i j) x = Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x) :=
+  evaluation two (representative i j) x;
+\definition middleAt[x: E.Point][i: Faces.Face]:
+    sum three (\fun (j: Fin.Fin three) => sum two (representative i j)) x =
+      Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x)) :=
+  eq_reason_in!{Real.Real {sum three (\fun (j: Fin.Fin three) => sum two (representative i j)) x}
+    "=" {Sums.sum three (\fun (j: Fin.Fin three) => sum two (representative i j) x)} "by" {
+      evaluation three (\fun (j: Fin.Fin three) => sum two (representative i j)) x }
+    "=" _ "by" { Sums.congruent three
+      (\fun (j: Fin.Fin three) => sum two (representative i j) x)
+      (\fun (j: Fin.Fin three) => Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x))
+      (innerAt x i) }
+  };
+\definition totalAt[x: E.Point]: total x = rawTotal x :=
+  eq_reason_in!{Real.Real {total x}
+    "=" {Sums.sum four (\fun (i: Faces.Face) => sum three (\fun (j: Fin.Fin three) => sum two (representative i j)) x)} "by" {
+      evaluation four (\fun (i: Faces.Face) => sum three (\fun (j: Fin.Fin three) => sum two (representative i j))) x }
+    "=" {rawTotal x} "by" { Sums.congruent four
+      (\fun (i: Faces.Face) => sum three (\fun (j: Fin.Fin three) => sum two (representative i j)) x)
+      (\fun (i: Faces.Face) => Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x)))
+      (middleAt x) }
+  };
+\module At(x: E.Point, inside: Sets.Member Tetrahedron.points x, exceptional: Logic.Not (Sets.Member Coincidences.exceptional x)) {
+  \import Partition.At[x := x, inside := inside, outside := exceptional] \as PartitionAt;
+  \definition other[i,l: Faces.Face][j,m: Fin.Fin three][k,n: Fin.Fin two][here: contains x i j k]
+      [different: Logic.Not (Logic.And[i = l, Logic.And[j = m, k = n]])]: representative l m n x = Real.zero :=
+    \parent.\parent.Piece[i := l, j := m, k := n].Regional[U := U, included := within, omega := omega].outside x
+      (\fun (there: contains x l m n) => different (PartitionAt.unique i l j m k n here there));
+  \definition agreeAt[i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two][here: contains x i j k]:
+      rawTotal x = Standard.representative x :=
+    eq_reason_in!{Real.Real _
+      "=" {Sums.sum three (\fun (m: Fin.Fin three) => Sums.sum two (\fun (n: Fin.Fin two) => representative i m n x))} "by" {
+        oneTerm four (\fun (l: Faces.Face) => Sums.sum three (\fun (m: Fin.Fin three) => Sums.sum two (\fun (n: Fin.Fin two) => representative l m n x))) i
+          (\fun (l: Faces.Face)(different: Logic.Not (i = l)) =>
+            identicallyZero three (\fun (m: Fin.Fin three) => Sums.sum two (\fun (n: Fin.Fin two) => representative l m n x))
+              (\fun (m: Fin.Fin three) => identicallyZero two (\fun (n: Fin.Fin two) => representative l m n x) (\fun (n: Fin.Fin two) =>
+              other i l j m k n here (\fun (same: Logic.And[i = l, Logic.And[j = m, k = n]]) => different same.left)))) }
+      "=" {Sums.sum two (\fun (n: Fin.Fin two) => representative i j n x)} "by" {
+        oneTerm three (\fun (m: Fin.Fin three) => Sums.sum two (\fun (n: Fin.Fin two) => representative i m n x)) j
+          (\fun (m: Fin.Fin three)(different: Logic.Not (j = m)) =>
+            identicallyZero two (\fun (n: Fin.Fin two) => representative i m n x) (\fun (n: Fin.Fin two) =>
+              other i i j m k n here (\fun (same: Logic.And[i = i, Logic.And[j = m, k = n]]) => different same.right.left))) }
+      "=" {representative i j k x} "by" {
+        oneTerm two (\fun (n: Fin.Fin two) => representative i j n x) k
+          (\fun (n: Fin.Fin two)(different: Logic.Not (k = n)) =>
+            other i i j j k n here (\fun (same: Logic.And[i = i, Logic.And[j = j, k = n]]) => different same.right.right)) }
+      "=" _ "by" { \parent.\parent.Piece[i := i, j := j, k := k].Regional[U := U, included := within, omega := omega].onRegion x here }
+    };
+  \definition agrees: rawTotal x = Standard.representative x :=
+    \block {
+      \takefrom i: \Cast[Faces.Face] ({ i: Faces.Face \where \exists (j: Fin.Fin three \where \exists (k: Fin.Fin two \where contains x i j k)) }) \by PartitionAt.cover \then
+      \takefrom j: \Cast[Fin.Fin three] ({ j: Fin.Fin three \where \exists (k: Fin.Fin two \where contains x i j k) })
+        \by \bysub(Faces.Face, { i: Faces.Face \where \exists (j: Fin.Fin three \where \exists (k: Fin.Fin two \where contains x i j k)) }, i) \then
+      \takefrom k: \Cast[Fin.Fin two] ({ k: Fin.Fin two \where contains x i j k })
+        \by \bysub(Fin.Fin three, { j: Fin.Fin three \where \exists (k: Fin.Fin two \where contains x i j k) }, j) \then
+      \return agreeAt i j k (\bysub(Fin.Fin two, { k: Fin.Fin two \where contains x i j k }, k))
+    };
+}
+\definition outsideCell[x: E.Point][outside: Logic.Not (Sets.Member Tetrahedron.points x)]
+    [i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: representative i j k x = Real.zero :=
+  \parent.Piece[i := i, j := j, k := k].Regional[U := U, included := within, omega := omega].outside x
+    (\fun (here: contains x i j k) => outside (\parent.Piece[i := i, j := j, k := k].within x here));
+\definition outsideRow[x: E.Point][outside: Logic.Not (Sets.Member Tetrahedron.points x)][i: Faces.Face][j: Fin.Fin three]:
+    Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x) = Real.zero :=
+  identicallyZero two (\fun (k: Fin.Fin two) => representative i j k x) (outsideCell x outside i j);
+\definition outsideLayer[x: E.Point][outside: Logic.Not (Sets.Member Tetrahedron.points x)][i: Faces.Face]:
+    Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x)) = Real.zero :=
+  identicallyZero three (\fun (j: Fin.Fin three) => Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x))
+    (outsideRow x outside i);
+\definition agreesOutside[x: E.Point][outside: Logic.Not (Sets.Member Tetrahedron.points x)]: rawTotal x = Standard.representative x :=
+  eq_reason_in!{Real.Real {rawTotal x}
+    "=" {Real.zero} "by" {
+      identicallyZero four (\fun (i: Faces.Face) => Sums.sum three (\fun (j: Fin.Fin three) =>
+        Sums.sum two (\fun (k: Fin.Fin two) => representative i j k x))) (outsideLayer x outside) }
+    "=" _ "by" { sym!{Real.Real} _ _ (Standard.outside x outside) }
+  };
+\definition agrees[x: E.Point][outside: Logic.Not (Sets.Member Coincidences.exceptional x)]: total x = Standard.representative x :=
+  trans!{Real.Real} _ _ _ (totalAt x)
+    (Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member Tetrahedron.points x))
+      (\fun (inside: _) => At[x := x, inside := inside, exceptional := outside].agrees) (agreesOutside x));
+\definition almost: Measure.AlmostEqual Lebesgue.measure total Standard.representative :=
+  AE.nullSubset ({ x: E.Point \where Logic.Not (total x = Standard.representative x) }) Coincidences.exceptional
+    (\fun (x: E.Point)(different: Logic.Not (total x = Standard.representative x)) =>
+      Order.byContradiction (Sets.Member Coincidences.exceptional x) (\fun (outside: _) => different (agrees x outside)))
+    Coincidences.null;
+\definition measureOf: Faces.Face -> Fin.Fin three -> Fin.Fin two -> Real.Real :=
+  \fun (i: Faces.Face)(j: Fin.Fin three)(k: Fin.Fin two) =>
+  Integral.integral (representative i j k);
+\definition volumeValue: Faces.Face -> Fin.Fin three -> Fin.Fin two -> Real.Real :=
+  \fun (i: Faces.Face)(j: Fin.Fin three)(k: Fin.Fin two) => signed i j k (value i j k);
+\definition integrateLayer[i: Faces.Face]:
+    Integral.integral (sum three (\fun (j: Fin.Fin three) => sum two (representative i j))) =
+      Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (measureOf i j)) :=
+  eq_reason_in!{Real.Real _
+    "=" {Sums.sum three (\fun (j: Fin.Fin three) => Integral.integral (sum two (representative i j)))} "by" {
+      integration three (\fun (j: Fin.Fin three) => sum two (representative i j)) }
+    "=" _ "by" {
+      Sums.congruent three (\fun (j: Fin.Fin three) => Integral.integral (sum two (representative i j)))
+        (\fun (j: Fin.Fin three) => Sums.sum two (measureOf i j))
+        (\fun (j: Fin.Fin three) => integration two (representative i j)) }
+  };
+\definition integrateAll: Integral.integral total = sumCells measureOf :=
+  eq_reason_in!{Real.Real {Integral.integral total}
+    "=" {Sums.sum four (\fun (i: Faces.Face) => Integral.integral (sum three (\fun (j: Fin.Fin three) => sum two (representative i j))))} "by" {
+      integration four (\fun (i: Faces.Face) => sum three (\fun (j: Fin.Fin three) => sum two (representative i j))) }
+    "=" _ "by" { Sums.congruent four
+      (\fun (i: Faces.Face) => Integral.integral (sum three (\fun (j: Fin.Fin three) => sum two (representative i j))))
+      (\fun (i: Faces.Face) => Sums.sum three (\fun (j: Fin.Fin three) => Sums.sum two (measureOf i j)))
+      integrateLayer }
+  };
+\definition law: Parent.integral omega = sumCells volumeValue :=
+  eq_reason_in!{Real.Real _
+    "=" {Integral.integral total} "by" { sym!{Real.Real} _ _ (Null.integralAlmost total Standard.representative almost) }
+    "=" {sumCells measureOf} "by" { integrateAll }
+    "=" _ "by" { sumCellsCongruent measureOf volumeValue
+      (\fun (i: Faces.Face)(j: Fin.Fin three)(k: Fin.Fin two) => sym!{Real.Real} _ _
+        (\parent.Piece[i := i, j := j, k := k].Regional[U := U, included := within, omega := omega].signedIntegral)) }
+  };
+\module Native;

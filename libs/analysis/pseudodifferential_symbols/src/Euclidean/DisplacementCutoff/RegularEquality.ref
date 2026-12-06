@@ -1,0 +1,41 @@
+\import Tests.Regular[] \as Regular;
+\import WholeDomain.Smoothing[].KernelIntegral[] \as Integrals;
+\import functional_analysis.Measure[A := Point] \as Measure;
+\import Measure.AlmostEverywhere[mu := Lebesgue.measure] \as AE;
+\import Open.Smooth[] \as Smooth;
+\import Real.Distance[] \as Distance;
+\import Regular.Separation[left := Regular.fromIntegral (Integrals.input f), right := Regular.fromIntegral (Integrals.input g)] \as Separation;
+\definition distribution[u: Tests.Test]: Tests.Distribution := Regular.distribution (Regular.fromIntegral (Integrals.input u));
+\definition almost: distribution f = distribution g -> Measure.AlmostEqual Lebesgue.measure f g :=
+  \fun (same: _) => Separation.injective (\fun (test: Tests.Test) =>
+    congr!{Tests.Distribution Real.Real} (\fun (T: Tests.Distribution) => T.eval test) _ _ same);
+\definition difference: Smooth.Algebra[U := Open.whole].Function :=
+  \into[Open.ScalarFunction Open.whole]((\fun (x: Open.Carrier Open.whole) => Real.sub (f x) (g x)), Smooth.Algebra[U := Open.whole].Predicate) \by {
+    Smooth.Operations[].subSmooth Open.whole (Inputs.smoothTest f) (Inputs.smoothTest g)
+      (L.smoothCompactLaws f).smooth (L.smoothCompactLaws g).smooth
+  };
+\import Smooth.Nonvanishing[U := Open.whole, f := difference] \as Different;
+\definition subset: Sets.Subset Different.domain.points ({ x: Point \where Logic.Not (f x = g x) }) :=
+  \fun (x: Point)(inside: _) => \block {
+    \let y: Open.Carrier Different.domain := \into[Point](x, Different.domain.points) \by { inside } \then
+    \return \fun (equal: f x = g x) => Different.nonzero y
+      (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.sub (f x)) _ _ (sym!{Real.Real} _ _ equal)) (Laws.subSelf (f x)))
+  };
+\module SmallBox(x: Point, radius: Real.Real, positive: R.Lt Real.zero radius);
+\definition pointwise[x: Point]: distribution f = distribution g -> f x = g x :=
+  \fun (same: _) => Order.byContradiction (f x = g x) (\fun (neq: _) => \block {
+    \let nonzero: Logic.Not (Real.sub (f x) (g x) = Real.zero) :=
+      \fun (zero: _) => neq (Distance.subZeroEq (f x) (g x) zero) \then
+    \let inside: Sets.Member Different.domain.points x := Different.intro (Whole.point x) nonzero \then
+    \let outside: Measure.Null Lebesgue.measure Different.domain.points :=
+      AE.nullSubset Different.domain.points ({ y: Point \where Logic.Not (f y = g y) }) subset (almost same) \then
+    \takefrom radius: \Cast[Real.Real] ({ r: Real.Real \where Open.BallInside[Different.domain.points, x, r] })
+      \by Different.domain.open x inside \then
+    \let ball: Open.BallInside[Different.domain.points, x, radius] :=
+      \bysub(Real.Real, { r: Real.Real \where Open.BallInside[Different.domain.points, x, r] }, radius) \then
+    \return SmallBox[x := x, radius := radius, positive := ball.positive].nonnull
+      (AE.nullSubset SmallBox[x := x, radius := radius, positive := ball.positive].points Different.domain.points
+        (\fun (y: Point)(member: _) => ball.included y (SmallBox[x := x, radius := radius, positive := ball.positive].inside y member))
+        outside)
+  });

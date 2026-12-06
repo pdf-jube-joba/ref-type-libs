@@ -1,0 +1,82 @@
+\import \parent.\parent.Relation[S := strip, closed := stripClosed,
+  contained := \fun (p: JointPoint)(member: JointSets.Member strip p) => member] \as Strip;
+\inductive Expression: \Set :=
+  | term: WholeDomain.Symbol m -> Tests.Test -> Expression
+  | sum: Expression -> Expression -> Expression;
+\definition termValue[a: WholeDomain.Symbol m][f: Tests.Test][s: Stage][part: Spatial.Component][y: Open.Carrier Open.whole]: Real.Real :=
+  \parent.Leaf[a := a, f := f].scalar s part y;
+\definition evaluate[s: Stage][part: Spatial.Component]: Expression -> Open.ScalarFunction Open.whole :=
+  \induction (e: Expression) \return Open.ScalarFunction Open.whole \with {
+    | term: \fun (a: WholeDomain.Symbol m)(f: Tests.Test) => termValue a f s part
+    | sum: \fun (e: Expression)(u: Open.ScalarFunction Open.whole)(g: Expression)(v: Open.ScalarFunction Open.whole) =>
+      AnalysisOps.plus Open.whole u v
+  };
+\definition differentiate[i: Coordinate]: Expression -> Expression :=
+  \induction (e: Expression) \return Expression \with {
+    | term: \fun (a: WholeDomain.Symbol m)(f: Tests.Test) =>
+      Expression::sum (Expression::term (WholeDomain.partialX m a i) f) (Expression::term a (TestOps.partial f i))
+    | sum: \fun (e, u, g, v: Expression) => Expression::sum u v
+  };
+\definition termPartial[a: WholeDomain.Symbol m][f: Tests.Test][s: Stage][part: Spatial.Component][i: Coordinate]:
+  Analysis.HasPartialDerivative Open.whole (termValue a f s part) i
+    (AnalysisOps.plus Open.whole (termValue (WholeDomain.partialX m a i) f s part) (termValue a (TestOps.partial f i) s part)) :=
+  \parent.Leaf[a := a, f := f].Direction[i := i].partial s part;
+\definition termContinuous[a: WholeDomain.Symbol m][f: Tests.Test][s: Stage][part: Spatial.Component]:
+  Analysis.ContinuousOn Open.whole (termValue a f s part) :=
+  \parent.Leaf[a := a, f := f].continuous s part;
+\definition partial[s: Stage][part: Spatial.Component][i: Coordinate]: \forall (e: Expression) ->
+  Analysis.HasPartialDerivative Open.whole (evaluate s part e) i (evaluate s part (differentiate i e)) :=
+  \induction (e: Expression) \return Analysis.HasPartialDerivative Open.whole (evaluate s part e) i (evaluate s part (differentiate i e)) \with {
+    | term: \fun (a: WholeDomain.Symbol m)(f: Tests.Test) => termPartial a f s part i
+    | sum: \fun (e: Expression)(u: _)(g: Expression)(v: _) => AnalysisOps.addPartial Open.whole
+      (evaluate s part e) (evaluate s part g) (evaluate s part (differentiate i e)) (evaluate s part (differentiate i g)) i u v
+  };
+\definition continuous[s: Stage][part: Spatial.Component]: \forall (e: Expression) ->
+  Analysis.ContinuousOn Open.whole (evaluate s part e) :=
+  \induction (e: Expression) \return Analysis.ContinuousOn Open.whole (evaluate s part e) \with {
+    | term: \fun (a: WholeDomain.Symbol m)(f: Tests.Test) => termContinuous a f s part
+    | sum: \fun (e: Expression)(u: _)(g: Expression)(v: _) => AnalysisOps.addContinuous Open.whole (evaluate s part e) (evaluate s part g) u v
+  };
+\definition jet[e: Expression]: Smooth.Directions -> Expression :=
+  \induction (d: Smooth.Directions) \return Expression \with {
+    | nil: e
+    | cons: \fun (i: Coordinate)(tail: Smooth.Directions)(prior: Expression) => differentiate i prior
+  };
+\definition family[e: Expression][s: Stage][part: Spatial.Component][d: Smooth.Directions]: Open.ScalarFunction Open.whole :=
+  evaluate s part (jet e d);
+\definition familyLaws[e: Expression][s: Stage][part: Spatial.Component][q: N.Nat^]:
+  Smooth.PartialFamilyLaws[Open.whole, evaluate s part e, q, family e s part] :=
+  Smooth.PartialFamilyLaws[Open.whole, evaluate s part e, q, family e s part] {
+    function := \refl(evaluate s part e),
+    derivative := \fun (d: Smooth.Directions)(within: _)(i: Coordinate) => partial s part i (jet e d),
+  };
+\definition smooth[e: Expression][s: Stage][part: Spatial.Component]: Smooth.SmoothOn Open.whole (evaluate s part e) :=
+  \fun (q: N.Nat^) =>
+    Logic.existsIntro[Smooth.PartialFamily Open.whole, { h: Smooth.PartialFamily Open.whole \where
+      Smooth.ContDiffLaws[Open.whole, evaluate s part e, q, h] }] (family e s part)
+      (Smooth.ContDiffLaws[Open.whole, evaluate s part e, q, family e s part] {
+        partials := familyLaws e s part q,
+        continuous := \fun (d: Smooth.Directions)(within: _) => continuous s part (jet e d),
+      });
+\structure UniformRate[e: Expression, rho: N.Nat^ -> Real.Real]: \Prop := {
+  error: \forall (k: N.Nat^)(part: Spatial.Component)(y: Open.Carrier Open.whole) ->
+    R.Le (Real.distance (evaluate (Stage::cutoff k) part e y) (evaluate Stage::limit part e y)) (rho k),
+  converges: CutoffSequence.Converges rho Real.zero,
+};
+\module Term(a: WholeDomain.Symbol m, f: Tests.Test);
+\module Sum(e, g: Expression, u, v: N.Nat^ -> Real.Real, left: UniformRate[e, u], right: UniformRate[g, v]);
+\definition termRate[a: WholeDomain.Symbol m][f: Tests.Test]:
+  \exists (rho: N.Nat^ -> Real.Real \where UniformRate[Expression::term a f, rho]) :=
+  Term[a := a, f := f].rate;
+\definition rate: \forall (e: Expression) -> \exists (rho: N.Nat^ -> Real.Real \where UniformRate[e, rho]) :=
+  \induction (e: Expression) \return \exists (rho: N.Nat^ -> Real.Real \where UniformRate[e, rho]) \with {
+    | term: \fun (a: WholeDomain.Symbol m)(f: Tests.Test) => termRate a f
+    | sum: \fun (e: Expression)(left: _)(g: Expression)(right: _) => \block {
+      \takefrom u: \Cast[(N.Nat^ -> Real.Real)] ({ h: N.Nat^ -> Real.Real \where UniformRate[e, h] }) \by left \then
+      \takefrom v: \Cast[(N.Nat^ -> Real.Real)] ({ h: N.Nat^ -> Real.Real \where UniformRate[g, h] }) \by right \then
+      \return Sum[e := e, g := g, u := u, v := v,
+        left := \bysub((N.Nat^ -> Real.Real), { h: N.Nat^ -> Real.Real \where UniformRate[e, h] }, u),
+        right := \bysub((N.Nat^ -> Real.Real), { h: N.Nat^ -> Real.Real \where UniformRate[g, h] }, v)].rate
+    }
+  };
+\module OnWindow(K: \Pow Point, compact: Sets.IsCompactIn Ambient.topology K);

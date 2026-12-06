@@ -1,0 +1,89 @@
+\import algebraic_topology.CylinderAffine[m := three, n := two] \as GeometryMap;
+\import Barycentric.Affine[m := three, n := two] \as AffineGeometry;
+\import Real.FiniteSums[] \as Sums;
+\import calculus.Maps[n := three, m := two].Preimage[U := Open.whole, W := Plane.whole, V := Presented.domain,
+  f := TriangleParameters.Affine[k := three, vertices := GeometryMap.pointVertices v].coordinateMap] \as AmbientBase;
+\import algebraic_topology.Cylinder[A := Barycentric.Carrier two] \as Cylinder;
+\import TriangleParameters.Affine[k := three, vertices := GeometryMap.pointVertices v]
+  .Into[U := Presented.domain, within := Presented.within] \as Base;
+\import calculus.Maps[n := three, m := two].Composition[U := Base.domain, V := Presented.domain, f := Base.map]
+  .After[l := m, W := p.chart.image, g := Presented.map] \as Coordinates;
+\import Tetrahedron.WeightedCoordinates[m := One.dimension,
+  vertices := \fun (i: Fin.Fin four)(_: Fin.Fin One.dimension) => Cylinder.time (v i)] \as Time;
+\import Open.Restriction[] \as Restrict;
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as Operations;
+\import TargetOpen.Whole[] \as AllCoordinates;
+\definition time[x: Open.Carrier Base.domain]: Real.Real :=
+  Time.map.apply (AmbientBase.input x) One.index;
+\definition at[t: Barycentric.Carrier three]: Open.Carrier Base.domain :=
+  SmoothParameters.parameter Base.domain Base.contains t;
+\definition timeAt[t: Barycentric.Carrier three]: time (at t) = GeometryMap.timeCoordinate v t :=
+  Time.law t One.index;
+\definition baseAt[t: Barycentric.Carrier three]:
+    (Coordinates.compose.apply (at t) \of PatchCoordinates.Point) =
+    (localTriangle (AffineGeometry.apply (GeometryMap.pointVertices v) t) \of PatchCoordinates.Point) :=
+  trans!{PatchCoordinates.Point} _ _ _
+    (congr!{{Plane.Carrier Presented.domain} PatchCoordinates.Point} Presented.map.apply _ _
+      (TriangleRefine.equality Presented.domain.points (Base.map.apply (at t))
+        (TriangleParameters.parameter Presented.domain Presented.within
+          (AffineGeometry.apply (GeometryMap.pointVertices v) t)) (Base.onSimplex t)))
+    (chartAt (AffineGeometry.apply (GeometryMap.pointVertices v) t));
+\definition ambient[x: Open.Carrier Base.domain]: TargetOpen.Carrier TargetOpen.whole :=
+  AllCoordinates.point (ConvexPatches.blend (Coordinates.compose.apply x) p.base (time x));
+\definition coord[i: Fin.Fin m][x: Open.Carrier Base.domain]: Real.Real :=
+  Coordinates.compose.apply x i;
+\definition diff[i: Fin.Fin m][x: Open.Carrier Base.domain]: Real.Real :=
+  Real.sub (p.base i) (coord i x);
+\definition product[i: Fin.Fin m][x: Open.Carrier Base.domain]: Real.Real :=
+  Real.mul (time x) (diff i x);
+\definition regular[i: Fin.Fin m]: Smooth.SmoothOn Base.domain (\fun (x: Open.Carrier Base.domain) => ambient x i) :=
+  Operations.addSmooth Base.domain (coord i) (product i) (Coordinates.compose.smooth i)
+    (Operations.mulSmooth Base.domain time (diff i)
+      (Restrict.localSmooth Base.domain Open.whole AmbientBase.included
+        (\fun (x: Open.Carrier Open.whole) => Time.map.apply x One.index) (Time.map.smooth One.index))
+      (Operations.subSmooth Base.domain (\fun (_: Open.Carrier Base.domain) => p.base i) (coord i)
+        (Operations.constantSmooth Base.domain (p.base i)) (Coordinates.compose.smooth i)));
+\definition data: ParameterMaps.Data[Base.domain, TargetOpen.whole] :=
+  ParameterMaps.Data[Base.domain, TargetOpen.whole] { apply := ambient };
+\definition map: ParameterMaps.Map Base.domain TargetOpen.whole :=
+  \into[ParameterMaps.Data[Base.domain, TargetOpen.whole]](data, ParameterMaps.Map Base.domain TargetOpen.whole) \by {
+    ParameterMaps.Laws[Base.domain, TargetOpen.whole, data] { smooth := regular }
+  };
+\import ParameterMaps.Preimage[U := Base.domain, W := TargetOpen.whole, V := p.chart.image, f := map] \as InChart;
+\definition point[t: Barycentric.Carrier three]: Patch.Coordinate := family (GeometryMap.apply v t);
+\definition pointLaw[t: Barycentric.Carrier three]:
+    (ambient (at t) \of PatchCoordinates.Point) = (point t \of PatchCoordinates.Point) :=
+  congr!{PatchCoordinates.Point Real.Real PatchCoordinates.Point}
+    (\fun (x: PatchCoordinates.Point)(r: Real.Real) => ConvexPatches.blend x p.base r)
+    _ _ _ _ (baseAt t) (timeAt t);
+\definition inChart[t: Barycentric.Carrier three]:
+    \In[PatchCoordinates.Point] p.chart.image.points (ambient (at t)) :=
+  \idelim (point t \of PatchCoordinates.Point) = (ambient (at t) \of PatchCoordinates.Point)
+    \with x: PatchCoordinates.Point => \In[PatchCoordinates.Point] p.chart.image.points x \by {
+      base: p.included (point t) (\bysub(PatchCoordinates.Point, p.domain.points, point t)),
+      equality: sym!{PatchCoordinates.Point} _ _ (pointLaw t)
+    };
+\definition within[x: E.Point][member: Sets.Member Tetrahedron.points x]: Sets.Member InChart.domain.points x :=
+  \block {
+    \let b: Logic.And[Tetrahedron.Nonnegative x, R.Le (Sums.sum three x) Real.one] := Tetrahedron.inequalities x member \then
+    \let t: Barycentric.Carrier three := Tetrahedron.lift x b.left b.right \then
+    \return \idelim Tetrahedron.project t = x \with y: E.Point => Sets.Member InChart.domain.points y \by {
+      base: InChart.intro (at t) (inChart t), equality: Tetrahedron.projectLift x b.left b.right
+    }
+  };
+\import \root.ThreeSimplex[].Manifold[m := m].On[M := M].Chart[chart := p.chart, U := InChart.domain,
+  within := within, sigma := InChart.map] \as Realized;
+\definition simplex: SmoothTetrahedron :=
+  \into[Simplices.Carrier three](Realized.simplex, SmoothParameters.Smooth) \by {
+    \exact(Realized.extension, SmoothParameters.Extension[Realized.simplex])
+  };
+\definition equalsPrism[t: Barycentric.Carrier three]: simplex t = Patch.point (point t) :=
+  congr!{{TargetOpen.Carrier p.chart.image} M.Point} (Charts.point p.chart) _ _
+    (Refine.equality p.chart.image.points
+      (InChart.map.apply (SmoothParameters.parameter InChart.domain within t))
+      (Patch.toChart (point t)) (pointLaw t));
+\definition law: (simplex \of Simplices.Carrier three) =
+    Push.postcompose three Patch.point Local.pointContinuous
+      (LocalPrism.postcompose three family continuous (Cell.onTuple v)) :=
+  Simplices.ext three _ _ equalsPrism;

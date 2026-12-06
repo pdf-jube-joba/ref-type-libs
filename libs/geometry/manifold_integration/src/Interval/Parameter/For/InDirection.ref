@@ -1,0 +1,79 @@
+\definition derivativeKernel: Kernels.SmoothCompact := Operations.partial f (Indices.left i);
+\import Lp.Differentiation[] \as Dominated;
+\import calculus.Real[].Derivative[].Def[] \as Derivative;
+\import fourier_schwartz.RealBounds[] \as RealBounds;
+\definition shift[s: Real.Real]: Base.Point := BaseCoordinates.replace a i s;
+\definition slice[s: Real.Real]: Integral.Representatives := \parent.At[x := shift s].representative;
+\definition derivativeSlice[s: Real.Real]: Integral.Representatives := \parent.\parent.For[f := derivativeKernel].At[x := shift s].representative;
+\definition DerivativeBound[c: Real.Real]: \Prop := \forall (q: Joint.Point) -> R.Le (Product.abs (derivativeKernel q)) c;
+\definition derivativeBound[c: Real.Real][bounded: DerivativeBound c][t,s: Real.Real]:
+    R.Le (Product.abs (derivativeSlice s t)) (Real.mul c (Mask.representative t)) :=
+  R.leReplaceLeft _ _ _
+    (congr!{Real.Real Real.Real} Product.abs _ _ (sym!{Real.Real} _ _
+      (\parent.\parent.For[f := derivativeKernel].evaluates (shift s) t)))
+    (maskBound t (derivativeKernel (joint (shift s) t)) c (bounded (joint (shift s) t)));
+\module AtTime(t: Real.Real) {
+  \import JointAnalysis.Section[U := JointOpen.whole, f := kernel f, a := JointWhole.point (joint a t), i := Indices.left i] \as Section;
+  \definition raw[s: Real.Real]: Real.Real := f (joint (shift s) t);
+  \definition rawDerivative[s: Real.Real]: Real.Real := derivativeKernel (joint (shift s) t);
+  \definition derivativeAt[s: Real.Real]: Derivative.HasDerivativeAt raw s (rawDerivative s) :=
+    DerivativeOperations.localDerivative Section.value raw s (rawDerivative s) Real.one Product.onePositive
+      (\fun (r: Real.Real)(_: R.Lt (Real.distance r s) Real.one) =>
+        Section.agreement r (JointWhole.point (joint (shift r) t)) (sym!{{Joint.Point}} _ _ (\parent.\parent.\parent.Replace[x := a, t := t, i := i, s := r].equal)))
+      (Section.derivativeAt s (JointWhole.point (joint (shift s) t)) (rawDerivative s)
+        (sym!{{Joint.Point}} _ _ (\parent.\parent.\parent.Replace[x := a, t := t, i := i, s := s].equal))
+        (JointD.partialLaw JointOpen.whole (kernel f) (Indices.left i) (JointWhole.point (joint (shift s) t))));
+  \definition curve[s: Real.Real]: Real.Real := slice s t;
+  \definition law[s: Real.Real]: Derivative.HasDerivativeAt curve s (derivativeSlice s t) :=
+    \idelim Real.mul (Mask.representative t) (rawDerivative s) = derivativeSlice s t
+    \with d: Real.Real => Derivative.HasDerivativeAt curve s d \by {
+      base: \idelim (\fun (r: Real.Real) => Real.mul (Mask.representative t) (raw r)) = curve
+        \with g: (Real.Real -> Real.Real) => Derivative.HasDerivativeAt g s (Real.mul (Mask.representative t) (rawDerivative s)) \by {
+          base: DerivativeOperations.scaleDerivative (Mask.representative t) raw s (rawDerivative s) (derivativeAt s),
+          equality: \axiom:funext((\fun (r: Real.Real) => Real.mul (Mask.representative t) (raw r)), curve,
+            \fun (r: Real.Real) => sym!{Real.Real} _ _ (evaluates (shift r) t))
+        },
+      equality: sym!{Real.Real} _ _ (\parent.\parent.\parent.For[f := derivativeKernel].evaluates (shift s) t)
+    };
+  \definition slopeBound[c: Real.Real][bounded: DerivativeBound c][s: Real.Real][different: Logic.Not (s = a i)]:
+      R.Le (Product.abs (Derivative.slope curve (a i) s)) (Real.mul c (Mask.representative t)) :=
+    \block {
+      \let deriv: Real.Real -> Real.Real := \fun (r: Real.Real) => derivativeSlice r t \then
+      \let regular: \forall (r: Real.Real) -> Derivative.HasDerivativeAt curve r (deriv r) := law \then
+      \let magnitude: Real.Real := Real.mul c (Mask.representative t) \then
+      \let estimate: \forall (r: Real.Real) -> R.Le (Product.abs (deriv r)) magnitude :=
+        \fun (r: Real.Real) => derivativeBound c bounded t r \then
+      \return RealBounds.slope curve deriv (a i) s magnitude regular estimate different
+    };
+}
+\definition target: Integral.Representatives := \parent.\parent.For[f := derivativeKernel].At[x := a].representative;
+\definition center: shift (a i) = a := BaseLaws.replaceOriginal a i;
+\definition derivativeAtCenter[t: Real.Real]: Derivative.HasDerivativeAt (\fun (s: Real.Real) => slice s t) (a i) (target t) :=
+  \idelim derivativeSlice (a i) t = target t
+    \with d: Real.Real => Derivative.HasDerivativeAt (\fun (s: Real.Real) => slice s t) (a i) d \by {
+      base: AtTime[t := t].law (a i),
+      equality: congr!{{Base.Point} Real.Real} (\fun (x: Base.Point) => \parent.\parent.For[f := derivativeKernel].At[x := x].representative t)
+        _ _ center
+    };
+\definition data[c: Real.Real][bounded: DerivativeBound c]: Dominated.Data :=
+  Dominated.Data {
+    function := slice, derivative := target, at := a i, radius := unitRadius,
+    bound := Scale.scalarRepresentative c Mask.representative,
+    dominated := \fun (s: Real.Real)(different: Logic.Not (s = a i))(_: R.Lt (Real.distance s (a i)) unitRadius)(t: Real.Real) =>
+      AtTime[t := t].slopeBound c bounded s different,
+    pointwise := derivativeAtCenter,
+  };
+\definition law: BaseAnalysis.HasPartialDerivativeAt BaseOpen.whole
+    (\fun (x: BaseOpen.Carrier BaseOpen.whole) => integral x) i (BaseWhole.point a) (Integral.integral target) :=
+  \block {
+    \takefrom b: \Cast[Real.Real] \parent.\parent.For[f := derivativeKernel].AbsoluteBound
+      \by \parent.\parent.For[f := derivativeKernel].existsBound \then
+    \let bound: Logic.And[R.Le Real.zero b, \forall (q: Joint.Point) -> R.Le (Product.abs (derivativeKernel q)) b] :=
+      \bysub(Real.Real, \parent.\parent.For[f := derivativeKernel].AbsoluteBound, b) \then
+    \return BaseAnalysis.Operations[].sectionPartial BaseOpen.whole (\fun (x: BaseOpen.Carrier BaseOpen.whole) => integral x)
+      (BaseWhole.point a) i (\fun (s: Real.Real) => Integral.integral (slice s)) (Integral.integral target)
+      (congr!{{Base.Point} Real.Real} integral _ _ center)
+      (\fun (s: Real.Real)(x: BaseOpen.Carrier BaseOpen.whole)(same: x = shift s) =>
+        congr!{{Base.Point} Real.Real} integral _ _ (sym!{{Base.Point}} _ _ same))
+      (Dominated.derivative (data b bound.right))
+  };

@@ -1,0 +1,104 @@
+\import \parent.DegreeZero[] \as Vertices;
+\import \parent.RealCochains[] \as RealCochains;
+\import \parent.IntegrationLinearity[] \as IntegrationLinearity;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import module_theory.Module[].Over[R := Real.Real, ring := Spaces.ring] \as RealModules;
+\import RealCochains.Dual[V := Vertices.C0, domain := Chains.space N.Nat^::zero] \as Zero;
+\import RealCochains.Dual[V := C1, domain := Edges.space] \as OneCochain;
+\import RealCochains.Dual[V := C2, domain := Triangles.space] \as TwoCochain;
+\import Zero.Precompose[W := C1, source := Edges.space] \as First;
+\import OneCochain.Precompose[W := C2, source := Triangles.space] \as Second;
+\import RealModules.Hom[V := Zero.Carrier, W := OneCochain.Carrier, source := Zero.space, target := OneCochain.space] \as Delta0;
+\import RealModules.Hom[V := OneCochain.Carrier, W := TwoCochain.Carrier, source := OneCochain.space, target := TwoCochain.space] \as Delta1;
+\definition delta0: Delta0.Map := First.map Vertices.boundary1;
+\definition delta1: Delta1.Map := Second.map boundary;
+\import Modules.Hom[V := Vertices.C0, W := Real.Real, source := Chains.space N.Nat^::zero, target := coefficients.space] \as VertexMaps;
+\definition squareZero[h: Zero.Carrier]: delta1.apply (delta0.apply h) = TwoCochain.space.zero :=
+  TwoCochain.ext _ _ (\fun (c: C2) =>
+    trans!{Real.Real} _ _ _ (congr!{Vertices.C0 Real.Real} h.apply _ _ (Vertices.boundarySquare c))
+      (VertexMaps.zeroPreserved h));
+\import RealModules.Of[V := OneCochain.Carrier, space := OneCochain.space].Submodule[] \as CochainSubmodules;
+\import CochainSubmodules.Kernel[W := TwoCochain.Carrier, target := TwoCochain.space] \as Kernel;
+\import CochainSubmodules.Image[U := Zero.Carrier, source := Zero.space] \as Image;
+\definition cycles: CochainSubmodules.Submodule := Kernel.kernel delta1;
+\definition boundaries: CochainSubmodules.Submodule := Image.image delta0;
+\import CochainSubmodules.Of[S := cycles] \as Cycles;
+\definition boundaryClosed[f: OneCochain.Carrier][member: CochainSubmodules.Member boundaries f]:
+    CochainSubmodules.Member cycles f :=
+  Image.eliminate delta0 f (CochainSubmodules.Member cycles f)
+    (\fun (h: Zero.Carrier)(same: delta0.apply h = f) =>
+      \idelim delta0.apply h = f \with g: OneCochain.Carrier => CochainSubmodules.Member cycles g \by {
+        base: squareZero h, equality: same
+      }) member;
+\import CochainSubmodules.Inside[Z := cycles] \as Inside;
+\import RealModules.Of[V := Cycles.Carrier, space := Cycles.moduleSpace].Submodule[] \as CycleSubmodules;
+\definition boundariesInside: CycleSubmodules.Submodule := Inside.inside boundaries boundaryClosed;
+\import CycleSubmodules.Quotient[S := boundariesInside] \as Classes;
+\definition H: \Set := Classes.Carrier;
+\definition space: RealModules.Space H := Classes.moduleSpace;
+\definition Cycle: \Set := Cycles.Carrier;
+\definition classOf[x: Cycle]: H := Classes.class x;
+
+\import TargetForms.DeRham[] \as DeRham;
+\import TargetForms.ExteriorDerivative[k := N.Nat^::zero] \as D0;
+\import TargetForms.At[k := One.dimension] \as OneForms;
+\import TargetForms.At[k := two] \as TwoForms;
+\import chain_complexes.Cochain[].Over[R := Real.Real, ring := Spaces.ring].At[C := DeRham.complex, k := One.dimension] \as Source;
+\import RealModules.Hom[V := TargetForms.Form One.dimension, W := OneCochain.Carrier, source := OneForms.space, target := OneCochain.space] \as Integral;
+\definition edgeMap: Integral.Map := Integral.Map {
+  apply := edgeCochain, addition := IntegrationLinearity.addition, scalar := IntegrationLinearity.scalar,
+};
+\import RealModules.Hom[V := TargetForms.Form One.dimension, W := TargetForms.Form two, source := OneForms.space, target := TwoForms.space] \as Exterior;
+\definition triangleZero: triangleCochain TwoForms.space.zero = TwoCochain.space.zero :=
+  eq_reason_in!{{TwoCochain.Carrier} _
+    "=" {triangleCochain (TargetD.apply OneForms.space.zero)} "by" {
+      congr!{{TargetForms.Form two} {TwoCochain.Carrier}} triangleCochain _ _
+        (sym!{{TargetForms.Form two}} _ _ (Exterior.zeroPreserved Source.differential)) }
+    "=" {delta1.apply (edgeCochain OneForms.space.zero)} "by" { stokes OneForms.space.zero }
+    "=" {delta1.apply OneCochain.space.zero} "by" {
+      congr!{{OneCochain.Carrier} {TwoCochain.Carrier}} delta1.apply _ _ (Integral.zeroPreserved edgeMap) }
+    "=" _ "by" { Delta1.zeroPreserved delta1 }
+  };
+\definition preservesClosed[omega: Source.CycleCarrier]: CochainSubmodules.Member cycles (edgeCochain omega) :=
+  trans!{{TwoCochain.Carrier}} _ _ _ (sym!{{TwoCochain.Carrier}} _ _ (stokes omega))
+    (trans!{{TwoCochain.Carrier}} _ _ _
+      (congr!{{TargetForms.Form two} {TwoCochain.Carrier}} triangleCochain _ _
+        (\bysub(TargetForms.Form One.dimension, Source.cycles.carrier, omega))) triangleZero);
+\definition integrated[omega: Source.CycleCarrier]: Cycle :=
+  \into[OneCochain.Carrier](edgeCochain omega, cycles.carrier) \by { preservesClosed omega };
+\import RealModules.Hom[V := Source.CycleCarrier, W := Cycle, source := Source.cycleSpace, target := Cycles.moduleSpace] \as CycleMaps;
+\definition cycleMap: CycleMaps.Map := CycleMaps.Map {
+  apply := integrated,
+  addition := \fun (x,y: Source.CycleCarrier) => IntegrationLinearity.addition x y,
+  scalar := \fun (a: Real.Real)(x: Source.CycleCarrier) => IntegrationLinearity.scalar a x,
+};
+\definition preservesExact[omega: Source.CycleCarrier]
+    [boundary: \In[TargetForms.Form One.dimension] (Source.Boundaries One.dimension) omega]:
+    CycleSubmodules.Member boundariesInside (integrated omega) :=
+  \block {
+    \takefrom eta: \Cast[TargetForms.Form N.Nat^::zero] ({ eta: TargetForms.Form N.Nat^::zero \where D0.apply eta = omega })
+      \by boundary \then
+    \let derivative: D0.apply eta = (omega \of TargetForms.Form One.dimension) :=
+      \bysub(TargetForms.Form N.Nat^::zero, { eta: TargetForms.Form N.Nat^::zero \where D0.apply eta = omega }, eta) \then
+    \return Image.introduce delta0 (edgeCochain omega) (Vertices.vertexCochain eta)
+      (trans!{{OneCochain.Carrier}} _ _ _ (sym!{{OneCochain.Carrier}} _ _ (Vertices.fundamental eta))
+        (congr!{{TargetForms.Form One.dimension} {OneCochain.Carrier}} edgeCochain _ _ derivative))
+  };
+\import RealModules.Of[V := Source.CycleCarrier, space := Source.cycleSpace].Submodule[] \as SourceSubmodules;
+\import SourceSubmodules.Quotient[S := Source.boundariesInside].To[W := H, target := space] \as Descend;
+\import RealModules.Hom[V := Cycle, W := H, source := Cycles.moduleSpace, target := space]
+  .Composition[U := Source.CycleCarrier, domain := Source.cycleSpace] \as ToClass;
+\import RealModules.Hom[V := Source.CycleCarrier, W := H, source := Source.cycleSpace, target := space] \as Raw;
+\definition raw: Raw.Map := ToClass.compose Classes.projection cycleMap;
+\definition vanishes: Descend.Vanishes raw :=
+  \fun (omega: Source.CycleCarrier)(member: \In[Source.CycleCarrier] Source.boundariesInside.carrier omega) =>
+    Classes.classZero (integrated omega) (preservesExact omega member);
+\import RealModules.Hom[V := DeRham.Cohomology One.dimension, W := H, source := Source.cohomologySpace, target := space] \as Integration;
+\definition map: Integration.Map := Descend.descend raw vanishes;
+\definition onClass[omega: Source.CycleCarrier]: map.apply (Source.classOf omega) = classOf (integrated omega) :=
+  Descend.onClass raw vanishes omega;
+
+\module Injectivity;
+\module CocyclePotentials;
+\module SmoothSubdivision;
+\module OrdinaryComparison;

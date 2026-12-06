@@ -1,0 +1,102 @@
+\definition weighted[q: JointOpen.Carrier W]: Real.Real := Real.mul (chi.value q) (f q);
+\import JointFunctions.ZeroExtension[U := W, f := weighted] \as Extend;
+\import JointOpen.Restriction[] \as JointRestriction;
+\import JointSmooth.Operations[] \as JointOps;
+\definition all[q: Joint.Point][_: JointSets.Member W.points q]: JointSets.Member JointOpen.whole.points q := \refl(q);
+\definition weightedSmooth: JointSmooth.SmoothOn W weighted :=
+  JointOps.mulSmooth W (\fun (q: JointOpen.Carrier W) => chi.value q) f
+    (JointRestriction.localSmooth W JointOpen.whole all (\fun (q: JointOpen.Carrier JointOpen.whole) => chi.value q)
+      (\bysub(Joint.Point -> Real.Real, { g: Joint.Point -> Real.Real \where JointFunctions.IsSmooth g }, chi.value)))
+    (\bysub(JointOpen.ScalarFunction W, JointSmooth.SmoothFunction W, f));
+\definition zeroOutside[q: Joint.Point][outside: Logic.Not (JointSets.Member (JointFunctions.support chi.value) q)]: Extend.value q = Real.zero :=
+  Logic.orElim (JointSets.Member W.points q) (Logic.Not (JointSets.Member W.points q)) (Extend.value q = Real.zero)
+    (Classical.excludedMiddle (JointSets.Member W.points q))
+    (\fun (inside: JointSets.Member W.points q) => \block {
+      \let a: JointOpen.Carrier W := \into[Joint.Point](q, W.points) \by { inside } \then
+      \return trans!{Real.Real} _ _ _ (Extend.inside a)
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (c: Real.Real) => Real.mul c (f a))
+            _ _ (Support.zeroOutsideSupport JointTopology.topology chi.value q outside))
+          (Laws.fieldMulZeroLeft (f a)))
+    })
+    (\fun (absent: Logic.Not (JointSets.Member W.points q)) => Extend.outside q absent);
+\definition support: JointSets.Subset (JointFunctions.support Extend.value) (JointFunctions.support chi.value) :=
+  Support.supportWithinClosed JointTopology.topology Extend.value (JointFunctions.support chi.value)
+    (Support.supportClosed JointTopology.topology chi.value) zeroOutside;
+\definition global: Kernels.SmoothCompact :=
+  \into[Joint.Point -> Real.Real](Extend.value, Kernels.SmoothCompact) \by {
+    Kernels.SmoothCompactLaws[Extend.value] {
+      smooth := Extend.smooth weightedSmooth (JointSets.subsetTrans _ _ _ support chi.supportWithin),
+      compact := Support.compactSupportWithin JointTopology.topology Extend.value (JointFunctions.support chi.value) chi.supportCompact support,
+    }
+  };
+\definition agrees[q: JointOpen.Carrier W][inPlateau: JointSets.Member chi.neighborhood q]: global q = f q :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Extend.inside q }
+    "=" {Real.mul Real.one (f q)} "by" {
+      congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (f q)) _ _ (chi.oneOnNeighborhood q inPlateau) }
+    "=" _ "by" { Laws.fieldMulOneLeft (f q) }
+  };
+\definition plateau: JointOpen.OpenSet := JointOpen.Topology[].ofOpen chi.neighborhood chi.neighborhoodOpen;
+\definition common: JointOpen.OpenSet := JointOpen.intersection W plateau;
+\definition inW: JointOpen.Included common W := JointOpen.intersectionLeft W plateau;
+\definition inAmbient[q: Joint.Point][_: JointSets.Member common.points q]: JointSets.Member JointOpen.whole.points q := \refl(q);
+\import JointAnalysis.Local[] \as JointLocal;
+\import JointAnalysis.Properties[] \as JointUniqueness;
+\definition partialAgrees[i: Fin.Fin n][q: JointOpen.Carrier W][inPlateau: JointSets.Member chi.neighborhood q]:
+    gradient global i q = partialKernel f i q :=
+  \block {
+    \let p: JointOpen.Carrier common := \into[Joint.Point](q, common.points) \by {
+      Logic.And[_, _]::# (\bysub(Joint.Point, W.points, q)) inPlateau
+    } \then
+    \let j: Fin.Fin dimension := Indices.left i \then
+    \let local: JointOpen.ScalarFunction common := JointOpen.restrict common W inW f \then
+    \let derivative: JointOpen.ScalarFunction common := JointOpen.restrict common W inW (partialKernel f i) \then
+    \let law: JointAnalysis.HasPartialDerivative common local j derivative :=
+      JointRestriction.localPartial common W inW f (partialKernel f i) j (JointD.partialLaw W f j) \then
+    \return JointUniqueness.partialUnique JointOpen.whole (kernel global) j (JointWhole.point q)
+      (gradient global i q) (partialKernel f i q) (JointD.partialLaw JointOpen.whole (kernel global) j (JointWhole.point q))
+      (JointLocal.partial JointOpen.whole common inAmbient (kernel global) local j p (partialKernel f i q)
+        (\fun (y: JointOpen.Carrier common) => agrees (JointOpen.inclusion common W inW y)
+          (JointOpen.intersectionRight W plateau y (\bysub(Joint.Point, common.points, y))))
+        (law p))
+  };
+\definition source[y: BaseOpen.Carrier neighborhood]: Coordinate := BaseOpen.inclusion neighborhood U included y;
+\definition inTube[y: BaseOpen.Carrier neighborhood][t: Continuous.Point]: JointSets.Member Tube.domain (joint y t) :=
+  Tube.contains (\into[Base.Point](y, K) \by { intoBox y (\bysub(Base.Point, neighborhood.points, y)) }) (TimeBox.coordinate t);
+\definition integralAgrees[y: BaseOpen.Carrier neighborhood]:
+    integrated global (BaseWhole.point y) = value f (source y) :=
+  compare global f (source y) (\fun (t: Continuous.Point) => agrees (sample (source y) t) (chi.contains (joint y t) (inTube y t)));
+\definition derivativeAgrees[i: Fin.Fin n][y: BaseOpen.Carrier neighborhood]:
+    integrated (gradient global i) (BaseWhole.point y) = value (partialKernel f i) (source y) :=
+  compare (gradient global i) (partialKernel f i) (source y)
+    (\fun (t: Continuous.Point) => partialAgrees i (sample (source y) t) (chi.contains (joint y t) (inTube y t)));
+\import BaseOpen.Restriction[] \as BaseRestriction;
+\import BaseAnalysis.Local[] \as LocalAnalysis;
+\import smooth_partitions.Euclidean[n := n] \as BaseFunctions;
+\definition local: \exists \Cast[LocallySmooth.Patch] (LocallySmooth.Patches x) :=
+  \block {
+    \let patch: LocallySmooth.Patch := LocallySmooth.Patch {
+      domain := neighborhood, included := included,
+      smooth := BaseFunctions.smoothCongruent neighborhood
+        (BaseOpen.restrict neighborhood BaseOpen.whole inWhole (integrated global))
+        (BaseOpen.restrict neighborhood U included (value f)) integralAgrees
+        (BaseRestriction.localSmooth neighborhood BaseOpen.whole inWhole (integrated global) (contDiffGlobal global)),
+    } \then
+    \return Logic.existsIntro[LocallySmooth.Patch, LocallySmooth.Patches x] patch
+      (\bysub(Base.Point, neighborhood.points, center))
+  };
+\definition partial[i: Fin.Fin n]: BaseAnalysis.HasPartialDerivativeAt U (value f) i x (value (partialKernel f i) x) :=
+  \block {
+    \let g: BaseOpen.ScalarFunction neighborhood := BaseOpen.restrict neighborhood BaseOpen.whole inWhole (integrated global) \then
+    \let d: BaseOpen.ScalarFunction neighborhood := BaseOpen.restrict neighborhood BaseOpen.whole inWhole (integrated (gradient global i)) \then
+    \let law: BaseAnalysis.HasPartialDerivative neighborhood g i d :=
+      BaseRestriction.localPartial neighborhood BaseOpen.whole inWhole (integrated global) (integrated (gradient global i)) i
+        (\parent.\parent.\parent.For[f := global].partial i) \then
+    \return LocalAnalysis.partial U neighborhood included (value f) g i center (value (partialKernel f i) x)
+      (\fun (y: BaseOpen.Carrier neighborhood) => sym!{Real.Real} _ _ (integralAgrees y))
+      (\idelim d center = value (partialKernel f i) x
+        \with t: Real.Real => BaseAnalysis.HasPartialDerivativeAt neighborhood g i center t \by {
+          base: law center, equality: derivativeAgrees i center
+        })
+  };

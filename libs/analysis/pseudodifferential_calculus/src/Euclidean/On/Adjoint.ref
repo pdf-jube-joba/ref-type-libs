@@ -1,0 +1,63 @@
+\import \parent.Hermitian[] \as Hermitian;
+\import Polynomial.Distributions[].ComplexAction[] \as Action;
+\import Action.Expressions[] \as Expressions;
+\import \parent.TestAction[] \as Test;
+\import \parent.Functions[] \as Smooth;
+\import \parent.NormalForm[] \as Normal;
+\module TestOperations;
+\import TestOperations[] \as TestLaws;
+\module ReversedPolynomial;
+\import ReversedPolynomial[] \as Reverse;
+\definition multiplication[a: Local.Function]: Expansion :=
+  Lists.List[Term]::cons (Term { coefficient := a, frequency := P.Expression::constant Real.one }) Lists.List[Term]::nil;
+\definition multiplicationAction[a: Local.Function][g: Inputs.ComplexTest]:
+  Test.apply g (multiplication a) = Action.testComplexMultiply a g :=
+  trans!{Inputs.ComplexTest} _ _ _
+    (TestLaws.addZeroRight (Action.testComplexMultiply a (Action.testScale Real.one g)))
+    (congr!{Inputs.ComplexTest Inputs.ComplexTest} (Action.testComplexMultiply a) _ _ (TestLaws.scaleOne g));
+\definition term[t: Term]: Expansion :=
+  Reverse.expand t.frequency (multiplication (Hermitian.conjugateCoefficient t.coefficient));
+\definition expansion: Expansion -> Expansion :=
+  \induction (a: Expansion) \return Expansion \with {
+    | nil: Lists.List[Term]::nil
+    | cons: \fun (t: Term)(tail: Expansion)(prior: Expansion) => Lists.append Term (term t) prior
+  };
+\definition termAction[t: Term][g: Inputs.ComplexTest]:
+  Test.apply g (term t) = Reverse.test t.frequency (Action.testComplexMultiply (Hermitian.conjugateCoefficient t.coefficient) g) :=
+  trans!{Inputs.ComplexTest} _ _ _
+    (Reverse.agreement g t.frequency (multiplication (Hermitian.conjugateCoefficient t.coefficient)))
+    (congr!{Inputs.ComplexTest Inputs.ComplexTest} (Reverse.test t.frequency) _ _
+      (multiplicationAction (Hermitian.conjugateCoefficient t.coefficient) g));
+\definition termPairing[t: Term][f,g: Inputs.ComplexTest]:
+  Hermitian.pairing (Test.term t f) g = Hermitian.pairing f (Test.apply g (term t)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Hermitian.multiplier t.coefficient (Expressions.testApply f t.frequency) g }
+    "=" _ "by" { Reverse.pairing t.frequency f (Action.testComplexMultiply (Hermitian.conjugateCoefficient t.coefficient) g) }
+    "=" _ "by" { congr!{Inputs.ComplexTest Complex.Complex} (Hermitian.pairing f) _ _ (sym!{Inputs.ComplexTest} _ _ (termAction t g)) }
+  };
+\definition pairing[f,g: Inputs.ComplexTest]: \forall (a: Expansion) ->
+  Hermitian.pairing (Test.apply f a) g = Hermitian.pairing f (Test.apply g (expansion a)) :=
+  \induction (a: Expansion) \return Hermitian.pairing (Test.apply f a) g = Hermitian.pairing f (Test.apply g (expansion a)) \with {
+    | nil: trans!{Complex.Complex} _ _ _ (Hermitian.zeroLeft g) (sym!{Complex.Complex} _ _ (Hermitian.zeroRight f))
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => eq_reason_in!{Complex.Complex _
+      "=" _ "by" { Hermitian.addLeft (Test.term t f) (Test.apply f tail) g }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (termPairing t f g) prior }
+      "=" _ "by" { sym!{Complex.Complex} _ _ (Hermitian.addRight f (Test.apply g (term t)) (Test.apply g (expansion tail))) }
+      "=" _ "by" { congr!{Inputs.ComplexTest Complex.Complex} (Hermitian.pairing f) _ _
+        (sym!{Inputs.ComplexTest} _ _ (TestLaws.append g (term t) (expansion tail))) }
+    }
+  };
+\module Bounds;
+\import Bounds[] \as BoundProof;
+\import \parent.Certified[] \as Certificate;
+\import Certificate.OrderCompatibility[] \as OrdersAgree;
+\import dedekind_reals.DedekindReal[] \as R;
+\definition orderBound[a: Expansion]: R.Le (Certificate.order (expansion a)) (Certificate.order a) :=
+  R.leReplace _ _ _ _ (sym!{Real.Real} _ _ (OrdersAgree.matches (expansion a))) (sym!{Real.Real} _ _ (OrdersAgree.matches a))
+    (BoundProof.adjoint a);
+\definition symbol[a: Expansion]: Symbols.Symbol (Certificate.order a) :=
+  Symbols.raiseOrder (Certificate.order (expansion a)) (Certificate.order a) (Certificate.symbol (expansion a)) (orderBound a);
+\definition quantization[a: Expansion][g: Inputs.ComplexTest][x: Position]:
+  Left.test (Certificate.order a) (symbol a) (\fun (c: A13.Column) => g) x Certificate.entry =
+  Action.testValue (Test.apply g (expansion a)) x :=
+  Certificate.agreement (expansion a) g x;

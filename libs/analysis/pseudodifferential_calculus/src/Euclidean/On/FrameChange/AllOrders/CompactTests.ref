@@ -1,0 +1,60 @@
+\import \parent.\parent.FirstOrder[].CompactTests[] \as Tests;
+\import \parent.\parent.\parent.TestAction[] \as Scalar;
+\import Polynomial.Distributions[].ComplexAction[] \as ComplexTests;
+\import \parent.Leibniz[] \as Law;
+\import \parent.Bounds[] \as Orders;
+\definition TestVector: \Set := Tests.TestVector;
+\definition differentiateTest: Word -> TestVector -> TestVector :=
+  \induction (w: Word) \return TestVector -> TestVector \with {
+    | nil: \fun (u: TestVector) => u
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: TestVector -> TestVector)(u: TestVector) =>
+      Tests.testDifferential i (prior u)
+  };
+\definition term[t: Term][u: TestVector][a: Index]: Inputs.ComplexTest :=
+  Tests.matrix t.matrix (differentiateTest t.word u) a;
+\definition operator[u: TestVector]: Expansion -> TestVector :=
+  \induction (p: Expansion) \return TestVector \with {
+    | nil: \fun (a: Index) => ComplexTests.testZero
+    | cons: \fun (t: Term)(tail: Expansion)(prior: TestVector)(a: Index) => ComplexTests.testAdd (term t u a) (prior a)
+  };
+\definition wordAgreement[u: TestVector][v: Vector][same: \forall (a: Index) -> Tests.embed u a = v a]:
+  \forall (w: Word)(a: Index) -> Tests.embed (differentiateTest w u) a = differentiateWord w v a :=
+  \induction (w: Word) \return \forall (a: Index) -> Tests.embed (differentiateTest w u) a = differentiateWord w v a \with {
+    | nil: same
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _)(a: Index) =>
+      trans!{Local.Function} _ _ _ (Scalar.differential i (differentiateTest tail u a))
+        (congr!{Local.Function Local.Function} (Smooth.differential i) _ _ (prior a))
+  };
+\definition agreement[u: TestVector][v: Vector][same: \forall (a: Index) -> Tests.embed u a = v a][a: Index]:
+  \forall (p: Expansion) -> Tests.embed (operator u p) a = action v p a :=
+  \induction (p: Expansion) \return Tests.embed (operator u p) a = action v p a \with {
+    | nil: Scalar.zero
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) =>
+      trans!{Local.Function} _ _ _ (Scalar.add (term t u a) (operator u tail a))
+        (congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+          (Tests.matrixAgreement t.matrix (differentiateTest t.word u) (differentiateWord t.word v)
+            (wordAgreement u v same t.word) a) prior)
+  };
+\definition embedded[u: TestVector][p: Expansion][a: Index]: Tests.embed (operator u p) a = action (Tests.embed u) p a :=
+  agreement u (Tests.embed u) (\fun (b: Index) => \refl(Tests.embed u b)) a p;
+\definition changeAction[g: Frame][p: Expansion][u: TestVector][a: Index]:
+  operator u (change g p) a = Tests.matrix g.toNew (operator (Tests.matrix g.toOld u) p) a :=
+  Scalar.injective _ _ (eq_reason_in!{Local.Function _
+    "=" _ "by" { embedded u (change g p) a }
+    "=" _ "by" { sym!{Local.Function} _ _ (Law.intertwines g (Tests.embed u) a p) }
+    "=" _ "by" { sym!{Local.Function} _ _
+      (Tests.matrixAgreement g.toNew (operator (Tests.matrix g.toOld u) p) (action (apply g.toOld (Tests.embed u)) p)
+        (\fun (b: Index) => agreement (Tests.matrix g.toOld u) (apply g.toOld (Tests.embed u)) (Tests.frameAgreement g.toOld u) b p) a) }
+  });
+\definition oldCoordinates[g: Frame][p: Expansion][u: TestVector][a: Index]:
+  Tests.matrix g.toOld (operator u (change g p)) a = operator (Tests.matrix g.toOld u) p a :=
+  Scalar.injective _ _ (eq_reason_in!{Local.Function _
+    "=" _ "by" { Tests.matrixAgreement g.toOld (operator u (change g p)) (action (Tests.embed u) (change g p))
+      (embedded u (change g p)) a }
+    "=" _ "by" { Law.oldCoordinates g p (Tests.embed u) a }
+    "=" _ "by" { sym!{Local.Function} _ _
+      (agreement (Tests.matrix g.toOld u) (apply g.toOld (Tests.embed u)) (Tests.frameAgreement g.toOld u) a p) }
+  });
+\definition orderPreserved[g: Frame][m: N.Nat^][p: Expansion]:
+  Orders.OrderBound m p -> Orders.OrderBound m (change g p) :=
+  Orders.changeBound g m p;

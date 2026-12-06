@@ -1,0 +1,86 @@
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as Operations;
+\import Smooth.Sums[] \as SmoothSums;
+\import Open.Projection[U := Open.whole] \as Projection;
+\import Open.Whole[] \as Whole;
+\import calculus.Real[].Multivariable[n := dimension].Open[] \as HigherOpen;
+\import HigherOpen.Whole[] \as HigherWhole;
+\import topology.Topology[Carrier := Ambient] \as HigherSets;
+\import calculus.Maps[n := n, m := dimension] \as FaceMaps;
+\definition Scalar: \Set := Open.ScalarFunction Open.whole;
+\definition Regular[f: Scalar]: \Prop := Smooth.SmoothOn Open.whole f;
+\definition evaluatedRegular[f: Scalar][regular: Regular f]: Regular (\fun (x: Open.Carrier Open.whole) => f x) :=
+  \idelim f = (\fun (x: Open.Carrier Open.whole) => f x) \with g: Scalar => Regular g \by {
+    base: regular, equality: \axiom:funext(f, (\fun (x: Open.Carrier Open.whole) => f x), \fun (x: Open.Carrier Open.whole) => \refl(f x))
+  };
+\definition extendRegular[k: N.Nat^][f: Scalar][g: Fin.Fin k -> Scalar]
+    [head: Regular f][tail: \forall (j: Fin.Fin k) -> Regular (g j)][j: Fin.Fin (N.Nat^::succ k)]:
+    Regular (\fun (x: Open.Carrier Open.whole) => Tuples.extend k (f x) (\fun (l: Fin.Fin k) => g l x) j) :=
+  (\induction (slot: Option.Option[Fin.Fin k]) \return
+    Regular (\fun (x: Open.Carrier Open.whole) => Tuples.evaluate k (f x) (\fun (l: Fin.Fin k) => g l x) slot) \with {
+    | none: evaluatedRegular f head
+    | some: \fun (l: Fin.Fin k) => evaluatedRegular (g l) (tail l)
+  }) (Fin.split k j);
+\definition Insertion[k: N.Nat^]: \Prop :=
+  \forall (slot: Fin.Fin (N.Nat^::succ k))(g: Fin.Fin k -> Scalar) ->
+    (\forall (j: Fin.Fin k) -> Regular (g j)) -> \forall (j: Fin.Fin (N.Nat^::succ k)) ->
+      Regular (\fun (x: Open.Carrier Open.whole) => Barycentric.insertZero k slot (\fun (l: Fin.Fin k) => g l x) j);
+\definition insertRegular: \forall (k: N.Nat^) -> Insertion k :=
+  \induction (k: N.Nat^) \return Insertion k \with {
+    | zero: \fun (slot: Fin.Fin (N.Nat^::succ N.Nat^::zero))(g: Fin.Fin N.Nat^::zero -> Scalar)
+        (regular: \forall (j: Fin.Fin N.Nat^::zero) -> Regular (g j))(j: Fin.Fin (N.Nat^::succ N.Nat^::zero)) =>
+      Operations.constantSmooth Open.whole Real.zero
+    | succ: \fun (k: N.Nat^)(previous: Insertion k)(slot: Fin.Fin (N.Nat^::succ (N.Nat^::succ k)))(g: Fin.Fin (N.Nat^::succ k) -> Scalar)
+        (regular: \forall (j: Fin.Fin (N.Nat^::succ k)) -> Regular (g j))(j: Fin.Fin (N.Nat^::succ (N.Nat^::succ k))) =>
+      (\induction (position: Option.Option[Fin.Fin (N.Nat^::succ k)]) \return
+        Regular (\fun (x: Open.Carrier Open.whole) =>
+          Barycentric.insertStep k (Barycentric.insertZero k) (\fun (l: Fin.Fin (N.Nat^::succ k)) => g l x) position j) \with {
+        | none: extendRegular (N.Nat^::succ k) (\fun (_: Open.Carrier Open.whole) => Real.zero) g
+          (Operations.constantSmooth Open.whole Real.zero) regular j
+        | some: \fun (l: Fin.Fin (N.Nat^::succ k)) => extendRegular (N.Nat^::succ k) (g (Fin.zero k))
+          (\fun (h: Fin.Fin (N.Nat^::succ k))(x: Open.Carrier Open.whole) =>
+            Barycentric.insertZero k l (\fun (s: Fin.Fin k) => g (Fin.succ k s) x) h)
+          (regular (Fin.zero k))
+          (previous l (\fun (s: Fin.Fin k) => g (Fin.succ k s)) (\fun (s: Fin.Fin k) => regular (Fin.succ k s))) j
+      }) (Fin.split (N.Nat^::succ k) slot)
+  };
+\definition projectFunction[j: Fin.Fin n]: Scalar := \fun (x: Open.Carrier Open.whole) => x j;
+\definition projectionRegular[j: Fin.Fin n]: Regular (projectFunction j) :=
+  \bysub(Scalar, Smooth.SmoothFunction Open.whole, Projection.function j);
+\definition slackFormula[x: Open.Carrier Open.whole]:
+    Real.sub Real.one (SmoothSums.sum Open.whole n projectFunction x) = slack x :=
+  congr!{Real.Real Real.Real} (Real.sub Real.one) _ _
+    (congr!{{E.Point} Real.Real} (Sums.sum n) _ _
+      (\axiom:funext((\fun (j: Fin.Fin n) => x j), (x \of E.Point), \fun (j: Fin.Fin n) => \refl(x j))));
+\definition slackRegular: Regular (\fun (x: Open.Carrier Open.whole) => slack x) :=
+  \idelim (\fun (x: Open.Carrier Open.whole) => Real.sub Real.one (SmoothSums.sum Open.whole n projectFunction x)) =
+      (\fun (x: Open.Carrier Open.whole) => slack x) \with f: Scalar => Regular f \by {
+    base: Operations.subSmooth Open.whole (\fun (_: Open.Carrier Open.whole) => Real.one)
+      (SmoothSums.sum Open.whole n projectFunction) (Operations.constantSmooth Open.whole Real.one)
+      (SmoothSums.smooth Open.whole n projectFunction projectionRegular),
+    equality: \axiom:funext((\fun (x: Open.Carrier Open.whole) => Real.sub Real.one (SmoothSums.sum Open.whole n projectFunction x)),
+      (\fun (x: Open.Carrier Open.whole) => slack x), slackFormula)
+  };
+\definition barycentric[x: E.Point]: Barycentric.Coordinate dimension := Tuples.extend n (slack x) x;
+\definition barycentricRegular[j: Fin.Fin dimension]: Regular (\fun (x: Open.Carrier Open.whole) => barycentric x j) :=
+  extendRegular n (\fun (x: Open.Carrier Open.whole) => slack x) projectFunction slackRegular projectionRegular j;
+\definition ambient[x: E.Point][j: Fin.Fin dimension]: Real.Real :=
+  Barycentric.insertZero dimension i (barycentric x) (Fin.succ dimension j);
+\definition smooth[j: Fin.Fin dimension]: Regular (\fun (x: Open.Carrier Open.whole) => ambient x j) :=
+  insertRegular dimension i (\fun (l: Fin.Fin dimension)(x: Open.Carrier Open.whole) => barycentric x l)
+    barycentricRegular (Fin.succ dimension j);
+\definition global: FaceMaps.Map Open.whole HigherOpen.whole :=
+  \into[FaceMaps.Data[Open.whole, HigherOpen.whole]]
+    (FaceMaps.Data[Open.whole, HigherOpen.whole]::# (\fun (x: Open.Carrier Open.whole) => HigherWhole.point (ambient x)),
+      FaceMaps.Map Open.whole HigherOpen.whole) \by {
+        FaceMaps.Laws[Open.whole, HigherOpen.whole, FaceMaps.Data[Open.whole, HigherOpen.whole]::#
+          (\fun (x: Open.Carrier Open.whole) => HigherWhole.point (ambient x))] { smooth := smooth }
+      };
+\definition barycentricAgreement[t: Standard.CarrierSet]: ambient (project t) = Higher.project (Barycentric.face n i t) :=
+  congr!{{Standard.CarrierSet} Ambient} (\fun (s: Standard.CarrierSet) => Higher.project (Barycentric.face n i s))
+    _ _ (liftProject t);
+\definition onRegion[x: Domain]: ambient x = (apply i x \of Ambient) :=
+  trans!{Ambient} _ _ _
+    (sym!{Ambient} _ _ (congr!{E.Point Ambient} ambient _ _ (originalProject x)))
+    (barycentricAgreement (original x));
+\module Into(U: HigherOpen.OpenSet, contained: HigherSets.Subset Higher.points U.points);

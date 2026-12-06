@@ -1,0 +1,81 @@
+\definition delta: R.Real := Dyadic.value k;
+\definition positive: RealOrder.Lt R.zero delta := ScalarLimits.dyadicPositive k;
+\definition inside: \Pow Point := { x: Point \where RealOrder.Lt delta (w x) };
+\import Rellich.Mask[K := inside, measurable := measurable delta] \as Restrict;
+\definition cut[f: L2.Representatives]: L2.Representatives := Restrict.representative f;
+\definition onLevel[f: L2.Representatives][x: Point][present: PointSets.Member inside x]: cut f x = f x :=
+  Restrict.onMember f x present;
+\definition offLevel[f: L2.Representatives][x: Point][absent: Logic.Not (PointSets.Member inside x)]: cut f x = Op.zero :=
+  Restrict.offMember f x absent;
+\definition clipped[x: Point]: R.Real := Distance.max delta (w x);
+\definition clippedPositive[x: Point]: RealOrder.Lt R.zero (clipped x) :=
+  RealOrder.ltLeTrans _ _ _ positive (Distance.maxLeft delta (w x));
+\definition inverse[x: Point]: R.Real := Laws.fieldInv (clipped x);
+\definition inverseContinuous: Functions.Continuous Ambient.topology inverse :=
+  Reciprocal.continuousPositive Ambient.topology clipped
+    (Lattice.maximumContinuous Ambient.topology (\fun (_: Point) => delta) w
+      (Functions.constantContinuous Ambient.topology delta) continuous) clippedPositive;
+\definition bound: Scaling.NonnegativeScalar := \into[R.Real](Laws.fieldInv delta, Scaling.NonnegativeScalar) \by {
+  Order.leOfLt _ _ (Product.invPositive delta positive)
+};
+\definition inverseBound[x: Point]: RealOrder.Le (Product.abs (inverse x)) bound :=
+  RealOrder.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (Product.absOfNonnegative _
+    (Order.leOfLt _ _ (Product.invPositive (clipped x) (clippedPositive x)))))
+    (Inverse.invAntitone delta (clipped x) positive (clippedPositive x) (Distance.maxLeft delta (w x)));
+\definition reciprocalSymbol: Multiplication.Symbol :=
+  Cut.realSymbol inverse (CompactL2.continuousMeasurable inverse inverseContinuous) bound inverseBound;
+\import Multiplication.By[symbol := reciprocalSymbol] \as Invert;
+\definition preimage[f: L2.Representatives]: L2.Representatives := Invert.representative (cut f);
+\definition undoAt[f: L2.Representatives][x: Point]: Multiply.representative (preimage f) x = cut f x :=
+  eq_reason_in!{C.Complex _
+    "=" { Op.mul (Op.ofReal (w x)) (preimage f x) } "by" { \refl(Multiply.representative (preimage f) x) }
+    "=" _ "by" { ScalarLaws.realProduct (w x) (preimage f x) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (w x)) _ _ (ScalarLaws.realProduct (inverse x) (cut f x)) }
+    "=" _ "by" { ScalarLaws.scaleCompose (w x) (inverse x) (cut f x) }
+    "=" _ "by" { Logic.orElim (PointSets.Member inside x) (Logic.Not (PointSets.Member inside x))
+      (Op.scale (R.mul (w x) (inverse x)) (cut f x) = cut f x)
+      (Classical.excludedMiddle (PointSets.Member inside x))
+      (\fun (present: PointSets.Member inside x) => \block {
+        \let v: R.Real := w x \then
+        \let vPositive: RealOrder.Lt R.zero v := Order.ltTrans R.zero delta v positive present \then
+        \let nonzero: Logic.Not (v = R.zero) := Inverse.positiveNonzero v vPositive \then
+        \let denominator: clipped x = v := Distance.maxOfLe delta v (Order.leOfLt _ _ present) \then
+        \return eq_reason_in!{C.Complex _
+          "=" _ "by" { congr!{R.Real C.Complex} (\fun (t: R.Real) => Op.scale (R.mul v (Laws.fieldInv t)) (cut f x)) _ _ denominator }
+          "=" _ "by" { congr!{R.Real C.Complex} (\fun (t: R.Real) => Op.scale t (cut f x)) _ _
+            (trans!{R.Real} _ _ _ (Laws.fieldMulComm v (Laws.fieldInv v)) (Laws.fieldInverseNonzero v nonzero)) }
+          "=" _ "by" { ScalarLaws.scaleOne (cut f x) }
+        }
+      })
+      (\fun (absent: _) => eq_reason_in!{C.Complex _
+        "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (R.mul (w x) (inverse x))) _ _ (offLevel f x absent) }
+        "=" _ "by" { ComplexLaws.scaleZero (R.mul (w x) (inverse x)) }
+        "=" _ "by" { sym!{C.Complex} _ _ (offLevel f x absent) }
+      }) }
+  };
+\definition undo[f: L2.Representatives]: weighted.apply (L2.ofFunction (preimage f)) = L2.ofFunction (cut f) :=
+  trans!{L2.Space} _ _ _ (Multiply.onClass (preimage f))
+    (L2.classPointwise (Multiply.representative (preimage f)) (cut f) (undoAt f));
+
+\definition below: \Pow Point := { x: Point \where RealOrder.Lt (w x) delta };
+\definition closedLevel: \Pow Point := PointSets.Complement below;
+\definition levelClosed: PointSets.IsClosedIn Ambient.topology closedLevel :=
+  \idelim below = PointSets.Complement closedLevel \with x: \Pow Point => PointSets.IsOpenIn Ambient.topology x \by {
+    base: continuous (Rays.Below delta) (Rays.belowOpen delta),
+    equality: sym!{\Pow Point} _ _ (PointSets.Finite[].doubleComplement below)
+  };
+\definition inLocus: PointSets.Subset closedLevel locus :=
+  \fun (x: Point)(member: PointSets.Member closedLevel x) =>
+    RealOrder.ltLeTrans R.zero delta (w x) positive (Order.leOfNotLtReverse delta (w x) member);
+\definition withinSupport: PointSets.Subset closedLevel (ScalarSupport.support w) :=
+  \fun (x: Point)(member: _) => EuclideanSupport.nonzeroInSupport Ambient.topology w x
+    (Inverse.positiveNonzero (w x) (inLocus x member));
+\definition compact: PointSets.IsCompactIn Ambient.topology closedLevel :=
+  PointSets.Compactness[].closedSubset Ambient.topology (ScalarSupport.support w) closedLevel
+    (Euclidean.smoothCompactLaws w).compact levelClosed withinSupport;
+\import ScalarSupport.CompactCutoff[K := closedLevel, U := region] \as Cutoff;
+\definition CutoffData: \Set := Cutoff.Data;
+\definition cutoffs: \exists CutoffData := Cutoff.existsCutoff compact inLocus;
+\definition levelContains[x: Point]: PointSets.Member inside x -> PointSets.Member closedLevel x :=
+  \fun (present: _)(opposite: _) => RealOrder.ltNotLeReverse _ _ opposite (Order.leOfLt _ _ present);
+\module With(c: CutoffData);

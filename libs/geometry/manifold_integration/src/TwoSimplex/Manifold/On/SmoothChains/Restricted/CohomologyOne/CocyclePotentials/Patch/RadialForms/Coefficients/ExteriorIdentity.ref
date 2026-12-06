@@ -1,0 +1,70 @@
+\import std.Data[].List[] \as Lists;
+\import topological_algebra.Real[] \as Scalars;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := Scalars.ring] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin dimension] \as Vectors;
+\import Spaces.Multilinear[V := Cylinder.Point, space := Vectors.space] \as Multilinear;
+\import Spaces.Exterior[V := Cylinder.Point, space := Vectors.space] \as Exterior;
+\import Spaces.Shuffle[I := Cylinder.Point].Boundary[] \as Boundary;
+\import Multilinear.ListSeries[k := two] \as TwoSeries;
+\import Multilinear.ListSeries[k := N.Nat^::succ two] \as ThreeSeries;
+\import CylinderD.SeriesBoundary[] \as Series;
+\import CylinderForms.Partial[k := two] \as PartialForms;
+\import Fin.FromList[A := Cylinder.Point] \as ListTuple;
+\import Spaces.FiniteCoordinateEnumeration[] \as Enumeration;
+\import Real.FiniteSums[] \as FiniteSums;
+\import Smooth.Derivative[] \as Partials;
+\import Smooth.Differential[] \as D;
+\definition derivative[w,a,b: Cylinder.Point]: Real.Real := (D.value domain (value a b) q).apply w;
+\definition pairList[a,b: Cylinder.Point]: Lists.List[Cylinder.Point] :=
+  Lists.List[Cylinder.Point]::cons a (Lists.List[Cylinder.Point]::cons b Lists.List[Cylinder.Point]::nil);
+\definition tripleList[u,v,w: Cylinder.Point]: Lists.List[Cylinder.Point] :=
+  Lists.List[Cylinder.Point]::cons u (pairList v w);
+\definition listPair[a,b: Cylinder.Point]: ListTuple.list two (large a b) = pairList a b :=
+  congr!{{Cylinder.Point} {Cylinder.Point} {Lists.List[Cylinder.Point]}} pairList _ _ _ _
+    (LargeTuple.atZero One.dimension a (\fun (_: One.Index) => b))
+    (LargeTuple.atSuccessor One.dimension a (\fun (_: One.Index) => b) One.index);
+\definition component[i: Fin.Fin dimension][a,b: Cylinder.Point]:
+    Exterior.component two (PartialForms.apply i (pulled omega) q) (pairList a b) = Partials.partial domain (value a b) i q :=
+  trans!{Real.Real} _ _ _
+    (congr!{{Lists.List[Cylinder.Point]} Real.Real} (Exterior.component two (PartialForms.apply i (pulled omega) q))
+      _ _ (sym!{{Lists.List[Cylinder.Point]}} _ _ (listPair a b)))
+    (TwoSeries.onArguments (PartialForms.apply i (pulled omega) q) (large a b));
+\definition directional[w,a,b: Cylinder.Point]:
+    Series.directional (pulled omega) q w (pairList a b) = derivative w a b :=
+  trans!{Real.Real} _ _ _
+    (Enumeration.sumLaw dimension (\fun (i: Fin.Fin dimension) =>
+      Real.mul (w i) (Exterior.component two (PartialForms.apply i (pulled omega) q) (pairList a b))))
+    (FiniteSums.congruent dimension _ _ (\fun (i: Fin.Fin dimension) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (w i)) _ _ (component i a b))
+        (Laws.fieldMulComm (w i) (Partials.partial domain (value a b) i q))));
+\definition alternatingBoundary[u,v,w: Cylinder.Point]:
+    Boundary.apply (Series.directional (pulled omega) q) (tripleList u v w) =
+      Real.sub (derivative u v w) (Real.sub (derivative v u w) (derivative w u v)) :=
+  \block {
+    \let h: Cylinder.Point -> Lists.List[Cylinder.Point] -> Real.Real := Series.directional (pulled omega) q \then
+    \return trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real}
+        (\fun (r: Real.Real) => Real.sub (h u (pairList v w)) (Real.sub (h v (pairList u w)) r)) _ _
+        (Laws.subZeroRight (h w (pairList u v))))
+      (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (directional u v w)
+        (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (directional v u w) (directional w u v)))
+  };
+\definition closedIdentity[isClosed: LocalD.apply omega = LocalThree.zero][u,v,w: Cylinder.Point]:
+    derivative u v w = Real.sub (derivative v u w) (derivative w u v) :=
+  Real.Distance[].subZeroEq _ _
+    (eq_reason_in!{Real.Real _
+      "=" _ "by" { sym!{Real.Real} _ _ (alternatingBoundary u v w) }
+      "=" _ "by" { sym!{Real.Real} _ _ (Series.law (pulled omega) q (tripleList u v w)) }
+      "=" _ "by" {
+        congr!{{CylinderForms.Form (N.Nat^::succ two)} Real.Real}
+          (\fun (eta: CylinderForms.Form (N.Nat^::succ two)) => Exterior.component (N.Nat^::succ two) (eta q) (tripleList u v w))
+          _ _ (closed omega isClosed) }
+      "=" Real.zero "by" { ThreeSeries.zeroComponent (tripleList u v w) }
+    });
+\definition temporalDerivative[isClosed: LocalD.apply omega = LocalThree.zero][v,w: Coordinates.Point]:
+    derivative timeVector (spaceVector v) (spaceVector w) =
+      Real.sub (derivative (spaceVector v) timeVector (spaceVector w))
+        (derivative (spaceVector w) timeVector (spaceVector v)) :=
+  closedIdentity isClosed timeVector (spaceVector v) (spaceVector w);

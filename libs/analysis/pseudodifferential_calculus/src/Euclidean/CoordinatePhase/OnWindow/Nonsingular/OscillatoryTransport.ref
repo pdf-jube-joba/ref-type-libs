@@ -1,0 +1,80 @@
+\import \root.Euclidean[n := n].LinearFrequency[].PhasedCompact[x := x, u := u, v := v] \as Phased;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := A13.Point].Integral[mu := Lebesgue.measure] \as I;
+\import measure_convergence.On[A := A13.Point, mu := Lebesgue.measure].Complex[] \as CI;
+\import fourier_schwartz.Euclidean[n := n].Integral[] \as FourierIntegral;
+\import change_of_variables.Euclidean[n := n].Jacobian[U := V, V := U, f := e.backward] \as JacobianBack;
+\import \parent.Density[] \as Density;
+\definition position[z: JointPoint][member: SpatialFrequencySets.Member K z]: Joint.Carrier invertibleDomain :=
+  \into[JointPoint](Pair.join x (Pair.left z), invertibleDomain.points) \by { window z member };
+\definition within[z: JointPoint][member: SpatialFrequencySets.Member K z]: \In[A13.Point] U.points (Pair.left z) :=
+  \idelim rightEnd (point (position z member)) = Pair.left z \with a: A13.Point => \In[A13.Point] U.points a \by {
+    base: \bysub(A13.Point, U.points, rightEnd (point (position z member))),
+    equality: Pair.rightJoin x (Pair.left z)
+  };
+\definition realWithin[z: JointPoint][member: SpatialFrequencySets.Member (TransportBumps.support Phased.realTest) z]:
+  \In[A13.Point] U.points (Pair.left z) :=
+  within z (Phased.realSupport K closed uWithin vWithin z member);
+\definition imaginaryWithin[z: JointPoint][member: SpatialFrequencySets.Member (TransportBumps.support Phased.imaginaryTest) z]:
+  \In[A13.Point] U.points (Pair.left z) :=
+  within z (Phased.imaginarySupport K closed uWithin vWithin z member);
+\definition realWindow[z: JointPoint][member: SpatialFrequencySets.Member (TransportBumps.support Phased.realTest) z]:
+  SpatialFrequencySets.Member invertibleDomain.points (Pair.join x (Pair.left z)) :=
+  window z (Phased.realSupport K closed uWithin vWithin z member);
+\definition imaginaryWindow[z: JointPoint][member: SpatialFrequencySets.Member (TransportBumps.support Phased.imaginaryTest) z]:
+  SpatialFrequencySets.Member invertibleDomain.points (Pair.join x (Pair.left z)) :=
+  window z (Phased.imaginarySupport K closed uWithin vWithin z member);
+\import \parent.Transport[x := x, h := Phased.realTest, within := realWithin, localized := realWindow] \as RealChange;
+\import \parent.Transport[x := x, h := Phased.imaginaryTest, within := imaginaryWithin, localized := imaginaryWindow] \as ImaginaryChange;
+\definition fromParts[a,b: I.Representatives]: FourierIntegral.Input :=
+  \into[CI.Function]((\fun (xi: A13.Point) => Complex.make (a xi) (b xi)), FourierIntegral.Input)
+    \by { Logic.And[_, _]::# (I.integralLaw a).integrable (I.integralLaw b).integrable };
+\import lp_spaces.On[A := A13.Point, mu := Lebesgue.measure].One[].Norm[] \as L1;
+\definition massFromParts[a,b: I.Representatives]:
+  FourierIntegral.mass (fromParts a b) = Complex.make (I.integral a) (I.integral b) :=
+  congr!{Real.Real Real.Real Complex.Complex} Complex.make _ _ _ _
+    (L1.integralPointwise (CI.realPart (fromParts a b)) a (\fun (x: A13.Point) => \refl(a x)))
+    (L1.integralPointwise (CI.imaginaryPart (fromParts a b)) b (\fun (x: A13.Point) => \refl(b x)));
+\definition original: FourierIntegral.Input := fromParts RealChange.original ImaginaryChange.original;
+\definition originalFiber[y: A13.Point]: FourierIntegral.Input :=
+  fromParts (RealChange.oldFiber y) (ImaginaryChange.oldFiber y);
+\definition originalPointwise[y,xi: A13.Point]:
+  originalFiber y xi = C.mul (Phased.coefficient (Pair.join y xi)) (Phased.phase (Pair.join y xi)) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Real.Real Real.Real Complex.Complex} Complex.make _ _ _ _
+      (RealChange.oldFiberValue y xi) (ImaginaryChange.oldFiberValue y xi))
+    (Phased.pointwise (Pair.join y xi));
+\definition originalDensity[y: A13.Point]: original y = FourierIntegral.mass (originalFiber y) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Real.Real Real.Real Complex.Complex} Complex.make _ _ _ _ (RealChange.oldDensity y) (ImaginaryChange.oldDensity y))
+    (sym!{Complex.Complex} _ _ (massFromParts (RealChange.oldFiber y) (ImaginaryChange.oldFiber y)));
+\definition near[y: Open.Carrier V]: \Prop := RealChange.withinWindow y;
+\module At(y: Open.Carrier V, valid: near y);
+\definition fiber[y: Open.Carrier V][valid: near y]: FourierIntegral.Input := At[y := y, valid := valid].fiber;
+\definition fiberMass[y: Open.Carrier V][valid: near y]:
+  FourierIntegral.mass (fiber y valid) =
+  Complex.make (RealChange.frequencyMass y valid) (ImaginaryChange.frequencyMass y valid) :=
+  massFromParts (RealChange.At[y := y, valid := valid].integrand) (ImaginaryChange.At[y := y, valid := valid].integrand);
+\definition localizedFiber[y: Open.Carrier V][valid: near y]: FourierIntegral.Input :=
+  At[y := y, valid := valid].local;
+\structure TransportLaw[g: FourierIntegral.Input]: \Prop := {
+  mass: FourierIntegral.mass g = FourierIntegral.mass original,
+  inside: \forall (y: Open.Carrier V)(valid: near y) -> g y = FourierIntegral.mass (localizedFiber y valid),
+  outsideChart: \forall (y: A13.Point) -> Logic.Not (\In[A13.Point] V.points y) -> g y = C.zero,
+  outsideWindow: \forall (y: Open.Carrier V) -> Logic.Not (near y) -> g y = C.zero,
+};
+\module With(a,b: I.Representatives, realLaw: RealChange.Relation[a], imaginaryLaw: ImaginaryChange.Relation[b]);
+\definition exists: \exists (g: FourierIntegral.Input \where TransportLaw[g]) := \block {
+  \takefrom a: \Cast[I.Representatives] ({ f: I.Representatives \where RealChange.Relation[f] }) \by RealChange.exists \then
+  \takefrom b: \Cast[I.Representatives] ({ f: I.Representatives \where ImaginaryChange.Relation[f] }) \by ImaginaryChange.exists \then
+  \let ra: RealChange.Relation[a] := \bysub(I.Representatives, { f: I.Representatives \where RealChange.Relation[f] }, a) \then
+  \let rb: ImaginaryChange.Relation[b] := \bysub(I.Representatives, { f: I.Representatives \where ImaginaryChange.Relation[f] }, b) \then
+  \return Logic.existsIntro[FourierIntegral.Input, { f: FourierIntegral.Input \where TransportLaw[f] }]
+    (With[a := a, b := b, realLaw := ra, imaginaryLaw := rb].value)
+    (With[a := a, b := b, realLaw := ra, imaginaryLaw := rb].exact)
+};
+\import fourier_schwartz.Normalization[] \as FourierScale;
+\definition normalized[g: FourierIntegral.Input][law: TransportLaw[g]]:
+  C.scale (FourierScale.inverse n) (FourierIntegral.mass g) =
+    C.scale (FourierScale.inverse n) (FourierIntegral.mass original) :=
+  congr!{Complex.Complex Complex.Complex} (C.scale (FourierScale.inverse n)) _ _ law.mass;

@@ -1,0 +1,240 @@
+\import \parent.TransposeDecay[m := m, a := a, r := r, c := c] \as Decay;
+\import Decay.OnWindow[K := Bumps.support f, compact := (L.smoothCompactLaws f).compact] \as Window;
+\import Window.Envelope[] \as Envelope;
+\import Window.Footprint[] \as Footprint;
+\import Fourier.Integral[] \as Integral;
+\import Fourier.Integrability[] \as Integrability;
+\import fourier_schwartz.Normalization[] \as Normalization;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\import Smoothing.Separated[].Bounds[] \as ScalarBounds;
+\import Real.Sequence[].Operations[] \as Sequences;
+\import Real.Sequence[] \as Sequence;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+\import I.Negation[] \as Negation;
+\import I.Linear[] \as Linear;
+\import Real.Distance[] \as Distance;
+
+\definition bounded[k: N.Nat^]: Integral.Bounded := Integral.Bounded {
+  function := chi k,
+  measurable := (I.integralLaw (Integrability.representative (Inputs.schwartz (chi k)))).integrable.left,
+  bound := cutoffBound k,
+};
+\import Window.CutoffError[cutoff := bounded, pointwise := pointwise] \as Error;
+\definition within: Sets.Subset (Bumps.support f) (Bumps.support f) := \fun (x: Point)(member: _) => member;
+\definition normalizer: Real.Real := Normalization.inverse n;
+\definition truncated[k: N.Nat^][y: Point]: Integral.Input :=
+  \parent.FrequencyTruncation[m := m, a := a, chi := chi k].Transpose[f := f, y := y, r := r, c := c].frequencyDensity;
+\definition truncatedValue[k: N.Nat^][y, xi: Point]: truncated k y xi = C.scale (chi k xi) (Decay.spectralTerm f y xi) :=
+  \parent.FrequencyTruncation[m := m, a := a, chi := chi k].Transpose[f := f, y := y, r := r, c := c].frequencyValue xi;
+\definition actual[k: N.Nat^][y: Point]: Complex.Complex :=
+  \parent.FrequencyTruncation[m := m, a := a, chi := chi k].Transpose[f := f, y := y, r := r, c := c].valueAt;
+\definition actualValue[k: N.Nat^][y: Point]: actual k y = C.scale normalizer (Integral.mass (truncated k y)) :=
+  \parent.FrequencyTruncation[m := m, a := a, chi := chi k].Transpose[f := f, y := y, r := r, c := c].exchange;
+\definition scaleComponent: \forall (part: Spatial.Component)(t: Real.Real)(z: Complex.Complex) ->
+  Spatial.project part (C.scale t z) = Real.mul t (Spatial.project part z) :=
+  \induction (part: Spatial.Component) \return \forall (t: Real.Real)(z: Complex.Complex) ->
+    Spatial.project part (C.scale t z) = Real.mul t (Spatial.project part z) \with {
+      | real: \fun (t: Real.Real)(z: Complex.Complex) => \refl(Real.mul t (Complex.re z))
+      | imaginary: \fun (t: Real.Real)(z: Complex.Complex) => \refl(Real.mul t (Complex.im z))
+    };
+\definition projectionBound[z: Complex.Complex]: \forall (part: Spatial.Component) ->
+  R.Le (Product.abs (Spatial.project part z)) (Absolute.abs z) :=
+  \induction (part: Spatial.Component) \return R.Le (Product.abs (Spatial.project part z)) (Absolute.abs z) \with {
+    | real: Scalars.realAbsolute z
+    | imaginary: Scalars.imaginaryAbsolute z
+  };
+\definition componentLimit[y, xi: Point]: \forall (part: Spatial.Component) ->
+  Sequence.Converges (\fun (k: N.Nat^) => Spatial.project part (truncated k y xi)) (Spatial.project part (Decay.spectralTerm f y xi)) :=
+  \fun (part: Spatial.Component) => \block {
+    \let d: Real.Real := Spatial.project part (Decay.spectralTerm f y xi) \then
+    \return \idelim Real.mul d Real.one = d \with z: Real.Real =>
+      Sequence.Converges (\fun (k: N.Nat^) => Spatial.project part (truncated k y xi)) z \by {
+        base: Sequences.congruent
+          (\fun (k: N.Nat^) => Real.mul d (chi k xi))
+          (\fun (k: N.Nat^) => Spatial.project part (truncated k y xi)) (Real.mul d Real.one)
+          (\fun (k: N.Nat^) => trans!{Real.Real} _ _ _
+            (Laws.fieldMulComm d (chi k xi))
+            (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+              (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (truncatedValue k y xi))
+              (scaleComponent part (chi k xi) (Decay.spectralTerm f y xi)))))
+          (Sequences.scaleConverges d (\fun (k: N.Nat^) => chi k xi) Real.one (pointwise xi)),
+        equality: Algebra.mulOneRight d
+      }
+  };
+\definition Dominates[g: I.Representatives]: \Prop := \forall (y, xi: Point) ->
+  R.Le (Absolute.abs (Decay.spectralTerm f y xi)) (g xi);
+\definition domination: \exists (g: I.Representatives \where Dominates g) := \block {
+  \takefrom g: \Cast[I.Representatives] ({ g: I.Representatives \where
+    \forall (y, xi: Point) -> R.Le (Envelope.weightedModulus f N.Nat^::zero y xi) (g xi) })
+    \by Envelope.domination f N.Nat^::zero within \then
+  \let estimate: \forall (y, xi: Point) -> R.Le (Envelope.weightedModulus f N.Nat^::zero y xi) (g xi) :=
+    \bysub(I.Representatives, { g: I.Representatives \where
+      \forall (y, xi: Point) -> R.Le (Envelope.weightedModulus f N.Nat^::zero y xi) (g xi) }, g) \then
+  \return Logic.existsIntro[I.Representatives, { g: I.Representatives \where Dominates g }] g
+    (\fun (y, xi: Point) => R.leReplaceLeft _ _ _ (Laws.fieldMulOneLeft _) (estimate y xi))
+};
+\definition Dominator: \Set := \Cast[I.Representatives] ({ g: I.Representatives \where Dominates g });
+\definition truncatedModulus[k: N.Nat^][y, xi: Point]:
+  Absolute.abs (truncated k y xi) = Real.mul (Product.abs (chi k xi)) (Absolute.abs (Decay.spectralTerm f y xi)) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (truncatedValue k y xi))
+    (ScalarBounds.absoluteScale (chi k xi) (Decay.spectralTerm f y xi));
+\definition boundedTruncation[dominator: Dominator][k: N.Nat^][y, xi: Point][part: Spatial.Component]:
+  R.Le (Product.abs (Spatial.project part (truncated k y xi))) (dominator xi) :=
+  R.leTrans _ _ _ (projectionBound (truncated k y xi) part)
+    (R.leTrans _ _ _
+      (R.leReplace _ _ _ _ (sym!{Real.Real} _ _ (truncatedModulus k y xi)) (Laws.fieldMulOneLeft _)
+        (Envelope.multiplyRight (Absolute.abs (Decay.spectralTerm f y xi)) _ _ (Absolute.nonnegative _) (cutoffBound k xi)))
+      ((\bysub(I.Representatives, { g: I.Representatives \where Dominates g }, dominator)) y xi));
+\definition data[dominator: Dominator][y: Point]: CI.DominatedData := CI.DominatedData {
+  sequence := \fun (k: N.Nat^) => truncated k y,
+  limit := Decay.spectralTerm f y,
+  bound := dominator,
+  realBound := \fun (k: N.Nat^)(xi: Point) => boundedTruncation dominator k y xi Spatial.Component::real,
+  imaginaryBound := \fun (k: N.Nat^)(xi: Point) => boundedTruncation dominator k y xi Spatial.Component::imaginary,
+  realConverges := \fun (xi: Point) => componentLimit y xi Spatial.Component::real,
+  imaginaryConverges := \fun (xi: Point) => componentLimit y xi Spatial.Component::imaginary,
+};
+\module WeightedProfile(y: Point, dominator: Dominator);
+\definition profileIntegrable[y: Point]: CI.Integrable (Decay.spectralTerm f y) := \block {
+  \takefrom g: Dominator \by domination \then
+  \return WeightedProfile[y := y, dominator := g].integrable
+};
+\definition profile[y: Point]: Integral.Input :=
+  \into[CI.Function](Decay.spectralTerm f y, Integral.Input) \by { profileIntegrable y };
+\definition value[y: Point]: Complex.Complex := C.scale normalizer (Integral.mass (profile y));
+\definition errorInput[k: N.Nat^][y: Point]: Integral.Input :=
+  Integral.addInput (profile y) (CI.scalarRepresentative (Real.neg Real.one) (truncated k y));
+\definition negateScale[t: Real.Real]: Real.mul (Real.neg Real.one) t = Real.neg t :=
+  trans!{Real.Real} _ _ _ (Laws.fieldMulNegLeft Real.one t)
+    (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulOneLeft t));
+\definition errorPoint[k: N.Nat^][y, xi: Point]: errorInput k y xi = Error.error f k y xi :=
+  eq_reason_in!{Complex.Complex _
+    "=" { C.sub (profile y xi) (truncated k y xi) } "by" {
+      ComplexLaws.ext _ _
+        (congr!{Real.Real Real.Real} (Real.add (Complex.re (profile y xi))) _ _ (negateScale _))
+        (congr!{Real.Real Real.Real} (Real.add (Complex.im (profile y xi))) _ _ (negateScale _))
+    }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.sub (profile y xi)) _ _ (truncatedValue k y xi) }
+    "=" _ "by" {
+      ComplexLaws.ext _ _
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.sub v (Real.mul (chi k xi) (Complex.re (profile y xi)))) _ _
+            (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft _)))
+          (sym!{Real.Real} _ _ (Algebra.subMul Real.one (chi k xi) (Complex.re (profile y xi)))))
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.sub v (Real.mul (chi k xi) (Complex.im (profile y xi)))) _ _
+            (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft _)))
+          (sym!{Real.Real} _ _ (Algebra.subMul Real.one (chi k xi) (Complex.im (profile y xi)))))
+    }
+  };
+\definition errorMass[k: N.Nat^][y: Point]: Integral.mass (errorInput k y) =
+  C.sub (Integral.mass (profile y)) (Integral.mass (truncated k y)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { CI.integralAdd (profile y) (CI.scalarRepresentative (Real.neg Real.one) (truncated k y)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.add (Integral.mass (profile y))) _ _
+      (CI.integralScalar (Real.neg Real.one) (truncated k y)) }
+    "=" _ "by" { ComplexLaws.ext _ _
+      (congr!{Real.Real Real.Real} (Real.add (Complex.re (Integral.mass (profile y)))) _ _ (negateScale _))
+      (congr!{Real.Real Real.Real} (Real.add (Complex.im (Integral.mass (profile y)))) _ _ (negateScale _)) }
+  };
+\definition componentSub: \forall (part: Spatial.Component)(u, v: Complex.Complex) ->
+  Real.sub (Spatial.project part u) (Spatial.project part v) = Spatial.project part (C.sub u v) :=
+  \induction (part: Spatial.Component) \return \forall (u, v: Complex.Complex) ->
+    Real.sub (Spatial.project part u) (Spatial.project part v) = Spatial.project part (C.sub u v) \with {
+      | real: \fun (u, v: Complex.Complex) => \refl(Real.sub (Complex.re u) (Complex.re v))
+      | imaginary: \fun (u, v: Complex.Complex) => \refl(Real.sub (Complex.im u) (Complex.im v))
+    };
+\definition errorOf[part: Spatial.Component][k: N.Nat^][y: Point]:
+  Real.distance (Spatial.project part (actual k y)) (Spatial.project part (value y)) =
+  Real.mul (Product.abs normalizer) (Product.abs (Spatial.project part (Integral.mass (errorInput k y)))) :=
+  \block {
+    \let u: Complex.Complex := Integral.mass (profile y) \then
+    \let v: Complex.Complex := Integral.mass (truncated k y) \then
+    \let t: Real.Real := Spatial.project part (value y) \then
+    \let s: Real.Real := Spatial.project part (actual k y) \then
+    \return eq_reason_in!{Real.Real _
+      "=" { Product.abs (Real.sub t s) } "by" {
+        trans!{Real.Real} _ _ _ (Distance.distanceSymmetric s t)
+          (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Estimates.distanceDifference t s))
+            (Distance.distanceSymmetric (Real.sub t s) Real.zero))
+      }
+      "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _
+        (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+          (scaleComponent part normalizer u)
+          (trans!{Real.Real} _ _ _
+            (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (actualValue k y))
+            (scaleComponent part normalizer v))) }
+      "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _
+        (sym!{Real.Real} _ _ (Algebra.mulSub normalizer (Spatial.project part u) (Spatial.project part v))) }
+      "=" _ "by" { Product.absProduct normalizer _ }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul (Product.abs normalizer) (Product.abs z)) _ _
+        (trans!{Real.Real} _ _ _
+          (componentSub part u v)
+          (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (sym!{Complex.Complex} _ _ (errorMass k y)))) }
+    }
+  };
+\structure UniformError[e: Error.EnvelopeSequence]: \Prop := {
+  uniform: \forall (part: Spatial.Component)(k: N.Nat^)(y: Point) ->
+    R.Le (Real.distance (Spatial.project part (actual k y)) (Spatial.project part (value y)))
+      (Real.mul (Product.abs normalizer) (I.integral (e k))),
+  converges: Sequence.Converges (\fun (k: N.Nat^) => Real.mul (Product.abs normalizer) (I.integral (e k))) Real.zero,
+};
+\module Rate(e: Error.EnvelopeSequence, laws: Error.ErrorEnvelope[f, N.Nat^::zero, e]);
+\definition convergence: \exists (e: Error.EnvelopeSequence \where UniformError[e]) := \block {
+  \takefrom e: \Cast[Error.EnvelopeSequence] ({ e: Error.EnvelopeSequence \where Error.ErrorEnvelope[f, N.Nat^::zero, e] })
+    \by Error.existsEnvelope f N.Nat^::zero within \then
+  \let laws: Error.ErrorEnvelope[f, N.Nat^::zero, e] :=
+    \bysub(Error.EnvelopeSequence, { z: Error.EnvelopeSequence \where Error.ErrorEnvelope[f, N.Nat^::zero, z] }, e) \then
+  \return Rate[e := e, laws := laws].existence
+};
+\definition window: \Pow Point := Footprint.points;
+\definition windowCompact: Sets.IsCompactIn Ambient.topology window := Footprint.pointsCompact;
+\import Integral.Identities[] \as IntegralLaws;
+\import I.Zero[] \as Zero;
+\definition zeroInput: Integral.Input :=
+  \into[CI.Function]((\fun (xi: Point) => C.zero), Integral.Input) \by {
+    Logic.And[_, _]::# (I.integralLaw Zero.representative).integrable (I.integralLaw Zero.representative).integrable
+  };
+\definition zeroMass: Integral.mass zeroInput = C.zero := ComplexLaws.ext _ _ Zero.integralZero Zero.integralZero;
+\definition valueOutside[y: Point]: Logic.Not (Sets.Member window y) -> value y = C.zero :=
+  \fun (absent: _) => eq_reason_in!{Complex.Complex _
+    "=" { C.scale normalizer (Integral.mass zeroInput) } "by" {
+      congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _
+        (IntegralLaws.integralPointwise (profile y) zeroInput (\fun (xi: Point) => Footprint.spectralOutside f y xi within absent))
+    }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _ zeroMass }
+    "=" _ "by" { ComplexLaws.scaleZero normalizer }
+  };
+\definition actualOutside[k: N.Nat^][y: Point]: Logic.Not (Sets.Member window y) -> actual k y = C.zero :=
+  \fun (absent: _) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { actualValue k y }
+    "=" { C.scale normalizer (Integral.mass zeroInput) } "by" {
+      congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _
+        (IntegralLaws.integralPointwise (truncated k y) zeroInput (\fun (xi: Point) =>
+          trans!{Complex.Complex} _ _ _ (truncatedValue k y xi)
+            (trans!{Complex.Complex} _ _ _
+              (congr!{Complex.Complex Complex.Complex} (C.scale (chi k xi)) _ _
+                (Footprint.spectralOutside f y xi within absent))
+              (ComplexLaws.scaleZero (chi k xi)))))
+    }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _ zeroMass }
+    "=" _ "by" { ComplexLaws.scaleZero normalizer }
+  };
+\definition zeroComponent: \forall (part: Spatial.Component) -> Spatial.project part C.zero = Real.zero :=
+  \induction (part: Spatial.Component) \return Spatial.project part C.zero = Real.zero \with {
+    | real: \refl(Real.zero)
+    | imaginary: \refl(Real.zero)
+  };
+\definition windowClosed: Sets.IsClosedIn Ambient.topology window :=
+  Sets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff window windowCompact;
+\definition valueSupport[part: Spatial.Component]:
+  Sets.Subset (Bumps.support (\fun (y: Point) => Spatial.project part (value y))) window :=
+  Support.supportWithinClosed Ambient.topology (\fun (y: Point) => Spatial.project part (value y)) window windowClosed
+    (\fun (y: Point)(absent: _) => trans!{Real.Real} _ _ _
+      (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (valueOutside y absent)) (zeroComponent part));
+\definition actualSupport[k: N.Nat^][part: Spatial.Component]:
+  Sets.Subset (Bumps.support (\fun (y: Point) => Spatial.project part (actual k y))) window :=
+  Support.supportWithinClosed Ambient.topology (\fun (y: Point) => Spatial.project part (actual k y)) window windowClosed
+    (\fun (y: Point)(absent: _) => trans!{Real.Real} _ _ _
+      (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (actualOutside k y absent)) (zeroComponent part));

@@ -1,0 +1,36 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\definition c: Chart := piece.chart;
+\definition Present[i: Fin.Fin dimension]: \Prop := \In[Fin.Fin dimension] c.constraints i;
+\module Active(i: Fin.Fin dimension, valid: Present i) {
+  \definition axis: \Cast[Fin.Fin dimension] c.constraints := \into[Fin.Fin dimension](i, c.constraints) \by { valid };
+  \definition sheet: Sheet := Sheet { chart := c, axis := axis };
+  \definition positive: BoundaryOrientation.Positive :=
+    \into[Sheet](sheet, BoundaryOrientation.Positive) \by { piece.oriented };
+  \import ModelBoundary.Split[sheet := sheet, K := piece.carrier,
+    compact := piece.compact, within := piece.within, weight := piece.weight, supported := piece.vanishes] \as Split;
+  \import Normalized.In[sheet := sheet] \as Local;
+  \definition term: Integral.Piece := Integral.Piece {
+    chart := Orientations.chart sheet, oriented := LowerOrientation.OnSheet[s := positive].valid,
+    weight := Split.function, carrier := Split.carrier, compact := Split.compactCarrier,
+    within := Split.withinSheet, vanishes := Split.vanishes,
+  };
+  \definition agrees[q: Point][inside: Local.Contains[q]]: term.weight q = piece.weight q.base :=
+    Split.inSheet q inside;
+  \definition away[q: Point][outside: Logic.Not (Local.Contains[q])]: term.weight q = Real.zero :=
+    Split.outSheet q outside;
+}
+\definition Matches[i: Fin.Fin dimension][p: Integral.Piece]: \Prop :=
+  Logic.And[(\forall (valid: Present i) -> p = Active[i := i, valid := valid].term), (Logic.Not (Present i) -> p = zero)];
+\definition Term[i: Fin.Fin dimension]: \Set := \Cast[Integral.Piece] ({ p: Integral.Piece \where Matches i p });
+\definition exists[i: Fin.Fin dimension]: \exists Term i :=
+  Logic.orElim (Present i) (Logic.Not (Present i)) (\exists Term i) (Classical.excludedMiddle (Present i))
+    (\fun (valid: Present i) => Logic.existsIntro[Integral.Piece,{ p: Integral.Piece \where Matches i p }]
+      Active[i := i, valid := valid].term (Logic.And[_, _]::#
+        (\fun (yes: Present i) => \refl(Active[i := i, valid := valid].term))
+        (\fun (no: Logic.Not (Present i)) => Logic.falseElim _ (no valid))))
+    (\fun (absent: Logic.Not (Present i)) => Logic.existsIntro[Integral.Piece,{ p: Integral.Piece \where Matches i p }]
+      zero (Logic.And[_, _]::# (\fun (yes: Present i) => Logic.falseElim _ (absent yes))
+        (\fun (no: Logic.Not (Present i)) => \refl(zero))));
+\definition Terms: \Set := \forall (i: Fin.Fin dimension) -> Term i;
+\definition existsTerms: \exists Terms := \axiom:classicalIndefiniteChoice(Fin.Fin dimension, Term, exists);
+\module Values(terms: Terms);

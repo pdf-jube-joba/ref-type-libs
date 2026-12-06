@@ -1,0 +1,90 @@
+\import topological_algebra.Euclidean[].Dimension[n := two].Topology[] \as Ambient;
+\import Open.Topology[] \as Topology;
+\import RealLine.Rays[] \as Rays;
+\import metric_spaces.RealFunctions[A := E.Point] \as Functions;
+\import R.Order[] \as Order;
+\definition coordinateSum[x: E.Point]: Real.Real := Real.add (x first) (x second);
+\definition positiveFirst: \Pow E.Point := { x: E.Point \where R.Lt Real.zero (x first) };
+\definition positiveSecond: \Pow E.Point := { x: E.Point \where R.Lt Real.zero (x second) };
+\definition strictSum: \Pow E.Point := { x: E.Point \where R.Lt (coordinateSum x) Real.one };
+\definition points: \Pow E.Point := Sets.Intersection positiveFirst (Sets.Intersection positiveSecond strictSum);
+\definition sumContinuous: Functions.Continuous Ambient.topology coordinateSum :=
+  Functions.sumContinuous Ambient.topology (\fun (x: E.Point) => x first) (\fun (x: E.Point) => x second)
+    (Ambient.coordinateContinuous first) (Ambient.coordinateContinuous second);
+\definition opened: Sets.IsOpenIn Ambient.topology points :=
+  (Sets.topologyLaws Ambient.topology).intersectionOpen positiveFirst (Sets.Intersection positiveSecond strictSum)
+    ((Ambient.coordinateContinuous first) (Rays.Above Real.zero) (Rays.aboveOpen Real.zero))
+    ((Sets.topologyLaws Ambient.topology).intersectionOpen positiveSecond strictSum
+      ((Ambient.coordinateContinuous second) (Rays.Above Real.zero) (Rays.aboveOpen Real.zero))
+      (sumContinuous (Rays.Below Real.one) (Rays.belowOpen Real.one)));
+\definition domain: Open.OpenSet := Topology.ofOpen points opened;
+\definition member[x: E.Point][inside: Sets.Member points x]: Sets.Member Triangle.points x :=
+  fromBounds x (Order.leOfLt _ _ inside.left) (Order.leOfLt _ _ inside.right.left) (Order.leOfLt _ _ inside.right.right);
+\import functional_analysis.Measure[A := E.Point] \as Measure;
+\import E.MeasureConstruction[] \as Lebesgue;
+\import Measure.Sigma[] \as Sigma;
+\import Measure.AlmostEverywhere[mu := Lebesgue.measure] \as AE;
+\import Measure.Integral[mu := Lebesgue.measure] \as Integral;
+\import Integral.Null[] \as IntegralNull;
+\import euclidean_measure.Hyperplane[n := two] \as Hyperplane;
+\import \parent.BarycentricPieces[].Coincidences[] \as Coincidences;
+\import Coincidences.Graph[i := second, j := first, rate := Real.neg Real.one, offset := Real.one] \as Diagonal;
+\definition axisLeft: \Pow E.Point := Hyperplane.Plane first Real.zero;
+\definition axisBottom: \Pow E.Point := Hyperplane.Plane second Real.zero;
+\definition lines: \Pow E.Point := Sigma.pairUnion axisLeft (Sigma.pairUnion axisBottom Diagonal.points);
+\definition axisNull[k: Fin.Fin two]: Measure.Null Lebesgue.measure (Hyperplane.Plane k Real.zero) :=
+  Logic.existsIntro[\Pow E.Point, { S: \Pow E.Point \where Measure.NullCover[Lebesgue.measure, Hyperplane.Plane k Real.zero, S] }]
+    (Hyperplane.Plane k Real.zero)
+    (Measure.NullCover[Lebesgue.measure, Hyperplane.Plane k Real.zero, Hyperplane.Plane k Real.zero] {
+      measurable := Hyperplane.measurable k Real.zero,
+      measure := Hyperplane.null k Real.zero,
+      included := \fun (_: E.Point)(here: _) => here,
+    });
+\definition null: Measure.Null Lebesgue.measure lines :=
+  AE.nullUnion axisLeft (Sigma.pairUnion axisBottom Diagonal.points) (axisNull first)
+    (AE.nullUnion axisBottom Diagonal.points (axisNull second) (Diagonal.null Coincidences.reverseDifferent));
+\definition onDiagonal[x: E.Point][total: coordinateSum x = Real.one]: Sets.Member Diagonal.points x :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.sub (coordinateSum x) (x first)} "by" {
+      sym!{Real.Real} _ _ (Coincidences.subtractAfterAdd (x first) (x second)) }
+    "=" {Real.sub Real.one (x first)} "by" {
+      congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.sub a (x first)) _ _ total }
+    "=" _ "by" {
+      congr!{Real.Real Real.Real} (Real.add Real.one) _ _
+        (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _ (Laws.fieldMulNegLeft Real.one (x first))
+          (congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulOneLeft (x first))))) }
+  };
+\definition awayFromLines[x: E.Point][inside: Sets.Member Triangle.points x][away: Logic.Not (Sets.Member lines x)]:
+    Sets.Member points x :=
+  \block {
+    \let b: Logic.And[Triangle.Nonnegative x, R.Le (Sums.sum two x) Real.one] := Triangle.inequalities x inside \then
+    \return Logic.And[_, _]::#
+      (Order.ltOfLeNotEq _ _ (b.left first)
+        (\fun (same: Real.zero = x first) => away (Logic.Or[_, _]::left (sym!{Real.Real} _ _ same))))
+      (Logic.And[_, _]::#
+        (Order.ltOfLeNotEq _ _ (b.left second)
+          (\fun (same: Real.zero = x second) => away (Logic.Or[_, _]::right (Logic.Or[_, _]::left (sym!{Real.Real} _ _ same)))))
+        (Order.ltOfLeNotEq _ _ (R.leReplaceLeft _ _ _ (sum x) b.right)
+          (\fun (at: coordinateSum x = Real.one) => away (Logic.Or[_, _]::right (Logic.Or[_, _]::right (onDiagonal x at))))))
+  };
+\module Compare(f,g: Region.Coefficient, agrees: \forall (x: Region.Carrier) -> Sets.Member points x -> f x = g x) {
+  \import Region.Of[f := f] \as Left;
+  \import Region.Of[f := g] \as Right;
+  \definition offLines[x: E.Point][away: Logic.Not (Sets.Member lines x)]: Left.representative x = Right.representative x :=
+    Logic.orElim (Sets.Member Triangle.points x) (Logic.Not (Sets.Member Triangle.points x))
+      (Left.representative x = Right.representative x) (Classical.excludedMiddle (Sets.Member Triangle.points x))
+      (\fun (inside: Sets.Member Triangle.points x) => \block {
+        \let a: Region.Carrier := \into[E.Point](x, Triangle.points) \by { inside } \then
+        \return trans!{Real.Real} _ _ _ (Left.inside a)
+          (trans!{Real.Real} _ _ _ (agrees a (awayFromLines x inside away)) (sym!{Real.Real} _ _ (Right.inside a)))
+      })
+      (\fun (outside: Logic.Not (Sets.Member Triangle.points x)) =>
+        trans!{Real.Real} _ _ _ (Left.outside x outside) (sym!{Real.Real} _ _ (Right.outside x outside)));
+  \definition almost: Measure.AlmostEqual Lebesgue.measure Left.representative Right.representative :=
+    AE.nullSubset ({ x: E.Point \where Logic.Not (Left.representative x = Right.representative x) }) lines
+      (\fun (x: E.Point)(different: Logic.Not (Left.representative x = Right.representative x)) =>
+        Order.byContradiction (Sets.Member lines x) (\fun (away: _) => different (offLines x away)))
+      null;
+  \definition law: Left.integral = Right.integral :=
+    IntegralNull.integralAlmost Left.representative Right.representative almost;
+}

@@ -1,0 +1,162 @@
+\import \parent.LineIntegrals[] \as LineIntegrals;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin two] \as Plane;
+\import Spaces.Coordinates[I := One.Index] \as AxisSpace;
+\import Spaces.Linear[V := Axis.Point, W := E.Point, source := AxisSpace.space, target := Plane.space] \as Maps;
+\import calculus.Vector[n := One.dimension, m := two] \as Vector;
+\import calculus.Maps[n := One.dimension, m := two] \as SmoothMaps;
+\import LineOpen.Smooth[] \as LineSmooth;
+\import LineOpen.Smooth[].Operations[] \as Operations;
+\import change_of_variables.Euclidean[n := One.dimension].TopCoordinates[U := LineOpen.whole] \as LineTop;
+\import Square.Signs[] \as Frame;
+\import Spaces.FiniteCoordinates[n := One.dimension].Top[] \as LineBasis;
+\import Spaces.FiniteCoordinates[n := One.dimension] \as LineVectors;
+\import Spaces.Coordinates[I := One.Index].Kronecker[] \as AxisKronecker;
+\import Spaces.Coordinates[I := Fin.Fin two].Kronecker[] \as Kronecker;
+\definition ex: E.Point := Frame.ex;
+\definition ey: E.Point := Frame.ey;
+\definition origin: E.Point := Plane.space.zero;
+\definition slope: E.Point := Plane.space.add (Plane.space.smul (Real.neg Real.one) ex) ey;
+\definition withinEdge: AxisSets.Subset Edge.points LineOpen.whole.points := \fun (x: Axis.Point)(inside: _) => \refl(x);
+\import Edge.On[U := LineOpen.whole, within := withinEdge] \as EdgeArea;
+\import Unit.On[U := LineOpen.whole, within := withinEdge] \as Segment;
+\definition withinInterval[t: Continuous.Point]: \In[Axis.Point] LineOpen.whole.points (Interval.point t) := \refl(Interval.point t);
+\import Interval.On[U := LineOpen.whole, within := withinInterval] \as BasicInterval;
+\definition time[t: Real.Real]: LineOpen.Carrier LineOpen.whole := LineWhole.point (Line.point t);
+\module Affine(c, v: E.Point) {
+  \definition linear: Maps.Map := Maps.Map {
+    apply := \fun (t: Axis.Point) => Plane.space.smul (t One.index) v,
+    preservesAdd := \fun (s, t: Axis.Point) => Plane.space.scalarAdd (s One.index) (t One.index) v,
+    preservesScale := \fun (a: Real.Real)(t: Axis.Point) => Plane.space.scalarAssoc a (t One.index) v,
+  };
+  \definition point[t: LineOpen.Carrier LineOpen.whole]: Open.Carrier Open.whole :=
+    Whole.point (Vector.affine LineOpen.whole c linear t);
+  \definition data: SmoothMaps.Data[LineOpen.whole, Open.whole] := SmoothMaps.Data[LineOpen.whole, Open.whole] { apply := point };
+  \definition regular[i: Fin.Fin two]: LineSmooth.SmoothOn LineOpen.whole (\fun (t: LineOpen.Carrier LineOpen.whole) => point t i) :=
+    Operations.addSmooth LineOpen.whole (\fun (t: LineOpen.Carrier LineOpen.whole) => c i) _
+      (Operations.constantSmooth LineOpen.whole (c i))
+      (Operations.mulSmooth LineOpen.whole (\fun (t: LineOpen.Carrier LineOpen.whole) => t One.index)
+        (\fun (t: LineOpen.Carrier LineOpen.whole) => v i)
+        (LineOpen.Examples[].projectionSmooth LineOpen.whole One.index) (Operations.constantSmooth LineOpen.whole (v i)));
+  \definition map: SmoothMaps.Map LineOpen.whole Open.whole :=
+    \into[SmoothMaps.Data[LineOpen.whole, Open.whole]](data, SmoothMaps.Map LineOpen.whole Open.whole) \by {
+      SmoothMaps.Laws[LineOpen.whole, Open.whole, data] { smooth := regular }
+    };
+  \definition differential[t: LineOpen.Carrier LineOpen.whole]:
+      SmoothMaps.Differential[U := LineOpen.whole, V := Open.whole, f := map, a := t].value = linear :=
+    Vector.Differential[U := LineOpen.whole, f := point, a := t,
+      d := SmoothMaps.Differential[U := LineOpen.whole, V := Open.whole, f := map, a := t].value].uniqueness linear
+      (SmoothMaps.Differential[U := LineOpen.whole, V := Open.whole, f := map, a := t].vectorLaw)
+      (Vector.affineDifferential LineOpen.whole c linear t);
+  \import SmoothMaps.Composition[U := LineOpen.whole, V := Open.whole, f := map] \as Compose;
+  \module Trace(h: Smooth.SmoothFunction Open.whole) {
+    \definition function: LineSmooth.SmoothFunction LineOpen.whole := Compose.function h;
+    \import BasicInterval.Scalar[f := function] \as Scalar;
+    \definition continuous: Continuous.Function := Scalar.continuous;
+    \definition onUnit[t: Continuous.Point]: continuous t = h (point (time t)) := Scalar.agrees t;
+  }
+  \import euclidean_forms.Euclidean[n := One.dimension].Pullback[m := two, U := LineOpen.whole, V := Open.whole, f := map] \as Pull;
+  \import EdgeArea.Along[m := two, V := Open.whole, sigma := map] \as Along;
+  \definition integrate[omega: Forms.Form One.dimension]: Real.Real := Along.cochain omega;
+  \definition arguments[i: One.Index]: E.Point := v;
+  \definition velocity: (\fun (i: One.Index) => linear.apply (LineBasis.basisArguments i)) = arguments :=
+    \axiom:funext((\fun (i: One.Index) => linear.apply (LineBasis.basisArguments i)), arguments, \fun (i: One.Index) =>
+      trans!{{E.Point}} _ _ _
+        (congr!{Real.Real E.Point} (\fun (a: Real.Real) => Plane.space.smul a v) _ _
+          (trans!{Real.Real} _ _ _
+            (congr!{{One.Index} Real.Real} (\fun (j: One.Index) => LineVectors.vectors j One.index) _ _ (Fin.singletonValue i))
+            (AxisKronecker.self One.index)))
+        (Plane.space.scalarOne v));
+  \definition coefficient[omega: Forms.Form One.dimension][t: LineOpen.Carrier LineOpen.whole]:
+      LineTop.coefficient (Pull.apply One.dimension omega) t = omega (point t) arguments :=
+    trans!{Real.Real} _ _ _
+      (congr!{{Vector.LinearMap} Real.Real}
+        (\fun (L: Vector.LinearMap) => omega (point t) (\fun (i: One.Index) => L.apply (LineBasis.basisArguments i)))
+        _ _ (differential t))
+      (congr!{{One.Index -> E.Point} Real.Real} (omega (point t)) _ _ velocity);
+  \module Integral(omega: Forms.Form One.dimension) {
+    \import Segment.Compare[omega := Pull.apply One.dimension omega] \as Comparison;
+    \import BasicInterval.Scalar[f := LineTop.coefficient (Pull.apply One.dimension omega)] \as Integrand;
+    \definition function: Continuous.Function := Integrand.continuous;
+    \definition law: integrate omega = LineIntegrals.value function := Comparison.law;
+    \definition evaluates[t: Continuous.Point]: function t = omega (point (time t)) arguments :=
+      trans!{Real.Real} _ _ _ (Integrand.agrees t) (coefficient omega (time t));
+  }
+}
+\import Affine[c := ex, v := slope] \as Diagonal;
+\import Affine[c := origin, v := ey] \as Left;
+\import Affine[c := origin, v := ex] \as Bottom;
+\definition diagonal[omega: Forms.Form One.dimension]: Real.Real := Diagonal.integrate omega;
+\definition left[omega: Forms.Form One.dimension]: Real.Real := Left.integrate omega;
+\definition bottom[omega: Forms.Form One.dimension]: Real.Real := Bottom.integrate omega;
+\definition exSecond: ex second = Real.zero := Kronecker.different first second (Fin.Sum[m := One.dimension, n := One.dimension].different One.index One.index);
+\definition eyFirst: ey first = Real.zero := Kronecker.different second first
+  (\fun (same: second = first) => Fin.Sum[m := One.dimension, n := One.dimension].different One.index One.index (sym!{{Fin.Fin two}} _ _ same));
+\definition slopeFirst: slope first = Real.neg Real.one :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.add (Real.mul (Real.neg Real.one) Real.one) Real.zero} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (Real.neg Real.one)) _ _ (Kronecker.self first)) eyFirst }
+    "=" _ "by" { Laws.addZeroRight _ }
+    "=" _ "by" { Algebra.mulOneRight _ }
+  };
+\definition slopeSecond: slope second = Real.one :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.add (Real.mul (Real.neg Real.one) Real.zero) Real.one} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (Real.neg Real.one)) _ _ exSecond) (Kronecker.self second) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.add z Real.one) _ _ (Laws.fieldMulZeroRight _) }
+    "=" _ "by" { Laws.addZeroLeft Real.one }
+  };
+\definition axisCoordinate[c, t: Real.Real][v: Real.Real][zero: c = Real.zero][one: v = Real.one]: Real.add c (Real.mul t v) = t :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ zero (congr!{Real.Real Real.Real} (Real.mul t) _ _ one))
+    (trans!{Real.Real} _ _ _ (Laws.addZeroLeft _) (Algebra.mulOneRight t));
+\definition zeroCoordinate[t, v: Real.Real][zero: v = Real.zero]: Real.add Real.zero (Real.mul t v) = Real.zero :=
+  trans!{Real.Real} _ _ _ (Laws.addZeroLeft _)
+    (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul t) _ _ zero) (Laws.fieldMulZeroRight t));
+\definition diagonalPoint[t: Real.Real]: (Diagonal.point (time t) \of E.Point) = pair (cap t) t :=
+  ext _ _
+    (eq_reason_in!{Real.Real _
+      "=" {Real.add Real.one (Real.mul t (Real.neg Real.one))} "by" {
+        congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+          (Kronecker.self first) (congr!{Real.Real Real.Real} (Real.mul t) _ _ slopeFirst) }
+      "=" {cap t} "by" {
+        congr!{Real.Real Real.Real} (Real.add Real.one) _ _
+          (trans!{Real.Real} _ _ _ (Laws.fieldMulNegRight t Real.one) (congr!{Real.Real Real.Real} Real.neg _ _ (Algebra.mulOneRight t))) }
+      "=" _ "by" { sym!{Real.Real} _ _ (pairFirst (cap t) t) }
+    })
+    (trans!{Real.Real} _ _ _ (axisCoordinate (ex second) t (slope second) exSecond slopeSecond)
+      (sym!{Real.Real} _ _ (pairSecond (cap t) t)));
+\definition leftPoint[t: Real.Real]: (Left.point (time t) \of E.Point) = pair Real.zero t :=
+  ext _ _ (trans!{Real.Real} _ _ _ (zeroCoordinate t (ey first) eyFirst) (sym!{Real.Real} _ _ (pairFirst Real.zero t)))
+    (trans!{Real.Real} _ _ _ (axisCoordinate Real.zero t (ey second) (\refl(Real.zero)) (Kronecker.self second))
+      (sym!{Real.Real} _ _ (pairSecond Real.zero t)));
+\definition bottomPoint[t: Real.Real]: (Bottom.point (time t) \of E.Point) = pair t Real.zero :=
+  ext _ _ (trans!{Real.Real} _ _ _ (axisCoordinate Real.zero t (ex first) (\refl(Real.zero)) (Kronecker.self first))
+    (sym!{Real.Real} _ _ (pairFirst t Real.zero)))
+    (trans!{Real.Real} _ _ _ (zeroCoordinate t (ex second) exSecond) (sym!{Real.Real} _ _ (pairSecond t Real.zero)));
+\module FaceCoordinates;
+\definition displacement[a, b: E.Point][i: Fin.Fin two]: Real.Real := Real.sub (b i) (a i);
+\definition chord[omega: Forms.Form One.dimension][a, b: E.Point]: Real.Real :=
+  Affine[c := a, v := displacement a b].integrate omega;
+\module Chord(c, v: E.Point) {
+  \import \parent.Affine[c := c, v := v] \as Curve;
+  \definition initial: (Curve.point (time Real.zero) \of E.Point) = c :=
+    \axiom:funext((Curve.point (time Real.zero) \of E.Point), c, \fun (i: Fin.Fin two) =>
+      trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add (c i)) _ _ (Laws.fieldMulZeroLeft (v i))) (Laws.addZeroRight (c i)));
+  \definition terminal: (Curve.point (time Real.one) \of E.Point) = Plane.space.add c v :=
+    \axiom:funext((Curve.point (time Real.one) \of E.Point), Plane.space.add c v, \fun (i: Fin.Fin two) =>
+      congr!{Real.Real Real.Real} (Real.add (c i)) _ _ (Laws.fieldMulOneLeft (v i)));
+  \definition recovered: displacement c (Plane.space.add c v) = v :=
+    \axiom:funext(displacement c (Plane.space.add c v), v, \fun (i: Fin.Fin two) => eq_reason_in!{Real.Real _
+      "=" {Real.sub (Real.add (v i) (c i)) (c i)} "by" {
+        congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.sub s (c i)) _ _ (Laws.addComm (c i) (v i)) }
+      "=" _ "by" { Laws.addNegCancelRight (c i) (v i) }
+    });
+  \definition law[omega: Forms.Form One.dimension]:
+      chord omega (Curve.point (time Real.zero)) (Curve.point (time Real.one)) = Curve.integrate omega :=
+    trans!{Real.Real} _ _ _
+      (congr!{E.Point E.Point Real.Real} (chord omega) _ _ _ _ initial terminal)
+      (congr!{E.Point Real.Real} (\fun (w: E.Point) => \parent.Affine[c := c, v := w].integrate omega) _ _ recovered);
+}

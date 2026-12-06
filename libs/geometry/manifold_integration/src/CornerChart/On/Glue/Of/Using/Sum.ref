@@ -1,0 +1,78 @@
+\definition region: N.Nat^ -> \Pow Model.Point :=
+  \induction (k: N.Nat^) \return \Pow Model.Point \with {
+    | zero: Sets.Empty
+    | succ: \fun (k: N.Nat^)(previous: \Pow Model.Point) => Finite.Join previous (carrier k)
+  };
+\definition compactRegion: \forall (k: N.Nat^) -> Sets.IsCompactIn Euclidean.topology (region k) :=
+  \induction (k: N.Nat^) \return Sets.IsCompactIn Euclidean.topology (region k) \with {
+    | zero: Compact.emptyCompact Euclidean.topology
+    | succ: \fun (k: N.Nat^)(previous: Sets.IsCompactIn Euclidean.topology (region k)) =>
+      Compact.joinCompact Euclidean.topology (region k) (carrier k) previous (bumps k).supportCompact
+  };
+\definition pieceWithin[k: N.Nat^][x: Model.Point][inSupport: Sets.Member (carrier k) x]: Sets.Member U.points x :=
+  Logic.orElim _ _ (Sets.Member U.points x) (bumps k).inCover
+    (\fun (inFamily: Sets.FamilyMember Family (bumps k).openSet) => \block {
+      \takefrom loc: \Cast[Local[f]] ({ l: Local[f] \where (bumps k).openSet = l.domain.points }) \by inFamily \then
+      \return loc.included x (\idelim (bumps k).openSet = loc.domain.points
+        \with V: \Pow Model.Point => Sets.Member V x \by {
+          base: (bumps k).supportWithin x inSupport,
+          equality: \bysub(Local[f], { l: Local[f] \where (bumps k).openSet = l.domain.points }, loc)
+        })
+    })
+    (\fun (emptyRegion: (bumps k).openSet = Sets.Empty) =>
+      Logic.falseElim (Sets.Member U.points x)
+        (\idelim (bumps k).openSet = Sets.Empty \with V: \Pow Model.Point => Sets.Member V x
+          \by { base: (bumps k).supportWithin x inSupport, equality: emptyRegion }));
+\definition included: \forall (k: N.Nat^) -> Sets.Subset (region k) U.points :=
+  \induction (k: N.Nat^) \return Sets.Subset (region k) U.points \with {
+    | zero: \fun (x: Model.Point)(empty: Logic.False) => Logic.falseElim (Sets.Member U.points x) empty
+    | succ: \fun (k: N.Nat^)(previous: Sets.Subset (region k) U.points)(x: Model.Point)
+        (member: Sets.Member (region (N.Nat^::succ k)) x) =>
+      Logic.orElim _ _ (Sets.Member U.points x) member (previous x) (pieceWithin k x)
+  };
+\definition sum: N.Nat^ -> Functions.Smooth := \induction (k: N.Nat^) \return Functions.Smooth \with {
+  | zero: Functions.constant Real.zero
+  | succ: \fun (k: N.Nat^)(previous: Functions.Smooth) => Functions.plus previous (terms k).value
+};
+\definition outsideSum: \forall (k: N.Nat^)(x: Model.Point) -> Logic.Not (Sets.Member (region k) x) -> sum k x = Real.zero :=
+  \induction (k: N.Nat^) \return \forall (x: Model.Point) -> Logic.Not (Sets.Member (region k) x) -> sum k x = Real.zero \with {
+    | zero: \fun (x: Model.Point)(_: _) => \refl(Real.zero)
+    | succ: \fun (k: N.Nat^)(previous: _)(x: Model.Point)(away: _) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+          (previous x (\fun (old: Sets.Member (region k) x) => away (Logic.Or[_, _]::left old)))
+          ((terms k).vanishes x (\fun (new: Sets.Member (carrier k) x) => away (Logic.Or[_, _]::right new))))
+        (Laws.addZeroLeft Real.zero)
+  };
+\definition coefficientSum: \forall (k: N.Nat^)(x: Model.Carrier C U) ->
+  sum k x = Real.mul (Countable.prefix Sequence.values x k) (f x) :=
+  \induction (k: N.Nat^) \return \forall (x: Model.Carrier C U) ->
+    sum k x = Real.mul (Countable.prefix Sequence.values x k) (f x) \with {
+      | zero: \fun (x: Model.Carrier C U) => sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (f x))
+      | succ: \fun (k: N.Nat^)(previous: _)(x: Model.Carrier C U) =>
+        trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ (previous x) ((terms k).agrees x))
+          (sym!{Real.Real} _ _ (Algebra.mulAddRight (Countable.prefix Sequence.values x k) (piece k x) (f x)))
+    };
+\definition total[k: N.Nat^][x: Model.Point][covered: Sets.Member (Cover.region k) x]: Countable.prefix Sequence.values x k = Real.one :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.add (Countable.prefix Sequence.values x k) Real.zero} "by" { sym!{Real.Real} _ _ (Laws.addZeroRight _) }
+    "=" {Real.add (Countable.prefix Sequence.values x k) (Sequence.residue k x)} "by" {
+      congr!{Real.Real Real.Real} (Real.add (Countable.prefix Sequence.values x k)) _ _
+        (sym!{Real.Real} _ _ (Cover.residueZero k x covered)) }
+    "=" _ "by" { Sequence.normalization k x }
+  };
+\definition agrees[k: N.Nat^][covered: Sets.Subset K (Cover.region k)][x: Model.Carrier C U]: sum k x = f x :=
+  trans!{Real.Real} _ _ _ (coefficientSum k x)
+    (Logic.orElim (Sets.Member K x) (Logic.Not (Sets.Member K x))
+      (Real.mul (Countable.prefix Sequence.values x k) (f x) = f x) (Classical.excludedMiddle (Sets.Member K x))
+      (\fun (member: Sets.Member K x) =>
+        trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (f x)) _ _
+          (total k x (covered x member))) (Laws.fieldMulOneLeft (f x)))
+      (\fun (outside: Logic.Not (Sets.Member K x)) =>
+        trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul (Countable.prefix Sequence.values x k)) _ _ (vanishes x outside))
+          (trans!{Real.Real} _ _ _ (Laws.fieldMulZeroRight (Countable.prefix Sequence.values x k)) (sym!{Real.Real} _ _ (vanishes x outside)))));
+\definition data[k: N.Nat^][covered: Sets.Subset K (Cover.region k)]: Data := Data {
+  value := sum k, smooth := Functions.regular (sum k), carrier := region k, compact := compactRegion k,
+  within := included k, agrees := agrees k covered, vanishes := outsideSum k,
+};

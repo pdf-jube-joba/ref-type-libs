@@ -1,0 +1,120 @@
+\import std.Data[].Nat[] \as N;
+\import R.FiniteSums[] \as Sums;
+\import R.Estimates[] \as Estimates;
+\import C.Absolute[] \as Absolute;
+\import Spaces.FiniteCoordinates[n := r] \as Standard;
+\import Spaces.Finite[V := Vectors.Vector, I := Fin.Fin r, space := Vectors.space] \as Finite;
+\import Spaces.Linear[V := Vectors.Vector, W := Vectors.Vector, source := Vectors.space, target := Vectors.space] \as Linear;
+\import Spaces.Linear[V := Vectors.Vector, W := C.Complex, source := Vectors.space, target := Spaces.scalarSpace] \as Functional;
+\import linear_algebra.Hermitian[].Over[K := C.Complex, field := C.Algebra[].field,
+  scalar := linear_algebra.Hermitian[].Complex[].scalar].Sums[] \as ComplexSums;
+
+\definition Matrix: \Set := Linear.Map;
+\definition basis[a: Fin.Fin r]: Vectors.Vector := Standard.vectors a;
+\definition entry[A: Matrix][a,b: Fin.Fin r]: C.Complex := A.apply (basis b) a;
+\definition row[A: Matrix][a: Fin.Fin r]: Functional.Map := Functional.Map {
+  apply := \fun (v: Vectors.Vector) => A.apply v a,
+  preservesAdd := \fun (v,w: Vectors.Vector) => congr!{{Vectors.Vector} {C.Complex}}
+    (\fun (z: Vectors.Vector) => z a) _ _ (A.preservesAdd v w),
+  preservesScale := \fun (z: C.Complex)(v: Vectors.Vector) => congr!{{Vectors.Vector} {C.Complex}}
+    (\fun (w: Vectors.Vector) => w a) _ _ (A.preservesScale z v),
+};
+\definition rowFormula[A: Matrix][a: Fin.Fin r][v: Vectors.Vector]:
+  A.apply v a = ComplexSums.sum r (\fun (b: Fin.Fin r) => Op.mul (v b) (entry A a b)) :=
+  trans!{C.Complex} _ _ _ (Finite.Prop[].functionalExpansion Standard.basis (row A a) v)
+    (ComplexSums.enumeration r (\fun (b: Fin.Fin r) => Op.mul (v b) (entry A a b)));
+
+\definition absoluteZero: Absolute.abs Op.zero = R.zero :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real} Root.sqrt _ _ (trans!{R.Real} _ _ _
+      (congr!{R.Real R.Real R.Real} R.add _ _ _ _ (Laws.fieldMulZeroLeft R.zero) (Laws.fieldMulZeroLeft R.zero))
+      (Laws.addZeroLeft R.zero))) Root.sqrtZero;
+\definition sumTriangle: \forall (m: N.Nat^)(f: Fin.Fin m -> C.Complex) ->
+  RealOrder.Le (Absolute.abs (ComplexSums.sum m f)) (Sums.sum m (\fun (a: Fin.Fin m) => Absolute.abs (f a))) :=
+  \induction (m: N.Nat^) \return \forall (f: Fin.Fin m -> C.Complex) ->
+    RealOrder.Le (Absolute.abs (ComplexSums.sum m f)) (Sums.sum m (\fun (a: Fin.Fin m) => Absolute.abs (f a))) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> C.Complex) =>
+        RealOrder.leReplaceLeft _ _ _ (sym!{R.Real} _ _ absoluteZero) (RealOrder.leRefl R.zero)
+      | succ: \fun (m: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ m) -> C.Complex) =>
+        RealOrder.leTrans _ _ _ (Absolute.triangle (f (Fin.zero m)) (ComplexSums.sum m (\fun (a: Fin.Fin m) => f (Fin.succ m a))))
+          (Laws.addMonotoneLeft _ _ (Absolute.abs (f (Fin.zero m))) (previous (\fun (a: Fin.Fin m) => f (Fin.succ m a))))
+    };
+
+\definition vectorSquared[v: Vectors.Vector]: R.Real :=
+  Sums.sum r (\fun (a: Fin.Fin r) => Op.normSq (v a));
+\definition vectorNonnegative[v: Vectors.Vector]: RealOrder.Le R.zero (vectorSquared v) :=
+  Sums.nonnegative r _ (\fun (a: Fin.Fin r) => ComplexLaws.normSqNonnegative (v a));
+\definition rowSquared[A: Matrix][a: Fin.Fin r]: R.Real :=
+  Sums.sum r (\fun (b: Fin.Fin r) => Op.normSq (entry A a b));
+\definition matrixSquared[A: Matrix]: R.Real := Sums.sum r (rowSquared A);
+\definition entrySquaredBound[A: Matrix][a,b: Fin.Fin r]:
+  RealOrder.Le (Op.normSq (entry A a b)) (matrixSquared A) :=
+  RealOrder.leTrans _ (rowSquared A a) _
+    (Sums.coordinateUpper r _ (\fun (b: Fin.Fin r) => ComplexLaws.normSqNonnegative (entry A a b)) b)
+    (Sums.coordinateUpper r (rowSquared A) (\fun (a: Fin.Fin r) =>
+      Sums.nonnegative r _ (\fun (b: Fin.Fin r) => ComplexLaws.normSqNonnegative (entry A a b))) a);
+
+\definition absUpper[z: C.Complex][b: R.Real][nonnegative: RealOrder.Le R.zero b]:
+  RealOrder.Le (Op.normSq z) b -> RealOrder.Le (Absolute.abs z) (Root.sqrt b) :=
+  \fun (bound: _) => Order.leOfNotLtReverse _ _
+    (\fun (greater: _) => RealOrder.ltNotLeReverse _ _
+      (RealOrder.ltReplaceRight _ _ _ (Absolute.square z)
+        (RealOrder.ltReplaceLeft _ _ _ (Root.squareOfNonnegative b nonnegative)
+          (Root.squareStrict (Root.sqrt b) (Absolute.abs z) (Root.nonnegative b) greater))) bound);
+
+\definition rowLimit[b: R.Real]: R.Real := Sums.sum r (\fun (_: Fin.Fin r) => Root.sqrt b);
+\definition factor[b: R.Real]: R.Real :=
+  Sums.sum r (\fun (_: Fin.Fin r) => R.mul (rowLimit b) (rowLimit b));
+
+\definition rowAbsoluteBound[A: Matrix][v: Vectors.Vector][a: Fin.Fin r][b: R.Real]
+  [nonnegative: RealOrder.Le R.zero b][bound: RealOrder.Le (matrixSquared A) b]:
+  RealOrder.Le (Absolute.abs (A.apply v a)) (R.mul (Root.sqrt (vectorSquared v)) (rowLimit b)) := \block {
+  \let terms: Fin.Fin r -> C.Complex := \fun (j: Fin.Fin r) => Op.mul (v j) (entry A a j) \then
+  \let length: R.Real := Root.sqrt (vectorSquared v) \then
+  \let below: \forall (j: Fin.Fin r) -> RealOrder.Le (Absolute.abs (terms j)) (R.mul length (Root.sqrt b)) :=
+    \fun (j: Fin.Fin r) => \block {
+      \let u: R.Real := Absolute.abs (v j) \then
+      \let w: R.Real := Absolute.abs (entry A a j) \then
+      \let uBound: RealOrder.Le u length := absUpper (v j) _ (vectorNonnegative v)
+        (Sums.coordinateUpper r _ (\fun (k: Fin.Fin r) => ComplexLaws.normSqNonnegative (v k)) j) \then
+      \let wBound: RealOrder.Le w (Root.sqrt b) := absUpper (entry A a j) b nonnegative
+        (RealOrder.leTrans _ _ _ (entrySquaredBound A a j) bound) \then
+      \return RealOrder.leReplaceLeft _ _ _
+        (sym!{R.Real} _ _ (Absolute.multiplicative (v j) (entry A a j)))
+        (RealOrder.leTrans _ (R.mul length w) _
+          (RealOrder.leReplace _ _ _ _ (Laws.fieldMulComm w u) (Laws.fieldMulComm w length)
+            (Estimates.mulMonotone w u length (Absolute.nonnegative (entry A a j)) uBound))
+          (Estimates.mulMonotone length w (Root.sqrt b) (Root.nonnegative (vectorSquared v)) wBound))
+    } \then
+  \return RealOrder.leTrans _ (Sums.sum r (\fun (j: Fin.Fin r) => Absolute.abs (terms j))) _
+    (RealOrder.leReplaceLeft _ _ _
+      (congr!{C.Complex R.Real} Absolute.abs _ _ (sym!{C.Complex} _ _ (rowFormula A a v)))
+      (sumTriangle r terms))
+    (RealOrder.leReplaceRight _ _ _ (Sums.scalar r length (\fun (_: Fin.Fin r) => Root.sqrt b))
+      (Sums.comparison r _ _ below))
+};
+\definition rowSquaredBound[A: Matrix][v: Vectors.Vector][a: Fin.Fin r][b: R.Real]
+  [nonnegative: RealOrder.Le R.zero b][bound: RealOrder.Le (matrixSquared A) b]:
+  RealOrder.Le (Op.normSq (A.apply v a)) (R.mul (vectorSquared v) (R.mul (rowLimit b) (rowLimit b))) :=
+  RealOrder.leReplace _ _ _ _ (Absolute.square (A.apply v a))
+    (eq_reason_in!{R.Real _
+      "=" _ "by" { RealAlgebra.mulFour (Root.sqrt (vectorSquared v)) (rowLimit b)
+        (Root.sqrt (vectorSquared v)) (rowLimit b) }
+      "=" _ "by" { congr!{R.Real R.Real} (\fun (x: R.Real) => R.mul x (R.mul (rowLimit b) (rowLimit b))) _ _
+        (Root.squareOfNonnegative (vectorSquared v) (vectorNonnegative v)) }
+    })
+    (Root.squareMonotone _ _ (Absolute.nonnegative (A.apply v a))
+      (Laws.fieldMulNonnegative _ _ (Root.nonnegative (vectorSquared v))
+        (Sums.nonnegative r _ (\fun (_: Fin.Fin r) => Root.nonnegative b)))
+      (rowAbsoluteBound A v a b nonnegative bound));
+\definition matrixBound[A: Matrix][v: Vectors.Vector][b: R.Real]
+  [nonnegative: RealOrder.Le R.zero b][bound: RealOrder.Le (matrixSquared A) b]:
+  RealOrder.Le (vectorSquared (A.apply v)) (R.mul (factor b) (vectorSquared v)) :=
+  RealOrder.leReplaceRight _ _ _
+    (trans!{R.Real} _ _ _ (Sums.scalar r (vectorSquared v) (\fun (_: Fin.Fin r) => R.mul (rowLimit b) (rowLimit b)))
+      (Laws.fieldMulComm (vectorSquared v) (factor b)))
+    (Sums.comparison r _ _ (\fun (a: Fin.Fin r) => rowSquaredBound A v a b nonnegative bound));
+
+\module SmoothOn(U: Open.OpenSet, A: Open.Carrier U -> Matrix,
+  smooth: \forall (v: Vectors.Vector)(a: Fin.Fin r) ->
+    smooth_bundles.ComplexCalculus[n := n].On[U := U].Smooth (\fun (x: Open.Carrier U) => (A x).apply v a));

@@ -1,0 +1,55 @@
+\import \parent.Algebra[] \as Algebra;
+\import \parent.Bounds[] \as Bounds;
+\import Lists.All[A := Term] \as All;
+\import All.Mapping[B := Term] \as Map;
+\import N.Basic[].Def[] \as Natural;
+\definition multiplyTerm[A: Matrix][t: Term]: Term := Term { matrix := product A t.matrix, word := t.word };
+\definition multiply[A: Matrix][q: Expansion]: Expansion := Lists.map Term Term (multiplyTerm A) q;
+\definition differentiateExpansion: Word -> Expansion -> Expansion :=
+  \induction (w: Word) \return Expansion -> Expansion \with {
+    | nil: \fun (q: Expansion) => q
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: Expansion -> Expansion)(q: Expansion) => differentiate i (prior q)
+  };
+\definition composeTerm[t: Term][q: Expansion]: Expansion := multiply t.matrix (differentiateExpansion t.word q);
+\definition compose[q: Expansion]: Expansion -> Expansion :=
+  \induction (p: Expansion) \return Expansion \with {
+    | nil: Lists.List[Term]::nil
+    | cons: \fun (t: Term)(tail: Expansion)(prior: Expansion) => Lists.append Term (composeTerm t q) prior
+  };
+\definition multiplyAction[A: Matrix][u: Vector][a: Index]: \forall (q: Expansion) ->
+  action u (multiply A q) a = apply A (action u q) a :=
+  \induction (q: Expansion) \return action u (multiply A q) a = apply A (action u q) a \with {
+    | nil: sym!{Local.Function} _ _ (Algebra.applyZero A a)
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => eq_reason_in!{Local.Function _
+      "=" _ "by" { congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+        (sym!{Local.Function} _ _ (Matrices.compose A t.matrix (differentiateWord t.word u) a)) prior }
+      "=" _ "by" { sym!{Local.Function} _ _ (Matrices.addInput A (termAction t u) (action u tail) a) }
+    }
+  };
+\definition differentiatedAction[q: Expansion][u: Vector]: \forall (w: Word)(a: Index) ->
+  action u (differentiateExpansion w q) a = differentiateWord w (action u q) a :=
+  \induction (w: Word) \return \forall (a: Index) ->
+    action u (differentiateExpansion w q) a = differentiateWord w (action u q) a \with {
+    | nil: \fun (a: Index) => \refl(action u q a)
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _)(a: Index) =>
+      trans!{Local.Function} _ _ _
+        (sym!{Local.Function} _ _ (Algebra.differentiated i u a (differentiateExpansion tail q)))
+        (congr!{Local.Function Local.Function} (Smooth.differential i) _ _ (prior a))
+  };
+\definition termActionLaw[t: Term][q: Expansion][u: Vector][a: Index]:
+  action u (composeTerm t q) a = termAction t (action u q) a :=
+  trans!{Local.Function} _ _ _
+    (multiplyAction t.matrix u a (differentiateExpansion t.word q))
+    (Matrices.inputCongruent t.matrix (action u (differentiateExpansion t.word q))
+      (differentiateWord t.word (action u q)) (differentiatedAction q u t.word) a);
+\definition actionLaw[q: Expansion][u: Vector][a: Index]: \forall (p: Expansion) ->
+  action u (compose q p) a = action (action u q) p a :=
+  \induction (p: Expansion) \return action u (compose q p) a = action (action u q) p a \with {
+    | nil: \refl(Local.zero)
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) =>
+      trans!{Local.Function} _ _ _ (Algebra.appendAction u (compose q tail) a (composeTerm t q))
+        (congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _ (termActionLaw t q u a) prior)
+  };
+\module Order;
+\module Tests;
+\module Principal(x: Position, z: A13.Point);

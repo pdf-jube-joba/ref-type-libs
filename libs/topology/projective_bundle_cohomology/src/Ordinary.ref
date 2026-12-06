@@ -1,0 +1,60 @@
+\import std.Arithmetic[].Int[] \as I;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.congr;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.eq_reason_in;
+\import std.Logic[].Proposition[] \as Logic;
+\import topology.Topology[Carrier := X] \as Base;
+\definition preimageEmpty: \Pow E := { e: E \where Base.Member Base.Empty (projection e) };
+\import leray_hirsch.Projection[X := X, E := E, base := base, total := total, projection := projection, continuous := continuous]
+  .Over[U := Base.Empty, K := K, ring := ring] \as Relative;
+\import cohomology_thom.RelativeMayerVietoris[].Pair[A := X, source := base, subset := Base.Empty]
+  .Empty[empty := \fun (x: \Cast[X] Base.Empty) => \bysub(X, Base.Empty, x)].Ring[R := K, ring := ring].Degree[n := p] \as BaseGroups;
+\import cohomology_thom.RelativeMayerVietoris[].Pair[A := E, source := total, subset := preimageEmpty]
+  .Empty[empty := \fun (e: \Cast[E] preimageEmpty) => \bysub(E, preimageEmpty, e)].Ring[R := K, ring := ring].Degree[n := p] \as TotalGroups;
+\import singular_products.Cochains[A := E, source := total, R := K, ring := ring].Cohomology[] \as H;
+\import singular_products.Cochains[A := X, source := base, R := K, ring := ring].Cohomology[] \as B;
+\import H.Pullback[B := X, target := base] \as Pull;
+\import leray_hirsch.PairMap[A := E, B := X, source := total, target := base, part := preimageEmpty, boundary := Base.Empty,
+  f := Relative.pairProjection, K := K, ring := ring].Forget[n := p] \as Agreement;
+\definition z: I.Int^ := I.Int^::ofNat p;
+\definition RelativeBase: \Set := Relative.baseFamily.Carrier z;
+\definition RelativeTotal: \Set := Relative.totalFamily.Carrier z;
+\definition relativePullback: RelativeBase -> RelativeTotal := (Relative.projectionPullback z).apply;
+\definition fromBase: RelativeBase -> B.Group p := BaseGroups.isomorphism.forward.apply;
+\definition fromTotal: RelativeTotal -> H.Group p := TotalGroups.isomorphism.forward.apply;
+\definition compatibility[a: RelativeBase]: fromTotal (relativePullback a) = Pull.apply p projection continuous (fromBase a) :=
+  Agreement.law a;
+\import module_theory.Module[].Over[R := K, ring := std.Alg[].Ring[].commutativeRingAsRing K ring] \as Modules;
+\module Isomorphism(V: \Set, space: Modules.Space V) {
+  \import Modules.Isomorphism[V := V, W := RelativeTotal, source := space, target := Relative.totalFamily.space z] \as RelativeModel;
+  \import RelativeModel.Composition[U := H.Group p, final := H.moduleSpace p] \as Compose;
+  \definition compare[relative: RelativeModel.Isomorphism]: _ :=
+    Compose.compose TotalGroups.isomorphism relative;
+}
+\module With(retract: RelativeTotal -> RelativeBase,
+  retractLaw: \forall (a: RelativeBase) -> retract (relativePullback a) = a) {
+  \definition retraction[h: H.Group p]: B.Group p :=
+    fromBase (retract (TotalGroups.isomorphism.backward.apply h));
+  \definition relative[a: B.Group p]: TotalGroups.isomorphism.backward.apply (Pull.apply p projection continuous a) =
+    relativePullback (BaseGroups.isomorphism.backward.apply a) :=
+    eq_reason_in!{RelativeTotal _
+      "=" _ "by" { congr!{{H.Group p} RelativeTotal} TotalGroups.isomorphism.backward.apply _ _
+        (congr!{{B.Group p} {H.Group p}} (Pull.apply p projection continuous) _ _
+          (sym!{{B.Group p}} _ _ (BaseGroups.isomorphism.rightInverse a))) }
+      "=" _ "by" { congr!{{H.Group p} RelativeTotal} TotalGroups.isomorphism.backward.apply _ _
+        (sym!{{H.Group p}} _ _ (compatibility (BaseGroups.isomorphism.backward.apply a))) }
+      "=" _ "by" { TotalGroups.isomorphism.leftInverse (relativePullback (BaseGroups.isomorphism.backward.apply a)) }
+    };
+  \definition section[a: B.Group p]: retraction (Pull.apply p projection continuous a) = a :=
+    eq_reason_in!{{B.Group p} _
+      "=" _ "by" { congr!{RelativeTotal {B.Group p}} (\fun (h: RelativeTotal) => fromBase (retract h)) _ _ (relative a) }
+      "=" _ "by" { congr!{RelativeBase {B.Group p}} fromBase _ _ (retractLaw (BaseGroups.isomorphism.backward.apply a)) }
+      "=" _ "by" { BaseGroups.isomorphism.rightInverse a }
+    };
+  \definition injective[a, b: B.Group p]: Pull.apply p projection continuous a = Pull.apply p projection continuous b -> a = b :=
+    \fun (same: _) => trans!{{B.Group p}} _ _ _
+      (sym!{{B.Group p}} _ _ (section a)) (trans!{{B.Group p}} _ _ _
+        (congr!{{H.Group p} {B.Group p}} retraction _ _ same) (section b));
+}

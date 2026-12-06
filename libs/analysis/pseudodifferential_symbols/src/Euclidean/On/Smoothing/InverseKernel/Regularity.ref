@@ -1,0 +1,94 @@
+\import \parent.Profiles[] \as Profiles;
+\import Quantization.SpatialIntegrand[m := Real.zero] \as Spatial;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import JointOpen.Smooth[] \as JointSmooth;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Norm[] \as Geometry;
+\import Real.Distance[] \as Distance;
+\import Separated.Lift[pick := Indices.left, injective := Indices.leftInjective] \as Left;
+\import Separated.Lift[pick := Indices.right, injective := Indices.rightInjective] \as Right;
+\import fourier_schwartz.ComplexCalculus[] \as Calculus;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Space[].Prop[] \as Space;
+
+\definition step[p: Profiles.Profile]: Indices.Index -> Profiles.Profile :=
+  \induction (s: Indices.Index) \return Profiles.Profile \with {
+    | inl: \fun (i: Coordinate) => Profiles.inPosition p i
+    | inr: \fun (i: Coordinate) => Profiles.inDisplacement p i
+  };
+\definition differentiate[p: Profiles.Profile][j: JointCoordinate]: Profiles.Profile := step p (Indices.split j);
+\definition function[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component][a: JointOpen.Carrier domain]: Real.Real :=
+  Profiles.integral p (ProductDomain.leftPoint a) (Blocks.right a) r c part;
+\module Pointwise(p: Profiles.Profile, r: Row, c: Column, xi: Point);
+\module Neighborhood(a: JointOpen.Carrier domain, K: Spatial.Neighborhood (ProductDomain.leftPoint a));
+\module Integrate(p: Profiles.Profile, r: Row, c: Column, part: Spatial.Component,
+  a: JointOpen.Carrier domain, j: JointCoordinate, K: Spatial.Neighborhood (ProductDomain.leftPoint a));
+\definition partial[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component][j: JointCoordinate]:
+  JointAnalysis.HasPartialDerivative domain (function p r c part) j (function (differentiate p j) r c part) :=
+  \fun (a: JointOpen.Carrier domain) => \block {
+    \takefrom K: Spatial.Neighborhood (ProductDomain.leftPoint a) \by Spatial.neighborhood (ProductDomain.leftPoint a) \then
+    \return Integrate[p := p, r := r, c := c, part := part, a := a, j := j, K := K].partial
+  };
+\import I.Absolute[] \as IntegralAbsolute;
+\import Real.FiniteSums[] \as Sums;
+\import Fin.Choice[A := I.Representatives] \as Choice;
+\definition Coefficients: \Set := JointCoordinate -> I.Representatives;
+\definition total[b: Coefficients]: Real.Real :=
+  Sums.sum Blocks.dimension (\fun (j: JointCoordinate) => Product.abs (I.integral (b j)));
+\definition totalNonnegative[b: Coefficients]: R.Le Real.zero (total b) :=
+  Sums.nonnegative Blocks.dimension (\fun (j: JointCoordinate) => Product.abs (I.integral (b j)))
+    (\fun (j: JointCoordinate) => Product.absNonnegative (I.integral (b j)));
+\module Continuity(p: Profiles.Profile, r: Row, c: Column, part: Spatial.Component,
+  a: JointOpen.Carrier domain, K: Spatial.Neighborhood (ProductDomain.leftPoint a));
+\definition continuous[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component]:
+  JointAnalysis.ContinuousOn domain (function p r c part) :=
+  \fun (a: JointOpen.Carrier domain) => \block {
+    \takefrom K: Spatial.Neighborhood (ProductDomain.leftPoint a) \by Spatial.neighborhood (ProductDomain.leftPoint a) \then
+    \return Continuity[p := p, r := r, c := c, part := part, a := a, K := K].continuous
+  };
+\definition iterate[p: Profiles.Profile]: JointSmooth.Directions -> Profiles.Profile :=
+  \induction (d: JointSmooth.Directions) \return Profiles.Profile \with {
+    | nil: p
+    | cons: \fun (j: JointCoordinate)(tail: JointSmooth.Directions)(previous: Profiles.Profile) => differentiate previous j
+  };
+\definition normalizedIntegral[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component][q: JointOpen.Carrier domain]: Real.Real :=
+  Real.mul (Normalization.inverse n) (function p r c part q);
+\definition normalizedPartial[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component][j: JointCoordinate]:
+  JointAnalysis.HasPartialDerivative domain (normalizedIntegral p r c part) j
+    (normalizedIntegral (differentiate p j) r c part) :=
+  JointAnalysis.Scale[U := domain, f := function p r c part, i := j].partial
+    (Normalization.inverse n) (function (differentiate p j) r c part) (partial p r c part j);
+\definition normalizedContinuous[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component]:
+  JointAnalysis.ContinuousOn domain (normalizedIntegral p r c part) :=
+  JointAnalysis.Operations[].mulContinuous domain (\fun (q: JointOpen.Carrier domain) => Normalization.inverse n)
+    (function p r c part) (JointAnalysis.Operations[].constantContinuous domain (Normalization.inverse n)) (continuous p r c part);
+\definition family[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component][d: JointSmooth.Directions]: JointOpen.ScalarFunction domain :=
+  normalizedIntegral (iterate p d) r c part;
+\definition derivatives[p: Profiles.Profile][r: Row][c: Column][part: Spatial.Component][k: N.Nat^]:
+  JointSmooth.ContDiffLaws[domain, normalizedIntegral p r c part, k, family p r c part] :=
+  JointSmooth.ContDiffLaws[domain, normalizedIntegral p r c part, k, family p r c part] {
+    partials := JointSmooth.PartialFamilyLaws[domain, normalizedIntegral p r c part, k, family p r c part] {
+      function := \refl(normalizedIntegral p r c part),
+      derivative := \fun (d: JointSmooth.Directions)(bound: _)(j: JointCoordinate) => normalizedPartial (iterate p d) r c part j,
+    },
+    continuous := \fun (d: JointSmooth.Directions)(bound: _) => normalizedContinuous (iterate p d) r c part,
+  };
+\definition sliceComponent[a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component][q: JointOpen.Carrier domain]: Real.Real :=
+  Spatial.project part (Schwartz.value (displacement a (ProductDomain.leftPoint q) r c) (Blocks.right q));
+\definition normalized[q: JointOpen.Carrier domain][a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component]:
+  sliceComponent a r c part q = Real.mul (Normalization.inverse n) (function (Profiles.initial a) r c part q) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _
+      (Inversion.inverseValue (section a (ProductDomain.leftPoint q) r c) (Blocks.right q)))
+    ((\induction (k: Spatial.Component) \return Spatial.project k (Inversion.inverse (section a (ProductDomain.leftPoint q) r c) (Blocks.right q)) =
+       Real.mul (Normalization.inverse n) (function (Profiles.initial a) r c k q) \with {
+         | real: \refl(Real.mul (Normalization.inverse n) (function (Profiles.initial a) r c Spatial.Component::real q))
+         | imaginary: \refl(Real.mul (Normalization.inverse n) (function (Profiles.initial a) r c Spatial.Component::imaginary q))
+       }) part);
+\definition jointDisplacement[a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component]: JointOpen.ScalarFunction domain :=
+  normalizedIntegral (Profiles.initial a) r c part;
+\definition displacementSmooth[a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component]:
+  JointSmooth.SmoothOn domain (jointDisplacement a r c part) :=
+  \fun (k: N.Nat^) => Logic.existsIntro[JointSmooth.PartialFamily domain,
+    { f: JointSmooth.PartialFamily domain \where JointSmooth.ContDiffLaws[domain, jointDisplacement a r c part, k, f] }]
+    (family (Profiles.initial a) r c part) (derivatives (Profiles.initial a) r c part k);

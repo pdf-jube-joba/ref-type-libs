@@ -1,0 +1,77 @@
+\import Smooth.Properties[] \as SmoothLaws;
+\definition window: \Pow Point := Strip.inputWindow K;
+\definition windowCompact: Sets.IsCompactIn Ambient.topology window := Strip.inputCompact K compact;
+\definition windowClosed: Sets.IsClosedIn Ambient.topology window :=
+  Sets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff window windowCompact;
+\definition Contained: Expression -> \Prop :=
+  \induction (e: Expression) \return \Prop \with {
+    | term: \fun (a: WholeDomain.Symbol m)(f: Tests.Test) => Sets.Subset (Bumps.support f) K
+    | sum: \fun (e: Expression)(left: \Prop)(g: Expression)(right: \Prop) => Logic.And[left, right]
+  };
+\definition termOutside[a: WholeDomain.Symbol m][f: Tests.Test][s: Stage][part: Spatial.Component][y: Point]:
+  Sets.Subset (Bumps.support f) K -> Logic.Not (Sets.Member window y) ->
+    evaluate s part (Expression::term a f) (Whole.point y) = Real.zero :=
+  \fun (within: _)(off: _) => \parent.Term[a := a, f := f].outside part y
+    (\fun (member: _) => off (Strip.inputMonotone (Bumps.support f) K within y member)) s;
+\definition outside[s: Stage][part: Spatial.Component][y: Point][off: Logic.Not (Sets.Member window y)]:
+  \forall (e: Expression) -> Contained e -> evaluate s part e (Whole.point y) = Real.zero :=
+  \induction (e: Expression) \return Contained e -> evaluate s part e (Whole.point y) = Real.zero \with {
+    | term: \fun (a: WholeDomain.Symbol m)(f: Tests.Test)(within: Sets.Subset (Bumps.support f) K) =>
+      termOutside a f s part y within off
+    | sum: \fun (e: Expression)(left: _)(g: Expression)(right: _)(within: Contained (Expression::sum e g)) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ (left within.left) (right within.right))
+        (Laws.addZeroLeft Real.zero)
+  };
+\definition function[e: Expression][s: Stage][part: Spatial.Component][y: Point]: Real.Real := evaluate s part e (Whole.point y);
+\definition supported[e: Expression][within: Contained e][s: Stage][part: Spatial.Component]:
+  Sets.Subset (Bumps.support (function e s part)) window :=
+  Support.supportWithinClosed Ambient.topology (function e s part) window windowClosed
+    (\fun (y: Point)(off: _) => outside s part y off e within);
+\definition smoothFunction[e: Expression][s: Stage][part: Spatial.Component]: Bumps.IsSmooth (function e s part) :=
+  Bumps.smoothCongruent Open.whole (evaluate s part e) (Restriction.function Open.whole (function e s part))
+    (\fun (y: Open.Carrier Open.whole) => \refl(evaluate s part e y)) (smooth e s part);
+\definition test[e: Expression][within: Contained e][s: Stage][part: Spatial.Component]: Tests.Test :=
+  \into[L.Function](function e s part, Tests.Test) \by {
+    L.SmoothCompactLaws[function e s part] {
+      smooth := smoothFunction e s part,
+      compact := Support.compactSupportWithin Ambient.topology (function e s part) window windowCompact (supported e within s part),
+    }
+  };
+\definition actualFamily[f: Tests.Test][d: Smooth.Directions]: Open.ScalarFunction Open.whole :=
+  Restriction.function Open.whole (TestOps.jet d f);
+\definition actualLaws[e: Expression][within: Contained e][s: Stage][part: Spatial.Component][q: N.Nat^]:
+  Smooth.PartialFamilyLaws[Open.whole, evaluate s part e, q, actualFamily (test e within s part)] :=
+  Smooth.PartialFamilyLaws[Open.whole, evaluate s part e, q, actualFamily (test e within s part)] {
+    function := \axiom:funext(actualFamily (test e within s part) Smooth.Directions::nil, evaluate s part e,
+      \fun (y: Open.Carrier Open.whole) => \refl(evaluate s part e y)),
+    derivative := \fun (d: Smooth.Directions)(bound: _)(i: Coordinate) =>
+      TestOps.partialLaw (TestOps.jet d (test e within s part)) i,
+  };
+\definition testJet[e: Expression][within: Contained e][s: Stage][part: Spatial.Component][d: Smooth.Directions][y: Open.Carrier Open.whole]:
+  TestOps.jet d (test e within s part) y = family e s part d y :=
+  SmoothLaws.partialFamilyUnique Open.whole (evaluate s part e) (Smooth.order d)
+    (actualFamily (test e within s part)) (family e s part)
+    (actualLaws e within s part (Smooth.order d)) (familyLaws e s part (Smooth.order d))
+    d (Nat.leRefl (Smooth.order d)) y;
+\structure TestRate[e: Expression, within: Contained e, d: Smooth.Directions, rho: N.Nat^ -> Real.Real]: \Prop := {
+  error: \forall (k: N.Nat^)(part: Spatial.Component)(y: Point) ->
+    R.Le (Real.distance (TestOps.jet d (test e within (Stage::cutoff k) part) y)
+      (TestOps.jet d (test e within Stage::limit part) y)) (rho k),
+  converges: CutoffSequence.Converges rho Real.zero,
+};
+\definition testRate[e: Expression][within: Contained e][d: Smooth.Directions]:
+  \exists (rho: N.Nat^ -> Real.Real \where TestRate[e, within, d, rho]) := \block {
+  \takefrom rho: \Cast[(N.Nat^ -> Real.Real)] ({ h: N.Nat^ -> Real.Real \where UniformRate[jet e d, h] }) \by rate (jet e d) \then
+  \let proof: UniformRate[jet e d, rho] :=
+    \bysub((N.Nat^ -> Real.Real), { h: N.Nat^ -> Real.Real \where UniformRate[jet e d, h] }, rho) \then
+  \return Logic.existsIntro[(N.Nat^ -> Real.Real), { h: N.Nat^ -> Real.Real \where TestRate[e, within, d, h] }]
+    rho (TestRate[e, within, d, rho] {
+      error := \fun (k: N.Nat^)(part: Spatial.Component)(y: Point) =>
+        R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real Real.Real} Real.distance _ _ _ _
+          (testJet e within (Stage::cutoff k) part d (Whole.point y)) (testJet e within Stage::limit part d (Whole.point y))))
+          (proof.error k part (Whole.point y)),
+      converges := proof.converges,
+    })
+};
+\module Seminorm(e: Expression, within: Contained e);

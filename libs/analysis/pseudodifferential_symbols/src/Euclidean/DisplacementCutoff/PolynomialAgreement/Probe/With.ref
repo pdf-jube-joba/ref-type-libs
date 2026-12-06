@@ -1,0 +1,100 @@
+\import Left.Reconstruction[] \as Reconstruction;
+\import Tests.On[U := Open.whole] \as WholeTests;
+\import LeftPolynomial.ComplexCombination[] \as Combine;
+\import Fourier.Kernel[] \as Kernel;
+\import Fourier.Polynomial[] \as P;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\definition realWave: Fourier.Function := Reconstruction.realKernel (Coordinates.negPoint eta);
+\definition imaginaryWave: Fourier.Function := Reconstruction.imaginaryKernel (Coordinates.negPoint eta);
+\import WholeTests.SmoothRegular[f := realWave, smooth := Reconstruction.smoothLaw realWave] \as RealCrop;
+\import WholeTests.SmoothRegular[f := imaginaryWave, smooth := Reconstruction.smoothLaw imaginaryWave] \as ImaginaryCrop;
+\definition window: Tests.Test := \into[L.Function](w.value, Tests.Test) \by {
+  L.SmoothCompactLaws[w.value] {
+    smooth := \bysub(L.Function, { h: L.Function \where Bumps.IsSmooth h }, w.value),
+    compact := w.supportCompact,
+  }
+};
+\definition realTest: Tests.Test := RealCrop.function (Reconstruction.wholeTest window);
+\definition imaginaryTest: Tests.Test := ImaginaryCrop.function (Reconstruction.wholeTest window);
+\definition realSupport: Sets.Subset (Bumps.support realTest) (neighborhood x).points :=
+  Sets.subsetTrans _ _ _ (RealCrop.support (Reconstruction.wholeTest window)) w.supportWithin;
+\definition imaginarySupport: Sets.Subset (Bumps.support imaginaryTest) (neighborhood x).points :=
+  Sets.subsetTrans _ _ _ (ImaginaryCrop.support (Reconstruction.wholeTest window)) w.supportWithin;
+\definition V: Open.OpenSet := Open.Topology[].ofOpen w.neighborhood w.neighborhoodOpen;
+\definition atCenter: Open.Carrier V := \into[Point](x, V.points) \by { w.contains x (\refl(x)) };
+\import LeftPolynomial.WaveGerm[V := V, eta := eta] \as Plane;
+\import \parent.\parent.For[u := realTest, r := r, c := c] \as RealChannel;
+\import \parent.\parent.For[u := imaginaryTest, r := r, c := c] \as ImaginaryChannel;
+\import \parent.\parent.\parent.RegularInput[u := realTest, r := r, c := c].Forward[m := m, a := a] \as RealForward;
+\import \parent.\parent.\parent.RegularInput[u := imaginaryTest, r := r, c := c].Forward[m := m, a := a] \as ImaginaryForward;
+\import RealForward.Ordinary[] \as RealOrdinary;
+\import ImaginaryForward.Ordinary[] \as ImaginaryOrdinary;
+\definition realInput: Schwartz.Function := Inputs.lift RealOrdinary.test;
+\definition imaginaryInput: Schwartz.Function := Inputs.lift ImaginaryOrdinary.test;
+\definition combinedInput: Schwartz.Function := Combine.combine realInput imaginaryInput;
+\definition realValue[y: Open.Carrier V]: realTest y = Complex.re (Plane.wave y) :=
+  trans!{Real.Real} _ _ _ (RealCrop.inside (Reconstruction.wholeTest window) (Whole.point y))
+    (trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.mul (realWave (Whole.point y))) _ _
+        (w.oneOnNeighborhood y (\bysub(Point, V.points, y))))
+      (Algebra.mulOneRight (realWave (Whole.point y))));
+\definition imaginaryValue[y: Open.Carrier V]: imaginaryTest y = Complex.im (Plane.wave y) :=
+  trans!{Real.Real} _ _ _ (ImaginaryCrop.inside (Reconstruction.wholeTest window) (Whole.point y))
+    (trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.mul (imaginaryWave (Whole.point y))) _ _
+        (w.oneOnNeighborhood y (\bysub(Point, V.points, y))))
+      (Algebra.mulOneRight (imaginaryWave (Whole.point y))));
+\definition germ: Plane.Match combinedInput Real.one :=
+  \fun (y: Open.Carrier V) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Combine.valueAt realInput imaginaryInput y }
+    "=" _ "by" { Combine.realParts (realTest y) (imaginaryTest y) }
+    "=" _ "by" { ComplexLaws.makeCong _ _ _ _ (realValue y) (imaginaryValue y) }
+    "=" _ "by" { ComplexLaws.eta (Plane.wave y) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.scaleOne (Plane.wave y)) }
+  };
+\definition firstResponse: Complex.Complex := Complex.make
+  (RealForward.TestOutput[part := Spatial.Component::real].test x)
+  (RealForward.TestOutput[part := Spatial.Component::imaginary].test x);
+\definition secondResponse: Complex.Complex := Complex.make
+  (ImaginaryForward.TestOutput[part := Spatial.Component::real].test x)
+  (ImaginaryForward.TestOutput[part := Spatial.Component::imaginary].test x);
+\definition response: Complex.Complex := Combine.join firstResponse secondResponse;
+\definition realTerm[j: Fin.Fin k]: Complex.Complex :=
+  C.mul (Local.value ((terms j).coefficient r c) (Whole.point x))
+    (Schwartz.value (LeftPolynomial.action realInput (terms j).polynomial) x);
+\definition imaginaryTerm[j: Fin.Fin k]: Complex.Complex :=
+  C.mul (Local.value ((terms j).coefficient r c) (Whole.point x))
+    (Schwartz.value (LeftPolynomial.action imaginaryInput (terms j).polynomial) x);
+\definition responseSum: response = Quantization.complexSum k (\fun (j: Fin.Fin k) => Combine.join (realTerm j) (imaginaryTerm j)) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} Combine.join _ _ _ _
+      (ComplexLaws.eta (RealForward.output x)) (ComplexLaws.eta (ImaginaryForward.output x)) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} Combine.join _ _ _ _
+      (RealChannel.At[x := x].formula) (ImaginaryChannel.At[x := x].formula) }
+    "=" _ "by" { Combine.finiteSum k realTerm imaginaryTerm }
+  };
+\module Term(j: Fin.Fin k);
+\definition withPhase: response = C.mul (LeftPolynomial.symbolValue k terms (Whole.point x) r c eta) (Plane.wave x) :=
+  trans!{Complex.Complex} _ _ _ responseSum
+    (trans!{Complex.Complex} _ _ _
+      (Left.sumCongruence k
+        (\fun (j: Fin.Fin k) => Combine.join (realTerm j) (imaginaryTerm j))
+        (\fun (j: Fin.Fin k) => C.mul (C.scale (Plane.symbol (terms j).polynomial)
+          (Local.value ((terms j).coefficient r c) (Whole.point x))) (Plane.wave x))
+        (\fun (j: Fin.Fin k) => Term[j := j].recovery))
+      (sym!{Complex.Complex} _ _ (Formula.multiplySum (Plane.wave x) k
+        (\fun (j: Fin.Fin k) => C.scale (Plane.symbol (terms j).polynomial)
+          (Local.value ((terms j).coefficient r c) (Whole.point x))))));
+\definition phaseCancellation: C.mul (Plane.wave x) (Kernel.value x eta) = C.one :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _
+      (Kernel.symmetric x (Coordinates.negPoint eta)) (Kernel.symmetric x eta))
+    (Kernel.cancellation eta x);
+\definition recovery: C.mul response (Kernel.value x eta) = value WholeDomain.domain a (GlobalProduct.joinPoint (Whole.point x) (Whole.point eta)) r c :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z (Kernel.value x eta)) _ _ withPhase }
+    "=" _ "by" { ComplexLaws.mulAssoc (LeftPolynomial.symbolValue k terms (Whole.point x) r c eta) (Plane.wave x) (Kernel.value x eta) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (LeftPolynomial.symbolValue k terms (Whole.point x) r c eta)) _ _ phaseCancellation }
+    "=" _ "by" { ComplexLaws.mulOneRight (LeftPolynomial.symbolValue k terms (Whole.point x) r c eta) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (represented (Whole.point x) r c eta) }
+  };

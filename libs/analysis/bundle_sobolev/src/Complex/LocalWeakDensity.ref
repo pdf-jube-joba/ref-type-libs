@@ -1,0 +1,147 @@
+\import Lebesgue.Finite[p := Powers.two] \as F;
+\import Lebesgue.Norm[p := Powers.two] \as Norm;
+\import functional_analysis.Metric[Carrier := F.Space] \as RealSequences;
+\import Measure.AlmostEverywhere[mu := Euclidean.measure] \as AE;
+\import Measure.Sigma[] \as Sigma;
+\import Integral.Null[] \as Null;
+\import Integral.Zero[] \as Zero;
+\import distributions.Euclidean[n := n] \as Dist;
+\import Dist.TestOperations[] \as Tests;
+\import Dist.Regular[] \as Regular;
+\import Regular.Lp[p := Powers.two] \as RegularL2;
+\import Dist.Dual[] \as Dual;
+\import Dist.Convolution[] \as DistributionConvolution;
+\import Euclidean.Convolution[p := Powers.two] \as Convolution;
+\import Convolution.Smoothing[identity := Convolution.approximateIdentity] \as Smoothing;
+\import euclidean_measure.Euclidean[n := n] \as EuclideanMeasure;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+\import Open.Restriction[] \as Restrict;
+\import Open.Analysis[] \as Analysis;
+\import Analysis.Properties[] \as Differentiation;
+\import std.Data[].Nat[].Basic[].Prop[] \as Nat;
+\import N.Order[].Prop[] \as NatOrder;
+\definition EPoint: \Set := Point;
+\definition VanishesOff[K: \Pow EPoint][f: F.Representatives]: \Prop :=
+  Measure.Null Euclidean.measure ({ y: EPoint \where Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (f y = R.zero)] });
+\definition pair[f: F.Representatives][phi: Dist.Test]: R.Real :=
+  Regular.For[f := RegularL2.representative f].pair phi;
+\definition Weak[u,v: F.Representatives][i: Fin.Fin n]: \Prop :=
+  \forall (phi: Dist.Test) -> pair v phi = R.neg (pair u (Tests.partial phi i));
+\definition WeakOn[U: Open.OpenSet][u,v: F.Representatives][i: Fin.Fin n]: \Prop :=
+  \forall (phi: Dist.TestOn U) -> pair v phi = R.neg (pair u (Tests.partial phi i));
+\definition supportZero[f: F.Representatives][K: \Pow EPoint][vanishes: VanishesOff K f][phi: Dist.Test]
+  [zeroOn: \forall (y: EPoint) -> PointSets.Member K y -> phi y = R.zero]: pair f phi = R.zero :=
+  trans!{R.Real} _ _ _
+    (Null.integralAlmost (Regular.For[f := RegularL2.representative f].representative phi) Zero.representative
+      (AE.nullSubset _ ({ y: EPoint \where Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (f y = R.zero)] })
+        (\fun (y: EPoint)(different: Logic.Not (R.mul (f y) (phi y) = R.zero)) =>
+          Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (f y = R.zero)]::#
+            (\fun (member: _) => different (trans!{R.Real} _ _ _
+              (congr!{R.Real R.Real} (R.mul (f y)) _ _ (zeroOn y member)) (Laws.fieldMulZeroRight (f y))))
+            (\fun (zero: _) => different (trans!{R.Real} _ _ _
+              (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a (phi y)) _ _ zero) (Laws.fieldMulZeroLeft (phi y)))))
+        vanishes))
+    Zero.integralZero;
+\definition convolved[f: F.Representatives][k: N.Nat^]: F.Representatives :=
+  Convolution.Operator[rho := Convolution.approximateIdentity.sequence k, law := Convolution.approximateIdentity.normalized k].representative f;
+\definition convolvedClass[f: F.Representatives][k: N.Nat^]:
+  Smoothing.value k (F.ofFunction f) = F.ofFunction (convolved f k) :=
+  Convolution.Operator[rho := Convolution.approximateIdentity.sequence k, law := Convolution.approximateIdentity.normalized k].onClass f;
+\definition convolvedLimit[f: F.Representatives]:
+  RealSequences.Converges Norm.metric (\fun (k: N.Nat^) => F.ofFunction (convolved f k)) (F.ofFunction f) :=
+  \idelim (\fun (k: N.Nat^) => Smoothing.value k (F.ofFunction f)) = (\fun (k: N.Nat^) => F.ofFunction (convolved f k))
+    \with s: (N.Nat^ -> F.Space) => RealSequences.Converges Norm.metric s (F.ofFunction f) \by {
+      base: Smoothing.convergence (F.ofFunction f),
+      equality: \axiom:funext((\fun (k: N.Nat^) => Smoothing.value k (F.ofFunction f)),
+        (\fun (k: N.Nat^) => F.ofFunction (convolved f k)), convolvedClass f)
+    };
+\module Real(f: F.Representatives, g: Fin.Fin n -> F.Representatives, weak: \forall (i: Fin.Fin n) -> Weak f (g i) i);
+\import smooth_partitions.Scalars[A := EPoint, space := Ambient.topology].Using[calculus := ScalarSupport.ScalarCalculus[].calculus] \as ScalarFunctions;
+\definition pairZero[phi: Dist.Test]: pair F.zeroRepresentative phi = R.zero :=
+  trans!{R.Real} _ _ _
+    (Null.integralAlmost (Regular.For[f := RegularL2.representative F.zeroRepresentative].representative phi) Zero.representative
+      (AE.nullSubset _ PointSets.Empty (\fun (y: EPoint)(different: Logic.Not (R.mul R.zero (phi y) = R.zero)) =>
+        different (Laws.fieldMulZeroLeft (phi y))) AE.nullEmpty))
+    Zero.integralZero;
+\definition pairingAgreement[f: F.Representatives][K: \Pow EPoint][vanishes: VanishesOff K f][left,right: Dist.Test]
+  [same: \forall (y: EPoint) -> PointSets.Member K y -> left y = right y]: pair f left = pair f right :=
+  Null.integralAlmost (Regular.For[f := RegularL2.representative f].representative left)
+    (Regular.For[f := RegularL2.representative f].representative right)
+    (AE.nullSubset _ ({ y: EPoint \where Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (f y = R.zero)] })
+      (\fun (y: EPoint)(different: Logic.Not (R.mul (f y) (left y) = R.mul (f y) (right y))) =>
+        Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (f y = R.zero)]::#
+          (\fun (inside: _) => different (congr!{R.Real R.Real} (R.mul (f y)) _ _ (same y inside)))
+          (\fun (zero: _) => different (eq_reason_in!{R.Real _
+            "=" _ "by" { congr!{R.Real R.Real} (\fun (z: R.Real) => R.mul z (left y)) _ _ zero }
+            "=" R.zero "by" { Laws.fieldMulZeroLeft (left y) }
+            "=" _ "by" { sym!{R.Real} _ _ (Laws.fieldMulZeroLeft (right y)) }
+            "=" _ "by" { congr!{R.Real R.Real} (\fun (z: R.Real) => R.mul z (right y)) _ _ (sym!{R.Real} _ _ zero) }
+          })))
+      vanishes);
+\module ZeroOnOpen(U: Open.OpenSet, f: F.Representatives, zero: \forall (phi: Dist.TestOn U) -> pair f phi = R.zero);
+\module Chart(U: Open.OpenSet, K: \Pow EPoint, compact: PointSets.IsCompactIn Ambient.topology K, within: PointSets.Subset K U.points);
+\structure RealApproximation[f: F.Representatives, g: Fin.Fin n -> F.Representatives, U: Open.OpenSet]: \Set := {
+  support: \Pow EPoint,
+  compact: PointSets.IsCompactIn Ambient.topology support,
+  within: PointSets.Subset support U.points,
+  approximants: N.Nat^ -> Dist.Test,
+  contained: \forall (k: N.Nat^) -> PointSets.Subset (ScalarSupport.support (approximants k)) support,
+  values: RealSequences.Converges Norm.metric
+    (\fun (k: N.Nat^) => F.ofFunction (CompactL2.smoothRepresentative (approximants k))) (F.ofFunction f),
+  partials: \forall (i: Fin.Fin n) -> RealSequences.Converges Norm.metric
+    (\fun (k: N.Nat^) => F.ofFunction (CompactL2.smoothRepresentative (Tests.partial (approximants k) i))) (F.ofFunction (g i)),
+};
+\import L2.Geometry[] \as ComplexGeometry;
+\import L2.Complete[] \as Components;
+\import functional_analysis.Metric[Carrier := L2.Space] \as ComplexSequences;
+\import fourier_l2.Euclidean[n := n].Sequences[] \as Limits;
+\definition ComplexVanishesOff[K: \Pow EPoint][u: L2.Representatives]: \Prop :=
+  Measure.Null Euclidean.measure ({ y: EPoint \where Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (u y = Op.zero)] });
+\definition realSupport[K: \Pow EPoint][u: L2.Representatives][supported: ComplexVanishesOff K u]:
+  VanishesOff K (L2.realPart u) :=
+  AE.nullSubset _ ({ y: EPoint \where Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (u y = Op.zero)] })
+    (\fun (y: EPoint)(bad: Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (C.re (u y) = R.zero)]) =>
+      Logic.And[_, _]::# bad.left
+        (\fun (equal: u y = Op.zero) => bad.right (congr!{C.Complex R.Real} C.re _ _ equal))) supported;
+\definition imaginarySupport[K: \Pow EPoint][u: L2.Representatives][supported: ComplexVanishesOff K u]:
+  VanishesOff K (L2.imaginaryPart u) :=
+  AE.nullSubset _ ({ y: EPoint \where Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (u y = Op.zero)] })
+    (\fun (y: EPoint)(bad: Logic.And[Logic.Not (PointSets.Member K y), Logic.Not (C.im (u y) = R.zero)]) =>
+      Logic.And[_, _]::# bad.left
+        (\fun (equal: u y = Op.zero) => bad.right (congr!{C.Complex R.Real} C.im _ _ equal))) supported;
+\definition ComplexWeakOn[U: Open.OpenSet][u,v: L2.Representatives][i: Fin.Fin n]: \Prop := Logic.And[
+  WeakOn U (L2.realPart u) (L2.realPart v) i,
+  WeakOn U (L2.imaginaryPart u) (L2.imaginaryPart v) i];
+\definition joinClass[f,g: Dist.Test]: L2.Space :=
+  L2.ofFunction (L2.join (CompactL2.smoothRepresentative f) (CompactL2.smoothRepresentative g));
+\structure ComplexApproximation[f: L2.Representatives, g: Fin.Fin n -> L2.Representatives, U: Open.OpenSet]: \Set := {
+  support: \Pow EPoint,
+  compact: PointSets.IsCompactIn Ambient.topology support,
+  within: PointSets.Subset support U.points,
+  real: N.Nat^ -> Dist.Test,
+  imaginary: N.Nat^ -> Dist.Test,
+  realSupport: \forall (k: N.Nat^) -> PointSets.Subset (ScalarSupport.support (real k)) support,
+  imaginarySupport: \forall (k: N.Nat^) -> PointSets.Subset (ScalarSupport.support (imaginary k)) support,
+  values: ComplexSequences.Converges ComplexGeometry.metric
+    (\fun (k: N.Nat^) => joinClass (real k) (imaginary k)) (L2.ofFunction f),
+  partials: \forall (i: Fin.Fin n) -> ComplexSequences.Converges ComplexGeometry.metric
+    (\fun (k: N.Nat^) => joinClass (Tests.partial (real k) i) (Tests.partial (imaginary k) i)) (L2.ofFunction (g i)),
+};
+\module Join(f,g: N.Nat^ -> Dist.Test, x: L2.Representatives);
+
+\definition ComplexWeak[u,v: L2.Representatives][i: Fin.Fin n]: \Prop := Logic.And[
+  Weak (L2.realPart u) (L2.realPart v) i, Weak (L2.imaginaryPart u) (L2.imaginaryPart v) i];
+\module WeakLaws;
+
+\structure ComplexSecondApproximation[f: L2.Representatives, g: Fin.Fin n -> L2.Representatives,
+  h: Fin.Fin n -> Fin.Fin n -> L2.Representatives, U: Open.OpenSet]: \Set := {
+  first: ComplexApproximation[f,g,U],
+  indices: N.Nat^ -> N.Nat^,
+  mollifiedReal: \forall (k: N.Nat^)(y: EPoint) -> first.real k y = convolved (L2.realPart f) (indices k) y,
+  mollifiedImaginary: \forall (k: N.Nat^)(y: EPoint) -> first.imaginary k y = convolved (L2.imaginaryPart f) (indices k) y,
+  second: \forall (i,j: Fin.Fin n) -> ComplexSequences.Converges ComplexGeometry.metric
+    (\fun (k: N.Nat^) => joinClass (Tests.partial (Tests.partial (first.real k) i) j)
+      (Tests.partial (Tests.partial (first.imaginary k) i) j)) (L2.ofFunction (h i j)),
+};
+\module JetDensity;

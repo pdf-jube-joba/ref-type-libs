@@ -1,0 +1,116 @@
+\import \parent.ComplexAction[] \as Action;
+\import Action.Pairing[] \as Pairing;
+\import Action.Expressions[] \as Expr;
+\import Action.Regular[] \as Regular;
+\definition sum: \forall (h: N.Nat^) -> (Fin.Fin h -> Action.Distribution) -> Action.Distribution :=
+  \induction (h: N.Nat^) \return (Fin.Fin h -> Action.Distribution) -> Action.Distribution \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Action.Distribution) => Action.zero
+    | succ: \fun (h: N.Nat^)(previous: (Fin.Fin h -> Action.Distribution) -> Action.Distribution)(f: Fin.Fin (N.Nat^::succ h) -> Action.Distribution) =>
+      Action.add (f (Fin.zero h)) (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j)))
+  };
+\definition testSum: \forall (h: N.Nat^) -> (Fin.Fin h -> Inputs.ComplexTest) -> Inputs.ComplexTest :=
+  \induction (h: N.Nat^) \return (Fin.Fin h -> Inputs.ComplexTest) -> Inputs.ComplexTest \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest) => Action.testZero
+    | succ: \fun (h: N.Nat^)(previous: (Fin.Fin h -> Inputs.ComplexTest) -> Inputs.ComplexTest)(f: Fin.Fin (N.Nat^::succ h) -> Inputs.ComplexTest) =>
+      Action.testAdd (f (Fin.zero h)) (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j)))
+  };
+\definition sumPair[f: Inputs.ComplexTest]: \forall (h: N.Nat^)(T: Fin.Fin h -> Action.Distribution) ->
+  Action.pair (sum h T) f = complexSum h (\fun (j: Fin.Fin h) => Action.pair (T j) f) :=
+  \induction (h: N.Nat^) \return \forall (T: Fin.Fin h -> Action.Distribution) ->
+    Action.pair (sum h T) f = complexSum h (\fun (j: Fin.Fin h) => Action.pair (T j) f) \with {
+      | zero: \fun (T: Fin.Fin N.Nat^::zero -> Action.Distribution) => Pairing.zeroValue f
+      | succ: \fun (h: N.Nat^)(previous: \forall (T: Fin.Fin h -> Action.Distribution) ->
+        Action.pair (sum h T) f = complexSum h (\fun (j: Fin.Fin h) => Action.pair (T j) f))
+        (T: Fin.Fin (N.Nat^::succ h) -> Action.Distribution) => trans!{Complex.Complex} _ _ _
+        (Pairing.addDistribution (T (Fin.zero h)) (sum h (\fun (j: Fin.Fin h) => T (Fin.succ h j))) f)
+        (congr!{Complex.Complex Complex.Complex} (C.add (Action.pair (T (Fin.zero h)) f)) _ _
+          (previous (\fun (j: Fin.Fin h) => T (Fin.succ h j))))
+    };
+\definition pairTestSum[T: Action.Distribution]: \forall (h: N.Nat^)(f: Fin.Fin h -> Inputs.ComplexTest) ->
+  Action.pair T (testSum h f) = complexSum h (\fun (j: Fin.Fin h) => Action.pair T (f j)) :=
+  \induction (h: N.Nat^) \return \forall (f: Fin.Fin h -> Inputs.ComplexTest) ->
+    Action.pair T (testSum h f) = complexSum h (\fun (j: Fin.Fin h) => Action.pair T (f j)) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest) => Pairing.testZeroValue T
+      | succ: \fun (h: N.Nat^)(previous: \forall (f: Fin.Fin h -> Inputs.ComplexTest) ->
+        Action.pair T (testSum h f) = complexSum h (\fun (j: Fin.Fin h) => Action.pair T (f j)))
+        (f: Fin.Fin (N.Nat^::succ h) -> Inputs.ComplexTest) => trans!{Complex.Complex} _ _ _
+        (Pairing.addTest T (f (Fin.zero h)) (testSum h (\fun (j: Fin.Fin h) => f (Fin.succ h j))))
+        (congr!{Complex.Complex Complex.Complex} (C.add (Action.pair T (f (Fin.zero h)))) _ _
+          (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j))))
+    };
+\definition term[T: Action.Distribution][r: Row][c: Column][j: Fin.Fin k]: Action.Distribution :=
+  Action.complexMultiply ((terms j).coefficient r c) (Expr.apply T (terms j).polynomial);
+\definition testTerm[f: Inputs.ComplexTest][r: Row][c: Column][j: Fin.Fin k]: Inputs.ComplexTest :=
+  Action.testComplexMultiply ((terms j).coefficient r c) (Expr.testApply f (terms j).polynomial);
+\definition transposeTerm[f: Inputs.ComplexTest][r: Row][c: Column][j: Fin.Fin k]: Inputs.ComplexTest :=
+  Expr.transpose (terms j).polynomial (Action.testComplexMultiply ((terms j).coefficient r c) f);
+\definition termTranspose[T: Action.Distribution][f: Inputs.ComplexTest][r: Row][c: Column][j: Fin.Fin k]:
+  Action.pair (term T r c j) f = Action.pair T (transposeTerm f r c j) :=
+  trans!{Complex.Complex} _ _ _
+    (Pairing.coefficient ((terms j).coefficient r c) (Expr.apply T (terms j).polynomial) f)
+    (Expr.transposeLaw T (terms j).polynomial (Action.testComplexMultiply ((terms j).coefficient r c) f));
+\definition channel[T: Action.Distribution][r: Row][c: Column]: Action.Distribution := sum k (term T r c);
+\definition testChannel[f: Inputs.ComplexTest][r: Row][c: Column]: Inputs.ComplexTest := testSum k (testTerm f r c);
+\definition transposeChannel[f: Inputs.ComplexTest][r: Row][c: Column]: Inputs.ComplexTest := testSum k (transposeTerm f r c);
+\definition output[T: Column -> Action.Distribution][r: Row]: Action.Distribution :=
+  sum columns (\fun (c: Column) => channel (T c) r c);
+\definition testOutput[u: Column -> Inputs.ComplexTest][r: Row]: Inputs.ComplexTest :=
+  testSum columns (\fun (c: Column) => testChannel (u c) r c);
+\definition channelTranspose[T: Action.Distribution][f: Inputs.ComplexTest][r: Row][c: Column]:
+  Action.pair (channel T r c) f = Action.pair T (transposeChannel f r c) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { sumPair f k (term T r c) }
+    "=" _ "by" { sumCongruence k (\fun (j: Fin.Fin k) => Action.pair (term T r c j) f)
+      (\fun (j: Fin.Fin k) => Action.pair T (transposeTerm f r c j)) (termTranspose T f r c) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (pairTestSum T k (transposeTerm f r c)) }
+  };
+\definition transposeLaw[T: Column -> Action.Distribution][f: Inputs.ComplexTest][r: Row]:
+  Action.pair (output T r) f = complexSum columns (\fun (c: Column) => Action.pair (T c) (transposeChannel f r c)) :=
+  trans!{Complex.Complex} _ _ _
+    (sumPair f columns (\fun (c: Column) => channel (T c) r c))
+    (sumCongruence columns (\fun (c: Column) => Action.pair (channel (T c) r c) f)
+      (\fun (c: Column) => Action.pair (T c) (transposeChannel f r c)) (\fun (c: Column) => channelTranspose (T c) f r c));
+\definition regularSum: \forall (h: N.Nat^)(f: Fin.Fin h -> Inputs.ComplexTest) ->
+  sum h (\fun (j: Fin.Fin h) => Regular.distribution (f j)) = Regular.distribution (testSum h f) :=
+  \induction (h: N.Nat^) \return \forall (f: Fin.Fin h -> Inputs.ComplexTest) ->
+    sum h (\fun (j: Fin.Fin h) => Regular.distribution (f j)) = Regular.distribution (testSum h f) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest) => Regular.zeroValue
+      | succ: \fun (h: N.Nat^)(previous: \forall (f: Fin.Fin h -> Inputs.ComplexTest) ->
+        sum h (\fun (j: Fin.Fin h) => Regular.distribution (f j)) = Regular.distribution (testSum h f))
+        (f: Fin.Fin (N.Nat^::succ h) -> Inputs.ComplexTest) => trans!{Action.Distribution} _ _ _
+        (congr!{Action.Distribution Action.Distribution} (Action.add (Regular.distribution (f (Fin.zero h)))) _ _
+          (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j))))
+        (Regular.addValue (f (Fin.zero h)) (testSum h (\fun (j: Fin.Fin h) => f (Fin.succ h j))))
+    };
+\definition regularTerm[f: Inputs.ComplexTest][r: Row][c: Column][j: Fin.Fin k]:
+  term (Regular.distribution f) r c j = Regular.distribution (testTerm f r c j) :=
+  trans!{Action.Distribution} _ _ _
+    (congr!{Action.Distribution Action.Distribution} (Action.complexMultiply ((terms j).coefficient r c)) _ _
+      (Regular.polynomialValue f (terms j).polynomial))
+    (Regular.multiplyValue ((terms j).coefficient r c) (Expr.testApply f (terms j).polynomial));
+\definition sumCongruenceDistribution: \forall (h: N.Nat^)(S, T: Fin.Fin h -> Action.Distribution) ->
+  (\forall (j: Fin.Fin h) -> S j = T j) -> sum h S = sum h T :=
+  \induction (h: N.Nat^) \return \forall (S, T: Fin.Fin h -> Action.Distribution) ->
+    (\forall (j: Fin.Fin h) -> S j = T j) -> sum h S = sum h T \with {
+      | zero: \fun (S, T: Fin.Fin N.Nat^::zero -> Action.Distribution)(equal: _) => \refl(Action.zero)
+      | succ: \fun (h: N.Nat^)(previous: \forall (S, T: Fin.Fin h -> Action.Distribution) ->
+        (\forall (j: Fin.Fin h) -> S j = T j) -> sum h S = sum h T)
+        (S, T: Fin.Fin (N.Nat^::succ h) -> Action.Distribution)(equal: _) =>
+        congr!{Action.Distribution Action.Distribution Action.Distribution} Action.add _ _ _ _ (equal (Fin.zero h))
+          (previous (\fun (j: Fin.Fin h) => S (Fin.succ h j)) (\fun (j: Fin.Fin h) => T (Fin.succ h j))
+            (\fun (j: Fin.Fin h) => equal (Fin.succ h j)))
+    };
+\definition regularChannel[f: Inputs.ComplexTest][r: Row][c: Column]:
+  channel (Regular.distribution f) r c = Regular.distribution (testChannel f r c) :=
+  trans!{Action.Distribution} _ _ _
+    (sumCongruenceDistribution k (term (Regular.distribution f) r c) (\fun (j: Fin.Fin k) => Regular.distribution (testTerm f r c j)) (regularTerm f r c))
+    (regularSum k (testTerm f r c));
+\definition regularAgreement[u: Column -> Inputs.ComplexTest][r: Row]:
+  output (\fun (c: Column) => Regular.distribution (u c)) r = Regular.distribution (testOutput u r) :=
+  trans!{Action.Distribution} _ _ _
+    (sumCongruenceDistribution columns (\fun (c: Column) => channel (Regular.distribution (u c)) r c)
+      (\fun (c: Column) => Regular.distribution (testChannel (u c) r c)) (\fun (c: Column) => regularChannel (u c) r c))
+    (regularSum columns (\fun (c: Column) => testChannel (u c) r c));
+\module QuantizationAgreement(m: Real.Real, a: Symbol m,
+  represented: \forall (x: Position)(r: Row)(c: Column)(xi: Point) ->
+    value domain a (ProductDomain.joinPoint x (Whole.point xi)) r c = symbolValue k terms x r c xi);

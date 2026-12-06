@@ -1,0 +1,81 @@
+\import Lists.All[A := Term] \as All;
+\import All.Mapping[B := Term] \as Map;
+\definition Positive[w: Word]: \Prop := Nat.Lt N.Nat^::zero (length w);
+\definition positive[i: Coordinate][w: Word]: Positive (Lists.List[Coordinate]::cons i w) :=
+  Nat.ltOfSuccLe (N.Nat^::succ (length w)) N.Nat^::zero
+    (Nat.leSuccSucc N.Nat^::zero (length w) (Nat.zeroLe (length w)));
+\definition Hit[G: Matrix][t: Term]: \Prop :=
+  \exists (w: Word \where Logic.And[Positive w, t.matrix = differentiateMatrix w G]);
+\definition hit[G: Matrix][t: Term][w: Word][nonempty: Positive w][coeff: t.matrix = differentiateMatrix w G]: Hit G t :=
+  Logic.existsIntro[Word, { z: Word \where Logic.And[Positive z, t.matrix = differentiateMatrix z G] }] w
+    (Logic.And[_, _]::# nonempty coeff);
+\definition hitAgain[i: Coordinate][G: Matrix][t: Term]: Hit G t -> Hit G (hitMatrix i t) :=
+  \fun (old: Hit G t) => \block {
+    \takefrom w: \Cast[Word] ({ z: Word \where Logic.And[Positive z, t.matrix = differentiateMatrix z G] }) \by old \then
+    \let facts: Logic.And[Positive w, t.matrix = differentiateMatrix w G] :=
+      \bysub(Word, { z: Word \where Logic.And[Positive z, t.matrix = differentiateMatrix z G] }, w) \then
+    \return hit G (hitMatrix i t) (Lists.List[Coordinate]::cons i w) (positive i w)
+      (congr!{Matrix Matrix} (matrixDifferential i) _ _ facts.right)
+  };
+\definition Short[G: Matrix][m: N.Nat^][t: Term]: \Prop := Logic.And[Hit G t, Nat.Lt (length t.word) m];
+\definition differentiated[i: Coordinate][G: Matrix][m: N.Nat^]: \forall (p: Expansion) ->
+  All.Holds (Short G m) p -> All.Holds (Short G (N.Nat^::succ m)) (differentiate i p) :=
+  \induction (p: Expansion) \return All.Holds (Short G m) p -> All.Holds (Short G (N.Nat^::succ m)) (differentiate i p) \with {
+    | nil: \fun (valid: _) => Logic.True::intro
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(valid: Logic.And[Short G m t, All.Holds (Short G m) tail]) => \block {
+      \let facts: Short G m t := valid.left \then
+      \return Logic.And[_, _]::#
+        (Logic.And[_, _]::# (hitAgain i G t facts.left) (Nat.ltLeTrans (length t.word) m (N.Nat^::succ m) facts.right (Nat.leSelfSucc m)))
+        (Logic.And[_, _]::#
+          (Logic.And[_, _]::# facts.left (Nat.ltSuccSucc (length t.word) m facts.right))
+          (prior valid.right))
+    }
+  };
+\definition correctionsBound[G: Matrix]: \forall (w: Word) -> All.Holds (Short G (length w)) (corrections G w) :=
+  \induction (w: Word) \return All.Holds (Short G (length w)) (corrections G w) \with {
+    | nil: Logic.True::intro
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _) => \block {
+      \let first: Term := Term { matrix := matrixDifferential i G, word := tail } \then
+      \let single: Word := Lists.List[Coordinate]::cons i Lists.List[Coordinate]::nil \then
+      \return Logic.And[_, _]::#
+        (Logic.And[_, _]::# (hit G first single (positive i Lists.List[Coordinate]::nil) (\refl(matrixDifferential i G)))
+          (Nat.ltOfSuccLe (N.Nat^::succ (length tail)) (length tail) (Nat.leRefl (N.Nat^::succ (length tail)))))
+        (differentiated i G (length tail) (corrections G tail) prior)
+    }
+  };
+\definition LowerCoefficient[g: Frame][t,s: Term]: \Prop :=
+  \exists (w: Word \where Logic.And[Positive w, s.matrix = product g.toNew (product t.matrix (differentiateMatrix w g.toOld))]);
+\definition Lower[g: Frame][t,s: Term]: \Prop := Logic.And[LowerCoefficient g t s, Nat.Lt (length s.word) (length t.word)];
+\definition weightBound[g: Frame][t,s: Term]: Short g.toOld (length t.word) s -> Lower g t (weight g.toNew t.matrix s) :=
+  \fun (valid: Short g.toOld (length t.word) s) => \block {
+    \takefrom w: \Cast[Word] ({ z: Word \where Logic.And[Positive z, s.matrix = differentiateMatrix z g.toOld] }) \by valid.left \then
+    \let facts: Logic.And[Positive w, s.matrix = differentiateMatrix w g.toOld] :=
+      \bysub(Word, { z: Word \where Logic.And[Positive z, s.matrix = differentiateMatrix z g.toOld] }, w) \then
+    \return Logic.And[_, _]::#
+      (Logic.existsIntro[Word,
+        { z: Word \where Logic.And[Positive z, (weight g.toNew t.matrix s).matrix = product g.toNew (product t.matrix (differentiateMatrix z g.toOld))] }]
+        w (Logic.And[_, _]::# facts.left
+          (congr!{Matrix Matrix} (\fun (M: Matrix) => product g.toNew (product t.matrix M)) _ _ facts.right)))
+      valid.right
+  };
+\definition lowerBound[g: Frame][t: Term]: All.Holds (Lower g t) (lower g t) :=
+  Map.mapAll (Short g.toOld (length t.word)) (Lower g t) (weight g.toNew t.matrix) (corrections g.toOld t.word)
+    (weightBound g t) (correctionsBound g.toOld t.word);
+\definition leadingWord[g: Frame][t: Term]: (leading g t).word = t.word := \refl(t.word);
+\definition leadingMatrix[g: Frame][t: Term]: (leading g t).matrix = product g.toNew (product t.matrix g.toOld) :=
+  \refl(product g.toNew (product t.matrix g.toOld));
+\definition TermBound[m: N.Nat^][t: Term]: \Prop := Nat.Le (length t.word) m;
+\definition OrderBound[m: N.Nat^][p: Expansion]: \Prop := All.Holds (TermBound m) p;
+\definition termBound[g: Frame][m: N.Nat^][t: Term]: TermBound m t -> OrderBound m (changeTerm g t) :=
+  \fun (valid: TermBound m t) => Logic.And[_, _]::# valid
+    (All.transform (Lower g t) (TermBound m) (lower g t)
+      (\fun (s: Term)(low: Lower g t s) =>
+        Nat.leTrans (length s.word) (N.Nat^::succ (length s.word)) m (Nat.leSelfSucc (length s.word))
+          (Nat.succLeOfLt m (length s.word) (Nat.ltLeTrans (length s.word) (length t.word) m low.right valid)))
+      (lowerBound g t));
+\definition changeBound[g: Frame][m: N.Nat^]: \forall (p: Expansion) -> OrderBound m p -> OrderBound m (change g p) :=
+  \induction (p: Expansion) \return OrderBound m p -> OrderBound m (change g p) \with {
+    | nil: \fun (valid: _) => Logic.True::intro
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(valid: Logic.And[TermBound m t, OrderBound m tail]) =>
+      All.appendAll (TermBound m) (changeTerm g t) (change g tail) (termBound g m t valid.left) (prior valid.right)
+  };

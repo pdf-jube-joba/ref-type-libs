@@ -1,0 +1,78 @@
+\import boundary_manifolds.Boundary[n := n].Of[M := W].Build[cover := cover] \as OrdinaryBoundary;
+\definition base: ClosedModels.Manifold := OrdinaryBoundary.manifold;
+\import boundary_manifolds.Boundaryless[n := n].Of[M := base] \as Convert;
+\import manifold_gluing.BoundaryInclusion[n := n].On[M := W].With[cover := cover] \as Inclusion;
+\import topology.Topology[Carrier := Inclusion.manifold.Point] \as BoundarySpace;
+\import topology.Topology[Carrier := base.Point] \as OrdinarySpace;
+\import topology.Continuity[A := base.Point, B := Inclusion.manifold.Point] \as Change;
+\import topology.Homeomorphism[A := base.Point, B := Inclusion.manifold.Point] \as Homeomorphisms;
+\definition forwards: Change.Continuous base.space Inclusion.manifold.space Convert.forward :=
+  (Homeomorphisms.laws _ _ Convert.comparison).forwardContinuous;
+\definition incoming: \Pow base.Point := Change.Preimage Convert.forward marking.incoming.region.points;
+\definition outgoing: \Pow base.Point := Change.Preimage Convert.forward marking.outgoing.region.points;
+\definition incomingOpen: OrdinarySpace.IsOpenIn base.space incoming := forwards marking.incoming.region.points marking.incoming.region.open;
+\definition outgoingOpen: OrdinarySpace.IsOpenIn base.space outgoing := forwards marking.outgoing.region.points marking.outgoing.region.open;
+\definition eitherFace[x: base.Point]: Logic.Or[OrdinarySpace.Member incoming x, OrdinarySpace.Member outgoing x] := marking.covers (Convert.forward x);
+\definition outgoingIfOutside[x: base.Point][outside: Logic.Not (OrdinarySpace.Member incoming x)]: OrdinarySpace.Member outgoing x :=
+  Logic.orElim (OrdinarySpace.Member incoming x) (OrdinarySpace.Member outgoing x) (OrdinarySpace.Member outgoing x) (eitherFace x)
+    (\fun (left: OrdinarySpace.Member incoming x) => Logic.falseElim (OrdinarySpace.Member outgoing x) (outside left))
+    (\fun (right: OrdinarySpace.Member outgoing x) => right);
+\definition outsideIfOutgoing[x: base.Point][right: OrdinarySpace.Member outgoing x]: Logic.Not (OrdinarySpace.Member incoming x) :=
+  \fun (left: OrdinarySpace.Member incoming x) => marking.disjoint (Convert.forward x) left right;
+\definition complement: outgoing = OrdinarySpace.Complement incoming :=
+  \axiom:setext(outgoing, OrdinarySpace.Complement incoming, outsideIfOutgoing, outgoingIfOutside);
+\definition complementOpen: OrdinarySpace.IsOpenIn base.space (OrdinarySpace.Complement incoming) :=
+  \idelim outgoing = OrdinarySpace.Complement incoming \with V: \Pow base.Point => OrdinarySpace.IsOpenIn base.space V \by {
+    base: outgoingOpen, equality: complement
+  };
+\import \root.OrientedBoundary[n := n].On[W := W].With[cover := cover] \as Orientation;
+\import Frames.Normal[s := framing.field, direction := entering] \as VectorIn;
+\import Frames.Normal[s := framing.field, direction := leaving] \as VectorOut;
+\definition strictIn[b: Inclusion.manifold.Point][member: BoundarySpace.Member marking.incoming.region.points b]:
+  Orientation.At[b := b].Inward (VectorIn.value (Inclusion.apply b)) := \block {
+    \let x: Start.manifold.Point := Incoming.fromBoundary b member \then
+    \return \idelim Incoming.boundaryValue x = b
+      \with y: Inclusion.manifold.Point => Orientation.At[b := y].Inward (VectorIn.value (Inclusion.apply y)) \by {
+        base: IncomingNormal.inward first framing.incoming x, equality: Incoming.boundaryOnto b member
+      }
+  };
+\definition strictOut[b: Inclusion.manifold.Point][member: BoundarySpace.Member marking.outgoing.region.points b]:
+  Orientation.At[b := b].Inward (VectorOut.value (Inclusion.apply b)) := \block {
+    \let x: Finish.manifold.Point := Outgoing.fromBoundary b member \then
+    \return \idelim Outgoing.boundaryValue x = b
+      \with y: Inclusion.manifold.Point => Orientation.At[b := y].Inward (VectorOut.value (Inclusion.apply y)) \by {
+        base: OutgoingNormal.inward last framing.outgoing x, equality: Outgoing.boundaryOnto b member
+      }
+  };
+\import Collars.From[deformation := deformation].Selected[s := framing.field, direction := entering] \as LiftIn;
+\import Collars.From[deformation := deformation].Selected[s := framing.field, direction := leaving] \as LiftOut;
+\import LiftIn.Ordinary[regular := framing.smooth] \as NormalIn;
+\import LiftOut.Ordinary[regular := framing.smooth] \as NormalOut;
+\import manifolds.Dimension[n := One.dimension].Examples[].Euclidean[] \as LineModel;
+\import \root.FramedCollar[n := n, k := k].ClopenMap[m := One.dimension, B := base].Into[F := LineModel.smoothManifold].On[
+  U := incoming, open := incomingOpen, complementOpen := complementOpen, f := NormalIn.map, g := NormalOut.map] \as Normal;
+\import manifolds.SmoothMap[n := n, m := One.dimension].Between[M := base, N := LineModel.smoothManifold] \as NormalMaps;
+\definition normal: NormalMaps.Map := Normal.map;
+\definition normalIn[x: base.Point][member: OrdinarySpace.Member incoming x]: normal.apply x One.index = LiftIn.At[b := Convert.forward x].coefficient :=
+  trans!{{S.Real}} _ _ _ (congr!{{Line.Vector} {S.Real}} (\fun (v: Line.Vector) => v One.index) _ _ (Normal.onInside x member)) (NormalIn.formula x);
+\definition normalOut[x: base.Point][member: OrdinarySpace.Member outgoing x]: normal.apply x One.index = LiftOut.At[b := Convert.forward x].coefficient :=
+  trans!{{S.Real}} _ _ _ (congr!{{Line.Vector} {S.Real}} (\fun (v: Line.Vector) => v One.index) _ _ (Normal.onOutside x (outsideIfOutgoing x member)))
+    (NormalOut.formula x);
+\definition positiveOrdinary[x: base.Point]: R.Lt S.zero (normal.apply x One.index) :=
+  Logic.orElim (OrdinarySpace.Member incoming x) (OrdinarySpace.Member outgoing x) (R.Lt S.zero (normal.apply x One.index)) (eitherFace x)
+    (\fun (member: OrdinarySpace.Member incoming x) => R.ltReplaceRight S.zero _ _ (sym!{{S.Real}} _ _ (normalIn x member))
+      (LiftIn.At[b := Convert.forward x].positive (strictIn (Convert.forward x) member)))
+    (\fun (member: OrdinarySpace.Member outgoing x) => R.ltReplaceRight S.zero _ _ (sym!{{S.Real}} _ _ (normalOut x member))
+      (LiftOut.At[b := Convert.forward x].positive (strictOut (Convert.forward x) member)));
+\definition positive[b: Inclusion.manifold.Point]: R.Lt S.zero (normal.apply (Convert.backward b) One.index) := positiveOrdinary (Convert.backward b);
+\module Embedded(p: std.Data[].Nat[].Nat^);
+
+\import \root.FramedCollar[n := n, k := k].CompactFaceEmbedding[B := base] \as Embedding;
+\import manifold_gluing.Boundary[n := dimension].On[M := W] \as CompactBoundary;
+\structure Result: \Set := { embedding: Embedding.Result, collar: Embedded[p := embedding.extra].Of[e := embedding.embedding].Result };
+\definition exists[compact: Topology.IsCompact W.space]: \exists Result := \block {
+  \takefrom embedding: Embedding.Result \by Embedding.exists (CompactBoundary.compact compact) \then
+  \takefrom collar: Embedded[p := embedding.extra].Of[e := embedding.embedding].Result
+    \by Embedded[p := embedding.extra].Of[e := embedding.embedding].exists compact \then
+  \return \exact(Result { embedding := embedding, collar := collar }, Result)
+};

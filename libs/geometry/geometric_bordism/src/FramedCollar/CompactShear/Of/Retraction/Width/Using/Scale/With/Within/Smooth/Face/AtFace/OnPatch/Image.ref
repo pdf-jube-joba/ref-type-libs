@@ -1,0 +1,104 @@
+\import metric_spaces.RealLine[].Rays[] \as Rays;
+\import topological_algebra.Euclidean[].Dimension[n := dimension].Topology[] \as AmbientTopology;
+\definition timeWindow: Open.OpenSet := Open.Topology[].ofOpen ({ z: Vectors.Vector \where R.Lt (z Jets.normal) width.radius })
+  (AmbientTopology.coordinateContinuous Jets.normal (Rays.Below width.radius) (Rays.belowOpen width.radius));
+\import Calculus.Preimage[U := patch.target, W := patch.domain, V := timeWindow, f := patch.change.backward] \as Windowed;
+\definition target: Open.OpenSet := Open.intersection Windowed.domain Geometry.chart.image;
+\definition targetIncluded: Open.Included target Geometry.chart.image := Open.intersectionRight Windowed.domain Geometry.chart.image;
+\import manifold_gluing.ChartRestriction[n := dimension].On[M := Product.manifold].Of[c := Geometry.chart].Within[
+  U := target, included := targetIncluded] \as Target;
+\definition range: \Pow Product.Point := Target.domain;
+\definition rangeOpen: ProductSpace.IsOpenIn Product.topology range := Target.domainOpen;
+\definition TargetPoint: \Set := Target.Point;
+\definition targetInput[u: Open.Carrier target]: Open.Carrier patch.target :=
+  Windowed.input (Open.inclusion target Windowed.domain (Open.intersectionLeft Windowed.domain Geometry.chart.image) u);
+\definition raw[u: Open.Carrier target]: Open.Carrier patch.domain :=
+  Calculus.apply patch.target patch.domain patch.change.backward (targetInput u);
+\definition timeBound[u: Open.Carrier target]: R.Lt (raw u Jets.normal) width.radius :=
+  Windowed.inTarget (Open.inclusion target Windowed.domain (Open.intersectionLeft Windowed.domain Geometry.chart.image) u);
+\import boundary_manifolds.Model[n := n] \as BaseModel;
+\import boundary_manifolds.Product[n := n, m := One.dimension] \as Products;
+\definition normalOf[u: Vectors.Vector][nonnegative: Model.Nonnegative Geometry.chart.constraints u]: R.Le S.zero (u Jets.normal) :=
+  (Products.nonnegativeRight Motion.baseChart.constraints Time.constraints u nonnegative) One.index (\refl(One.index));
+\definition fromNormal[u: Vectors.Vector][normal: R.Le S.zero (u Jets.normal)]: Model.Nonnegative Geometry.chart.constraints u :=
+  \idelim Blocks.join (Blocks.left u) (Blocks.right u) = u \with z: Vectors.Vector => Model.Nonnegative Geometry.chart.constraints z \by {
+    base: Products.nonnegativeJoin Motion.baseChart.constraints Time.constraints (Blocks.left u) (Blocks.right u)
+      (BaseModel.unconstrainedNonnegative (Blocks.left u)) (LineModel.halfSpaceNonnegative One.index (Blocks.right u) normal),
+    equality: Blocks.recover u
+  };
+\definition rawInChart[u: Open.Carrier target]: Open.Carrier Geometry.chart.image :=
+  Open.inclusion patch.domain Geometry.chart.image included (raw u);
+\definition rawMap: Calculus.Map target Geometry.chart.image := Calculus.Map[target, Geometry.chart.image] {
+  apply := rawInChart,
+  smooth := (Calculus.Restriction[U := target, V := patch.target, W := patch.domain].input
+    (\fun (v: Vectors.Vector)(inside: \In[Vectors.Vector] target.points v) => Windowed.included v (Open.intersectionLeft Windowed.domain Geometry.chart.image v inside)) patch.change.backward).smooth,
+};
+\definition keepsHalf[u: Model.Carrier Geometry.chart.constraints target]:
+  Model.Nonnegative Geometry.chart.constraints (Calculus.apply target Geometry.chart.image rawMap u) :=
+  fromNormal (raw u) ((patch.signs (raw u)).rtl
+    (R.leReplaceRight S.zero (targetInput u Jets.normal) _ (sym!{{S.Real}} _ _
+      (congr!{{Open.Carrier patch.target} {S.Real}} (\fun (v: Open.Carrier patch.target) => v Jets.normal) _ _ (patch.change.rightInverse (targetInput u))))
+      (normalOf u (\bysub(Open.Carrier target, Model.region Geometry.chart.constraints target, u)))));
+\import boundary_manifolds.QuadrantMap[n := dimension, m := dimension].Of[
+  C := Geometry.chart.constraints, D := Geometry.chart.constraints, U := target, V := Geometry.chart.image, f := rawMap, preserves := keepsHalf] \as IntoChart;
+\definition backward[y: TargetPoint]: Product.Point :=
+  ProductCharts.point Geometry.chart (IntoChart.apply (Target.coordinate y));
+\definition sourceTime[y: TargetPoint]: R.Lt (Time.value (Product.second (backward y))) width.radius :=
+  timeBound (Target.coordinate y);
+\definition input[y: TargetPoint]: window.Point := \into[Product.Point](backward y, narrow) \by { sourceTime y };
+\definition inRegion[y: TargetPoint]: WindowSpace.Member region (input y) :=
+  InputChart.containsFrom (ProductCharts.point Geometry.chart (IntoChart.apply (Target.coordinate y)))
+    (\idelim (raw (Target.coordinate y) \of Vectors.Vector) =
+      (ProductCharts.coordinate Geometry.chart (ProductCharts.point Geometry.chart (IntoChart.apply (Target.coordinate y))) \of Vectors.Vector)
+      \with z: Vectors.Vector => \In[Vectors.Vector] patch.domain.points z \by {
+        base: \bysub(Vectors.Vector, patch.domain.points, raw (Target.coordinate y)),
+        equality: sym!{{Vectors.Vector}} _ _ (ProductCharts.coordinatePoint Geometry.chart (IntoChart.apply (Target.coordinate y)))
+      });
+\definition rawAt[y: TargetPoint]: InputChart.coordinate (localPoint (input y) (inRegion y)) = raw (Target.coordinate y) :=
+  boundary_manifolds.Refinement[A := Vectors.Vector].equality patch.domain.points (InputChart.coordinate (localPoint (input y) (inRegion y))) (raw (Target.coordinate y))
+    (trans!{{Vectors.Vector}} _ _ _
+      (congr!{{ProductCharts.LocalPoint Geometry.chart} {Vectors.Vector}} (\fun (q: ProductCharts.LocalPoint Geometry.chart) => ProductCharts.coordinate Geometry.chart q) _ _
+        (boundary_manifolds.Refinement[A := Product.Point].equality Geometry.chart.domain (InputChart.old (localPoint (input y) (inRegion y)))
+          (ProductCharts.point Geometry.chart (IntoChart.apply (Target.coordinate y))) (\refl(backward y))))
+      (ProductCharts.coordinatePoint Geometry.chart (IntoChart.apply (Target.coordinate y))));
+\definition inverseLaw[y: TargetPoint]: smoothMap.apply (input y) = (y \of Product.Point) :=
+  trans!{{Product.Point}} _ _ _ (sym!{{Product.Point}} _ _ (applied (input y) (inRegion y)))
+    (trans!{{Product.Point}} _ _ _
+      (sym!{{Product.Point}} _ _ (ProductCharts.pointCoordinate Geometry.chart (forwardValue (input y) (inRegion y))))
+      (trans!{{Product.Point}} _ _ _
+        (congr!{{Model.Carrier Geometry.chart.constraints Geometry.chart.image} {Product.Point}}
+          (\fun (z: Model.Carrier Geometry.chart.constraints Geometry.chart.image) => ProductCharts.point Geometry.chart z) _ _
+          (Model.equality Geometry.chart.constraints Geometry.chart.image
+            (ProductCharts.coordinate Geometry.chart (forwardValue (input y) (inRegion y)))
+            (ProductCharts.coordinate Geometry.chart (Target.old y))
+            (eq_reason_in!{{Vectors.Vector} _
+              "=" _ "by" { sym!{{Vectors.Vector}} _ _ (rawImage (input y) (inRegion y)) }
+              "=" _ "by" { congr!{{Open.Carrier patch.domain} {Vectors.Vector}}
+                (\fun (z: Open.Carrier patch.domain) => Calculus.apply patch.domain patch.target patch.change.forward z) _ _ (rawAt y) }
+              "=" _ "by" { patch.change.rightInverse (targetInput (Target.coordinate y)) }
+            })))
+        (ProductCharts.pointCoordinate Geometry.chart (Target.old y))));
+\definition targetOf[q: window.Point][inside: WindowSpace.Member region q]: TargetPoint :=
+  \into[Product.Point](forwardValue q inside, range) \by {
+    Target.containsFrom (forwardValue q inside) (Logic.And[_, _]::#
+      (\idelim (Calculus.apply patch.domain patch.target patch.change.forward (InputChart.coordinate (localPoint q inside)) \of Vectors.Vector) =
+        (ProductCharts.coordinate Geometry.chart (forwardValue q inside) \of Vectors.Vector)
+        \with z: Vectors.Vector => \In[Vectors.Vector] Windowed.domain.points z \by {
+          base: Windowed.intro (Calculus.apply patch.domain patch.target patch.change.forward (InputChart.coordinate (localPoint q inside)))
+            (\idelim (InputChart.coordinate (localPoint q inside) \of Vectors.Vector) =
+              (Calculus.apply patch.target patch.domain patch.change.backward (Calculus.apply patch.domain patch.target patch.change.forward
+                (InputChart.coordinate (localPoint q inside))) \of Vectors.Vector)
+              \with z: Vectors.Vector => \In[Vectors.Vector] timeWindow.points z \by {
+                base: narrowEnough q inside, equality: sym!{{Vectors.Vector}} _ _ (patch.change.leftInverse (InputChart.coordinate (localPoint q inside)))
+              }),
+          equality: rawImage q inside
+        })
+      (\bysub(Vectors.Vector, Geometry.chart.image.points, ProductCharts.coordinate Geometry.chart (forwardValue q inside))))
+  };
+\definition rangeLaw[q: window.Point][inside: WindowSpace.Member region q]:
+  (targetOf q inside \of Product.Point) = smoothMap.apply q := applied q inside;
+\definition leftInverse[q: window.Point][inside: WindowSpace.Member region q]:
+  input (targetOf q inside) = q :=
+  injective (input (targetOf q inside)) q (inRegion (targetOf q inside)) inside
+    (trans!{{Product.Point}} _ _ _ (inverseLaw (targetOf q inside)) (rangeLaw q inside));
+\module SmoothInverse;

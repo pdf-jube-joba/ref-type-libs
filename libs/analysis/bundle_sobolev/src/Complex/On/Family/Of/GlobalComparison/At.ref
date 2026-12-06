@@ -1,0 +1,55 @@
+\import \parent.\parent.Localized[piece := left.pieces a] \as Original;
+\import Integral.Absolute[] \as IntegralOrder;
+\import Integral.Scaling[] \as Scaling;
+\import product_integration.IntegralTools[A := Point, mu := Euclidean.measure] \as Integrals;
+
+\definition refined[s: Sections.Section][b: Fin.Fin right.size]: Integral.Representatives :=
+  \parent.\parent.Refinement[left := left.pieces a, right := right.pieces b].leftIntegrand s;
+\definition sum[s: Sections.Section]: Integral.Representatives := Integrals.sum right.size (refined s);
+\definition U: Open.OpenSet := (chart (left.pieces a).index).image;
+\definition inside[s: Sections.Section][x: Open.Carrier U]: sum s x = R.mul (Original.integrand s x) (squareSum (Charts.point (chart (left.pieces a).index) x)) := \block {
+  \let p: M.Point := Charts.point (chart (left.pieces a).index) x \then
+  \return eq_reason_in!{R.Real _
+    "=" _ "by" { Integrals.sumFunction right.size (refined s) x }
+    "=" { Sums.sum right.size (\fun (b: Fin.Fin right.size) => R.mul (Original.integrand s x) (weightSquares p b)) } "by" {
+      Sums.congruent right.size _ _ (\fun (b: Fin.Fin right.size) => trans!{R.Real} _ _ _
+        (\parent.\parent.Refinement[left := left.pieces a, right := right.pieces b].leftInside s x)
+        (Laws.fieldMulComm (weightSquares p b) (Original.integrand s x))) }
+    "=" _ "by" { Sums.scalar right.size (Original.integrand s x) (weightSquares p) }
+  }
+};
+\definition outside[s: Sections.Section][x: Point]: Logic.Not (PointSets.Member U.points x) -> sum s x = R.zero :=
+  \fun (absent: _) => eq_reason_in!{R.Real _
+    "=" _ "by" { Integrals.sumFunction right.size (refined s) x }
+    "=" { Sums.sum right.size (\fun (_: Fin.Fin right.size) => R.zero) } "by" {
+      Sums.congruent right.size _ _ (\fun (b: Fin.Fin right.size) =>
+        \parent.\parent.Refinement[left := left.pieces a, right := right.pieces b].leftOutside s x absent) }
+    "=" _ "by" { Sums.zeroSum right.size }
+  };
+\definition pointwise[s: Sections.Section][x: Point]: RealOrder.Le (Original.integrand s x) (R.mul factor (sum s x)) :=
+  Logic.orElim (PointSets.Member U.points x) (Logic.Not (PointSets.Member U.points x))
+    (RealOrder.Le (Original.integrand s x) (R.mul factor (sum s x)))
+    (Classical.excludedMiddle (PointSets.Member U.points x))
+    (\fun (member: PointSets.Member U.points x) => \block {
+      \let y: Open.Carrier U := \into[Point](x, U.points) \by { member } \then
+      \let p: M.Point := Charts.point (chart (left.pieces a).index) y \then
+      \let v: R.Real := Original.integrand s x \then
+      \return RealOrder.leReplace _ _ _ _ (RealAlgebra.mulOneRight v)
+        (eq_reason_in!{R.Real { R.mul v (R.mul factor (squareSum p)) }
+          "=" { R.mul (R.mul v factor) (squareSum p) } "by" { sym!{R.Real} _ _ (Laws.fieldMulAssoc v factor (squareSum p)) }
+          "=" { R.mul (R.mul factor v) (squareSum p) } "by" {
+            congr!{R.Real R.Real} (\fun (z: R.Real) => R.mul z (squareSum p)) _ _ (Laws.fieldMulComm v factor) }
+          "=" { R.mul factor (R.mul v (squareSum p)) } "by" { Laws.fieldMulAssoc factor v (squareSum p) }
+          "=" _ "by" { congr!{R.Real R.Real} (R.mul factor) _ _ (sym!{R.Real} _ _ (inside s y)) }
+        })
+        (Estimates.mulMonotone v _ _ (Original.integrandNonnegative s x) (normalizedSquares p))
+    })
+    (\fun (absent: _) => RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (Original.integrandOutside s x absent))
+      (sym!{R.Real} _ _ (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.mul factor) _ _ (outside s x absent))
+        (Laws.fieldMulZeroRight factor))) (RealOrder.leRefl R.zero));
+\definition estimate[s: Sections.Section]:
+  RealOrder.Le (Original.energy s) (R.mul factor (Sums.sum right.size (\fun (b: Fin.Fin right.size) => Integral.integral (refined s b)))) :=
+  RealOrder.leReplaceRight _ _ _
+    (trans!{R.Real} _ _ _ (Scaling.integralScalar factor (sum s))
+      (congr!{R.Real R.Real} (R.mul factor) _ _ (Integrals.integralSum right.size (refined s))))
+    (IntegralOrder.integralMono (Original.integrand s) (Scaling.scalarRepresentative factor (sum s)) (pointwise s));

@@ -1,0 +1,93 @@
+\import \parent.\parent.SpatialIntegrand[m := m] \as Spatial;
+\import Open.Analysis[] \as Analysis;
+\import Analysis.Operations[] \as Operations;
+\import LocalSmooth.Sums[] \as Sums;
+\import LocalSmooth.Operations[] \as SmoothOperations;
+\import Real.FiniteSums[] \as RealSums;
+\import smooth_partitions.Euclidean[n := n] \as Bumps;
+
+\definition channel[c: Column]: Spatial.Expression := Spatial.Expression::term a (Transform.value (u c));
+\definition channelJet[r: Row][c: Column][p: Spatial.Component][d: Directions]: Open.ScalarFunction U :=
+  Spatial.integrated (Spatial.iterate (channel c) d) r c p;
+\definition sumJet[r: Row][p: Spatial.Component][d: Directions]: Open.ScalarFunction U :=
+  Sums.sum U columns (\fun (c: Column) => channelJet r c p d);
+\definition rowJet[r: Row][p: Spatial.Component][d: Directions][x: Position]: Real.Real :=
+  Real.mul (Normalization.inverse n) (sumJet r p d x);
+
+\definition projectAdd[z, w: Complex.Complex]: \forall (p: Spatial.Component) ->
+  Spatial.project p (C.add z w) = Real.add (Spatial.project p z) (Spatial.project p w) :=
+  \induction (p: Spatial.Component) \return Spatial.project p (C.add z w) = Real.add (Spatial.project p z) (Spatial.project p w) \with {
+    | real: \refl(Real.add (Complex.re z) (Complex.re w))
+    | imaginary: \refl(Real.add (Complex.im z) (Complex.im w))
+  };
+\definition projectScale[t: Real.Real][z: Complex.Complex]: \forall (p: Spatial.Component) ->
+  Spatial.project p (C.scale t z) = Real.mul t (Spatial.project p z) :=
+  \induction (p: Spatial.Component) \return Spatial.project p (C.scale t z) = Real.mul t (Spatial.project p z) \with {
+    | real: \refl(Real.mul t (Complex.re z))
+    | imaginary: \refl(Real.mul t (Complex.im z))
+  };
+\definition projectZero: \forall (p: Spatial.Component) -> Spatial.project p C.zero = Real.zero :=
+  \induction (p: Spatial.Component) \return Spatial.project p C.zero = Real.zero \with {
+    | real: \refl(Real.zero)
+    | imaginary: \refl(Real.zero)
+  };
+\definition projectSum[p: Spatial.Component]: \forall (h: N.Nat^)(f: Fin.Fin h -> Complex.Complex) ->
+  Spatial.project p (complexSum h f) = RealSums.sum h (\fun (j: Fin.Fin h) => Spatial.project p (f j)) :=
+  \induction (h: N.Nat^) \return \forall (f: Fin.Fin h -> Complex.Complex) ->
+    Spatial.project p (complexSum h f) = RealSums.sum h (\fun (j: Fin.Fin h) => Spatial.project p (f j)) \with {
+    | zero: \fun (f: _) => projectZero p
+    | succ: \fun (h: N.Nat^)(previous: _)(f: _) => trans!{Real.Real} _ _ _
+      (projectAdd (f (Fin.zero h)) (complexSum h (\fun (j: Fin.Fin h) => f (Fin.succ h j))) p)
+      (congr!{Real.Real Real.Real} (Real.add (Spatial.project p (f (Fin.zero h)))) _ _
+        (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j))))
+  };
+\definition channelValue[x: Position][r: Row][c: Column]: \forall (p: Spatial.Component) ->
+  Spatial.project p (Integral.transform (integrand m a x r c (Transform.value (u c))) (Coordinates.negPoint x)) =
+    channelJet r c p Directions::nil x :=
+  \induction (p: Spatial.Component) \return
+    Spatial.project p (Integral.transform (integrand m a x r c (Transform.value (u c))) (Coordinates.negPoint x)) =
+      channelJet r c p Directions::nil x \with {
+    | real: \refl(channelJet r c Spatial.Component::real Directions::nil x)
+    | imaginary: \refl(channelJet r c Spatial.Component::imaginary Directions::nil x)
+  };
+\definition agreement[r: Row][p: Spatial.Component][x: Position]:
+  Spatial.project p (quantize m a u x r) = rowJet r p Directions::nil x := \block {
+  \let f: Column -> Complex.Complex := \fun (c: Column) => Integral.transform
+    (integrand m a x r c (Transform.value (u c))) (Coordinates.negPoint x) \then
+  \return trans!{Real.Real} _ _ _ (projectScale (Normalization.inverse n) (complexSum columns f) p)
+    (congr!{Real.Real Real.Real} (Real.mul (Normalization.inverse n)) _ _
+      (trans!{Real.Real} _ _ _ (projectSum p columns f)
+        (RealSums.congruent columns (\fun (c: Column) => Spatial.project p (f c))
+          (\fun (c: Column) => channelJet r c p Directions::nil x) (\fun (c: Column) => channelValue x r c p))))
+};
+
+\definition smoothJet[r: Row][p: Spatial.Component][d: Directions]: LocalSmooth.SmoothOn U (rowJet r p d) :=
+  SmoothOperations.scaleSmooth U (Normalization.inverse n) (sumJet r p d)
+    (Sums.smooth U columns (\fun (c: Column) => channelJet r c p d)
+      (\fun (c: Column) => Spatial.smooth (Spatial.iterate (channel c) d) r c p));
+\definition smooth[r: Row][p: Spatial.Component]:
+  LocalSmooth.SmoothOn U (\fun (x: Position) => Spatial.project p (quantize m a u x r)) :=
+  Bumps.smoothCongruent U (rowJet r p Directions::nil)
+    (\fun (x: Position) => Spatial.project p (quantize m a u x r))
+    (\fun (x: Position) => sym!{Real.Real} _ _ (agreement r p x)) (smoothJet r p Directions::nil);
+
+\definition sumPartial[i: Coordinate]: \forall (h: N.Nat^)(f, df: Fin.Fin h -> Open.ScalarFunction U) ->
+  (\forall (j: Fin.Fin h) -> Analysis.HasPartialDerivative U (f j) i (df j)) ->
+  Analysis.HasPartialDerivative U (Sums.sum U h f) i (Sums.sum U h df) :=
+  \induction (h: N.Nat^) \return \forall (f, df: Fin.Fin h -> Open.ScalarFunction U) ->
+    (\forall (j: Fin.Fin h) -> Analysis.HasPartialDerivative U (f j) i (df j)) ->
+    Analysis.HasPartialDerivative U (Sums.sum U h f) i (Sums.sum U h df) \with {
+      | zero: \fun (f, df: _)(derivatives: _) => Operations.constantPartial U Real.zero i
+      | succ: \fun (h: N.Nat^)(previous: _)(f, df: _)(derivatives: _) =>
+        Operations.addPartial U (f (Fin.zero h)) (Sums.sum U h (\fun (j: Fin.Fin h) => f (Fin.succ h j)))
+          (df (Fin.zero h)) (Sums.sum U h (\fun (j: Fin.Fin h) => df (Fin.succ h j))) i
+          (derivatives (Fin.zero h))
+          (previous (\fun (j: Fin.Fin h) => f (Fin.succ h j)) (\fun (j: Fin.Fin h) => df (Fin.succ h j))
+            (\fun (j: Fin.Fin h) => derivatives (Fin.succ h j)))
+    };
+\definition spatialDerivative[r: Row][p: Spatial.Component][d: Directions][i: Coordinate]:
+  Analysis.HasPartialDerivative U (rowJet r p d) i (rowJet r p (Directions::cons i d)) :=
+  Analysis.Scale[U := U, f := sumJet r p d, i := i].partial (Normalization.inverse n) (sumJet r p (Directions::cons i d))
+    (sumPartial i columns (\fun (c: Column) => channelJet r c p d)
+      (\fun (c: Column) => channelJet r c p (Directions::cons i d))
+      (\fun (c: Column) => Spatial.partial i (Spatial.iterate (channel c) d) r c p));

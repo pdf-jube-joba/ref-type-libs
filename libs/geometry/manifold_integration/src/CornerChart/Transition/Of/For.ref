@@ -1,0 +1,65 @@
+\import Target.Limit[omega := omega, support := target] \as TargetLimit;
+\import Source.Limit[omega := pullback omega, support := source] \as SourceLimit;
+\import Source.From[omega := pullback omega, support := source] \as Left;
+\import Target.From[omega := omega, support := target] \as Right;
+\definition envelope: Integral.Representatives := Absolute.representative Left.representative;
+\module Stage(k: N.Nat^);
+\definition sequence[k: N.Nat^]: Integral.Representatives := Stage[k := k].representative;
+\definition dominated[k: N.Nat^][x: Model.Point]: R.Le (Product.abs (sequence k x)) (envelope x) :=
+  Logic.orElim (Sets.Member Source.patch x) (Logic.Not (Sets.Member Source.patch x))
+    (R.Le (Product.abs (sequence k x)) (envelope x)) (Classical.excludedMiddle (Sets.Member Source.patch x))
+    (\fun (inside: Sets.Member Source.patch x) =>
+      Stage[k := k].bound (\into[Model.Point](x, Source.patch) \by { inside }))
+    (\fun (outside: Logic.Not (Sets.Member Source.patch x)) => R.leReplaceLeft (envelope x) _ _
+      (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (Stage[k := k].away x outside))) (R.leRefl (envelope x)));
+\definition converges[x: Model.Point][away: Logic.Not (Sets.Member SourceLimit.exception x)]:
+    Sequence.Converges (\fun (k: N.Nat^) => sequence k x) (Left.representative x) :=
+  Logic.orElim (Sets.Member Source.patch x) (Logic.Not (Sets.Member Source.patch x))
+    (Sequence.Converges (\fun (k: N.Nat^) => sequence k x) (Left.representative x))
+    (Classical.excludedMiddle (Sets.Member Source.patch x))
+    (\fun (here: Sets.Member Source.patch x) => \block {
+      \let p: Source.Point := \into[Model.Point](x, Source.patch) \by { here } \then
+      \let strict: Model.interior D (targetPoint p) := \parent.InteriorAt[x := p].preserves (SourceLimit.offAxes p away) \then
+      \let c: Real.Real := Jacobian.absolute (Source.coordinate p) \then
+      \let scaled: Sequence.Converges (\fun (k: N.Nat^) => Real.mul c (TargetLimit.representatives k (targetPoint p)))
+          (Real.mul c (Right.representative (targetPoint p))) :=
+        Sequences.scaleConverges c (\fun (k: N.Nat^) => TargetLimit.representatives k (targetPoint p))
+          (Right.representative (targetPoint p)) (TargetLimit.atInterior (targetPoint p) strict) \then
+      \return \idelim (\fun (k: N.Nat^) => Real.mul c (TargetLimit.representatives k (targetPoint p))) = (\fun (k: N.Nat^) => sequence k x)
+        \with s: (N.Nat^ -> Real.Real) => Sequence.Converges s (Left.representative x) \by {
+          base: \idelim Real.mul c (Right.representative (targetPoint p)) = Left.representative x
+            \with r: Real.Real => Sequence.Converges (\fun (k: N.Nat^) => Real.mul c (TargetLimit.representatives k (targetPoint p))) r \by {
+              base: scaled, equality: Stage[k := N.Nat^::zero].limitPoint p
+            },
+          equality: \axiom:funext((\fun (k: N.Nat^) => Real.mul c (TargetLimit.representatives k (targetPoint p))),
+            (\fun (k: N.Nat^) => sequence k x), \fun (k: N.Nat^) => sym!{Real.Real} _ _ (Stage[k := k].point p))
+        }
+    })
+    (\fun (outside: Logic.Not (Sets.Member Source.patch x)) =>
+      \idelim (\fun (_: N.Nat^) => Left.representative x) = (\fun (k: N.Nat^) => sequence k x)
+        \with s: (N.Nat^ -> Real.Real) => Sequence.Converges s (Left.representative x) \by {
+          base: Sequence.constantConverges (Left.representative x),
+          equality: \axiom:funext((\fun (_: N.Nat^) => Left.representative x), (\fun (k: N.Nat^) => sequence k x),
+            \fun (k: N.Nat^) => sym!{Real.Real} _ _ (Stage[k := k].away x outside))
+        });
+\definition data: Integral.AEDominatedSequence := Integral.AEDominatedSequence {
+  sequence := sequence, limit := Left.representative, bound := envelope, exception := SourceLimit.exception,
+  dominated := \fun (k: N.Nat^)(x: Model.Point)(_: _) => dominated k x,
+  converges := converges
+};
+\import Integral.AEDominated[d := data] \as Limit;
+\definition leftLimit: Sequence.Converges (\fun (k: N.Nat^) => Integral.integral (sequence k)) Left.integral :=
+  \idelim Integral.integral Limit.representative = Left.integral
+    \with r: Real.Real => Sequence.Converges (\fun (k: N.Nat^) => Integral.integral (sequence k)) r \by {
+      base: Limit.convergence,
+      equality: Null.integralAlmost Limit.representative Left.representative Limit.almostLimit
+    };
+\definition rightLimit: Sequence.Converges (\fun (k: N.Nat^) => Integral.integral (sequence k)) Right.integral :=
+  \idelim (\fun (k: N.Nat^) => Integral.integral (TargetLimit.representatives k)) = (\fun (k: N.Nat^) => Integral.integral (sequence k))
+    \with s: (N.Nat^ -> Real.Real) => Sequence.Converges s Right.integral \by {
+      base: TargetLimit.law,
+      equality: \axiom:funext((\fun (k: N.Nat^) => Integral.integral (TargetLimit.representatives k)),
+        (\fun (k: N.Nat^) => Integral.integral (sequence k)), \fun (k: N.Nat^) => sym!{Real.Real} _ _ (Stage[k := k].integral))
+    };
+\definition law: Left.integral = Right.integral :=
+  Sequence.limitUnique (\fun (k: N.Nat^) => Integral.integral (sequence k)) Left.integral Right.integral leftLimit rightLimit;

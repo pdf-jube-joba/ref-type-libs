@@ -1,0 +1,66 @@
+\import \parent.\parent.MultiplicationBounds[] \as Multiplication;
+\import N.Basic[].Def[] \as NatOps;
+\import N.Induction[] \as NatInduction;
+\use Logic.either;
+\definition required[s, q: N.Nat^]: N.Nat^ := NatOps.add s q;
+\definition requiredMonotone[s: N.Nat^]:
+  \forall (q, k: N.Nat^) -> Nat.Le k q -> Nat.Le (required s k) (required s q) :=
+  \induction (q: N.Nat^) \return \forall (k: N.Nat^) -> Nat.Le k q -> Nat.Le (required s k) (required s q) \with {
+    | zero: \fun (k: N.Nat^)(size: _) => \idelim N.Nat^::zero = k \with v: N.Nat^ => Nat.Le (required s v) (required s N.Nat^::zero)
+      \by { base: Nat.leRefl s, equality: sym!{N.Nat^} _ _ (Nat.leZeroEq k size) }
+    | succ: \fun (q: N.Nat^)(prior: _)(k: N.Nat^)(size: _) =>
+      either!{{(NatInduction.leCases k (N.Nat^::succ q) size)} {Nat.Le (required s k) (required s (N.Nat^::succ q))}
+        {\fun (less: _) => Nat.leStep (required s q) (required s k) (prior k (NatInduction.belowSuccessor k q less))}
+        {\fun (equal: _) => \idelim N.Nat^::succ q = k \with v: N.Nat^ => Nat.Le (required s v) (required s (N.Nat^::succ q))
+           \by { base: Nat.leRefl (required s (N.Nat^::succ q)), equality: sym!{N.Nat^} _ _ equal }}}
+  };
+\definition diagonalBound[f: Family][q: N.Nat^][C: Tests.Nonnegative][i: Coordinate]:
+  Bound f (N.Nat^::succ q) C -> Bound
+    (Spatial.add (Spatial.partial f (Indices.left i)) (Spatial.partial f (Indices.right i))) q (Nonnegative.sum C C) :=
+  \fun (given: _) => Spatial.addBound (Spatial.partial f (Indices.left i)) (Spatial.partial f (Indices.right i)) q C C
+    (Spatial.partialBound f q C (Indices.left i) given) (Spatial.partialBound f q C (Indices.right i) given);
+\definition diagonalScale[A, b: Tests.Nonnegative]:
+  Nonnegative.sum (Nonnegative.product A b) (Nonnegative.product A b) = Nonnegative.product (Nonnegative.sum A A) b :=
+  sym!{Real.Real} _ _ (Algebra.mulAddRight A A b);
+\definition scaledDiagonal[data: Profile][select: Profile -> Family][direct: \forall (a: Profile)(i: Coordinate) ->
+  select (diagonal a i) = Spatial.add (Spatial.partial (select a) (Indices.left i)) (Spatial.partial (select a) (Indices.right i))]
+  [q: N.Nat^][A, b: Tests.Nonnegative][i: Coordinate]:
+  Bound (select data) (N.Nat^::succ q) (Nonnegative.product A b) ->
+    Bound (select (diagonal data i)) q (Nonnegative.product (Nonnegative.sum A A) b) :=
+  \fun (prior: _) => \idelim Spatial.add (Spatial.partial (select data) (Indices.left i)) (Spatial.partial (select data) (Indices.right i)) = select (diagonal data i)
+    \with f: Family => Bound f q (Nonnegative.product (Nonnegative.sum A A) b) \by {
+      base: \idelim Nonnegative.sum (Nonnegative.product A b) (Nonnegative.product A b) = Nonnegative.product (Nonnegative.sum A A) b
+        \with C: Tests.Nonnegative => Bound (Spatial.add (Spatial.partial (select data) (Indices.left i)) (Spatial.partial (select data) (Indices.right i))) q C
+        \by { base: diagonalBound (select data) q (Nonnegative.product A b) i prior, equality: diagonalScale A b },
+      equality: sym!{Family} _ _ (direct data i)
+    };
+\definition jets[data: Profile][select: Profile -> Family][direct: \forall (a: Profile)(i: Coordinate) ->
+  select (diagonal a i) = Spatial.add (Spatial.partial (select a) (Indices.left i)) (Spatial.partial (select a) (Indices.right i))]
+  [A, b: Tests.Nonnegative]: \forall (d: Directions)(s: N.Nat^) ->
+    Bound (select data) (required s (Tests.order d)) (Nonnegative.product A b) ->
+      Bound (select (jet data d)) s (Nonnegative.product (Multiplication.coefficient A (Tests.order d)) b) :=
+  \induction (d: Directions) \return \forall (s: N.Nat^) ->
+    Bound (select data) (required s (Tests.order d)) (Nonnegative.product A b) ->
+      Bound (select (jet data d)) s (Nonnegative.product (Multiplication.coefficient A (Tests.order d)) b) \with {
+    | nil: \fun (s: N.Nat^)(given: _) => given
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: _)(s: N.Nat^)(given: _) =>
+      scaledDiagonal (jet data tail) select direct s (Multiplication.coefficient A (Tests.order tail)) b i
+        (prior (N.Nat^::succ s)
+          (\idelim required s (N.Nat^::succ (Tests.order tail)) = required (N.Nat^::succ s) (Tests.order tail)
+            \with h: N.Nat^ => Bound (select data) h (Nonnegative.product A b) \by {
+              base: given, equality: sym!{N.Nat^} _ _ (Nat.addSuccLeft s (Tests.order tail))
+            }))
+  };
+\definition uniform[data: Profile][select: Profile -> Family][direct: \forall (a: Profile)(i: Coordinate) ->
+  select (diagonal a i) = Spatial.add (Spatial.partial (select a) (Indices.left i)) (Spatial.partial (select a) (Indices.right i))]
+  [A, b: Tests.Nonnegative][q, s: N.Nat^]:
+  Bound (select data) (required s q) (Nonnegative.product A b) -> \forall (d: Directions) -> Nat.Le (Tests.order d) q ->
+  Bound (select (jet data d)) s (Nonnegative.product (Multiplication.coefficient A q) b) :=
+  \fun (given: Bound (select data) (required s q) (Nonnegative.product A b))(d: Directions)(size: Nat.Le (Tests.order d) q) =>
+    Multiplication.enlarge (select (jet data d)) s
+      (Nonnegative.product (Multiplication.coefficient A (Tests.order d)) b) (Nonnegative.product (Multiplication.coefficient A q) b)
+      (Multiplication.multiplyRight b (Multiplication.coefficient A (Tests.order d)) (Multiplication.coefficient A q)
+        (Multiplication.coefficientMonotone A q (Tests.order d) size))
+      (jets data select direct A b d s
+        (\fun (xi: Point)(e: JointTests.Directions)(small: Nat.Le (JointTests.order e) (required s (Tests.order d))) =>
+          given xi e (Nat.leTrans _ _ _ small (requiredMonotone s q (Tests.order d) size))));

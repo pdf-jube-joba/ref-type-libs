@@ -1,0 +1,44 @@
+\import Spaces.Linear[V := Ambient.Vector, W := R.Real, source := Ambient.space, target := Spaces.scalarSpace] \as Read;
+\definition read: Read.Map := Read.Map { apply := height,
+  preservesAdd := \fun (v,w: Ambient.Vector) => \refl(R.add (height v) (height w)),
+  preservesScale := \fun (a: R.Real)(v: Ambient.Vector) => \refl(R.mul a (height v)) };
+\import Spaces.Linear[V := R.Real, W := Horizontal.Vector, source := Spaces.scalarSpace, target := Horizontal.space] \as Drift;
+\definition addend: Drift.Map := Drift.Map {
+  apply := \fun (t: R.Real) => Horizontal.space.smul t drift,
+  preservesAdd := \fun (a,b: R.Real) => Horizontal.space.scalarAdd a b drift,
+  preservesScale := \fun (a,b: R.Real) => Horizontal.space.scalarAssoc a b drift,
+};
+\import Drift.Composition[U := Ambient.Vector, domain := Ambient.space] \as Compose;
+\import Spaces.Linear[V := Ambient.Vector, W := Horizontal.Vector, source := Ambient.space, target := Horizontal.space] \as HorizontalMaps;
+\import HorizontalMaps.Operations[] \as HorizontalOps;
+\definition first: HorizontalMaps.Map := HorizontalOps.plus Blocks.leftMap (Compose.compose addend read);
+\import Spaces.Linear[V := Ambient.Vector, W := Line.Vector, source := Ambient.space, target := Line.space].Operations[] \as LineOps;
+\definition second: Spaces.Linear[V := Ambient.Vector, W := Line.Vector, source := Ambient.space, target := Line.space].Map :=
+  LineOps.scale gain Blocks.rightMap;
+\definition map: Maps.Map := Maps.Map {
+  apply := \fun (v: Ambient.Vector) => Blocks.join (first.apply v) (second.apply v),
+  preservesAdd := \fun (v,w: Ambient.Vector) => trans!{{Ambient.Vector}} _ _ _
+    (congr!{{Horizontal.Vector} {Line.Vector} {Ambient.Vector}} Blocks.join _ _ _ _ (first.preservesAdd v w) (second.preservesAdd v w))
+    (Blocks.addition (first.apply v) (first.apply w) (second.apply v) (second.apply w)),
+  preservesScale := \fun (a: R.Real)(v: Ambient.Vector) => trans!{{Ambient.Vector}} _ _ _
+    (congr!{{Horizontal.Vector} {Line.Vector} {Ambient.Vector}} Blocks.join _ _ _ _ (first.preservesScale a v) (second.preservesScale a v))
+    (Blocks.scalar a (first.apply v) (second.apply v)),
+};
+\definition block[x: Horizontal.Vector][t: R.Real]:
+  map.apply (Blocks.join x (line t)) = Blocks.join (Horizontal.space.add x (Horizontal.space.smul t drift)) (line (R.mul gain t)) :=
+  congr!{{Horizontal.Vector} {Line.Vector} {Ambient.Vector}} Blocks.join _ _ _ _
+    (congr!{{Horizontal.Vector} {Horizontal.Vector} {Horizontal.Vector}} Horizontal.space.add _ _ _ _
+      (Blocks.leftJoin x (line t))
+      (congr!{{R.Real} {Horizontal.Vector}} (\fun (a: R.Real) => Horizontal.space.smul a drift) _ _ (heightJoin x t)))
+    (congr!{{Line.Vector} {Line.Vector}} (Line.space.smul gain) _ _ (Blocks.rightJoin x (line t)));
+\definition outputHeight[v: Ambient.Vector]: height (map.apply v) = R.mul gain (height v) :=
+  congr!{{Line.Vector} {R.Real}} (\fun (w: Line.Vector) => w One.index) _ _ (Blocks.rightJoin (first.apply v) (second.apply v));
+\definition zeroHeight[x: Horizontal.Vector]: map.apply (Blocks.inclusion.apply x) = Blocks.inclusion.apply x :=
+  eq_reason_in!{{Ambient.Vector} _
+    "=" _ "by" { block x R.zero }
+    "=" _ "by" { congr!{{Horizontal.Vector} {Line.Vector} {Ambient.Vector}} Blocks.join _ _ _ _
+      (trans!{{Horizontal.Vector}} _ _ _
+        (congr!{{Horizontal.Vector} {Horizontal.Vector}} (Horizontal.space.add x) _ _ (HorizontalLaws.zeroScale drift))
+        (HorizontalLaws.zeroRight x))
+      (congr!{{R.Real} {Line.Vector}} line _ _ (Laws.fieldMulZeroRight gain)) }
+  };

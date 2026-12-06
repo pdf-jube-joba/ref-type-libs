@@ -1,0 +1,120 @@
+\import Classical.Ray[] \as Ray;
+\import Classical.LeadingUniqueness[] \as Leading;
+\import Real.Inverse[] \as Inverse;
+\import Real.Distance[] \as Distance;
+\import Open.Analysis[] \as Analysis;
+\import Open.Smooth[] \as Smoothness;
+\import N.Basic[].Prop[] \as NatLe;
+\import N.Order[].Prop[] \as NatOrder;
+\import WholeDomain.Smoothing[].Separated[] \as PointLaws;
+\definition remainderOrder: Real.Real := Real.sub m Real.one;
+\definition principal: Classical.HomogeneousAmplitude := Classical.leadingTerm m a expansion;
+\definition leading[nu: Classical.PuncturedFrequency]: Complex.Complex := Leading.homogeneousAt principal (Whole.point x) nu r c;
+\definition size[k: N.Nat^]: Log.Positive :=
+  \into[Real.Real](Laws.fieldInv (steps k), Log.Positive) \by { Product.invPositive (steps k) (Log.positive (steps k)) };
+\definition probe[k: N.Nat^]: Point := Coordinates.scale (size k) theta;
+\definition inverseStep[k: N.Nat^]: Real.mul (size k) (steps k) = Real.one :=
+  Laws.fieldInverseNonzero (steps k) (Inverse.positiveNonzero (steps k) (Log.positive (steps k)));
+\module ScaleAt(k: N.Nat^);
+\definition scaleFactor[k: N.Nat^]: Real.Real := ScaleAt[k := k].factor;
+\definition radiusFloor: Log.Positive := \into[Real.Real](Real.mul Real.half (Ray.radius theta), Log.Positive) \by {
+  Estimates.halfOfPositive (Ray.radius theta) (Log.positive (Ray.radius theta))
+};
+\definition radiusCeiling: Log.Positive := Ray.positiveProduct
+  (\into[Real.Real](Real.add Real.one Real.one, Log.Positive) \by {
+    R.ltLeTrans _ _ _ Product.onePositive (Algebra.leAddRight Real.one Real.one Laws.oneNonnegative)
+  }) (Ray.radius theta);
+\definition twiceCeiling: Log.Positive := \into[Real.Real](Real.add radiusCeiling radiusCeiling, Log.Positive) \by {
+  R.ltLeTrans _ _ _ (Log.positive radiusCeiling)
+    (Algebra.leAddRight radiusCeiling radiusCeiling (Order.leOfLt _ _ (Log.positive radiusCeiling)))
+};
+\definition p: Real.Real := Real.mul Real.half remainderOrder;
+\definition powerBound: Log.Positive := \into[Real.Real]
+  (Distance.max (Powers.power radiusFloor p) (Powers.power twiceCeiling p), Log.Positive) \by {
+    R.ltLeTrans _ _ _ (Powers.positive radiusFloor p) (Distance.maxLeft (Powers.power radiusFloor p) (Powers.power twiceCeiling p))
+  };
+\definition majorizes[nu: Classical.PuncturedFrequency]:
+  R.Le radiusFloor (Ray.radius nu) -> R.Le (Ray.radius nu) radiusCeiling ->
+  R.Le (Ray.majorant nu remainderOrder) powerBound :=
+  \fun (lower: _)(upper: _) => \block {
+    \let r: Log.Positive := Ray.radius nu \then
+    \let twice: Log.Positive := Ray.doubleRadius nu \then
+    \let nn: R.Le Real.zero r := Order.leOfLt _ _ (Log.positive r) \then
+    \let compare: R.Le r twice := Algebra.leAddRight r r nn \then
+    \let upper2: R.Le twice twiceCeiling := Estimates.addLe _ _ _ _ upper upper \then
+    \return Distance.maxLeast _ _ _
+      (Ray.powerInterval r radiusFloor twiceCeiling p lower (R.leTrans _ _ _ compare upper2))
+      (Ray.powerInterval twice radiusFloor twiceCeiling p (R.leTrans _ _ _ lower compare) upper2)
+  };
+\definition scaledWeight[k: N.Nat^][nu: Classical.PuncturedFrequency]:
+  Classical.exterior (Classical.dilate (size k) nu) ->
+  R.Le radiusFloor (Ray.radius nu) -> R.Le (Ray.radius nu) radiusCeiling ->
+  R.Le (Real.mul (scaleFactor k) (weight remainderOrder (Classical.dilate (size k) nu))) (Real.mul (steps k) powerBound) :=
+  \fun (outside: _)(lower: _)(upper: _) => \block {
+    \let t: Log.Positive := size k \then
+    \let factor: Real.Real := scaleFactor k \then
+    \let degree: Real.Real := Powers.power t remainderOrder \then
+    \let bound: R.Le (weight remainderOrder (Classical.dilate t nu)) (Real.mul degree powerBound) :=
+      R.leTrans _ _ _ (Ray.weightBound nu t remainderOrder outside)
+        (Estimates.mulMonotone degree _ _ (Order.leOfLt _ _ (Powers.positive t remainderOrder)) (majorizes nu lower upper)) \then
+    \return R.leReplaceRight _ _ _
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulAssoc factor degree powerBound))
+        (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v powerBound) _ _ ScaleAt[k := k].remainder))
+      (Estimates.mulMonotone factor _ _ ScaleAt[k := k].positive bound)
+  };
+\definition exterior[k: N.Nat^][nu: Classical.PuncturedFrequency]:
+  R.Le (steps k) Real.one -> R.Le (steps k) radiusFloor ->
+  R.Le radiusFloor (Fourier.radiusSquared nu) -> Classical.exterior (Classical.dilate (size k) nu) :=
+  \fun (smallOne: _)(smallRadius: _)(radiusLarge: _) => \block {
+    \let t: Log.Positive := size k \then
+    \let tPositive: R.Le Real.zero t := Order.leOfLt _ _ (Log.positive t) \then
+    \let larger: R.Le Real.one t := R.leReplace _ _ _ _ (inverseStep k) (Algebra.mulOneRight t)
+      (Estimates.mulMonotone t _ _ tPositive smallOne) \then
+    \let oneRadius: R.Le Real.one (Real.mul t (Fourier.radiusSquared nu)) :=
+      R.leReplaceLeft _ _ _ (inverseStep k)
+        (Estimates.mulMonotone t _ _ tPositive (R.leTrans _ _ _ smallRadius radiusLarge)) \then
+    \return R.leTrans _ _ _ larger (R.leReplace _ _ _ _ (Algebra.mulOneRight t)
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulAssoc t t (Fourier.radiusSquared nu)))
+        (sym!{Real.Real} _ _ (Classical.radiusScaling t nu)))
+      (Estimates.mulMonotone t _ _ tPositive oneRadius))
+  };
+\definition scalar[p: Spatial.Component][nu: Classical.PuncturedFrequency]: Real.Real := Spatial.project p (leading nu);
+\definition componentDistance: \forall (p: Spatial.Component)(z,w: Complex.Complex) ->
+  R.Le (Real.distance (Spatial.project p z) (Spatial.project p w)) (Absolute.abs (C.sub z w)) :=
+  \induction (p: Spatial.Component) \return \forall (z,w: Complex.Complex) ->
+    R.Le (Real.distance (Spatial.project p z) (Spatial.project p w)) (Absolute.abs (C.sub z w)) \with {
+      | real: \fun (z,w: Complex.Complex) => R.leReplaceLeft _ _ _
+        (trans!{Real.Real} _ _ _ (Distance.distanceSymmetric Real.zero (Complex.re (C.sub z w)))
+          (Estimates.distanceDifference (Complex.re z) (Complex.re w))) (Scalars.realAbsolute (C.sub z w))
+      | imaginary: \fun (z,w: Complex.Complex) => R.leReplaceLeft _ _ _
+        (trans!{Real.Real} _ _ _ (Distance.distanceSymmetric Real.zero (Complex.im (C.sub z w)))
+          (Estimates.distanceDifference (Complex.im z) (Complex.im w))) (Scalars.imaginaryAbsolute (C.sub z w))
+    };
+\definition Tail[f: N.Nat^ -> Real.Real][eps: Real.Real][j: N.Nat^]: \Prop :=
+  \forall (k: N.Nat^) -> NatLe.Le j k -> R.Lt (f k) eps;
+\definition tail[f: N.Nat^ -> Real.Real][eps: Real.Real]:
+  (\forall (k: N.Nat^) -> R.Le Real.zero (f k)) -> Sequence.Converges f Real.zero ->
+  R.Lt Real.zero eps -> \exists (j: N.Nat^ \where Tail f eps j) :=
+  \fun (nonnegative: _)(limit: _)(positive: _) => \block {
+    \takefrom j: \Cast[N.Nat^] ({ j: N.Nat^ \where Sequence.LimitControl f Real.zero eps j }) \by limit eps positive \then
+    \let ready: Sequence.LimitControl f Real.zero eps j :=
+      \bysub(N.Nat^, { j: N.Nat^ \where Sequence.LimitControl f Real.zero eps j }, j) \then
+    \return Logic.existsIntro[N.Nat^, { j: N.Nat^ \where Tail f eps j }] j (\fun (k: N.Nat^)(later: _) =>
+      R.ltReplaceLeft _ _ _ (trans!{Real.Real} _ _ _
+        (Distance.distanceSymmetric (f k) Real.zero) (Product.absOfNonnegative (f k) (nonnegative k))) (ready k later))
+  };
+\definition scaledSteps[B: Tests.Nonnegative]: N.Nat^ -> Real.Real :=
+  \fun (k: N.Nat^) => Real.mul (Real.mul B powerBound) (steps k);
+\definition scaledPositive[B: Tests.Nonnegative][k: N.Nat^]: R.Le Real.zero (scaledSteps B k) :=
+  Laws.fieldMulNonnegative _ _
+    (Laws.fieldMulNonnegative _ _
+      (\bysub(Real.Real, { D: Real.Real \where R.Le Real.zero D }, B))
+      (Order.leOfLt _ _ (Log.positive powerBound)))
+    (Order.leOfLt _ _ (Log.positive (steps k)));
+\definition scaledZero[B: Tests.Nonnegative]: Sequence.Converges (scaledSteps B) Real.zero :=
+  \idelim Real.mul (Real.mul B powerBound) Real.zero = Real.zero
+  \with y: Real.Real => Sequence.Converges (scaledSteps B) y \by {
+    base: Sequences.scaleConverges (Real.mul B powerBound) _ _ approachesZero,
+    equality: Laws.fieldMulZeroRight (Real.mul B powerBound)
+  };
+\module AtOffset(xi: Point);

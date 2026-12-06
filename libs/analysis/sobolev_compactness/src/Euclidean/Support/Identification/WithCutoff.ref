@@ -1,0 +1,116 @@
+\import Approximation.WithCutoff[data := data] \as Local;
+\import \parent.\parent.\parent.Support[K := Local.J, compact := data.supportCompact] \as OnJ;
+\import \parent.\parent.\parent.Mask[K := Local.J, measurable := (Finite.finiteLaw OnJ.finite).measurable] \as MaskJ;
+\import OnJ.Identification[F := F, frequencyCompact := frequencyCompact] \as JWindow;
+\import OnJ.InputEstimate[] \as JEstimate;
+
+\definition cutTransfer[f: L2.Representatives][x: Point]: MaskJ.representative (Cut.representative f) x = Cut.representative f x :=
+  Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member Local.J x))
+    (MaskJ.onMember (Cut.representative f) x)
+    (\fun (absent: _) => trans!{C.Complex} _ _ _ (MaskJ.offMember (Cut.representative f) x absent)
+      (sym!{C.Complex} _ _ (Cut.offMember f x (\fun (member: _) => absent (Local.included x member)))));
+
+\definition cutTransferClass[f: L2.Representatives]: JWindow.value (Cut.representative f) = value f :=
+  L2.classPointwise (JWindow.representative (Cut.representative f)) (representative f)
+    (\fun (x: Point) => Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member F x))
+      (\fun (member: _) => eq_reason_in!{C.Complex _
+        "=" _ "by" { JWindow.onWindow (Cut.representative f) x member }
+        "=" _ "by" { congr!{C.Complex C.Complex} (D.scale Schwartz.coefficient) _ _
+          (Identities.integralPointwise (FI.section (OnJ.integrable (Cut.representative f)) x) (FI.section (integrable f) x)
+            (\fun (y: Point) => congr!{C.Complex C.Complex} (\fun (z: C.Complex) => D.mul z (PhaseKernel.value y x)) _ _ (cutTransfer f y))) }
+        "=" _ "by" { sym!{C.Complex} _ _ (onWindow f x member) }
+      })
+      (\fun (absent: _) => trans!{C.Complex} _ _ _ (JWindow.offWindow (Cut.representative f) x absent)
+        (sym!{C.Complex} _ _ (offWindow f x absent))));
+
+\definition supportedSchwartz[s: S.Function][x: Point]:
+  MaskJ.representative (Embedding.representative (Local.schwartz s)) x = S.value (Local.schwartz s) x :=
+  Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member Local.J x))
+    (\fun (member: _) => trans!{C.Complex} _ _ _ (MaskJ.onMember (Embedding.representative (Local.schwartz s)) x member)
+      (CL.ext _ _ (\refl(C.re (S.value (Local.schwartz s) x))) (\refl(C.im (S.value (Local.schwartz s) x)))))
+    (\fun (absent: _) => trans!{C.Complex} _ _ _ (MaskJ.offMember (Embedding.representative (Local.schwartz s)) x absent)
+      (sym!{C.Complex} _ _ (Local.schwartzOff s x absent)));
+
+\definition agreesSchwartz[s: S.Function]:
+  FrequencyMask.value (U.forward (Embedding.value (Local.schwartz s))) = JWindow.value (Embedding.representative (Local.schwartz s)) := \block {
+  \let g: S.Function := Local.schwartz s \then
+  \return eq_reason_in!{Space _
+    "=" _ "by" { congr!{Space Space} FrequencyMask.value _ _ (U.onSchwartz g) }
+    "=" _ "by" { FrequencyMask.onClass (Embedding.representative (Schwartz.forward g)) }
+    "=" _ "by" { L2.classPointwise (FrequencyMask.representative (Embedding.representative (Schwartz.forward g)))
+      (JWindow.representative (Embedding.representative g))
+      (\fun (x: Point) => Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member F x))
+        (\fun (member: _) => eq_reason_in!{C.Complex _
+          "=" _ "by" { FrequencyMask.onMember (Embedding.representative (Schwartz.forward g)) x member }
+          "=" _ "by" { CL.ext _ _ (\refl(C.re (S.value (Schwartz.forward g) x))) (\refl(C.im (S.value (Schwartz.forward g) x))) }
+          "=" _ "by" { Schwartz.forwardValue g x }
+          "=" _ "by" { congr!{C.Complex C.Complex} (D.scale Schwartz.coefficient) _ _
+            (Identities.integralPointwise (FI.section (EI.complex g) x)
+              (FI.section (OnJ.integrable (Embedding.representative g)) x)
+              (\fun (y: Point) => congr!{C.Complex C.Complex} (\fun (z: C.Complex) => D.mul z (PhaseKernel.value y x)) _ _
+                (sym!{C.Complex} _ _ (supportedSchwartz s y)))) }
+          "=" _ "by" { sym!{C.Complex} _ _ (JWindow.onWindow (Embedding.representative g) x member) }
+        })
+        (\fun (absent: _) => trans!{C.Complex} _ _ _ (FrequencyMask.offMember (Embedding.representative (Schwartz.forward g)) x absent)
+          (sym!{C.Complex} _ _ (JWindow.offWindow (Embedding.representative g) x absent)))) }
+  }
+};
+
+\definition maskedDistance[x, y: Space]:
+  R.Le (L2Geometry.metric.distance (FrequencyMask.value (U.forward x)) (FrequencyMask.value (U.forward y))) (L2Geometry.metric.distance x y) :=
+  R.leReplaceRight _ _ _ (trans!{Real.Real} _ _ _
+    (Laws.fieldMulOneLeft _) (L2E.unitaryDistance x y))
+    (L2E.multiplierDistance FrequencyMask.symbol (U.forward x) (U.forward y));
+
+\definition integralDistance[f: L2.Representatives][s: S.Function][r: Real.Real][rp: R.Le Real.zero r]:
+  R.Le (L2Geometry.metric.distance (Embedding.value (Local.schwartz s)) (L2.ofFunction (Cut.representative f))) r ->
+  R.Le (L2Geometry.metric.distance (JWindow.value (Embedding.representative (Local.schwartz s))) (value f))
+    (Real.mul (Real.mul coefficient (Real.mul JEstimate.coefficient r)) W.size) :=
+  \fun (close: _) => R.leReplaceLeft _ _ _
+    (congr!{Space Real.Real} (L2Geometry.metric.distance (JWindow.value (Embedding.representative (Local.schwartz s)))) _ _ (cutTransferClass f))
+    (JWindow.compare (Embedding.representative (Local.schwartz s)) (Cut.representative f) (Real.mul JEstimate.coefficient r)
+      (Laws.fieldMulNonnegative _ _ JEstimate.coefficientNonnegative rp)
+      (\fun (x: Point)(member: _) => R.leTrans _ _ _ (JEstimate.estimate (Embedding.representative (Local.schwartz s)) (Cut.representative f) x)
+        (Estimates.mulMonotone JEstimate.coefficient _ _ JEstimate.coefficientNonnegative close)));
+
+\definition identity[f: L2.Representatives]: FrequencyMask.value (U.forward (L2.ofFunction (Cut.representative f))) = value f := \block {
+  \let physical: Space := L2.ofFunction (Cut.representative f) \then
+  \let a: Real.Real := Real.mul (Real.mul coefficient JEstimate.coefficient) W.size \then
+  \let ap: R.Le Real.zero a := Laws.fieldMulNonnegative _ _
+    (Laws.fieldMulNonnegative _ _ coefficientNonnegative JEstimate.coefficientNonnegative) W.sizeNonnegative \then
+  \let c: Real.Real := Real.add Real.one a \then
+  \let cp: R.Lt Real.zero c := R.ltLeTrans _ _ _ Product.onePositive
+    (R.leReplaceLeft _ _ _ (Laws.addZeroRight Real.one) (Estimates.addLe _ _ _ _ (R.leRefl Real.one) ap)) \then
+  \enough _ \by { Metric.separatedBySmall L2Geometry.metric (FrequencyMask.value (U.forward physical)) (value f) } \then
+  \fun (epsilon: Real.Real)(positive: _) \then
+  \let r: Real.Real := Product.radius c epsilon \then
+  \let rp: R.Lt Real.zero r := Product.radiusPositive c epsilon cp positive \then
+  \let rn: R.Le Real.zero r := Order.leOfLt _ _ rp \then
+  \takefrom s: \Cast[S.Function] ({ g: S.Function \where R.Lt (L2Geometry.metric.distance (Embedding.value g) physical) r })
+    \by Density.dense physical r rp \then
+  \let approx: Space := Embedding.value (Local.schwartz s) \then
+  \let close: R.Le (L2Geometry.metric.distance approx physical) r := R.leTrans _ _ _
+    (Local.contraction f s) (Order.leOfLt _ _ (\bysub(S.Function,
+      { g: S.Function \where R.Lt (L2Geometry.metric.distance (Embedding.value g) physical) r }, s))) \then
+  \let first: R.Le (L2Geometry.metric.distance (FrequencyMask.value (U.forward physical)) (FrequencyMask.value (U.forward approx))) r :=
+    R.leTrans _ _ _ (maskedDistance physical approx)
+      (R.leReplaceLeft _ _ _ (L2Geometry.metric.symmetric approx physical) close) \then
+  \let second: R.Le (L2Geometry.metric.distance (FrequencyMask.value (U.forward approx)) (value f)) (Real.mul a r) :=
+    R.leReplace _ _ _ _
+      (congr!{Space Real.Real} (\fun (x: Space) => L2Geometry.metric.distance x (value f)) _ _ (sym!{Space} _ _ (agreesSchwartz s)))
+      (eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v W.size) _ _
+          (sym!{Real.Real} _ _ (Laws.fieldMulAssoc coefficient JEstimate.coefficient r)) }
+        "=" _ "by" { Laws.fieldMulAssoc _ _ _ }
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Real.mul coefficient JEstimate.coefficient)) _ _ (Laws.fieldMulComm r W.size) }
+        "=" _ "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc _ _ _) }
+      })
+      (integralDistance f s r rn close) \then
+  \return R.leTrans _ (Real.mul c r) _
+    (R.leTrans _ _ _ (L2Geometry.metric.triangle (FrequencyMask.value (U.forward physical)) (FrequencyMask.value (U.forward approx)) (value f))
+      (R.leReplaceRight _ _ _ (eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.add v (Real.mul a r)) _ _ (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft r)) }
+        "=" _ "by" { sym!{Real.Real} _ _ (Algebra.mulAddRight Real.one a r) }
+      }) (Estimates.addLe _ _ _ _ first second)))
+    (Order.leOfLt _ _ (Product.radiusSmall c epsilon cp positive))
+};

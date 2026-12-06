@@ -1,0 +1,90 @@
+\import \parent.FiniteSums[] \as Sums;
+\import \parent.MatrixLaws[] \as Laws;
+\structure Operator: \Set := {
+  zeroth: Matrix,
+  principal: Coordinate -> Matrix,
+};
+\definition action[P: Operator][u: Vector][a: Index]: Local.Function :=
+  Local.add (apply P.zeroth u a)
+    (Local.sum n (\fun (i: Coordinate) => apply (P.principal i) (differential i u) a));
+\definition conjugate[g: Frame][A: Matrix]: Matrix := product g.toNew (product A g.toOld);
+\definition correction[g: Frame][P: Operator][i: Coordinate]: Matrix :=
+  product g.toNew (product (P.principal i) (matrixDifferential i g.toOld));
+\definition change[g: Frame][P: Operator]: Operator :=
+  Operator {
+    zeroth := matrixAdd (conjugate g P.zeroth) (matrixSum n (correction g P)),
+    principal := \fun (i: Coordinate) => conjugate g (P.principal i),
+  };
+\import Symbols.Quantization[].Left[] \as LeftValues;
+\definition principalValue[g: Frame][P: Operator][i: Coordinate][x: Position][a,b: Index]:
+  Local.value ((change g P).principal i a b) x =
+    Values.complexSum r (\fun (c: Index) => C.mul (Local.value (g.toNew a c) x)
+      (Values.complexSum r (\fun (d: Index) => C.mul (Local.value (P.principal i c d) x) (Local.value (g.toOld d b) x)))) :=
+  trans!{Complex.Complex} _ _ _
+    (Laws.value g.toNew (\fun (c: Index) => product (P.principal i) g.toOld c b) x a)
+    (LeftValues.sumCongruence r
+      (\fun (c: Index) => C.mul (Local.value (g.toNew a c) x) (Local.value (product (P.principal i) g.toOld c b) x))
+      (\fun (c: Index) => C.mul (Local.value (g.toNew a c) x)
+        (Values.complexSum r (\fun (d: Index) => C.mul (Local.value (P.principal i c d) x) (Local.value (g.toOld d b) x))))
+      (\fun (c: Index) => congr!{Complex.Complex Complex.Complex} (C.mul (Local.value (g.toNew a c) x)) _ _
+        (Laws.value (P.principal i) (\fun (d: Index) => g.toOld d b) x c)));
+\definition coordinateAction[g: Frame][P: Operator][u: Vector][i: Coordinate][a: Index]:
+  apply g.toNew (apply (P.principal i) (differential i (apply g.toOld u))) a =
+    Local.add (apply (correction g P i) u a) (apply (conjugate g (P.principal i)) (differential i u) a) := \block {
+  \let A: Matrix := P.principal i \then
+  \let du: Vector := differential i u \then
+  \let dG: Matrix := matrixDifferential i g.toOld \then
+  \return eq_reason_in!{Local.Function _
+    "=" _ "by" { Laws.inputCongruent g.toNew
+      (apply A (differential i (apply g.toOld u)))
+      (apply A (vectorAdd (apply dG u) (apply g.toOld du)))
+      (Laws.inputCongruent A (differential i (apply g.toOld u)) (vectorAdd (apply dG u) (apply g.toOld du))
+        (Laws.productRule i g.toOld u)) a }
+    "=" _ "by" { Laws.inputCongruent g.toNew
+      (apply A (vectorAdd (apply dG u) (apply g.toOld du)))
+      (vectorAdd (apply A (apply dG u)) (apply A (apply g.toOld du)))
+      (Laws.addInput A (apply dG u) (apply g.toOld du)) a }
+    "=" _ "by" { Laws.addInput g.toNew (apply A (apply dG u)) (apply A (apply g.toOld du)) a }
+    "=" _ "by" { congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+      (Laws.triple g.toNew A dG u a) (Laws.triple g.toNew A g.toOld du a) }
+  }
+};
+\definition intertwines[g: Frame][P: Operator][u: Vector][a: Index]:
+  apply g.toNew (action P (apply g.toOld u)) a = action (change g P) u a := \block {
+  \let f: Coordinate -> Vector := \fun (i: Coordinate) => apply (P.principal i) (differential i (apply g.toOld u)) \then
+  \let low: Coordinate -> Local.Function := \fun (i: Coordinate) => apply (correction g P i) u a \then
+  \let high: Coordinate -> Local.Function :=
+    \fun (i: Coordinate) => apply (conjugate g (P.principal i)) (differential i u) a \then
+  \let zeroTerm: Local.Function := apply (conjugate g P.zeroth) u a \then
+  \let lowMatrix: Matrix := matrixSum n (correction g P) \then
+  \let higherTerms: Local.Function := Local.sum n high \then
+  \let pushSum: Coordinate -> Local.Function := \fun (i: Coordinate) => apply g.toNew (f i) a \then
+  \let split: Coordinate -> Local.Function := \fun (i: Coordinate) => Local.add (low i) (high i) \then
+  \return eq_reason_in!{Local.Function {apply g.toNew (action P (apply g.toOld u)) a}
+    "=" {Local.add (apply g.toNew (apply P.zeroth (apply g.toOld u)) a) (apply g.toNew (vectorSum n f) a)}
+      "by" { Laws.addInput g.toNew (apply P.zeroth (apply g.toOld u)) (vectorSum n f) a }
+    "=" {Local.add zeroTerm (Local.sum n pushSum)}
+      "by" { congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+        (Laws.triple g.toNew P.zeroth g.toOld u a) (Laws.sumInput g.toNew n f a) }
+    "=" {Local.add zeroTerm (Local.sum n split)}
+      "by" { congr!{Local.Function Local.Function} (Local.add zeroTerm) _ _
+        (Sums.congruent n pushSum split (\fun (i: Coordinate) => coordinateAction g P u i a)) }
+    "=" {Local.add zeroTerm (Local.add (Local.sum n low) higherTerms)}
+      "by" { congr!{Local.Function Local.Function} (Local.add zeroTerm) _ _ (Sums.addition n low high) }
+    "=" {Local.add (Local.add zeroTerm (Local.sum n low)) higherTerms}
+      "by" { sym!{Local.Function} _ _ (Smooth.addAssoc zeroTerm (Local.sum n low) higherTerms) }
+    "=" {Local.add (Local.add zeroTerm (apply lowMatrix u a)) higherTerms}
+      "by" { congr!{Local.Function Local.Function} (\fun (h: Local.Function) => Local.add (Local.add zeroTerm h) higherTerms) _ _
+        (sym!{Local.Function} _ _ (Laws.sumMatrices n (correction g P) u a)) }
+    "=" {action (change g P) u a}
+      "by" { congr!{Local.Function Local.Function} (\fun (h: Local.Function) => Local.add h higherTerms) _ _
+        (sym!{Local.Function} _ _ (Laws.addMatrix (conjugate g P.zeroth) lowMatrix u a)) }
+  }
+};
+\definition oldAction[g: Frame][P: Operator][u: Vector][a: Index]:
+  apply g.toOld (action (change g P) u) a = action P (apply g.toOld u) a :=
+  trans!{Local.Function} _ _ _
+    (Laws.inputCongruent g.toOld (action (change g P) u) (apply g.toNew (action P (apply g.toOld u)))
+      (\fun (b: Index) => sym!{Local.Function} _ _ (intertwines g P u b)) a)
+    (Laws.oldInverse g (action P (apply g.toOld u)) a);
+\module CompactTests;

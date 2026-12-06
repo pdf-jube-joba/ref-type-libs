@@ -1,0 +1,85 @@
+\import \root.Euclidean[n := n].On[U := V] \as Target;
+\import Target.FrameChange[r := r] \as TargetFrame;
+\import TargetFrame.AllOrders[] \as TargetOperator;
+\import TargetOperator.Bounds[] \as TargetBounds;
+\import TargetFrame.MatrixLaws[] \as TargetMatrices;
+\import Target.Functions[] \as TargetSmooth;
+\import A13.On[U := V].Quantization[].Left[].Polynomial[].LocalComplex[] \as TargetLocal;
+\import \parent.Bounds[] \as SourceBounds;
+\import \parent.Entries[] \as SourceEntries;
+\import TargetOperator.Entries[] \as TargetEntries;
+\import Open.Restriction[] \as OpenRestriction;
+\import Open.Analysis[] \as Analysis;
+\import Open.Smooth[] \as Smoothness;
+\import Smoothness.Derivative[] \as Derivative;
+\import Smoothness.Algebra[U := U] \as SourceReal;
+\import Smoothness.Algebra[U := V] \as TargetReal;
+\import Derivative.Linear[U := U] \as SourcePartial;
+\import Derivative.Linear[U := V] \as TargetPartial;
+\import std.Logic[].Proposition[] \as Logic;
+\import linear_algebra.Hermitian[].Over[K := Complex.Complex, field := Complex.Algebra[].field,
+  scalar := linear_algebra.Hermitian[].Complex[].scalar].Sums[] \as Sums;
+\definition point[y: Open.Carrier V]: Position := Open.inclusion V U included y;
+\definition real[f: SourceReal.Function]: TargetReal.Function :=
+  \into[Open.ScalarFunction V](Open.restrict V U included f, TargetReal.Function) \by {
+    OpenRestriction.localSmooth V U included f
+      (\bysub(Open.ScalarFunction U, { h: Open.ScalarFunction U \where Smoothness.SmoothOn U h }, f))
+  };
+\definition scalar[f: Local.Function]: TargetLocal.Function :=
+  TargetLocal.Function { realPart := real f.realPart, imaginaryPart := real f.imaginaryPart };
+\definition vector[u: Vector]: TargetFrame.Vector := \fun (b: Index) => scalar (u b);
+\definition matrix[A: Matrix][a,b: Index]: TargetLocal.Function := scalar (A a b);
+\definition term[t: Term]: TargetOperator.Term := TargetOperator.Term { matrix := matrix t.matrix, word := t.word };
+\definition expansion[p: Expansion]: TargetOperator.Expansion := Lists.map Term TargetOperator.Term term p;
+\definition order[m: N.Nat^]: \forall (p: Expansion) -> SourceBounds.OrderBound m p -> TargetBounds.OrderBound m (expansion p) :=
+  \induction (p: Expansion) \return SourceBounds.OrderBound m p -> TargetBounds.OrderBound m (expansion p) \with {
+    | nil: \fun (bound: _) => bound
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(bound: Logic.And[SourceBounds.TermBound m t, SourceBounds.OrderBound m tail]) =>
+      Logic.And[_, _]::# bound.left (prior bound.right)
+  };
+\definition realPartial[i: Coordinate][f: SourceReal.Function][y: Open.Carrier V]:
+  TargetPartial.apply i (real f) y = SourcePartial.apply i f (point y) :=
+  Analysis.Properties[].partialUnique V (real f) i y
+    (TargetPartial.apply i (real f) y) (SourcePartial.apply i f (point y))
+    (Derivative.partialLaw V (real f) i y)
+    (OpenRestriction.localPartial V U included f (SourcePartial.apply i f) i (Derivative.partialLaw U f i) y);
+\definition differential[i: Coordinate][f: Local.Function]:
+  TargetSmooth.differential i (scalar f) = scalar (Smooth.differential i f) :=
+  TargetSmooth.ext _ _ (\fun (y: Open.Carrier V) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { TargetSmooth.differentialValue i (scalar f) y }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _
+      (ComplexLaws.ext _ _ (realPartial i f.realPart y) (realPartial i f.imaginaryPart y)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Smooth.differentialValue i f (point y)) }
+  });
+\definition word[u: Vector][b: Index]: \forall (w: Word) ->
+  TargetOperator.differentiateWord w (vector u) b = scalar (differentiateWord w u b) :=
+  \induction (w: Word) \return TargetOperator.differentiateWord w (vector u) b = scalar (differentiateWord w u b) \with {
+    | nil: \refl(scalar (u b))
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _) =>
+      trans!{TargetLocal.Function} _ _ _
+        (congr!{TargetLocal.Function TargetLocal.Function} (TargetSmooth.differential i) _ _ prior)
+        (differential i (differentiateWord tail u b))
+  };
+\definition termActionValue[t: Term][u: Vector][a: Index][y: Open.Carrier V]:
+  TargetLocal.value (TargetOperator.termAction (term t) (vector u) a) y = Local.value (termAction t u a) (point y) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { TargetMatrices.value (matrix t.matrix) (TargetOperator.differentiateWord t.word (vector u)) y a }
+    "=" _ "by" { Sums.congruent r
+      (\fun (b: Index) => C.mul (Local.value (t.matrix a b) (point y))
+        (TargetLocal.value (TargetOperator.differentiateWord t.word (vector u) b) y))
+      (\fun (b: Index) => C.mul (Local.value (t.matrix a b) (point y))
+        (Local.value (differentiateWord t.word u b) (point y)))
+      (\fun (b: Index) => congr!{TargetLocal.Function Complex.Complex}
+        (\fun (f: TargetLocal.Function) => C.mul (Local.value (t.matrix a b) (point y)) (TargetLocal.value f y))
+        _ _ (word u b t.word)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Matrices.value t.matrix (differentiateWord t.word u) (point y) a) }
+  };
+\definition actionValue[u: Vector][a: Index][y: Open.Carrier V]: \forall (p: Expansion) ->
+  TargetLocal.value (TargetOperator.action (vector u) (expansion p) a) y = Local.value (action u p a) (point y) :=
+  \induction (p: Expansion) \return
+    TargetLocal.value (TargetOperator.action (vector u) (expansion p) a) y = Local.value (action u p a) (point y) \with {
+      | nil: \refl(C.zero)
+      | cons: \fun (t: Term)(tail: Expansion)(prior: _) =>
+        congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (termActionValue t u a y) prior
+    };
+\module Symbol(y: Open.Carrier V, xi: A13.Point);

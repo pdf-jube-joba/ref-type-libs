@@ -1,0 +1,82 @@
+\import \parent.\parent.Coefficients[x := x, xi := xi] \as Coefficients;
+\import Fourier.Complex[] \as Schwartz;
+\import Fourier.Transform[].Preservation[] \as Preservation;
+\import Fourier.Operations[] \as FourierOperations;
+\import Symbols.FourierInput[] \as FourierInput;
+\import Tests.TestOperations[] \as TestOperations;
+\import JointTests.TestOperations[] \as JointOperations;
+\import functional_analysis.Support[A := A13.JointPoint] \as Support;
+\import smooth_partitions.Euclidean[n := Blocks.dimension] \as Bumps;
+\import A13.TwoPointAmplitude[m := m, K := K, compact := compact].Spatial[] \as Spatial;
+\definition verticalJets: \forall (q: A13.Directions) -> JointTests.Test -> JointTests.Test :=
+  \induction (q: A13.Directions) \return JointTests.Test -> JointTests.Test \with {
+    | nil: \fun (h: JointTests.Test) => h
+    | cons: \fun (i: Coordinate)(q: A13.Directions)(previous: _) => \fun (h: JointTests.Test) => Sections.vertical (previous h) i
+  };
+\definition support[q: A13.Directions][h: JointTests.Test]:
+  JointSets.Subset (Bumps.support (verticalJets q h)) (Bumps.support h) :=
+  (\induction (d: A13.Directions) \return \forall (f: JointTests.Test) -> JointSets.Subset (Bumps.support (verticalJets d f)) (Bumps.support f) \with {
+    | nil: \fun (f: JointTests.Test)(z: A13.JointPoint)(member: _) => member
+    | cons: \fun (i: Coordinate)(d: A13.Directions)(previous: _)(f: JointTests.Test) =>
+      JointSets.subsetTrans _ _ _ (JointOperations.partialSupport (verticalJets d f) (toRight i)) (previous f)
+  }) q h;
+\definition sections: \forall (q: A13.Directions)(h: JointTests.Test) ->
+  TestOperations.jet q (Sections.section h x) = Sections.section (verticalJets q h) x :=
+  \induction (q: A13.Directions) \return \forall (h: JointTests.Test) ->
+    TestOperations.jet q (Sections.section h x) = Sections.section (verticalJets q h) x \with {
+    | nil: \fun (h: JointTests.Test) => \refl(Sections.section h x)
+    | cons: \fun (i: Coordinate)(q: A13.Directions)(previous: _)(h: JointTests.Test) =>
+      trans!{Tests.Test} _ _ _
+        (congr!{Tests.Test Tests.Test} (\fun (v: Tests.Test) => TestOperations.partial v i) _ _ (previous h))
+        (Sections.sectionPartial (verticalJets q h) x i)
+  };
+\definition scalarJet[q: A13.Directions][h: JointTests.Test][supp: JointSets.Subset (Bumps.support h) K]:
+  Fourier.value (Fourier.jet (FourierInput.schwartz (Sections.section h x)) q) x = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Fourier.Function Real.Real} (\fun (u: Fourier.Function) => Fourier.value u x) _ _
+      (trans!{Fourier.Function} _ _ _
+        (FourierInput.jetAgreement (Sections.section h x) q)
+        (congr!{Tests.Test Fourier.Function} FourierInput.smoothTest _ _ (sections q h))))
+    (Support.zeroOutsideSupport JointAmbient.topology (verticalJets q h) (Blocks.join x x)
+      (\fun (present: _) => away x (supp (Blocks.join x x) (support q h (Blocks.join x x) present))));
+\definition Vanishes[f: Schwartz.Function]: \Prop := \forall (q: A13.Directions) -> Schwartz.jet f q x = C.zero;
+\definition zeroProfile[d: Word]: Vanishes (Coefficients.profile d) :=
+  \fun (q: A13.Directions) => ComplexLaws.ext _ _
+    (scalarJet q (data.real d xi) ((data.admissible d).realSupport xi))
+    (scalarJet q (data.imaginary d xi) ((data.admissible d).imaginarySupport xi));
+\definition zeroDerivative[f: Schwartz.Function][i: Coordinate][zero: Vanishes f]: Vanishes (Coefficients.derivative f i) :=
+  \fun (q: A13.Directions) =>
+    eq_reason_in!{Complex.Complex _
+      "=" _ "by" { Schwartz.jetScale (C.neg C.i) (Schwartz.partial f i) q x }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _ (Schwartz.jetPartial f i q x) }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _ (zero (FourierOperations.shift i q)) }
+      "=" _ "by" { ComplexLaws.mulZeroRight (C.neg C.i) }
+    };
+\definition zeroSum: \forall (s: N.Nat^)(f: Fin.Fin s -> Schwartz.Function) ->
+  (\forall (i: Fin.Fin s) -> Vanishes (f i)) -> Vanishes (Preservation.sum s f) :=
+  \induction (s: N.Nat^) \return \forall (f: Fin.Fin s -> Schwartz.Function) ->
+    (\forall (i: Fin.Fin s) -> Vanishes (f i)) -> Vanishes (Preservation.sum s f) \with {
+    | zero: \fun (f: _)(given: _)(q: A13.Directions) => Schwartz.zeroJet q x
+    | succ: \fun (s: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ s) -> Schwartz.Function)(given: _)(q: A13.Directions) => \block {
+        \let tail: Fin.Fin s -> Schwartz.Function := \fun (i: Fin.Fin s) => f (Fin.succ s i) \then
+        \return eq_reason_in!{Complex.Complex _
+          "=" _ "by" { Schwartz.jetAdd (f (Fin.zero s)) (Preservation.sum s tail) q x }
+          "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (given (Fin.zero s) q)
+            (prior tail (\fun (i: Fin.Fin s) => given (Fin.succ s i)) q) }
+          "=" _ "by" { ComplexLaws.addZeroLeft C.zero }
+        }
+      }
+  };
+\definition zeroFiber: \forall (k: N.Nat^)(d: Word) -> Vanishes (Coefficients.fiber k d) :=
+  \induction (k: N.Nat^) \return \forall (d: Word) -> Vanishes (Coefficients.fiber k d) \with {
+    | zero: zeroProfile
+    | succ: \fun (k: N.Nat^)(prior: _)(d: Word) =>
+      zeroSum n (\fun (i: Coordinate) => Coefficients.derivative (Coefficients.fiber k (step d i)) i)
+        (\fun (i: Coordinate) => zeroDerivative (Coefficients.fiber k (step d i)) i (prior (step d i)))
+  };
+\import \root.Euclidean[n := n].AmplitudeReduction[].Taylor[].Basis[] \as Taylor;
+\definition coefficientZero[k: N.Nat^]: Coefficients.coefficient k Word::nil = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.scale (Taylor.basis k Real.one)) _ _
+      (zeroFiber k Word::nil A13.Directions::nil))
+    (ComplexLaws.scaleZero (Taylor.basis k Real.one));

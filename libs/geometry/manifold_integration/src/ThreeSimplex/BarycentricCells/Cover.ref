@@ -1,0 +1,274 @@
+\import Barycentric.Deletion[] \as Deletion;
+\import Barycentric.BoundaryFace[n := two].Cover[] \as BoundaryFace;
+\import Real.Distance[] \as Distance;
+\import Real.Inverse[] \as Inverse;
+\import Real.Estimates[] \as Estimates;
+\import std.Logic[].Classical[] \as Classical;
+\import TrianglePieces.Partition[] \as LowerPartition;
+\import Fin.Tuples[A := Fin.Fin four].Mapping[B := Real.Real] \as Omit;
+\definition Minimum[n: N.Nat^][f: Fin.Fin (N.Nat^::succ n) -> Real.Real][i: Fin.Fin (N.Nat^::succ n)]: \Prop :=
+  \forall (j: Fin.Fin (N.Nat^::succ n)) -> R.Le (f i) (f j);
+\definition minimum: \forall (n: N.Nat^)(f: Fin.Fin (N.Nat^::succ n) -> Real.Real) ->
+    \exists (i: Fin.Fin (N.Nat^::succ n) \where Minimum n f i) :=
+  \induction (n: N.Nat^) \return \forall (f: Fin.Fin (N.Nat^::succ n) -> Real.Real) ->
+    \exists (i: Fin.Fin (N.Nat^::succ n) \where Minimum n f i) \with {
+    | zero: \fun (f: Fin.Fin One.dimension -> Real.Real) =>
+      Logic.existsIntro[Fin.Fin One.dimension, { i: Fin.Fin One.dimension \where Minimum N.Nat^::zero f i }] One.index
+        (\fun (j: Fin.Fin One.dimension) =>
+          \idelim One.index = j \with t: Fin.Fin One.dimension => R.Le (f One.index) (f t) \by {
+            base: R.leRefl (f One.index), equality: sym!{{Fin.Fin One.dimension}} _ _ (Fin.singletonValue j)
+          })
+    | succ: \fun (n: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ (N.Nat^::succ n)) -> Real.Real) => \block {
+      \let m: N.Nat^ := N.Nat^::succ n \then
+      \let tail: Fin.Fin m -> Real.Real := \fun (j: Fin.Fin m) => f (Fin.succ m j) \then
+      \takefrom i: \Cast[Fin.Fin m] ({ i: Fin.Fin m \where Minimum n tail i }) \by previous tail \then
+      \let min: Minimum n tail i := \bysub(Fin.Fin m, { i: Fin.Fin m \where Minimum n tail i }, i) \then
+      \return Logic.orElim (R.Le (f (Fin.zero m)) (tail i)) (R.Le (tail i) (f (Fin.zero m))) _
+        (Order.leTotal (f (Fin.zero m)) (tail i))
+        (\fun (head: R.Le (f (Fin.zero m)) (tail i)) =>
+          Logic.existsIntro[Fin.Fin (N.Nat^::succ m), { j: Fin.Fin (N.Nat^::succ m) \where Minimum m f j }] (Fin.zero m)
+            (Fin.cases m (\fun (j: Fin.Fin (N.Nat^::succ m)) => R.Le (f (Fin.zero m)) (f j))
+              (R.leRefl (f (Fin.zero m))) (\fun (j: Fin.Fin m) => R.leTrans _ _ _ head (min j))))
+        (\fun (least: R.Le (tail i) (f (Fin.zero m))) =>
+          Logic.existsIntro[Fin.Fin (N.Nat^::succ m), { j: Fin.Fin (N.Nat^::succ m) \where Minimum m f j }] (Fin.succ m i)
+            (Fin.cases m (\fun (j: Fin.Fin (N.Nat^::succ m)) => R.Le (tail i) (f j)) least min))
+    }
+  };
+\definition omittedCoordinates[f: Faces.Face -> Real.Real][i: Faces.Face]:
+    (\fun (j: Fin.Fin three) => f (skip i j)) = Deletion.apply three i f :=
+  Omit.omitMap three i f (\fun (j: Faces.Face) => j);
+\definition Untied[t: Barycentric.Carrier three]: \Prop :=
+  \forall (i,j: Faces.Face) -> t i = t j -> i = j;
+\definition someOther[i: Faces.Face]: Faces.Face := skip i (Fin.zero two);
+\definition different[i: Faces.Face]: Logic.Not (someOther i = i) :=
+  fourCases (\fun (i: Faces.Face) => Logic.Not (someOther i = i))
+    (\fun (same: someOther zeroFace = zeroFace) => Nat.succNeZero N.Nat^::zero
+      (trans!{Faces.Face} _ _ _ (sym!{Faces.Face} _ _ (rearrangedIndex zeroFace (Fin.zero two) oneFace (\refl(One.dimension)))) same))
+    (\fun (same: someOther oneFace = oneFace) => Nat.zeroNeSucc N.Nat^::zero
+      (trans!{Faces.Face} _ _ _ (sym!{Faces.Face} _ _ (rearrangedIndex oneFace (Fin.zero two) zeroFace (\refl(N.Nat^::zero)))) same))
+    (\fun (same: someOther twoFace = twoFace) => Nat.zeroNeSucc One.dimension
+      (trans!{Faces.Face} _ _ _ (sym!{Faces.Face} _ _ (rearrangedIndex twoFace (Fin.zero two) zeroFace (\refl(N.Nat^::zero)))) same))
+    (\fun (same: someOther threeFace = threeFace) => Nat.zeroNeSucc two
+      (trans!{Faces.Face} _ _ _ (sym!{Faces.Face} _ _ (rearrangedIndex threeFace (Fin.zero two) zeroFace (\refl(N.Nat^::zero)))) same)) i;
+\module From(t: Barycentric.Carrier three, i: Faces.Face, least: Minimum three t i, untied: Untied t) {
+  \definition remainder[r: Faces.Face]: Real.Real := Real.sub (t r) (t i);
+  \definition mass: Real.Real := Sums.sum four remainder;
+  \definition nonnegative[r: Faces.Face]: R.Le Real.zero (remainder r) := Distance.subNonnegative (t r) (t i) (least r);
+  \definition positive: R.Lt Real.zero mass :=
+    R.ltLeTrans Real.zero (remainder (someOther i)) mass
+      (Absolute.subPositive (t (someOther i)) (t i)
+        (Order.ltOfLeNotEq (t i) (t (someOther i)) (least (someOther i))
+          (\fun (same: t i = t (someOther i)) => different i (untied (someOther i) i (sym!{Real.Real} _ _ same)))))
+      (Sums.coordinateUpper four remainder nonnegative (someOther i));
+  \definition deficit: Real.Real := Real.mul (Centre.count) (t i);
+  \definition total: mass = Real.sub Real.one deficit :=
+    eq_reason_in!{Real.Real _
+      "=" {Real.sub (Sums.sum four t) (Sums.sum four (\fun (_: Faces.Face) => t i))} "by" {
+        Sums.difference four t (\fun (_: Faces.Face) => t i) }
+      "=" {Real.sub Real.one (Real.mul (t i) Centre.count)} "by" {
+        congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (Barycentric.barycentric three t).total
+          (trans!{Real.Real} _ _ _
+            (Sums.congruent four _ _ (\fun (_: Faces.Face) => sym!{Real.Real} _ _ (Algebra.mulOneRight (t i))))
+            (Sums.scalar four (t i) (\fun (_: Faces.Face) => Real.one))) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.sub Real.one) _ _ (Laws.fieldMulComm (t i) Centre.count) }
+    };
+  \definition inv: Real.Real := Laws.fieldInv mass;
+  \definition invPositive: R.Lt Real.zero inv := Absolute.invPositive mass positive;
+  \definition scaled[r: Faces.Face]: Real.Real := Real.mul inv (remainder r);
+  \definition scaledTotal: Sums.sum four scaled = Real.one :=
+    trans!{Real.Real} _ _ _ (Sums.scalar four inv remainder) (Laws.fieldInverseNonzero mass (Inverse.positiveNonzero mass positive));
+  \definition onFace: Barycentric.Carrier three :=
+    \into[Barycentric.Coordinate four](scaled, Barycentric.Points three) \by {
+      Barycentric.Barycentric[four, scaled] {
+        nonnegative := \fun (r: Faces.Face) => Laws.fieldMulNonnegative inv (remainder r) (Order.leOfLt _ _ invPositive) (nonnegative r),
+        total := scaledTotal,
+      }
+    };
+  \definition vanishes: onFace i = Real.zero :=
+    trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (Real.mul inv) _ _ (Laws.subSelf (t i))) (Laws.fieldMulZeroRight inv);
+  \definition lower: Barycentric.Carrier two := BoundaryFace.preimage i onFace vanishes;
+  \definition lowerLaw[r: Fin.Fin three]: lower r = scaled (skip i r) :=
+    sym!{Real.Real} _ _
+      (congr!{{Fin.Fin three -> Real.Real} Real.Real} (\fun (f: Fin.Fin three -> Real.Real) => f r) _ _ (omittedCoordinates scaled i));
+  \definition newWeights[s: Barycentric.Carrier two]: Faces.Face -> Real.Real :=
+    Tuples.extend three deficit (\fun (j: Fin.Fin three) => Real.mul mass (s j));
+  \definition newTotal[s: Barycentric.Carrier two]: Sums.sum four (newWeights s) = Real.one :=
+    eq_reason_in!{Real.Real _
+      "=" {Real.add deficit (Sums.sum three (\fun (j: Fin.Fin three) => Real.mul mass (s j)))} "by" {
+        Barycentric.extendSum three deficit (\fun (j: Fin.Fin three) => Real.mul mass (s j)) }
+      "=" {Real.add deficit (Real.mul mass (Sums.sum three s))} "by" {
+        congr!{Real.Real Real.Real} (Real.add deficit) _ _ (Sums.scalar three mass s) }
+      "=" {Real.add deficit mass} "by" {
+        congr!{Real.Real Real.Real} (Real.add deficit) _ _
+          (trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (Real.mul mass) _ _ (Barycentric.barycentric two s).total) (Algebra.mulOneRight mass)) }
+      "=" {Real.add deficit (Real.sub Real.one deficit)} "by" { congr!{Real.Real Real.Real} (Real.add deficit) _ _ total }
+      "=" _ "by" { Estimates.addSubCancel Real.one deficit }
+    };
+  \definition parameter[s: Barycentric.Carrier two]: Barycentric.Carrier three :=
+    \into[Barycentric.Coordinate four](newWeights s, Barycentric.Points three) \by {
+      Barycentric.Barycentric[four, newWeights s] {
+        nonnegative := Barycentric.extendNonnegative three deficit (\fun (j: Fin.Fin three) => Real.mul mass (s j))
+          (Laws.fieldMulNonnegative Centre.count (t i) (Order.leOfLt _ _ Centre.countPositive) ((Barycentric.barycentric three t).nonnegative i))
+          (\fun (j: Fin.Fin three) => Laws.fieldMulNonnegative mass (s j)
+            (Order.leOfLt _ _ positive) ((Barycentric.barycentric two s).nonnegative j)),
+        total := newTotal s,
+      }
+    };
+  \definition baseLaw: Real.mul deficit quarter = t i :=
+    eq_reason_in!{Real.Real _
+      "=" {Real.mul (t i) (Real.mul Centre.count quarter)} "by" {
+        trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v quarter) _ _ (Laws.fieldMulComm Centre.count (t i)))
+          (Laws.fieldMulAssoc (t i) Centre.count quarter) }
+      "=" {Real.mul (t i) Real.one} "by" {
+        congr!{Real.Real Real.Real} (Real.mul (t i)) _ _
+          (trans!{Real.Real} _ _ _ (Laws.fieldMulComm Centre.count quarter)
+            (Laws.fieldInverseNonzero Centre.count (Inverse.positiveNonzero Centre.count Centre.countPositive))) }
+      "=" _ "by" { Algebra.mulOneRight (t i) }
+    };
+  \definition scaleBack[r: Faces.Face]: Real.mul mass (scaled r) = remainder r :=
+    eq_reason_in!{Real.Real _
+      "=" {Real.mul (Real.mul mass inv) (remainder r)} "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc mass inv (remainder r)) }
+      "=" {Real.mul Real.one (remainder r)} "by" {
+        congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v (remainder r)) _ _
+          (trans!{Real.Real} _ _ _ (Laws.fieldMulComm mass inv)
+            (Laws.fieldInverseNonzero mass (Inverse.positiveNonzero mass positive))) }
+      "=" _ "by" { Laws.fieldMulOneLeft (remainder r) }
+    };
+}
+\definition atSurvivor[i: Faces.Face][P: Faces.Face -> \Prop][q: Fin.Fin three][j: Faces.Face]
+    [same: Skipping.Values[].position i q = (j \of N.Nat^)][b: P (skip i q)]: P j :=
+  \idelim skip i q = j \with r: Faces.Face => P r \by { base: b, equality: rearrangedIndex i q j same };
+\definition survivingCases[i: Faces.Face][P: Faces.Face -> \Prop]:
+    P i -> (\forall (j: Fin.Fin three) -> P (skip i j)) -> \forall (j: Faces.Face) -> P j :=
+  fourCases (\fun (q: Faces.Face) => P q -> (\forall (j: Fin.Fin three) -> P (skip q j)) -> \forall (j: Faces.Face) -> P j)
+    (\fun (at: P zeroFace)(others: _) => fourCases P
+      at
+      (atSurvivor zeroFace P (Fin.zero two) oneFace (\refl(One.dimension)) (others (Fin.zero two)))
+      (atSurvivor zeroFace P (Fin.succ two (Fin.zero One.dimension)) twoFace (\refl(two)) (others (Fin.succ two (Fin.zero One.dimension))))
+      (atSurvivor zeroFace P (Fin.succ two (Fin.succ One.dimension One.index)) threeFace (\refl(three)) (others (Fin.succ two (Fin.succ One.dimension One.index)))))
+    (\fun (at: P oneFace)(others: _) => fourCases P
+      (atSurvivor oneFace P (Fin.zero two) zeroFace (\refl(N.Nat^::zero)) (others (Fin.zero two)))
+      at
+      (atSurvivor oneFace P (Fin.succ two (Fin.zero One.dimension)) twoFace (\refl(two)) (others (Fin.succ two (Fin.zero One.dimension))))
+      (atSurvivor oneFace P (Fin.succ two (Fin.succ One.dimension One.index)) threeFace (\refl(three)) (others (Fin.succ two (Fin.succ One.dimension One.index)))))
+    (\fun (at: P twoFace)(others: _) => fourCases P
+      (atSurvivor twoFace P (Fin.zero two) zeroFace (\refl(N.Nat^::zero)) (others (Fin.zero two)))
+      (atSurvivor twoFace P (Fin.succ two (Fin.zero One.dimension)) oneFace (\refl(One.dimension)) (others (Fin.succ two (Fin.zero One.dimension))))
+      at
+      (atSurvivor twoFace P (Fin.succ two (Fin.succ One.dimension One.index)) threeFace (\refl(three)) (others (Fin.succ two (Fin.succ One.dimension One.index)))))
+    (\fun (at: P threeFace)(others: _) => fourCases P
+      (atSurvivor threeFace P (Fin.zero two) zeroFace (\refl(N.Nat^::zero)) (others (Fin.zero two)))
+      (atSurvivor threeFace P (Fin.succ two (Fin.zero One.dimension)) oneFace (\refl(One.dimension)) (others (Fin.succ two (Fin.zero One.dimension))))
+      (atSurvivor threeFace P (Fin.succ two (Fin.succ One.dimension One.index)) twoFace (\refl(two)) (others (Fin.succ two (Fin.succ One.dimension One.index))))
+      at)
+    i;
+\definition Contains[t: Barycentric.Carrier three][i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: \Prop :=
+  \exists (s: Barycentric.Carrier three \where \parent.Piece[i := i, j := j, k := k].point s = t);
+\module Lift(t: Barycentric.Carrier three, i: Faces.Face, least: Minimum three t i, untied: Untied t) {
+  \import \parent.From[t := t, i := i, least := least, untied := untied] \as Reduce;
+  \module At(j: Fin.Fin three, k: Fin.Fin two) {
+    \import \parent.\parent.\parent.Piece[i := i, j := j, k := k] \as Cell;
+    \definition law[s: Barycentric.Carrier two][lands: TrianglePieces.point j k s = Reduce.lower]:
+        Cell.point (Reduce.parameter s) = t :=
+      \axiom:funext(Cell.point (Reduce.parameter s), t,
+        survivingCases i (\fun (a: Faces.Face) => Cell.point (Reduce.parameter s) a = t a)
+          (trans!{Real.Real} _ _ _ (Cell.omittedCoordinate (Reduce.parameter s))
+            (trans!{Real.Real} _ _ _
+              (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v quarter) _ _
+                (Tuples.atZero three Reduce.deficit (\fun (b: Fin.Fin three) => Real.mul Reduce.mass (s b)))) Reduce.baseLaw))
+          (\fun (a: Fin.Fin three) => eq_reason_in!{Real.Real _
+            "=" {Real.add (Cell.base (Reduce.parameter s)) (Cell.kept (Reduce.parameter s) a)} "by" {
+              Cell.survivingCoordinate (Reduce.parameter s) a }
+            "=" {Real.add (t i) (Real.mul Reduce.mass (TrianglePieces.point j k s a))} "by" {
+              congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+                (trans!{Real.Real} _ _ _
+                  (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v quarter) _ _
+                    (Tuples.atZero three Reduce.deficit (\fun (b: Fin.Fin three) => Real.mul Reduce.mass (s b)))) Reduce.baseLaw)
+                (Cell.scaledTail (Reduce.parameter s) s Reduce.mass
+                  (Tuples.atSuccessor three Reduce.deficit (\fun (b: Fin.Fin three) => Real.mul Reduce.mass (s b))) a) }
+            "=" {Real.add (t i) (Real.mul Reduce.mass (Reduce.scaled (skip i a)))} "by" {
+              congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.add (t i) (Real.mul Reduce.mass v)) _ _
+                (trans!{Real.Real} _ _ _
+                  (congr!{{Barycentric.Carrier two} Real.Real} (\fun (v: Barycentric.Carrier two) => v a) _ _ lands)
+                  (Reduce.lowerLaw a)) }
+            "=" {Real.add (t i) (Reduce.remainder (skip i a))} "by" {
+              congr!{Real.Real Real.Real} (Real.add (t i)) _ _ (Reduce.scaleBack (skip i a)) }
+            "=" _ "by" { Estimates.addSubCancel (t (skip i a)) (t i) }
+          }));
+    \definition contains[ordered: TrianglePieces.ordered j k Reduce.lower]: Contains t i j k :=
+      Logic.existsIntro[Barycentric.Carrier three, { s: Barycentric.Carrier three \where Cell.point s = t }]
+        (Reduce.parameter (TrianglePieces.Piece[i := j, j := k].inverse Reduce.lower ordered))
+        (law (TrianglePieces.Piece[i := j, j := k].inverse Reduce.lower ordered)
+          (TrianglePieces.Piece[i := j, j := k].onto Reduce.lower ordered));
+  }
+  \definition exists: \exists (j: Fin.Fin three \where \exists (k: Fin.Fin two \where Contains t i j k)) :=
+    \block {
+      \takefrom j: \Cast[Fin.Fin three] ({ j: Fin.Fin three \where \exists (k: Fin.Fin two \where TrianglePieces.ordered j k Reduce.lower) })
+        \by LowerPartition.sort Reduce.lower \then
+      \takefrom k: \Cast[Fin.Fin two] ({ k: Fin.Fin two \where TrianglePieces.ordered j k Reduce.lower })
+        \by \bysub(Fin.Fin three, { j: Fin.Fin three \where \exists (k: Fin.Fin two \where TrianglePieces.ordered j k Reduce.lower) }, j) \then
+      \return Logic.existsIntro[Fin.Fin three, { j: Fin.Fin three \where \exists (k: Fin.Fin two \where Contains t i j k) }] j
+        (Logic.existsIntro[Fin.Fin two, { k: Fin.Fin two \where Contains t i j k }] k
+          (At[j := j, k := k].contains (\bysub(Fin.Fin two, { k: Fin.Fin two \where TrianglePieces.ordered j k Reduce.lower }, k))))
+    };
+}
+\definition cover[t: Barycentric.Carrier three][untied: Untied t]:
+    \exists (i: Faces.Face \where \exists (j: Fin.Fin three \where \exists (k: Fin.Fin two \where Contains t i j k))) :=
+  \block {
+    \takefrom i: \Cast[Faces.Face] ({ i: Faces.Face \where Minimum three t i }) \by minimum three t \then
+    \return Logic.existsIntro[Faces.Face, { i: Faces.Face \where \exists (j: Fin.Fin three \where \exists (k: Fin.Fin two \where Contains t i j k)) }] i
+      Lift[t := t, i := i, least := \bysub(Faces.Face, { i: Faces.Face \where Minimum three t i }, i), untied := untied].exists
+  };
+\definition Ordered[t: Barycentric.Carrier three][i: Faces.Face][j: Fin.Fin three][k: Fin.Fin two]: \Prop :=
+  Logic.And[R.Le (t (skip i j)) (t (skip i (TrianglePieces.middle j k))),
+    R.Le (t (skip i (TrianglePieces.middle j k))) (t (skip i (TrianglePieces.high j k)))];
+\import N.Basic[].Def[] \as NatDef;
+\import std.Data[].Bool[] \as Bool;
+\import Barycentric.Vertices[] \as Vertices;
+\definition skipInjective[i: Faces.Face][a,b: Fin.Fin three][same: skip i a = skip i b]: a = b :=
+  \block {
+    \let v: Barycentric.Carrier two := Vertices.vertex two a \then
+    \let value: v b = Real.one := eq_reason_in!{Real.Real _
+      "=" {Barycentric.face two i v (skip i b)} "by" { sym!{Real.Real} _ _ (onSurviving i b v) }
+      "=" {Barycentric.face two i v (skip i a)} "by" {
+        congr!{Faces.Face Real.Real} (Barycentric.face two i v) _ _ (sym!{Faces.Face} _ _ same) }
+      "=" {v a} "by" { onSurviving i a v }
+      "=" _ "by" { congr!{Bool.Bool^ Real.Real} (\fun (u: Bool.Bool^) => Bool.ite Real.Real u Real.one Real.zero)
+        _ _ (Nat.eqbRefl (Fin.value three a)) }
+    } \then
+    \return Bool.cases (\fun (u: Bool.Bool^) => NatDef.eqb b a = u -> a = b)
+      (\fun (false: NatDef.eqb b a = Bool.Bool^::false) =>
+        Logic.falseElim (a = b) (Laws.zeroNeOne
+          (trans!{Real.Real} _ _ _
+            (sym!{Real.Real} _ _ (congr!{Bool.Bool^ Real.Real} (\fun (u: Bool.Bool^) => Bool.ite Real.Real u Real.one Real.zero) _ _ false))
+            value)))
+      (\fun (yes: NatDef.eqb b a = Bool.Bool^::true) => sym!{{Fin.Fin three}} _ _ (Nat.eqOfEqbTrue a b yes))
+      (NatDef.eqb b a) (\refl(NatDef.eqb b a))
+  };
+\module Compare(t: Barycentric.Carrier three, i: Faces.Face, least: Minimum three t i, untied: Untied t) {
+  \import \parent.From[t := t, i := i, least := least, untied := untied] \as Reduce;
+  \definition lower: Barycentric.Carrier two := Reduce.lower;
+  \definition rescaled[a: Fin.Fin three]: Real.add (t i) (Real.mul Reduce.mass (Reduce.lower a)) = t (skip i a) :=
+    eq_reason_in!{Real.Real _
+      "=" {Real.add (t i) (Real.mul Reduce.mass (Reduce.scaled (skip i a)))} "by" {
+        congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.add (t i) (Real.mul Reduce.mass v)) _ _ (Reduce.lowerLaw a) }
+      "=" {Real.add (t i) (Reduce.remainder (skip i a))} "by" {
+        congr!{Real.Real Real.Real} (Real.add (t i)) _ _ (Reduce.scaleBack (skip i a)) }
+      "=" _ "by" { Estimates.addSubCancel (t (skip i a)) (t i) }
+    };
+  \definition lowerUntied: LowerPartition.NotTied Reduce.lower :=
+    \fun (a,b: Fin.Fin three)(same: Reduce.lower a = Reduce.lower b) => skipInjective i a b
+      (untied (skip i a) (skip i b) (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (rescaled a))
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.add (t i) (Real.mul Reduce.mass v)) _ _ same) (rescaled b))));
+  \definition comparison[a,b: Fin.Fin three][le: R.Le (t (skip i a)) (t (skip i b))]: R.Le (Reduce.lower a) (Reduce.lower b) :=
+    R.leReplace _ _ _ _ (sym!{Real.Real} _ _ (Reduce.lowerLaw a)) (sym!{Real.Real} _ _ (Reduce.lowerLaw b))
+      (Estimates.mulMonotone Reduce.inv _ _ (Order.leOfLt _ _ Reduce.invPositive)
+        (Laws.addMonotoneRight (t (skip i a)) (t (skip i b)) (Real.neg (t i)) le));
+  \definition order[j: Fin.Fin three][k: Fin.Fin two][ordered: Ordered t i j k]: TrianglePieces.ordered j k Reduce.lower :=
+    Logic.And[_, _]::# (comparison j (TrianglePieces.middle j k) ordered.left)
+      (comparison (TrianglePieces.middle j k) (TrianglePieces.high j k) ordered.right);
+}

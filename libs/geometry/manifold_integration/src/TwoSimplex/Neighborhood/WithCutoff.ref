@@ -1,0 +1,93 @@
+\import Open.Restriction[] \as Restriction;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin two] \as Vectors;
+\import Spaces.Multilinear[V := E.Point, space := Vectors.space] \as Multilinear;
+\import Multilinear.Alternating[] \as Alternating;
+\import Alternating.At[k := One.dimension] \as PointForms;
+\import std.Set[].Extension[A := E.Point, B := Alternating.Form One.dimension, domain := U.points] \as Extension;
+\import Sets.Closure[] \as Closure;
+\import Sets.Finite[] \as Finite;
+\definition includedWhole: Open.Included U Open.whole := \fun (x: E.Point)(member: _) => free x;
+\definition multiplier: Smooth.SmoothFunction U :=
+  \into[Open.ScalarFunction U]((\fun (x: Open.Carrier U) => chi.value x), Smooth.SmoothFunction U) \by {
+    Restriction.localSmooth U Open.whole includedWhole (Restriction.function Open.whole chi.value)
+      (\bysub(Partitions.Function, { f: Partitions.Function \where Partitions.IsSmooth f }, chi.value))
+  };
+\import LocalForms.At[k := One.dimension] \as Local;
+\definition masked: LocalForms.Form One.dimension := Local.multiply multiplier eta;
+\definition extension: Forms.Family One.dimension :=
+  \fun (x: Open.Carrier Open.whole) => Extension.extend masked PointForms.vectorSpace.zero x;
+\definition multiplierOutside[x: Open.Carrier U][outside: Logic.Not (Sets.Member (Partitions.support chi.value) x)]: chi.value x = Real.zero :=
+  Finite.doubleNegElim (chi.value x = Real.zero) (\fun (nonzero: Logic.Not (chi.value x = Real.zero)) =>
+    outside (Closure.contains Ambient.topology (Partitions.Nonzero chi.value) x nonzero));
+\module Component(arguments: Multilinear.Arguments One.dimension) {
+  \definition local: Smooth.SmoothFunction U := LocalForms.evaluate One.dimension masked arguments;
+  \import Partitions.ZeroExtension[U := U, f := local] \as Scalar;
+  \import Scalar.Closed[F := Partitions.support chi.value] \as Closed;
+  \definition vanishes[x: Open.Carrier U][outside: Logic.Not (Sets.Member (Partitions.support chi.value) x)]: local x = Real.zero :=
+    trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (c: Real.Real) => Real.mul c (eta x arguments)) _ _ (multiplierOutside x outside))
+      (Laws.fieldMulZeroLeft (eta x arguments));
+  \definition agrees[x: Open.Carrier Open.whole]: Scalar.value x = extension x arguments :=
+    Logic.orElim (Sets.Member U.points x) (Logic.Not (Sets.Member U.points x))
+      (Scalar.value x = extension x arguments) (Classical.excludedMiddle (Sets.Member U.points x))
+      (\fun (inside: Sets.Member U.points x) => \block {
+        \let p: Open.Carrier U := \into[E.Point](x, U.points) \by { inside } \then
+        \return trans!{Real.Real} _ _ _ (Scalar.inside p)
+          (congr!{{Alternating.Form One.dimension} Real.Real} (\fun (v: Alternating.Form One.dimension) => v arguments)
+            _ _ (sym!{{Alternating.Form One.dimension}} _ _ (Extension.inside masked PointForms.vectorSpace.zero p)))
+      })
+      (\fun (outside: Logic.Not (Sets.Member U.points x)) => trans!{Real.Real} _ _ _ (Scalar.outside x outside)
+        (congr!{{Alternating.Form One.dimension} Real.Real} (\fun (v: Alternating.Form One.dimension) => v arguments)
+          _ _ (sym!{{Alternating.Form One.dimension}} _ _ (Extension.outside masked PointForms.vectorSpace.zero x outside))));
+  \definition smooth: Smooth.SmoothOn Open.whole (\fun (x: Open.Carrier Open.whole) => extension x arguments) :=
+    Partitions.smoothCongruent Open.whole (Restriction.function Open.whole Scalar.value)
+      (\fun (x: Open.Carrier Open.whole) => extension x arguments) agrees
+      (Closed.smooth (Closure.closed Ambient.topology (Partitions.Nonzero chi.value)) chi.supportWithin
+        vanishes (\bysub(Open.ScalarFunction U, Smooth.SmoothFunction U, local)));
+}
+\definition global: Forms.Form One.dimension :=
+  \into[Forms.Family One.dimension](extension, Forms.Form One.dimension) \by {
+    \fun (arguments: Multilinear.Arguments One.dimension) => Component[arguments := arguments].smooth
+  };
+\definition contains[x: E.Point][member: Sets.Member Triangle.points x]: Sets.Member chi.neighborhood x := chi.contains x member;
+\definition agrees[x: Open.Carrier U][inside: Sets.Member chi.neighborhood x][arguments: Multilinear.Arguments One.dimension]:
+    global (Whole.point x) arguments = eta x arguments :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.mul (chi.value x) (eta x arguments)} "by" {
+      congr!{{Alternating.Form One.dimension} Real.Real} (\fun (v: Alternating.Form One.dimension) => v arguments)
+        _ _ (Extension.inside masked PointForms.vectorSpace.zero x) }
+    "=" {Real.mul Real.one (eta x arguments)} "by" {
+      congr!{Real.Real Real.Real} (\fun (c: Real.Real) => Real.mul c (eta x arguments)) _ _ (chi.oneOnNeighborhood x inside) }
+    "=" _ "by" { Laws.fieldMulOneLeft (eta x arguments) }
+  };
+\definition plateau: Open.OpenSet := OpenTopology.ofOpen chi.neighborhood chi.neighborhoodOpen;
+\definition neighborhood: Open.OpenSet := Open.intersection U plateau;
+\definition intoLocal: Open.Included neighborhood U := Open.intersectionLeft U plateau;
+\definition intoPlane: Open.Included neighborhood Open.whole := \fun (x: E.Point)(inside: _) => free x;
+\import FormsInPlane.On[U := neighborhood] \as Nearby;
+\import Nearby.ExteriorDerivative[k := One.dimension] \as NearbyD;
+\import FormsInPlane.Restriction[U := neighborhood, V := U] \as LocalRestriction;
+\import FormsInPlane.Restriction[U := neighborhood, V := Open.whole] \as GlobalRestriction;
+\definition common: GlobalRestriction.apply One.dimension intoPlane global = LocalRestriction.apply One.dimension intoLocal eta :=
+  Nearby.ext One.dimension (GlobalRestriction.apply One.dimension intoPlane global)
+    (LocalRestriction.apply One.dimension intoLocal eta) (\fun (x: Open.Carrier neighborhood)(arguments: Multilinear.Arguments One.dimension) =>
+    agrees (Open.inclusion neighborhood U intoLocal x)
+      (Open.intersectionRight U plateau x (\bysub(E.Point, neighborhood.points, x))) arguments);
+\definition derivativeCommon: GlobalRestriction.apply two intoPlane (D.apply global) = LocalRestriction.apply two intoLocal (LocalD.apply eta) :=
+  eq_reason_in!{{Nearby.Form two} _
+    "=" _ "by" { sym!{{Nearby.Form two}} _ _ (GlobalRestriction.Differential[k := One.dimension].law intoPlane global) }
+    "=" {NearbyD.apply (LocalRestriction.apply One.dimension intoLocal eta)} "by" {
+      congr!{{Nearby.Form One.dimension} {Nearby.Form two}} NearbyD.apply _ _ common }
+    "=" _ "by" { LocalRestriction.Differential[k := One.dimension].law intoLocal eta }
+  };
+\import Triangle.ExtensionIndependence[U := Open.whole, V := U, inU := withinTriangle, inV := within] \as Integrals;
+\definition bulk: Area.integral (D.apply global) = Bulk.integral (LocalD.apply eta) :=
+  Integrals.agrees (D.apply global) (LocalD.apply eta)
+    (\fun (x: Region.Carrier)(arguments: Multilinear.Arguments two) => \block {
+      \let member: Sets.Member Triangle.points x := \bysub(E.Point, Triangle.points, x) \then
+      \let p: Open.Carrier neighborhood := \into[E.Point](x, neighborhood.points) \by {
+        Logic.And[_, _]::# (within x member) (chi.contains x member) } \then
+      \return congr!{{Nearby.Form two} Real.Real} (\fun (a: Nearby.Form two) => a p arguments) _ _ derivativeCommon
+    });
+\module Face(i: Faces.Face);

@@ -1,0 +1,69 @@
+\import std.Data[].Nat[] \as N;
+\import N.Order[].Prop[] \as Order;
+\import std.Logic[].Order[] \as Linear;
+\import std.Logic[].Equality[].Transport[A := Index] \as FamilyTransport;
+\definition next[d: Index]: Index := N.Nat^::succ d;
+\definition Bounded[f: Family][cutoff: Index]: \Prop := \forall (d: Index) -> Natural.Le cutoff d -> f d = Graded.zero d;
+\definition Bounds[f: Family]: \Pow Index := { k: Index \where Bounded f k };
+\definition Bound[f: Family]: \Set := \Cast[Index] (Bounds f);
+\definition EventuallyZero[f: Family]: \Prop := \exists (Bound f);
+\definition Families: \Pow Family := { f: Family \where EventuallyZero f };
+\definition FiniteFamily: \Set := \Cast[Family] Families;
+
+\definition cutoff: Expression -> Index :=
+  Lists.foldr Term Index (\fun (t: Term)(n: Index) => Nat.add (next t.grade) n) Nat.zero;
+\definition earlier[a, b, d: Index][le: Natural.Le a b][same: b = d]: Natural.Le a d :=
+  \idelim b = d \with k: Index => Natural.Le a k \by { base: le, equality: same };
+\definition cutExcludesHead[a: Term][n, d: Index][bound: Natural.Le (Nat.add (next a.grade) n) d]: Logic.Not (a.grade = d) :=
+  \fun (same: a.grade = d) => Natural.ltNe a.grade d
+    (Natural.ltOfSuccLe d a.grade (Natural.leTrans (next a.grade) (Nat.add (next a.grade) n) d
+      (Natural.leAddRight (next a.grade) n) bound)) same;
+\module Degree(d: Index);
+\definition bounded: \forall (x: Expression) -> Bounded (evaluate x) (cutoff x) :=
+  \induction (x: Expression) \return Bounded (evaluate x) (cutoff x) \with {
+    | nil: \fun (d: Index)(outside: Natural.Le Nat.zero d) => \refl(Graded.zero d)
+    | cons: \fun (a: Term)(tail: Expression)(ih: Bounded (evaluate tail) (cutoff tail))
+        (d: Index)(outside: Natural.Le (Nat.add (next a.grade) (cutoff tail)) d) =>
+      Degree[d := d].boundedStep a tail outside
+        (ih d (Natural.leTrans (cutoff tail) (Nat.add (next a.grade) (cutoff tail)) d
+          (Natural.leAddLeft (next a.grade) (cutoff tail)) outside))
+  };
+\definition classBound[x: Expression]: EventuallyZero (coefficients (class x)) :=
+  Logic.existsIntro[Index, Bounds (coefficients (class x))] (cutoff x)
+    (\fun (d: Index)(outside: Natural.Le (cutoff x) d) => trans!{{Component d}} _ _ _
+      (coefficientOnClass x d) (bounded x d outside));
+\definition finite: \forall (x: Carrier) -> EventuallyZero (coefficients x) :=
+  Classes.induction (\fun (x: Carrier) => EventuallyZero (coefficients x)) classBound;
+\definition toFamily[x: Carrier]: FiniteFamily :=
+  \into[Family](coefficients x, Families) \by { finite x };
+\definition toFamilyInjective[x, y: Carrier][same: toFamily x = toFamily y]: x = y :=
+  extensionality x y (\fun (d: Index) => congr!{{Family} {Component d}} (\fun (f: Family) => f d) (coefficients x) (coefficients y) same);
+\definition truncate[f: Family]: Index -> Expression :=
+  \induction (k: Index) \return Expression \with {
+    | zero: empty
+    | succ: \fun (n: Index)(tail: Expression) => cons (term n (f n)) tail
+  };
+\module Truncation(f: Family, d: Index);
+\definition realizes[f: Family][b: Index][outside: Bounded f b][d: Index]:
+  coefficients (class (truncate f b)) d = f d :=
+  trans!{{Component d}} _ _ _ (coefficientOnClass (truncate f b) d) (Truncation[f := f, d := d].matches b outside);
+\definition hasPreimage[f: FiniteFamily]: \exists (x: Carrier \where toFamily x = f) := \block {
+  \takefrom b: Bound f \by \bysub(Family, Families, f) \then
+  \let x: Carrier := class (truncate f b) \then
+  \return Logic.existsIntro[Carrier, { x: Carrier \where toFamily x = f }] x
+    (boundary_manifolds.Refinement[A := Family].equality Families (toFamily x) f
+      (\axiom:funext(coefficients x, f, \fun (d: Index) => realizes f b (\bysub(Index, Bounds f, b)) d)))
+};
+
+\definition Preimages[f: FiniteFamily]: \Pow Carrier := { x: Carrier \where toFamily x = f };
+\definition Preimage[f: FiniteFamily]: \Set := \Cast[Carrier] (Preimages f);
+\definition unique[f: FiniteFamily][x, y: Preimage f]: x = y :=
+  boundary_manifolds.Refinement[A := Carrier].equality (Preimages f) x y
+    (toFamilyInjective x y (trans!{FiniteFamily} _ _ _ (\bysub(Carrier, Preimages f, x))
+      (sym!{FiniteFamily} _ _ (\bysub(Carrier, Preimages f, y)))));
+\definition selected[f: FiniteFamily]: Preimage f :=
+  \choice Preimage f \by { existence: hasPreimage f, uniqueness: unique f };
+\definition fromFamily[f: FiniteFamily]: Carrier := selected f;
+\definition toFrom[f: FiniteFamily]: toFamily (fromFamily f) = f := \bysub(Carrier, Preimages f, selected f);
+\definition fromTo[x: Carrier]: fromFamily (toFamily x) = x :=
+  toFamilyInjective (fromFamily (toFamily x)) x (toFrom (toFamily x));

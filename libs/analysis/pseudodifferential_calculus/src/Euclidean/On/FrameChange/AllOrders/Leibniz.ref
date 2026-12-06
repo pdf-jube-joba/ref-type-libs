@@ -1,0 +1,56 @@
+\import \parent.Algebra[] \as Algebra;
+\definition word[G: Matrix][u: Vector]: \forall (w: Word)(a: Index) ->
+  differentiateWord w (apply G u) a = Local.add (apply G (differentiateWord w u) a) (action u (corrections G w) a) :=
+  \induction (w: Word) \return \forall (a: Index) -> differentiateWord w (apply G u) a =
+    Local.add (apply G (differentiateWord w u) a) (action u (corrections G w) a) \with {
+    | nil: \fun (a: Index) => sym!{Local.Function} _ _ (Smooth.addZeroRight (apply G u a))
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _)(a: Index) => \block {
+      \let leading: Local.Function := apply G (differentiateWord tail u) a \then
+      \let rest: Local.Function := action u (corrections G tail) a \then
+      \let hit: Local.Function := apply (matrixDifferential i G) (differentiateWord tail u) a \then
+      \let full: Local.Function := apply G (differential i (differentiateWord tail u)) a \then
+      \let tailStep: Local.Function := action u (differentiate i (corrections G tail)) a \then
+      \return eq_reason_in!{Local.Function _
+        "=" _ "by" { congr!{Local.Function Local.Function} (Smooth.differential i) _ _ (prior a) }
+        "=" _ "by" { Smooth.differentialAdd i leading rest }
+        "=" _ "by" { congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+          (Matrices.productRule i G (differentiateWord tail u) a) (Algebra.differentiated i u a (corrections G tail)) }
+        "=" _ "by" { Smooth.addAssoc hit full tailStep }
+        "=" _ "by" { Algebra.exchangeHead hit full tailStep }
+      }
+    }
+  };
+\definition term[g: Frame][t: Term][u: Vector][a: Index]:
+  apply g.toNew (\fun (b: Index) => termAction t (apply g.toOld u) b) a = action u (changeTerm g t) a := \block {
+  \let full: Vector := apply g.toOld (differentiateWord t.word u) \then
+  \let rest: Vector := action u (corrections g.toOld t.word) \then
+  \return eq_reason_in!{Local.Function _
+    "=" _ "by" { Matrices.inputCongruent g.toNew
+      (apply t.matrix (differentiateWord t.word (apply g.toOld u))) (apply t.matrix (vectorAdd full rest))
+      (Matrices.inputCongruent t.matrix (differentiateWord t.word (apply g.toOld u)) (vectorAdd full rest)
+        (word g.toOld u t.word)) a }
+    "=" _ "by" { Matrices.inputCongruent g.toNew (apply t.matrix (vectorAdd full rest))
+      (vectorAdd (apply t.matrix full) (apply t.matrix rest)) (Matrices.addInput t.matrix full rest) a }
+    "=" _ "by" { Matrices.addInput g.toNew (apply t.matrix full) (apply t.matrix rest) a }
+    "=" _ "by" { congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+      (Matrices.triple g.toNew t.matrix g.toOld (differentiateWord t.word u) a)
+      (Algebra.weighted g.toNew t.matrix u a (corrections g.toOld t.word)) }
+  }
+};
+\definition intertwines[g: Frame][u: Vector][a: Index]: \forall (p: Expansion) ->
+  apply g.toNew (action (apply g.toOld u) p) a = action u (change g p) a :=
+  \induction (p: Expansion) \return apply g.toNew (action (apply g.toOld u) p) a = action u (change g p) a \with {
+    | nil: Algebra.applyZero g.toNew a
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => eq_reason_in!{Local.Function _
+      "=" _ "by" { Matrices.addInput g.toNew (\fun (b: Index) => termAction t (apply g.toOld u) b)
+        (action (apply g.toOld u) tail) a }
+      "=" _ "by" { congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _ (term g t u a) prior }
+      "=" _ "by" { sym!{Local.Function} _ _ (Algebra.appendAction u (change g tail) a (changeTerm g t)) }
+    }
+  };
+\definition oldCoordinates[g: Frame][p: Expansion][u: Vector][a: Index]:
+  apply g.toOld (action u (change g p)) a = action (apply g.toOld u) p a :=
+  trans!{Local.Function} _ _ _
+    (Matrices.inputCongruent g.toOld (action u (change g p)) (apply g.toNew (action (apply g.toOld u) p))
+      (\fun (b: Index) => sym!{Local.Function} _ _ (intertwines g u b p)) a)
+    (Matrices.oldInverse g (action (apply g.toOld u) p) a);

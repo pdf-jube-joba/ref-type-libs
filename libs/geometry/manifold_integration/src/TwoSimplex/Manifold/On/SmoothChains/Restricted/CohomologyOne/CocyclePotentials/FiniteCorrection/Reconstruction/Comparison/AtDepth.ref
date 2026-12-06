@@ -1,0 +1,102 @@
+\import Words.Fixed[r := r] \as Fixed;
+\definition Word: \Set := \Cast[Words.Word] Fixed.Words;
+\import Modules.Free[Generators := Words.Word].Subset[S := Fixed.Words] \as Subset;
+\import Modules.Free[Generators := Word] \as Selected;
+\import AtlasEdges.SubdivisionDepth[] \as Depth;
+\structure Located[word: Word]: \Set := {
+  index: Index,
+  covered: \forall (t: Barycentric.Carrier One.dimension) -> Space.Member (region index) ((piece word) t),
+};
+\definition locate[word: Word]: \exists Located[word] :=
+  \block {
+    \let tau: SmoothEdge := (piece word) \then
+    \takefrom w: SmallSimplices.Witness[One.dimension, tau] \by
+      small word (\bysub(Words.Word, Fixed.Words, word)) \then
+    \takefrom i: \Cast[Index] ({ i: Index \where region i = w.element }) \by w.member \then
+    \let same: region i = w.element := \bysub(Index, { j: Index \where region j = w.element }, i) \then
+    \return \exact(Located[word] {
+      index := i,
+      covered := \fun (t: Barycentric.Carrier One.dimension) =>
+        \idelim w.element = region i \with U: \Pow M.Point => Space.Member U (tau t) \by {
+          base: w.contained t, equality: sym!{{\Pow M.Point}} _ _ same
+        },
+    }, Located[word])
+  };
+\module OnWord(word: Word, location: Located[word]) {
+  \import \parent.\parent.\parent.PatchRestriction[i := location.index].OnEdge[tau := (piece word),
+    covered := location.covered, extension := pieceExtension word] \as Local;
+  \definition support: Depth.Supported (WordChain.map.apply (Words.generator word)) :=
+    \idelim Chains.generator One.dimension ((piece word)) = WordChain.map.apply (Words.generator word)
+      \with c: Chains.Carrier One.dimension => Depth.Supported c \by {
+        base: Depth.generator (piece word) Local.presentation,
+        equality: sym!{{Chains.Carrier One.dimension}} _ _ (WordChain.onGenerator word)
+      };
+  \definition law:
+      (AtlasEdges.cochain omega).apply (WordChain.map.apply (Words.generator word)) = adjusted.apply (lift.apply (Words.generator word)) :=
+    eq_reason_in!{Real.Real _
+      "=" {(AtlasEdges.cochain omega).apply (Chains.generator One.dimension ((piece word)))} "by" {
+        congr!{{Chains.Carrier One.dimension} Real.Real} (AtlasEdges.cochain omega).apply _ _ (WordChain.onGenerator word) }
+      "=" {AtlasEdges.value omega ((piece word))} "by" { EdgeCochains.onGenerator (AtlasEdges.value omega) (piece word) }
+      "=" {AtlasEdges.integral omega ((piece word)) Local.presentation} "by" { AtlasEdges.onPresentation omega (piece word) Local.presentation }
+      "=" {(edgeCochain omega).apply (generator word)} "by" {
+        sym!{Real.Real} _ _ (edgeOnChart omega (piece word) Local.presentation) }
+      "=" {Real.sub (value z ((piece word))) ((delta0.apply (correction z)).apply (generator word))} "by" { Local.law }
+      "=" {adjusted.apply (generator word)} "by" { sym!{Real.Real} _ _ (adjustedAt (piece word)) }
+      "=" _ "by" { congr!{C1 Real.Real} adjusted.apply _ _ (sym!{C1} _ _ (SmoothWords.onGenerator generator word)) }
+    };
+}
+\definition supportedWord[word: Word]: Depth.Supported (WordChain.map.apply (Words.generator word)) :=
+  \block {
+    \takefrom location: Located[word] \by locate word \then
+    \return OnWord[word := word, location := location].support
+  };
+\definition comparesWord[word: Word]:
+    (AtlasEdges.cochain omega).apply (WordChain.map.apply (Words.generator word)) = adjusted.apply (lift.apply (Words.generator word)) :=
+  \block {
+    \takefrom location: Located[word] \by locate word \then
+    \return OnWord[word := word, location := location].law
+  };
+\import Subset.Into[W := Chains.Carrier One.dimension, target := Chains.space One.dimension] \as Support;
+\definition supported: Depth.Supported (WordChain.map.apply (Words.wordChain r)) :=
+  Support.law WordChain.map Depth.chartSubmodule supportedWord (Words.wordChain r) (Words.Length[].law r);
+\definition admissible: Edge.Admissible r :=
+  \idelim WordChain.map.apply (Words.wordChain r) = Edge.chain r \with c: Chains.Carrier One.dimension => Depth.Supported c \by {
+    base: supported, equality: WordChain.law r
+  };
+\import Modules.Hom[V := Chains.Carrier One.dimension, W := Real.Real, source := Chains.space One.dimension, target := coefficients.space]
+  .Composition[U := Words.Carrier, domain := Words.space] \as OrdinaryEval;
+\import RealEdges.Composition[U := Words.Carrier, domain := Words.space] \as SmoothEval;
+\import Modules.Hom[V := Words.Carrier, W := Real.Real, source := Words.space, target := coefficients.space] \as Evaluations;
+\definition ordinary: Evaluations.Map := OrdinaryEval.compose (AtlasEdges.cochain omega) WordChain.map;
+\definition smooth: Evaluations.Map := SmoothEval.compose adjusted lift;
+\import Evaluations.Composition[U := Selected.Carrier, domain := Selected.space] \as Restrict;
+\import Selected.To[W := Real.Real, target := coefficients.space] \as RestrictedValues;
+\definition equalOnSelected: Restrict.compose ordinary Subset.inclusion = Restrict.compose smooth Subset.inclusion :=
+  RestrictedValues.ext _ _ (\fun (word: Word) =>
+    trans!{Real.Real} _ _ _
+      (congr!{Words.Carrier Real.Real} ordinary.apply _ _ (Subset.onGenerator word))
+      (trans!{Real.Real} _ _ _ (comparesWord word)
+        (congr!{Words.Carrier Real.Real} smooth.apply _ _ (sym!{Words.Carrier} _ _ (Subset.onGenerator word)))));
+\import Modules.Of[V := Words.Carrier, space := Words.space].Submodule[]
+  .Image[U := Selected.Carrier, source := Selected.space] \as FixedImage;
+\import Modules.Hom[V := Selected.Carrier, W := Real.Real, source := Selected.space, target := coefficients.space] \as FixedEval;
+\definition compare: ordinary.apply (Words.wordChain r) = smooth.apply (Words.wordChain r) :=
+  FixedImage.eliminate Subset.inclusion (Words.wordChain r) (ordinary.apply (Words.wordChain r) = smooth.apply (Words.wordChain r))
+    (\fun (c: Selected.Carrier)(same: Subset.inclusion.apply c = Words.wordChain r) =>
+      \idelim Subset.inclusion.apply c = Words.wordChain r \with w: Words.Carrier => ordinary.apply w = smooth.apply w \by {
+        base: congr!{FixedEval.Map Real.Real} (\fun (f: FixedEval.Map) => f.apply c) _ _ equalOnSelected,
+        equality: same
+      }) (Words.Length[].law r);
+\definition law: (edgeCochain omega).apply (Edges.generator tau) = adjusted.apply (Edges.generator tau) :=
+  eq_reason_in!{Real.Real _
+    "=" {edgeIntegral omega tau} "by" { EdgeValues.onGenerator (edgeIntegral omega) tau }
+    "=" {(AtlasEdges.cochain omega).apply (Edge.chain r)} "by" {
+      Edge.atDepth omega (edgeHasDepth tau (\exact(extension, EdgeModel.Extension[tau]))) r admissible }
+    "=" {ordinary.apply (Words.wordChain r)} "by" {
+      congr!{{Chains.Carrier One.dimension} Real.Real} (AtlasEdges.cochain omega).apply _ _
+        (sym!{{Chains.Carrier One.dimension}} _ _ (WordChain.law r)) }
+    "=" {smooth.apply (Words.wordChain r)} "by" { compare }
+    "=" {adjusted.apply (SmoothSubdivision.power r (Edges.generator tau))} "by" {
+      congr!{C1 Real.Real} adjusted.apply _ _ (samePower r) }
+    "=" _ "by" { SmoothSubdivision.powerInvariant adjusted (Edges.generator tau) r }
+  };

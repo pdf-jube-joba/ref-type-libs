@@ -1,0 +1,87 @@
+\import H1.At[i := i] \as Diff;
+\import fourier_schwartz.Euclidean[n := n] \as Jets;
+\import Jets.Transform[].Preservation[] \as Sums;
+\import linear_algebra.Hermitian[].Over[K := C.Complex, field := C.Algebra[].field,
+  scalar := linear_algebra.Hermitian[].Complex[].scalar].Sums[] \as ComplexSums;
+\definition term[f: Core.Function][j: Fin.Fin n]: Core.Function :=
+  SmoothTransport.Weighted[a := chain a i j, b := chain b i j].value (Schwartz.partial f j);
+\definition productTerm[f: Core.Function]: Core.Function :=
+  SmoothTransport.Weighted[a := partial a i, b := partial b i].value f;
+\definition sumTerm[f: Core.Function]: Core.Function :=
+  Schwartz.add (productTerm f) (Sums.sum n (term f));
+\definition regroup[p,q,r,s: C.Complex]:
+  Op.add (Op.add p q) (Op.mul Op.i (Op.add r s)) =
+  Op.add (Op.add p (Op.mul Op.i r)) (Op.add q (Op.mul Op.i s)) :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.add (Op.add p q)) _ _ (ComplexLaws.mulAddLeft Op.i r s) }
+    "=" _ "by" { ComplexLaws.addAssoc p q (Op.add (Op.mul Op.i r) (Op.mul Op.i s)) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.add p) _ _ (sym!{C.Complex} _ _
+      (ComplexLaws.addAssoc q (Op.mul Op.i r) (Op.mul Op.i s))) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (\fun (z: C.Complex) => Op.add p (Op.add z (Op.mul Op.i s))) _ _
+      (ComplexLaws.addComm q (Op.mul Op.i r)) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.add p) _ _ (ComplexLaws.addAssoc (Op.mul Op.i r) q (Op.mul Op.i s)) }
+    "=" _ "by" { sym!{C.Complex} _ _ (ComplexLaws.addAssoc p (Op.mul Op.i r) (Op.add q (Op.mul Op.i s))) }
+  };
+\definition splitValue[p,q: Core.Function][x: Point]:
+  Schwartz.value (Schwartz.add p (Schwartz.scale Op.i q)) x =
+  Op.add (Schwartz.value p x) (Op.mul Op.i (Schwartz.value q x)) :=
+  trans!{C.Complex} _ _ _ (Core.addAt p (Schwartz.scale Op.i q) x)
+    (congr!{C.Complex C.Complex} (Op.add (Schwartz.value p x)) _ _ (Core.scaleAt Op.i q x));
+\definition componentSum[f: Core.Function][x: Point]:
+  Op.add (ComplexSums.sum n (\fun (j: Fin.Fin n) => Schwartz.value (Transfer.term a f i j) x))
+    (Op.mul Op.i (ComplexSums.sum n (\fun (j: Fin.Fin n) => Schwartz.value (Transfer.term b f i j) x))) =
+  Schwartz.value (Sums.sum n (term f)) x := \block {
+  \let re: Fin.Fin n -> C.Complex := \fun (j: Fin.Fin n) => Schwartz.value (Transfer.term a f i j) x \then
+  \let im: Fin.Fin n -> C.Complex := \fun (j: Fin.Fin n) => Schwartz.value (Transfer.term b f i j) x \then
+  \let scaled: Fin.Fin n -> C.Complex := \fun (j: Fin.Fin n) => Op.mul Op.i (im j) \then
+  \return eq_reason_in!{C.Complex _
+    "=" { Op.add (ComplexSums.sum n re) (ComplexSums.sum n scaled) } "by" {
+      congr!{C.Complex C.Complex} (Op.add (ComplexSums.sum n re)) _ _
+        (sym!{C.Complex} _ _ (ComplexSums.scaleSum n Op.i im)) }
+    "=" { ComplexSums.sum n (\fun (j: Fin.Fin n) => Op.add (re j) (scaled j)) } "by" {
+      sym!{C.Complex} _ _ (ComplexSums.addition n re scaled) }
+    "=" { ComplexSums.sum n (\fun (j: Fin.Fin n) => Schwartz.value (term f j) x) } "by" {
+      ComplexSums.congruent n (\fun (j: Fin.Fin n) => Op.add (re j) (scaled j))
+        (\fun (j: Fin.Fin n) => Schwartz.value (term f j) x)
+        (\fun (j: Fin.Fin n) => sym!{C.Complex} _ _ (splitValue (Transfer.term a f i j) (Transfer.term b f i j) x)) }
+    "=" _ "by" { sym!{C.Complex} _ _ (OrderOne.sumValue n (term f) x) }
+  }
+};
+\definition componentDerivative[c: Coefficient][f: Core.Function][x: Point]:
+  Schwartz.value (Schwartz.partial (Transfer.transform c f) i) x =
+  Op.add (Schwartz.value (Transfer.transform (partial c i) f) x)
+    (ComplexSums.sum n (\fun (j: Fin.Fin n) => Schwartz.value (Transfer.term c f i j) x)) :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { Transfer.derivative c f i x }
+    "=" _ "by" { Core.addAt (Transfer.transform (partial c i) f) (Sums.sum n (Transfer.term c f i)) x }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.add (Schwartz.value (Transfer.transform (partial c i) f) x)) _ _
+      (OrderOne.sumValue n (Transfer.term c f i) x) }
+  };
+\definition splitDerivative[f: Core.Function]:
+  Schwartz.partial (smooth f) i = Schwartz.add (Schwartz.partial (Transfer.transform a f) i)
+    (Schwartz.scale Op.i (Schwartz.partial (Transfer.transform b f) i)) :=
+  trans!{Core.Function} _ _ _
+    (Diff.partialAdd (Transfer.transform a f) (Schwartz.scale Op.i (Transfer.transform b f)))
+    (congr!{Core.Function Core.Function} (Schwartz.add (Schwartz.partial (Transfer.transform a f) i)) _ _
+      (Diff.partialScale Op.i (Transfer.transform b f)));
+\definition pointwise[f: Core.Function][x: Point]:
+  Schwartz.value (Schwartz.partial (smooth f) i) x = Schwartz.value (sumTerm f) x :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { congr!{Core.Function C.Complex} (\fun (h: Core.Function) => Schwartz.value h x) _ _ (splitDerivative f) }
+    "=" _ "by" { splitValue (Schwartz.partial (Transfer.transform a f) i) (Schwartz.partial (Transfer.transform b f) i) x }
+    "=" _ "by" { congr!{C.Complex C.Complex C.Complex} (\fun (p,q: C.Complex) => Op.add p (Op.mul Op.i q)) _ _ _ _
+      (componentDerivative a f x) (componentDerivative b f x) }
+    "=" _ "by" { regroup _ _ _ _ }
+    "=" _ "by" { congr!{C.Complex C.Complex C.Complex} Op.add _ _ _ _
+      (sym!{C.Complex} _ _ (splitValue (Transfer.transform (partial a i) f) (Transfer.transform (partial b i) f) x))
+      (componentSum f x) }
+    "=" _ "by" { sym!{C.Complex} _ _ (Core.addAt (productTerm f) (Sums.sum n (term f)) x) }
+  };
+\definition onClass[f: Core.Function]: H1.partialClass i (smooth f) =
+  L2.add (Embedding.value (productTerm f)) (L2Sums.sum n (\fun (j: Fin.Fin n) => Embedding.value (term f j))) :=
+  eq_reason_in!{L2.Space _
+    "=" _ "by" { Embedding.pointwise (Schwartz.partial (smooth f) i) (sumTerm f) (pointwise f) }
+    "=" _ "by" { Embedding.add (productTerm f) (Sums.sum n (term f)) }
+    "=" _ "by" { congr!{L2.Space L2.Space} (L2.add (Embedding.value (productTerm f))) _ _
+      (L2Sums.embeddingSum n (term f)) }
+  };

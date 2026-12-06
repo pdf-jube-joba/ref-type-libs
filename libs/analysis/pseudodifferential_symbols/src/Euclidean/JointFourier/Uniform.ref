@@ -1,0 +1,92 @@
+\import std.Logic[].Classical[] \as Classical;
+\import Real.Distance[] \as Distance;
+\definition compactSupport[h: JointTests.Test]: Regular.CompactSet :=
+  \into[\Pow Point](commonSupport h, Regular.CompactSet) \by { commonCompact h };
+\definition marker[h: JointTests.Test]: I.Representatives := Regular.indicator (compactSupport h);
+\definition oneFunction[z: Point]: Real.Real := Real.one;
+\definition markerInside[h: JointTests.Test][z: Point]: Sets.Member (commonSupport h) z -> marker h z = Real.one :=
+  \fun (member: _) => trans!{Real.Real} (marker h z) (Real.mul Real.one (marker h z)) Real.one
+    (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (marker h z))) (Regular.inside (compactSupport h) oneFunction z member);
+\definition markerOutside[h: JointTests.Test][z: Point]: Logic.Not (Sets.Member (commonSupport h) z) -> marker h z = Real.zero :=
+  \fun (outside: _) => trans!{Real.Real} (marker h z) (Real.mul Real.one (marker h z)) Real.zero
+    (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (marker h z))) (Regular.outside (compactSupport h) oneFunction z outside);
+\definition markerNonnegative[h: JointTests.Test][z: Point]: R.Le Real.zero (marker h z) :=
+  Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member (commonSupport h) z))
+    (\fun (member: _) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (markerInside h z member)) Laws.oneNonnegative)
+    (\fun (off: _) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (markerOutside h z off)) (R.leRefl Real.zero));
+\definition volume[h: JointTests.Test]: Real.Real := I.integral (marker h);
+\definition volumeNonnegative[h: JointTests.Test]: R.Le Real.zero (volume h) :=
+  Abs.integralNonnegative (marker h) (volume h) (markerNonnegative h) (I.integralLaw (marker h));
+\definition absoluteSection[h: JointTests.Test][x: Point]: I.Representatives :=
+  Abs.representative (Integrability.representative (Inputs.schwartz (section h x)));
+\definition envelope[h: JointTests.Test][b: Tests.Nonnegative]: I.Representatives := Scaling.scalarRepresentative b (marker h);
+\import functional_analysis.Support[A := Point] \as Support;
+\definition sectionOutside[h: JointTests.Test][x, z: Point]:
+  Logic.Not (Sets.Member (commonSupport h) z) -> section h x z = Real.zero :=
+  \fun (off: _) => Support.zeroOutsideSupport Ambient.topology (section h x) z
+    (\fun (member: _) => off (sectionSupported h x z member));
+\definition domination[h: JointTests.Test][b: Tests.Nonnegative][x, z: Point]:
+  Integrals.KernelBound h b -> R.Le (absoluteSection h x z) (envelope h b z) :=
+  \fun (bounded: _) => Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member (commonSupport h) z))
+    (\fun (member: _) => R.leReplaceRight _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul b) _ _ (markerInside h z member)) (Algebra.mulOneRight b)))
+      (bounded (Blocks.join x z)))
+    (\fun (off: _) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} Product.abs _ _
+          (sectionOutside h x z off)) (Distance.distanceSelf Real.zero)))
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul b) _ _
+          (markerOutside h z off)) (Laws.fieldMulZeroRight b)))
+      (R.leRefl Real.zero));
+\definition l1Bound[h: JointTests.Test][b: Tests.Nonnegative]:
+  Integrals.KernelBound h b -> \forall (x: Point) -> R.Le (I.integral (absoluteSection h x)) (Real.mul b (volume h)) :=
+  \fun (bounded: _)(x: Point) => R.leReplaceRight _ _ _ (Scaling.integralScalar b (marker h))
+    (Abs.integralMono (absoluteSection h x) (envelope h b) (\fun (z: Point) => domination h b x z bounded));
+\import WholeDomain.Smoothing[].Separated[].Bounds[] \as SeparatedBounds;
+\import \parent.Operations[] \as Operations;
+\definition componentBound[p: Profile][a, b: Tests.Nonnegative][x: Point]:
+  Integrals.KernelBound p.realPart a -> Integrals.KernelBound p.imaginaryPart b ->
+  R.Le (I.integral (Preservation.dominator (fiber p x))) (Real.add (Real.mul a (volume p.realPart)) (Real.mul b (volume p.imaginaryPart))) :=
+  \fun (real: _)(imaginary: _) => R.leReplaceLeft _ _ _
+    (sym!{Real.Real} _ _ (Linear.integralAdd (absoluteSection p.realPart x) (absoluteSection p.imaginaryPart x)))
+    (Estimates.addLe _ _ _ _ (l1Bound p.realPart a real x) (l1Bound p.imaginaryPart b imaginary x));
+\definition ProfileBound[p: Profile][b: Tests.Nonnegative]: \Prop :=
+  \forall (x, xi: Point) -> R.Le (Absolute.abs (frequency p x xi)) b;
+\definition existsBound[p: Profile]: \exists ( b: Tests.Nonnegative \where ProfileBound p b ) := \block {
+  \takefrom a: \Cast[Tests.Nonnegative] ({ c: Tests.Nonnegative \where Integrals.KernelBound p.realPart c })
+    \by Integrals.kernelBound p.realPart \then
+  \takefrom b: \Cast[Tests.Nonnegative] ({ c: Tests.Nonnegative \where Integrals.KernelBound p.imaginaryPart c })
+    \by Integrals.kernelBound p.imaginaryPart \then
+  \let r: Real.Real := Real.add (Real.mul a (volume p.realPart)) (Real.mul b (volume p.imaginaryPart)) \then
+  \let nonnegative: R.Le Real.zero r := Laws.addNonnegative _ _
+    (Laws.fieldMulNonnegative _ _ (Exponents.baseNonnegative a) (volumeNonnegative p.realPart))
+    (Laws.fieldMulNonnegative _ _ (Exponents.baseNonnegative b) (volumeNonnegative p.imaginaryPart)) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { c: Tests.Nonnegative \where ProfileBound p c }]
+    (\into[Real.Real](Real.add r r, Tests.Nonnegative) \by { Laws.addNonnegative r r nonnegative nonnegative })
+    (\fun (x, xi: Point) => \block {
+      \let combined: R.Le (I.integral (Preservation.dominator (fiber p x))) r :=
+        componentBound p a b x
+          (\bysub(Tests.Nonnegative, { c: Tests.Nonnegative \where Integrals.KernelBound p.realPart c }, a))
+          (\bysub(Tests.Nonnegative, { c: Tests.Nonnegative \where Integrals.KernelBound p.imaginaryPart c }, b)) \then
+      \return R.leTrans _ _ _ (Scalars.absComponents (frequency p x xi))
+        (Estimates.addLe _ _ _ _
+          (R.leTrans _ _ _ (Preservation.uniformReal (fiber p x) xi) combined)
+          (R.leTrans _ _ _ (Preservation.uniformImaginary (fiber p x) xi) combined))
+    })
+};
+\definition WeightBound[p: Profile][q: N.Nat^][b: Tests.Nonnegative]: \Prop :=
+  \forall (x, xi: Point) -> R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (frequency p x xi))) b;
+\definition weighted[p: Profile][q: N.Nat^]: \exists ( b: Tests.Nonnegative \where WeightBound p q b ) := \block {
+  \let iterated: Profile := Operations.ellipticPower p q \then
+  \takefrom b: \Cast[Tests.Nonnegative] ({ c: Tests.Nonnegative \where ProfileBound iterated c }) \by existsBound iterated \then
+  \return Logic.existsIntro[Tests.Nonnegative, { c: Tests.Nonnegative \where WeightBound p q c }] b
+    (\fun (x, xi: Point) => R.leReplaceLeft _ _ _
+      (eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{Complex.Complex Real.Real} Absolute.abs _ _ (Operations.powerTransform p x xi q) }
+        "=" _ "by" { SeparatedBounds.absoluteScale (Fourier.weight q xi) (frequency p x xi) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.mul r (Absolute.abs (frequency p x xi))) _ _
+          (Product.absOfNonnegative (Fourier.weight q xi) (Fourier.weightNonnegative q xi)) }
+      }) ((\bysub(Tests.Nonnegative, { c: Tests.Nonnegative \where ProfileBound iterated c }, b)) x xi))
+};

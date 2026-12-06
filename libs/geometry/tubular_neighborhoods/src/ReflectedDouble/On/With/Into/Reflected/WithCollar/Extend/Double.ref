@@ -1,0 +1,85 @@
+\use Equality.eq_reason;
+\import std.Logic[].Classical[] \as Classical;
+\import manifold_gluing.SeamCollar[n := n].Between[M := B,N := B].With[leftCover := cover,rightCover := cover].Along[d := Identity.value] \as Collars;
+\import Collars.From[left := collar.collar.deformation,right := collar.collar.deformation].Using[leftRegular := collar.collar.regular,rightRegular := collar.collar.regular] \as Symmetric;
+\definition parameters: Symmetric.Parameters := Symmetric.Parameters {
+  epsilon := collar.width.radius,positive := collar.width.positive,bounded := collar.width.bounded,
+  leftWithin := collar.width.within,rightWithin := collar.width.within,
+};
+\definition collars: Collars.Construction := Collars.Construction {
+  left := collar.collar.deformation,right := collar.collar.deformation,
+  leftRegular := collar.collar.regular,rightRegular := collar.collar.regular,parameters := parameters,
+};
+\import Symmetric.At[epsilon := parameters.epsilon,positive := parameters.positive,bounded := parameters.bounded,
+  leftWithin := parameters.leftWithin,rightWithin := parameters.rightWithin] \as Stage;
+\import Stage.Image[] \as StageImage;
+\import StageImage.Compact[leftCompact := compact,rightCompact := compact] \as CompactSeam;
+\import CompactSeam.Cover[] \as Cover;
+\import manifold_gluing.SignedParameter[].At[epsilon := parameters.epsilon,positive := parameters.positive,bounded := parameters.bounded] \as Signed;
+\import boundary_manifolds.Dimension[n := One.dimension].Quadrant[C := LineModel.unconstrained,U := Signed.domain] \as SignedStandard;
+\import boundary_manifolds.Product[n := n,m := One.dimension].Of[M := BoundaryModel.manifold,N := Signed.manifold] \as SignedProduct;
+\import manifold_gluing.CompactGluing[n := n].Between[M := B,N := B].With[leftCover := cover,rightCover := cover].Along[d := Identity.value]
+  .Compact[leftCompact := compact,rightCompact := compact] \as Gluing;
+\definition double: Gluing.Result := Gluing.Build[c := collars].result;
+\import compact_embeddings.Bridge[n := dimension,m := dimension].Interior[M := Gluing.manifold double,noBoundary := double.noBoundary] \as Interior;
+\import manifolds.Dimension[n := dimension].Smooth[] \as Ordinary;
+\definition ordinary: Ordinary.Manifold := Interior.ordinary;
+\import boundary_manifolds.Interior[n := dimension].Of[M := Gluing.manifold double] \as Convert;
+\import topology.Topology[Carrier := ordinary.Point] \as Space;
+\import Space.Compactness[] \as Compact;
+\definition leftCopy[x: B.Point]: ordinary.Point := Interior.intrinsic (left x);
+\definition leftContinuous: topology.Continuity[A := B.Point,B := ordinary.Point].Continuous B.space ordinary.space leftCopy :=
+  topology.Composition[A := B.Point,B := Seam.Point,C := ordinary.Point].composeContinuous
+    B.space Seam.topology ordinary.space left Interior.intrinsic Seam.inlContinuous Interior.intrinsicContinuous;
+\import topology.Maps[A := B.Point,B := ordinary.Point] \as Image;
+\definition original: \Pow ordinary.Point := Image.Image leftCopy topology.Topology[Carrier := B.Point].Whole;
+\definition originalCompact: Space.IsCompactIn ordinary.space original :=
+  topology.Compactness[A := B.Point,B := ordinary.Point].continuousImage B.space ordinary.space leftCopy
+    leftContinuous topology.Topology[Carrier := B.Point].Whole compact;
+\definition closed: Space.IsClosedIn ordinary.space original :=
+  Compact.compactClosed ordinary.space ordinary.hausdorff original originalCompact;
+\definition ordinaryCompact: Space.IsCompact ordinary.space :=
+  Interior.Compact[].ordinaryCompact (Seam.compact compact compact);
+\definition originalValue[x: ordinary.Point]: Model.Point := value x;
+\import \root.LocalExtension[n := dimension].On[M := ordinary].Vector[m := Half.dimension].Along[K := original,closed := closed,f := originalValue] \as Extension;
+\import \root.LocalExtension[n := dimension].On[M := ordinary] \as Local;
+\definition onOriginal[x: B.Point]: originalValue (leftCopy x) = Half.value (f.apply x) :=
+  inCoordinates _ _ (onLeft x);
+\import boundary_manifolds.Dimension[n := dimension].Chart[M := Seam.Point,space := Seam.topology] \as DoubleCharts;
+\import manifolds.Dimension[n := dimension].Chart[M := ordinary.Point,space := ordinary.space] \as OrdinaryCharts;
+\import smooth_partitions.Manifold[n := dimension].On[M := ordinary] \as Scalars;
+\import Convert.Build[] \as Built;
+\import manifolds.Dimension[n := dimension].Atlas[M := ordinary.Point,space := ordinary.space] \as OrdinaryAtlas;
+\definition ordinaryChart[c: Convert.Chart]: Scalars.Chart := \into[OrdinaryCharts.Chart](Convert.In[c := c].chart,ordinary.atlas.charts) \by {
+  OrdinaryAtlas.includedInSaturation Built.atlas (Convert.In[c := c].chart)
+    (Logic.existsIntro[Convert.Chart,{ d: Convert.Chart \where Convert.In[c := c].chart = Convert.In[c := d].chart }] c (\refl(Convert.In[c := c].chart)))
+};
+\definition SmoothExtension: \Set := Extension.Extension;
+\structure HeightWindow[g: SmoothExtension,x: ordinary.Point]: \Set := {
+  domain: \Pow ordinary.Point,
+  open: Space.IsOpenIn ordinary.space domain,
+  contains: Space.Member domain x,
+  covers: \forall (y: ordinary.Point) -> Space.Member domain y -> O.Le R.zero (g.map.apply y Half.normal) -> Space.Member original y,
+};
+\module Regular(extension: SmoothExtension);
+\module AtSeam(b: BoundaryModel.manifold.Point);
+\module OnLeft(q: SignedProduct.Point,x: B.Point,same: Stage.apply q = left x);
+\module AtInterior(a: B.Point,interior: Logic.Not (\In[B.Point] BoundarySet.points a));
+\definition localAt[a: B.Point][i: std.Data[].FinSet[].Fin Half.dimension]:
+  \exists (p: Extension.Patch i \where Space.Member p.domain (leftCopy a)) :=
+  Logic.orElim (\In[B.Point] BoundarySet.points a) (Logic.Not (\In[B.Point] BoundarySet.points a))
+    (\exists (p: Extension.Patch i \where Space.Member p.domain (leftCopy a))) (Classical.excludedMiddle (\In[B.Point] BoundarySet.points a))
+    (\fun (member: _) => AtSeam[b := seamPoint a member].local i)
+    (\fun (interior: _) => AtInterior[a := a,interior := interior].local i);
+\definition local: Extension.Local := \fun (x: ordinary.Point)(member: _)(i: std.Data[].FinSet[].Fin Half.dimension) =>
+  Image.imageElim leftCopy topology.Topology[Carrier := B.Point].Whole x
+    (\exists (p: Extension.Patch i \where Space.Member p.domain x))
+    (\fun (a: B.Point)(whole: _)(same: _) => \idelim leftCopy a = x
+      \with y: ordinary.Point => \exists (p: Extension.Patch i \where Space.Member p.domain y) \by {
+        base: localAt a i,equality: same
+      }) member;
+\definition exists: \exists SmoothExtension := Extension.exists local;
+\definition agreesOnLeft[g: SmoothExtension][x: B.Point]: g.map.apply (leftCopy x) = Half.value (f.apply x) :=
+  trans!{{Model.Point}} _ _ _
+    (g.agrees (leftCopy x) (Image.imageMember leftCopy topology.Topology[Carrier := B.Point].Whole x (\refl(x))))
+    (onOriginal x);

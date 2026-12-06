@@ -1,0 +1,114 @@
+\import \parent.\parent.Window[F := F, compact := frequencyCompact] \as W;
+\import L2.Geometry[] \as L2Geometry;
+\import \parent.\parent.Mask[K := F, measurable := (Finite.finiteLaw W.finite).measurable] \as FrequencyMask;
+\import \parent.Approximation[] \as Approximation;
+\import \parent.\parent.L2Estimates[] \as L2E;
+\import FI.Identities[] \as Identities;
+\import LE.Compact[p := PA.two] \as CompactL2;
+\import E.Complex[] \as S;
+\import E.Integrability[] \as EI;
+\import Fourier.Embedding[] \as Embedding;
+\import Fourier.Density[] \as Density;
+\import Fourier.Schwartz[] \as Schwartz;
+\import metric_spaces.MetricSpace[Carrier := Point] \as PM;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+\import L.Parametric[B := Point, metric := Geometry.metric] \as Parameters;
+\import metric_spaces.RealFunctions[A := Point] \as Functions;
+\import functional_analysis.Metric[Carrier := Space] \as Metric;
+\import L2.Characterization[] \as Characterization;
+
+\definition continuous[h: Point -> Real.Real]
+  [local: \forall (x: Point)(epsilon: Real.Real) -> R.Lt Real.zero epsilon ->
+    \exists ( delta: Real.Real \where Parameters.Control[h, x, Sets.Whole, h x, epsilon, delta] )]:
+  Functions.Continuous Ambient.topology h :=
+  Functions.continuousOfLocal Ambient.topology h
+    (\fun (x: Point)(epsilon: Real.Real)(positive: _) => \block {
+      \takefrom delta: \Cast[Real.Real] ({ d: Real.Real \where Parameters.Control[h, x, Sets.Whole, h x, epsilon, d] })
+        \by local x epsilon positive \then
+      \let control: Parameters.Control[h, x, Sets.Whole, h x, epsilon, delta] :=
+        \bysub(Real.Real, { d: Real.Real \where Parameters.Control[h, x, Sets.Whole, h x, epsilon, d] }, delta) \then
+      \let ball: \Pow Point := PM.Ball Geometry.metric x delta \then
+      \return Logic.existsIntro[\Pow Point, { V: \Pow Point \where Sets.OpenNeighborhood[Ambient.topology, x, Functions.Small h x epsilon, V] }] ball
+        (Sets.OpenNeighborhood[Ambient.topology, x, Functions.Small h x epsilon, ball] {
+          open := PM.Topology[].ballOpenIn Geometry.metric x delta,
+          contains := PM.ballCenter Geometry.metric x delta control.positive,
+          within := \fun (y: Point)(near: _) => R.ltReplaceLeft _ _ _
+            (Distance.distanceSymmetric (h y) (h x))
+            (control.estimate y (\refl(y))
+              (R.ltReplaceLeft _ _ _ (Geometry.metric.symmetric x y) near)),
+        })
+    });
+
+\definition coefficient: Real.Real := Product.abs Schwartz.coefficient;
+\definition coefficientNonnegative: R.Le Real.zero coefficient := Product.absNonnegative Schwartz.coefficient;
+\definition normalized[f: L2.Representatives][x: Point]: C.Complex := D.scale Schwartz.coefficient (transform f x);
+\definition scaleAbs[z: C.Complex]: Abs.abs (D.scale Schwartz.coefficient z) = Real.mul coefficient (Abs.abs z) :=
+  trans!{Real.Real} _ _ _
+    (congr!{C.Complex Real.Real} Abs.abs _ _ (sym!{C.Complex} _ _ (Scalars.realProduct Schwartz.coefficient z)))
+    (trans!{Real.Real} _ _ _ (Abs.multiplicative (D.ofReal Schwartz.coefficient) z)
+      (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (Abs.abs z)) _ _ (Scalars.realAxisAbs Schwartz.coefficient)));
+\definition scaleDifference[z, w: C.Complex]:
+  Abs.abs (D.sub (D.scale Schwartz.coefficient z) (D.scale Schwartz.coefficient w)) =
+    Real.mul coefficient (Abs.abs (D.sub z w)) :=
+  trans!{Real.Real} _ _ _ (congr!{C.Complex Real.Real} Abs.abs _ _
+    (CL.ext _ _ (sym!{Real.Real} _ _ (Algebra.mulSub Schwartz.coefficient (C.re z) (C.re w)))
+      (sym!{Real.Real} _ _ (Algebra.mulSub Schwartz.coefficient (C.im z) (C.im w)))))
+    (scaleAbs (D.sub z w));
+\definition measurable[f: L2.Representatives]: Characterization.Measurable (normalized f) := \block {
+  \let real: Point -> Real.Real := \fun (x: Point) => C.re (transform f x) \then
+  \let imaginary: Point -> Real.Real := \fun (x: Point) => C.im (transform f x) \then
+  \let constant: Point -> Real.Real := \fun (x: Point) => Schwartz.coefficient \then
+  \let constantMeasurable: Measure.IsMeasurable LE.measure constant :=
+    CompactL2.continuousMeasurable constant (Functions.constantContinuous Ambient.topology Schwartz.coefficient) \then
+  \return Logic.And[_, _]::#
+    (Products.measurable constant real constantMeasurable
+      (CompactL2.continuousMeasurable real (continuous real (\fun (x: Point) => FI.Continuity[f := integrable f, at := x].real))))
+    (Products.measurable constant imaginary constantMeasurable
+      (CompactL2.continuousMeasurable imaginary (continuous imaginary (\fun (x: Point) => FI.Continuity[f := integrable f, at := x].imaginary))))
+};
+
+\definition boundValue[f: L2.Representatives]: Real.Real :=
+  Real.mul coefficient (Real.mul Powers.two (Real.mul (L2.normRepresentative f) size));
+\definition boundNonnegative[f: L2.Representatives]: R.Le Real.zero (boundValue f) :=
+  Laws.fieldMulNonnegative _ _ coefficientNonnegative (Laws.fieldMulNonnegative _ _ Powers.twoNonnegative
+    (Laws.fieldMulNonnegative _ _ (LTwo.normNonnegative (L2.modulusRepresentative f)) sizeNonnegative));
+\definition representative[f: L2.Representatives]: L2.Representatives :=
+  W.representative (normalized f) (measurable f) (boundValue f) (boundNonnegative f)
+    (\fun (x: Point)(member: _) => R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (scaleAbs (transform f x)))
+      (Estimates.mulMonotone coefficient _ _ coefficientNonnegative (transformBound f x)));
+\definition value[f: L2.Representatives]: Space := L2.ofFunction (representative f);
+\definition onWindow[f: L2.Representatives][x: Point]: Sets.Member F x -> representative f x = normalized f x :=
+  \fun (member: _) => trans!{C.Complex} _ _ _
+    (CL.ext _ _ (\refl(C.re (W.product (normalized f) x))) (\refl(C.im (W.product (normalized f) x))))
+    (W.inside (normalized f) x member);
+\definition offWindow[f: L2.Representatives][x: Point]: Logic.Not (Sets.Member F x) -> representative f x = D.zero :=
+  \fun (absent: _) => trans!{C.Complex} _ _ _
+    (CL.ext _ _ (\refl(C.re (W.product (normalized f) x))) (\refl(C.im (W.product (normalized f) x))))
+    (W.outside (normalized f) x absent);
+
+\definition compare[f: L2.Representatives][g: L2.Representatives][b: Real.Real]
+  [nonnegative: R.Le Real.zero b]
+  [onF: \forall (x: Point) -> Sets.Member F x -> R.Le (Abs.abs (D.sub (transform f x) (transform g x))) b]:
+  R.Le (L2Geometry.metric.distance (value f) (value g)) (Real.mul (Real.mul coefficient b) W.size) :=
+  W.distanceBound (representative f) (representative g) (Real.mul coefficient b)
+    (Laws.fieldMulNonnegative _ _ coefficientNonnegative nonnegative)
+    (\fun (x: Point)(absent: _) => trans!{C.Complex} _ _ _ (offWindow f x absent)
+      (sym!{C.Complex} _ _ (offWindow g x absent)))
+    (\fun (x: Point)(member: _) => R.leReplaceLeft _ _ _
+      (congr!{C.Complex Real.Real} Abs.abs _ _
+        (congr!{C.Complex C.Complex C.Complex} D.sub _ _ _ _
+          (sym!{C.Complex} _ _ (onWindow f x member)) (sym!{C.Complex} _ _ (onWindow g x member))))
+      (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (scaleDifference (transform f x) (transform g x)))
+        (Estimates.mulMonotone coefficient _ _ coefficientNonnegative (onF x member))));
+
+\module WithCutoff(data: Approximation.CutoffData);
+\definition masked[f: L2.Representatives]:
+  FrequencyMask.value (U.forward (L2.ofFunction (Cut.representative f))) = value f := \block {
+  \takefrom data: Approximation.CutoffData \by Approximation.cutoffExists \then
+  \return WithCutoff[data := data].identity f
+};
+\definition supportedIdentity[f: L2.Representatives]: supported (L2.ofFunction f) ->
+  FrequencyMask.value (U.forward (L2.ofFunction f)) = value f :=
+  \fun (fixed: _) => trans!{Space} _ _ _
+    (congr!{Space Space} (\fun (x: Space) => FrequencyMask.value (U.forward x)) _ _
+      (sym!{Space} _ _ (supportedRepresentative f fixed))) (masked f);

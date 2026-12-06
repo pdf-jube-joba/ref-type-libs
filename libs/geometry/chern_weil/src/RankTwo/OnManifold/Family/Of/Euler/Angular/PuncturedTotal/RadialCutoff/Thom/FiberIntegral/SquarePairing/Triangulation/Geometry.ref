@@ -1,0 +1,136 @@
+\import real.Analysis[].FiniteSums[] \as Sums;
+\import R.Distance[] \as Distance;
+\import R.Estimates[] \as Estimates;
+\import Reals.Order[] \as Order;
+\import topology.Topology[Carrier := Index -> R.Real] \as Sets;
+\definition unitSigned[u: R.Real]: unitCoordinate (signedCoordinate u) = u :=
+  eq_reason_in!{R.Real {unitCoordinate (signedCoordinate u)}
+    "=" {R.mul R.half (R.add (R.sub (R.mul twice u) R.one) R.one)} "by" {
+      congr!{R.Real R.Real} (\fun (z: R.Real) => R.mul R.half (R.add z R.one)) _ _ (Spaces.addComm minusOne (R.mul twice u)) }
+    "=" {R.mul R.half (R.mul twice u)} "by" {
+      congr!{R.Real R.Real} (R.mul R.half) _ _ (Distance.subAddCancel (R.mul twice u) R.one) }
+    "=" {R.mul (R.mul R.half twice) u} "by" { sym!{R.Real} _ _ (Spaces.mulAssoc R.half twice u) }
+    "=" {R.mul R.one u} "by" {
+      congr!{R.Real R.Real} (\fun (z: R.Real) => R.mul z u) _ _
+        (trans!{R.Real} _ _ _ (Spaces.mulComm R.half twice) Numbers.twoHalf) }
+    "=" {u} "by" { Spaces.mulOneLeft u }
+  };
+\definition unitLeft: unitCoordinate minusOne = R.zero :=
+  trans!{R.Real} _ _ _ (congr!{R.Real R.Real} unitCoordinate _ _ (sym!{R.Real} _ _ signedZero)) (unitSigned R.zero);
+\definition unitRight: unitCoordinate R.one = R.one :=
+  trans!{R.Real} _ _ _ (congr!{R.Real R.Real} unitCoordinate _ _ (sym!{R.Real} _ _ signedOne)) (unitSigned R.one);
+\definition signedMonotone[a, b: R.Real]: Reals.Le a b -> Reals.Le (signedCoordinate a) (signedCoordinate b) :=
+  \fun (within: _) => Laws.addMonotoneLeft _ _ _
+    (Estimates.mulMonotone twice a b Numbers.twoNonnegative within);
+\definition unitMonotone[a, b: R.Real]: Reals.Le a b -> Reals.Le (unitCoordinate a) (unitCoordinate b) :=
+  \fun (within: _) => Estimates.mulMonotone R.half _ _ (Order.leOfLt _ _ Numbers.halfPositive)
+    (Laws.addMonotoneRight _ _ _ within);
+\definition InInterval[a: R.Real]: \Prop := Logic.And[Reals.Le minusOne a, Reals.Le a R.one];
+\definition fromUnit[a: R.Real][above: Reals.Le R.zero a][below: Reals.Le a R.one]: InInterval (signedCoordinate a) :=
+  Logic.And[_, _]::#
+    (Reals.leReplaceLeft _ _ _ signedZero (signedMonotone R.zero a above))
+    (Reals.leReplaceRight _ _ _ signedOne (signedMonotone a R.one below));
+\definition unitBounds[a: R.Real][bounds: InInterval a]: Logic.And[Reals.Le R.zero (unitCoordinate a), Reals.Le (unitCoordinate a) R.one] :=
+  Logic.And[_, _]::#
+    (Reals.leReplaceLeft _ _ _ unitLeft (unitMonotone minusOne a bounds.left))
+    (Reals.leReplaceRight _ _ _ unitRight (unitMonotone a R.one bounds.right));
+\definition sumTwo[z: Index -> R.Real]: Sums.sum two z = R.add (z first) (z second) :=
+  congr!{R.Real R.Real} (R.add (z first)) _ _ (Spaces.addZeroRight (z second));
+\definition squareIntro[z: Index -> R.Real][x: InInterval (z first)][y: InInterval (z second)]:
+    Sets.Member Square.points z :=
+  Logic.And[_, _]::# (AxisBox.ofBounds (AxisBlocks.left z) x) (AxisBox.ofBounds (AxisBlocks.right z) y);
+\definition squareX[z: Index -> R.Real][inside: Sets.Member Square.points z]: InInterval (z first) :=
+  AxisBox.inBox (AxisBlocks.left z) inside.left;
+\definition squareY[z: Index -> R.Real][inside: Sets.Member Square.points z]: InInterval (z second) :=
+  AxisBox.inBox (AxisBlocks.right z) inside.right;
+\definition orderedCoordinates[p: Area.Point]: Logic.And[InInterval (large (Area.coordinate p)),
+    Logic.And[InInterval (small (Area.coordinate p)), Reals.Le (small (Area.coordinate p)) (large (Area.coordinate p))]] :=
+  \block {
+    \let bounds: Logic.And[Standard.Nonnegative p, Reals.Le (Sums.sum two p) R.one] :=
+      Standard.inequalities p (\bysub(Index -> R.Real, Standard.points, p)) \then
+    \let nonneg: Reals.Le R.zero (p second) := bounds.left second \then
+    \let increasing: Reals.Le (p second) (R.add (p first) (p second)) :=
+      Reals.leReplaceLeft _ _ _ (Spaces.addZeroLeft (p second))
+        (Laws.addMonotoneRight _ _ _ (bounds.left first)) \then
+    \let below: Reals.Le (R.add (p first) (p second)) R.one :=
+      Reals.leReplaceLeft _ _ _ (sumTwo p) bounds.right \then
+    \return Logic.And[_, _]::#
+      (fromUnit (R.add (p first) (p second)) (Reals.leTrans _ _ _ nonneg increasing) below)
+      (Logic.And[_, _]::# (fromUnit (p second) nonneg (Reals.leTrans _ _ _ increasing below))
+        (signedMonotone _ _ increasing))
+  };
+\module Inverse(a, b: R.Real, inA: InInterval a, inB: InInterval b, ordered: Reals.Le b a) {
+  \definition x: R.Real := unitCoordinate a;
+  \definition y: R.Real := unitCoordinate b;
+  \definition coordinates: Index -> R.Real := PlaneAlgebra.pair (R.sub x y) y;
+  \definition inside: Sets.Member Standard.points coordinates :=
+    Standard.member coordinates
+      (cases (\fun (j: Index) => Reals.Le R.zero (coordinates j))
+        (Distance.subNonnegative x y (unitMonotone b a ordered)) (unitBounds b inB).left)
+      (Reals.leReplaceLeft x _ _
+        (sym!{R.Real} _ _ (trans!{R.Real} _ _ _ (sumTwo coordinates) (Distance.subAddCancel x y)))
+        (unitBounds a inA).right);
+  \definition point: Area.Point := \into[Index -> R.Real](coordinates, Standard.points) \by { inside };
+  \definition firstValue: large (Area.coordinate point) = a :=
+    trans!{R.Real} _ _ _ (congr!{R.Real R.Real} signedCoordinate _ _ (Distance.subAddCancel x y)) (signedUnit a);
+  \definition secondValue: small (Area.coordinate point) = b := signedUnit b;
+}
+\definition LowerImage[z: Index -> R.Real]: \Prop :=
+  \exists (p: Area.Point \where lower.apply (Area.coordinate p) = z);
+\definition UpperImage[z: Index -> R.Real]: \Prop :=
+  \exists (p: Area.Point \where upper.apply (Area.coordinate p) = z);
+\definition lowerPoint[p: Area.Point]:
+    Logic.And[Sets.Member Square.points (lower.apply (Area.coordinate p)),
+      Reals.Le (lower.apply (Area.coordinate p) second) (lower.apply (Area.coordinate p) first)] :=
+  Logic.And[_, _]::# (squareIntro _ (orderedCoordinates p).left (orderedCoordinates p).right.left) (orderedCoordinates p).right.right;
+\definition upperPoint[p: Area.Point]:
+    Logic.And[Sets.Member Square.points (upper.apply (Area.coordinate p)),
+      Reals.Le (upper.apply (Area.coordinate p) first) (upper.apply (Area.coordinate p) second)] :=
+  Logic.And[_, _]::# (squareIntro _ (orderedCoordinates p).right.left (orderedCoordinates p).left) (orderedCoordinates p).right.right;
+\module At(z: Index -> R.Real, inside: Sets.Member Square.points z) {
+  \module Below(ordered: Reals.Le (z second) (z first)) {
+    \import \parent.\parent.Inverse[a := z first, b := z second, inA := squareX z inside, inB := squareY z inside, ordered := ordered] \as Point;
+    \definition member: LowerImage z :=
+      Logic.existsIntro[Area.Point, { p: Area.Point \where lower.apply (Area.coordinate p) = z }] Point.point
+        (\axiom:funext((lower.apply (Area.coordinate Point.point) \of (Index -> R.Real)), z,
+          cases (\fun (j: Index) => lower.apply (Area.coordinate Point.point) j = z j) Point.firstValue Point.secondValue));
+  }
+  \module Above(ordered: Reals.Le (z first) (z second)) {
+    \import \parent.\parent.Inverse[a := z second, b := z first, inA := squareY z inside, inB := squareX z inside, ordered := ordered] \as Point;
+    \definition member: UpperImage z :=
+      Logic.existsIntro[Area.Point, { p: Area.Point \where upper.apply (Area.coordinate p) = z }] Point.point
+        (\axiom:funext((upper.apply (Area.coordinate Point.point) \of (Index -> R.Real)), z,
+          cases (\fun (j: Index) => upper.apply (Area.coordinate Point.point) j = z j) Point.secondValue Point.firstValue));
+  }
+  \definition covered: Logic.Or[LowerImage z, UpperImage z] :=
+    either!{{Order.leTotal (z second) (z first)} {Logic.Or[LowerImage z, UpperImage z]}
+      {\fun (below: _) => Logic.Or[_, _]::left Below[ordered := below].member}
+      {\fun (above: _) => Logic.Or[_, _]::right Above[ordered := above].member}};
+}
+\definition lowerBounds[z: Index -> R.Real][image: LowerImage z]:
+    Logic.And[Sets.Member Square.points z, Reals.Le (z second) (z first)] := \block {
+  \takefrom p: \Cast[Area.Point] ({ p: Area.Point \where lower.apply (Area.coordinate p) = z }) \by image \then
+  \return \idelim lower.apply (Area.coordinate p) = z
+    \with q: (Index -> R.Real) => Logic.And[Sets.Member Square.points q, Reals.Le (q second) (q first)] \by {
+      base: lowerPoint p,
+      equality: \bysub(Area.Point, { p: Area.Point \where lower.apply (Area.coordinate p) = z }, p)
+    }
+};
+\definition upperBounds[z: Index -> R.Real][image: UpperImage z]:
+    Logic.And[Sets.Member Square.points z, Reals.Le (z first) (z second)] := \block {
+  \takefrom p: \Cast[Area.Point] ({ p: Area.Point \where upper.apply (Area.coordinate p) = z }) \by image \then
+  \return \idelim upper.apply (Area.coordinate p) = z
+    \with q: (Index -> R.Real) => Logic.And[Sets.Member Square.points q, Reals.Le (q first) (q second)] \by {
+      base: upperPoint p,
+      equality: \bysub(Area.Point, { p: Area.Point \where upper.apply (Area.coordinate p) = z }, p)
+    }
+};
+\definition union: Square.points = { z: Index -> R.Real \where Logic.Or[LowerImage z, UpperImage z] } :=
+  \axiom:setext(Square.points, { z: Index -> R.Real \where Logic.Or[LowerImage z, UpperImage z] },
+    \fun (z: Index -> R.Real)(inside: Sets.Member Square.points z) => At[z := z, inside := inside].covered,
+    \fun (z: Index -> R.Real)(image: Logic.Or[LowerImage z, UpperImage z]) =>
+      either!{image {Sets.Member Square.points z}
+        {\fun (lower: _) => (lowerBounds z lower).left}
+        {\fun (upper: _) => (upperBounds z upper).left}});
+\definition shared[z: Index -> R.Real][lower: LowerImage z][upper: UpperImage z]: z first = z second :=
+  Reals.leAntisym _ _ (upperBounds z upper).right (lowerBounds z lower).right;

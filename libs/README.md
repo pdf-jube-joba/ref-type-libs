@@ -90,11 +90,13 @@ Use `real.Analysis` for shared numerical lemmas, `Def` / `Prop` to separate oper
 | [geometry/boundary_manifolds](geometry/boundary_manifolds/README.md) | `boundary_manifolds` | Half-space/orthant charts, tangent cones and invariant derivatives, boundary/face tangent bundles, neat embeddings, products/intervals/disks |
 | [geometry/manifold_gluing](geometry/manifold_gluing/README.md) | `manifold_gluing` | Collars, boundary gluing, smooth structures and comparison maps |
 | [geometry/compact_embeddings](geometry/compact_embeddings/README.md) | `compact_embeddings` | Compact-manifold embeddings from finite charts/cutoffs, collar-compatible neat embeddings, stabilized relative embedding families |
+| [geometry/geometric_bordism](geometry/geometric_bordism/README.md) | `geometric_bordism` | Euclidean representatives, marked boundaries, and geometric constructions for cobordism |
 | [geometry/tubular_neighborhoods](geometry/tubular_neighborhoods/README.md) | `tubular_neighborhoods` | Tubular neighborhoods, collapse maps, boundary comparisons and product/stabilization identities; requirements and checks remain partly unverified |
 | [geometry/vector_bundles](geometry/vector_bundles/README.md) | `vector_bundles` | General real/complex bundles, locally constant rank, bundle maps/sections/pullbacks and universality |
 | [geometry/bundle_operations](geometry/bundle_operations/README.md) | `bundle_operations` | Cocycle gluing, direct sums/tensors/duals/Hom/exterior powers, realification/complexification and pullback |
 | [geometry/smooth_bundles](geometry/smooth_bundles/README.md) | `smooth_bundles` | Real/complex smooth bundles and metrics, duals/tensors/exterior powers, smooth frame actions/local diffeomorphisms, representation-associated bundles, tangent/normal comparisons |
 | [geometry/bundle_connections](geometry/bundle_connections/README.md) | `bundle_connections` | Real/complex bundle connections, bundle-valued forms and induced connections, metric-compatible and Levi–Civita connections |
+| [geometry/chern_weil](geometry/chern_weil/README.md) | `chern_weil` | Curvature, Bianchi identity, and closed trace forms for real vector bundles |
 | [geometry/bundle_complements](geometry/bundle_complements/README.md) | `bundle_complements` | Metrics/finite embeddings from finite partitions, orthogonal complements, continuous-projection images and sets of isomorphism classes |
 | [geometry/bundle_extension](geometry/bundle_extension/README.md) | `bundle_extension` | Tietze, neighborhood extension of bundles/maps/isomorphisms over closed subspaces, shrinking comparisons and stabilization |
 | [geometry/grassmannians](geometry/grassmannians/README.md) | `grassmannians` | Finite Grassmannians, graph coordinates, universal bundles and stabilization |
@@ -149,6 +151,7 @@ Use `real.Analysis` for shared numerical lemmas, `Def` / `Prop` to separate oper
 | [topology/singular/low_degree](topology/singular/low_degree/README.md) | `singular_low_degree` | Path-choice chain normalization and first cohomology of products |
 | [topology/spheres](topology/spheres/README.md) | `sphere_maps` | Sphere orientations, reflection and circle integer-power degrees |
 | [topology/examples/cohomology](topology/examples/cohomology/README.md) | `cohomology_models` | Empty/contractible/sphere computations and relative-theory examples |
+| [topology/projective_bundle_cohomology](topology/projective_bundle_cohomology/README.md) | `projective_bundle_cohomology` | Projectivizations of real and complex projector families, local charts, and cohomology comparisons |
 | [topology/examples/finite_models](topology/examples/finite_models/README.md) | `cohomology_examples` | Finite graphs, torus, real projective plane: groups/products/induced maps |
 | [topology/examples/cap](topology/examples/cap/README.md) | `cap_models` | Point, relative cross-product and connecting-map examples |
 | [topology/examples/cells](topology/examples/cells/README.md) | `cell_spaces` | Group completion, homotopy, quotient/cell, matrix, finite-space and simplex examples |

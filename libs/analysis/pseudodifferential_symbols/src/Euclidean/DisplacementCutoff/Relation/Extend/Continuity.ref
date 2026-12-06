@@ -1,0 +1,65 @@
+\import N.Basic[].Prop[] \as Nat;
+\import topology.Topology[Carrier := Tests.Test] \as TestSets;
+\import Tests.TestTopology[] \as TestTopology;
+\import Tests.Dual[] \as Dual;
+\import TestTopology.Linear[t := Dual.zero.eval, additive := Dual.zero.additive, homogeneous := Dual.zero.homogeneous] \as Difference;
+\import topology.Continuity[A := Tests.Test, B := Tests.Test] \as TestMaps;
+\import Real.Distance[] \as Distance;
+\definition differenceLaw[f, g: Tests.Test]: A (Difference.difference f g) = Difference.difference (A f) (A g) :=
+  trans!{Tests.Test} _ _ _ (laws.additive f (TestOps.scale Difference.negativeOne g))
+    (congr!{Tests.Test Tests.Test} (TestOps.add (A f)) _ _ (laws.homogeneous Difference.negativeOne g));
+\definition near[K: \Pow Point][m, j: N.Nat^][c, bnd: Tests.Nonnegative][f, g: Tests.Test]:
+  Sets.IsCompactIn Ambient.topology K -> TestTopology.Supported K f -> TestTopology.Supported K g ->
+  Controls A K m j c -> TestTopology.Near f g j bnd -> TestTopology.Near (A f) (A g) m (Real.mul c bnd) :=
+  \fun (compact: _)(left: _)(right: _)(control: _)(close: _)(d: Directions)(order: _)(x: Point) =>
+    R.leReplaceLeft _ _ _
+      (eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{Tests.Test Real.Real} (\fun (h: Tests.Test) => Product.abs (TestOps.jet d h x))
+          _ _ (differenceLaw f g) }
+        "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _ (Difference.differenceJet d (A f) (A g) x) }
+        "=" _ "by" { Difference.absoluteDifference (TestOps.jet d (A f) x) (TestOps.jet d (A g) x) }
+      })
+      (control (Difference.difference f g) (Difference.differenceSupport f g K compact left right) bnd
+        (Difference.differenceBound f g j bnd close) d order x);
+\definition continuous: TestMaps.Continuous TestTopology.topology TestTopology.topology A :=
+  \fun (W: \Pow Tests.Test)(open: TestTopology.IsOpen W)
+    (K: \Pow Point)(compact: Sets.IsCompactIn Ambient.topology K)(f: Tests.Test)
+    (supported: TestTopology.Supported K f)(member: TestSets.Member W (A f)) => \block {
+    \let H: \Pow Point := inputWindow K \then
+    \takefrom m: \Cast[N.Nat^] ({ m: N.Nat^ \where \exists (r: Real.Real \where TestTopology.Neighborhood[H, W, A f, m, r]) })
+      \by open H (inputCompact K compact) (A f) (supportOn f K supported) member \then
+    \takefrom r: \Cast[Real.Real] ({ r: Real.Real \where TestTopology.Neighborhood[H, W, A f, m, r] })
+      \by \bysub(N.Nat^, { m: N.Nat^ \where \exists ( r: Real.Real \where TestTopology.Neighborhood[H, W, A f, m, r] ) }, m) \then
+    \let hood: TestTopology.Neighborhood[H, W, A f, m, r] :=
+      \bysub(Real.Real, { r: Real.Real \where TestTopology.Neighborhood[H, W, A f, m, r] }, r) \then
+    \takefrom j: \Cast[N.Nat^] ({ j: N.Nat^ \where \exists (c: Tests.Nonnegative \where Controls A K m j c) })
+      \by laws.estimates K compact m \then
+    \takefrom c: \Cast[Tests.Nonnegative] ({ c: Tests.Nonnegative \where Controls A K m j c })
+      \by \bysub(N.Nat^, { j: N.Nat^ \where \exists (c: Tests.Nonnegative \where Controls A K m j c) }, j) \then
+    \let control: Controls A K m j c := \bysub(Tests.Nonnegative, { c: Tests.Nonnegative \where Controls A K m j c }, c) \then
+    \let D: Real.Real := Real.add c Real.one \then
+    \let cBelow: R.Le c D := Distance.leAddOfNonnegative c Real.one Laws.oneNonnegative \then
+    \let DPositive: R.Lt Real.zero D := R.ltLeTrans _ _ _ Product.onePositive
+      (R.leReplaceLeft _ _ _ (Laws.addZeroLeft Real.one)
+        (Laws.addMonotoneRight Real.zero c Real.one (Exponents.baseNonnegative c))) \then
+    \let delta: Real.Real := Product.radius D r \then
+    \let positive: R.Lt Real.zero delta := Product.radiusPositive D r DPositive hood.positive \then
+    \let bnd: Tests.Nonnegative := \into[Real.Real](delta, Tests.Nonnegative) \by { Order.leOfLt _ _ positive } \then
+    \let below: R.Le (Real.mul c delta) r := R.leTrans _ (Real.mul D delta) _
+      (R.leReplace _ _ _ _ (Laws.fieldMulComm delta c) (Laws.fieldMulComm delta D)
+        (Estimates.mulMonotone delta c D (Exponents.baseNonnegative bnd) cBelow))
+      (Order.leOfLt _ _ (Product.radiusSmall D r DPositive hood.positive)) \then
+    \let preimage: \Pow Tests.Test := TestMaps.Preimage A W \then
+    \return Logic.existsIntro[N.Nat^, { j: N.Nat^ \where \exists ( d: Real.Real \where TestTopology.Neighborhood[K, preimage, f, j, d] ) }] j
+      (Logic.existsIntro[Real.Real, { d: Real.Real \where TestTopology.Neighborhood[K, preimage, f, j, d] }] delta
+        (TestTopology.Neighborhood[K, preimage, f, j, delta] {
+          positive := positive,
+          within := \fun (g: Tests.Test)(gSupported: TestTopology.Supported K g)(close: TestTopology.Near f g j delta) =>
+            hood.within (A g) (supportOn g K gSupported)
+              (TestTopology.nearWeaken (A f) (A g) m m (Real.mul c delta) r (Nat.leRefl m) below
+                (near K m j c bnd f g compact supported gSupported control close)),
+        }))
+  };
+\definition weakContinuous[sequence: N.Nat^ -> Tests.Distribution][T: Tests.Distribution]:
+  Dual.Converges sequence T -> Dual.Converges (\fun (k: N.Nat^) => distribution (sequence k)) (distribution T) :=
+  \fun (converges: _)(f: Tests.Test) => converges (A f);

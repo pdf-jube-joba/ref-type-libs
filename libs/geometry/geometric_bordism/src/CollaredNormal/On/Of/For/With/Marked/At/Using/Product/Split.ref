@@ -1,0 +1,49 @@
+\import Spaces.DirectSum[V := BulkTangent.Vector, W := Bulk.NormalFiber, left := BulkTangent.space, right := Bulk.normalSpace] \as Sum;
+\import Spaces.Linear[V := Sum.Carrier, W := Ambient.Vector, source := Sum.space, target := Ambient.space] \as Linear;
+\import Spaces.Isomorphism[V := Sum.Carrier, W := Ambient.Vector, source := Sum.space, target := Ambient.space] \as Isos;
+\import Spaces.Laws[V := Ambient.Vector, space := Ambient.space] \as Laws;
+\import std.Data[].Pair[].Prop[A := BulkTangent.Vector, B := Bulk.NormalFiber] \as PairLaws;
+\definition forward: Linear.Map := Linear.Map {
+  apply := \fun (v: Sum.Carrier) => Ambient.space.add (Bulk.differential.apply (Sum.first v)) (Sum.second v),
+  preservesAdd := \fun (v,w: Sum.Carrier) => trans!{{Ambient.Vector}} _ _ _
+    (congr!{{Ambient.Vector} {Ambient.Vector}}
+      (\fun (a: Ambient.Vector) => Ambient.space.add a (Ambient.space.add (Sum.second v) (Sum.second w))) _ _
+      (Bulk.differential.preservesAdd (Sum.first v) (Sum.first w)))
+    (Laws.shuffle (Bulk.differential.apply (Sum.first v)) (Bulk.differential.apply (Sum.first w)) (Sum.second v) (Sum.second w)),
+  preservesScale := \fun (t: R.Real)(v: Sum.Carrier) => trans!{{Ambient.Vector}} _ _ _
+    (congr!{{Ambient.Vector} {Ambient.Vector}} (\fun (a: Ambient.Vector) => Ambient.space.add a (Ambient.space.smul t (Sum.second v))) _ _
+      (Bulk.differential.preservesScale t (Sum.first v)))
+    (sym!{{Ambient.Vector}} _ _ (Ambient.space.vectorAdd t (Bulk.differential.apply (Sum.first v)) (Sum.second v))),
+};
+\module Kernel(w: Sum.Carrier, zero: forward.apply w = Ambient.space.zero);
+\definition injective: \forall (v,w: Sum.Carrier) -> forward.apply v = forward.apply w -> v = w :=
+  Linear.injectiveOfZeroKernel forward (\fun (v: Sum.Carrier)(zero: _) => Kernel[w := v, zero := zero].value);
+\import Spaces.DirectSum[V := Ordinary.Vector, W := Edge.Fiber, left := Ordinary.space, right := Edge.space] \as EdgeParts;
+\definition decomposed[a: Ambient.Vector]: EdgeParts.Carrier := EdgeSplit.isomorphism.backward.apply (Blocks.left a);
+\definition lifted[a: Ambient.Vector]: BulkTangent.Vector :=
+  lift u (R.neg (Blocks.right a One.index)) (Conversion.isomorphism.backward.apply (EdgeParts.first (decomposed a)));
+\definition residual[a: Ambient.Vector]: Bulk.NormalFiber := extend (EdgeParts.second (decomposed a));
+\definition onLift[a: Ambient.Vector]: Bulk.differential.apply (lifted a) =
+  Blocks.join (Edge.differential.apply (EdgeParts.first (decomposed a))) (Blocks.right a) :=
+  trans!{{Ambient.Vector}} _ _ _
+    (jet (R.neg (Blocks.right a One.index)) (Conversion.isomorphism.backward.apply (EdgeParts.first (decomposed a))))
+    (congr!{{Horizontal.Vector} {Line.Vector} {Ambient.Vector}} Blocks.join _ _ _ _
+      (congr!{{Ordinary.Vector} {Horizontal.Vector}} Edge.differential.apply _ _
+        (Conversion.isomorphism.rightInverse (EdgeParts.first (decomposed a))))
+      (trans!{{Line.Vector}} _ _ _
+        (congr!{{R.Real} {Line.Vector}} line _ _ (RealGroup.negNeg (Blocks.right a One.index)))
+        (lineRecover (Blocks.right a))));
+\import Spaces.Laws[V := Line.Vector, space := Line.space] \as LineLaws;
+\definition image[a: Ambient.Vector]: forward.apply (Sum.make (lifted a) (residual a)) = a :=
+  eq_reason_in!{{Ambient.Vector} _
+    "=" _ "by" { congr!{{Ambient.Vector} {Ambient.Vector}} (\fun (w: Ambient.Vector) => Ambient.space.add w (residual a)) _ _ (onLift a) }
+    "=" _ "by" { sym!{{Ambient.Vector}} _ _
+      (Blocks.addition (Edge.differential.apply (EdgeParts.first (decomposed a))) (EdgeParts.second (decomposed a)) (Blocks.right a) Line.space.zero) }
+    "=" _ "by" { congr!{{Horizontal.Vector} {Line.Vector} {Ambient.Vector}} Blocks.join _ _ _ _
+      (EdgeSplit.isomorphism.rightInverse (Blocks.left a)) (LineLaws.zeroRight (Blocks.right a)) }
+    "=" a "by" { Blocks.recover a }
+  };
+\definition onto[a: Ambient.Vector]: \exists (v: Sum.Carrier \where forward.apply v = a) :=
+  Logic.existsIntro[Sum.Carrier, { v: Sum.Carrier \where forward.apply v = a }] (Sum.make (lifted a) (residual a)) (image a);
+\definition isomorphism: Isos.Isomorphism :=
+  Isos.OfBijective[f := forward].isomorphism injective onto;

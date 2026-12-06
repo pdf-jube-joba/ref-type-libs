@@ -1,0 +1,62 @@
+\import calculus.Real[].Multivariable[n := n].Open[].Topology[] \as OpenTopology;
+\import OpenTopology.Of[U := U] \as SourceTopology;
+\import OpenTopology.Of[U := V] \as TargetTopology;
+\import calculus.Diffeomorphism[n := n, m := n].Inverse[U := U, V := V, f := change] \as Backward;
+\import topology.Topology[Carrier := Open.Carrier U] \as LocalSets;
+\import topology.Continuity[A := Open.Carrier U, B := Point] \as Continuity;
+\import PointSets.Subspace[S := U.points].Open[] \as SourceImage;
+\import euclidean_measure.Euclidean[n := n] \as Volume;
+\import euclidean_measure.EuclideanBorel[n := n] \as Borel;
+\import euclidean_measure.CompactCore[n := n] \as CompactCore;
+\import euclidean_measure.CoverExpansion[n := n] \as Envelope;
+\import euclidean_measure.InnerRegular[n := n] \as InnerRegular;
+\import product_integration.Finiteness[A := Point, mu := Euclidean.measure] \as Finite;
+\import Integral.Scaling[] \as Scaling;
+\import Measure.AlmostEverywhere[mu := Euclidean.measure] \as AE;
+\import R.Estimates[].Product[] \as Product;
+\import Transport.Cutoff[K := K, compact := compact, within := within] \as Cutoff;
+
+\definition forward[x: Open.Carrier U]: Point := Maps.apply U V change.forward x;
+\definition continuous: Continuity.Continuous SourceTopology.topology Ambient.topology forward :=
+  topology.Composition[A := Open.Carrier U, B := Open.Carrier V, C := Point].composeContinuous
+    SourceTopology.topology TargetTopology.topology Ambient.topology (Maps.apply U V change.forward) (\fun (y: Open.Carrier V) => y)
+    (Maps.Topology[U := U, V := V].continuous change.forward)
+    (topology.Continuity[A := Open.Carrier V, B := Point].Corestriction[S := V.points].inclusionContinuous Ambient.topology);
+\definition localPreimage[S: \Pow Point]: \Pow (Open.Carrier U) := Continuity.Preimage forward S;
+\definition preimage[S: \Pow Point]: \Pow Point := PointSets.Intersection K (SourceImage.image (localPreimage S));
+\definition preimageIntro[S: \Pow Point][x: Open.Carrier U][member: PointSets.Member K x]
+  [inTarget: PointSets.Member S (forward x)]: PointSets.Member (preimage S) x :=
+  Logic.And[PointSets.Member K x, PointSets.Member (SourceImage.image (localPreimage S)) x]::#
+    member (SourceImage.imageMember (localPreimage S) x inTarget);
+\definition preimageTarget[S: \Pow Point][x: Open.Carrier U][member: PointSets.Member (preimage S) x]:
+  PointSets.Member S (forward x) :=
+  SourceImage.imageElim (localPreimage S) x (PointSets.Member S (forward x))
+    (\fun (y: Open.Carrier U)(inS: PointSets.Member S (forward y))(same: y = x) =>
+      \idelim y = x \with t: Open.Carrier U => PointSets.Member S (forward t) \by { base: inS, equality: same })
+    member.right;
+\definition preimageMono[S,T: \Pow Point][included: PointSets.Subset S T]: PointSets.Subset (preimage S) (preimage T) :=
+  \fun (x: Point)(member: PointSets.Member (preimage S) x) => \block {
+    \let y: Open.Carrier U := \into[Point](x, U.points) \by { within x member.left } \then
+    \return preimageIntro T y member.left (included (forward y) (preimageTarget S y member))
+  };
+\definition preimageMeasurable[O: \Pow Point][opened: PointSets.IsOpenIn Ambient.topology O]:
+  Measure.Measurable Euclidean.measure.sigma (preimage O) :=
+  Measure.Sigma[].intersectionMeasurable Euclidean.measure.sigma K (SourceImage.image (localPreimage O))
+    (CompactCore.closedMeasurable K (PointSets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff K compact))
+    (Borel.openMeasurable _ (SourceImage.imageOpen Ambient.topology (OpenTopology.open U) (localPreimage O) (continuous O opened)));
+\module Image(J: \Pow Point, compactJ: PointSets.IsCompactIn Ambient.topology J, withinJ: PointSets.Subset J U.points);
+\module With(c: Cutoff.Data);
+\definition nullValue[S: \Pow Point][zero: Volume.outer S = Measure.zero]: Volume.outer (preimage S) = Measure.zero := \block {
+  \takefrom c: Cutoff.Data \by Cutoff.exists \then
+  \return With[c := c].null S zero
+};
+\definition nullPreimage[S: \Pow Point][null: Measure.Null Euclidean.measure S]: Measure.Null Euclidean.measure (preimage S) := \block {
+  \takefrom N: \Cast[\Pow Point] ({ T: \Pow Point \where Measure.NullCover[Euclidean.measure, S, T] }) \by null \then
+  \let data: Measure.NullCover[Euclidean.measure, S, N] := \bysub(\Pow Point, { T: \Pow Point \where Measure.NullCover[Euclidean.measure, S, T] }, N) \then
+  \let zero: Volume.outer (preimage S) = Measure.zero := nullValue S (Volume.outerSubsetZero S N data.included data.measure) \then
+  \return Logic.existsIntro[\Pow Point, { T: \Pow Point \where Measure.NullCover[Euclidean.measure, preimage S, T] }] (preimage S)
+    (Measure.NullCover[Euclidean.measure, preimage S, preimage S] {
+      measurable := Volume.nullCaratheodory (preimage S) zero,
+      measure := zero, included := \fun (x: Point)(member: PointSets.Member (preimage S) x) => member,
+    })
+};

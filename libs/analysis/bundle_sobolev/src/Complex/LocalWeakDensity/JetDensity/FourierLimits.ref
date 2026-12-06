@@ -1,0 +1,67 @@
+\import euclidean_sobolev.Euclidean[n := n] \as Sobolev;
+\import Sobolev.Energy[] \as Energy;
+\import fourier_l2.Euclidean[n := n] \as Fourier;
+\import Fourier.Embedding[] \as Embedding;
+\import Fourier.Derivatives[] \as Derivatives;
+\import fourier_schwartz.Euclidean[n := n].Complex[] \as Schwartz;
+\import \root.Complex[n := n, r := r].FirstWeak[] \as First;
+\import R.Estimates[] \as Estimates;
+\import R.FiniteSums[] \as Sum;
+
+\definition Sequence: \Set := N.Nat^ -> Schwartz.Function;
+\definition source[k: N.Nat^][s: Sequence][j: N.Nat^]: L2.Space :=
+  Sobolev.Order[k := k].Schwartz[].value (s j);
+\definition image[s: Sequence][d: Dist.Directions][j: N.Nat^]: L2.Space :=
+  Embedding.value (Derivatives.iterated (s j) d);
+\definition JetsCauchy[k: N.Nat^][s: Sequence]: \Prop :=
+  \forall (d: Dist.Directions) -> Nat.Le (Dist.order d) k -> ComplexSequences.Cauchy ComplexGeometry.metric (image s d);
+\definition differentiated[s: Sequence][i: Fin.Fin n][j: N.Nat^]: Schwartz.Function :=
+  Schwartz.partial (s j) i;
+\definition shift[i: Fin.Fin n][f: Schwartz.Function]: \forall (d: Dist.Directions) ->
+  Derivatives.iterated (Schwartz.partial f i) d = Derivatives.iterated f (Tests.shift i d) :=
+  \induction (d: Dist.Directions) \return Derivatives.iterated (Schwartz.partial f i) d = Derivatives.iterated f (Tests.shift i d) \with {
+    | nil: \refl(Schwartz.partial f i)
+    | cons: \fun (j: Fin.Fin n)(tail: Dist.Directions)(previous: _) =>
+      congr!{Schwartz.Function Schwartz.Function} (\fun (g: Schwartz.Function) => Schwartz.partial g j) _ _ previous
+  };
+\definition shiftedImage[s: Sequence][i: Fin.Fin n][d: Dist.Directions]:
+  image s (Tests.shift i d) = image (differentiated s i) d :=
+  \axiom:funext((image s (Tests.shift i d)), (image (differentiated s i) d),
+    (\fun (j: N.Nat^) => sym!{L2.Space} _ _ (congr!{Schwartz.Function L2.Space} Embedding.value _ _ (shift i (s j) d))));
+\definition lower[k: N.Nat^][s: Sequence][all: JetsCauchy (N.Nat^::succ k) s]: JetsCauchy k s :=
+  \fun (d: Dist.Directions)(degree: _) => all d (Nat.leStep k (Dist.order d) degree);
+\definition lowerPartial[k: N.Nat^][s: Sequence][i: Fin.Fin n][all: JetsCauchy (N.Nat^::succ k) s]:
+  JetsCauchy k (differentiated s i) := \fun (d: Dist.Directions)(degree: _) => \block {
+    \let shiftedDegree: Nat.Le (Dist.order (Tests.shift i d)) (N.Nat^::succ k) :=
+      \idelim (N.Nat^::succ (Dist.order d)) = (Dist.order (Tests.shift i d))
+        \with m: N.Nat^ => Nat.Le m (N.Nat^::succ k) \by {
+          base: Nat.leSuccSucc (Dist.order d) k degree,
+          equality: sym!{N.Nat^} _ _ (Tests.orderShift i d)
+        } \then
+    \return \idelim (image s (Tests.shift i d)) = (image (differentiated s i) d)
+      \with seq: (N.Nat^ -> L2.Space) => ComplexSequences.Cauchy ComplexGeometry.metric seq \by {
+        base: all (Tests.shift i d) shiftedDegree,
+        equality: shiftedImage s i d
+      }
+  };
+\module PairBounds;
+\module Distance(k: N.Nat^);
+\import PairBounds[] \as Pairs;
+\definition pairDistance[k: N.Nat^][s: Sequence][p,q: N.Nat^]: R.Real :=
+  ComplexGeometry.metric.distance (source k s p) (source k s q);
+\definition sourceCauchy: \forall (k: N.Nat^)(s: Sequence) -> JetsCauchy k s -> ComplexSequences.Cauchy ComplexGeometry.metric (source k s) :=
+  \induction (k: N.Nat^) \return \forall (s: Sequence) -> JetsCauchy k s -> ComplexSequences.Cauchy ComplexGeometry.metric (source k s) \with {
+    | zero: \fun (s: Sequence)(all: _) =>
+      Pairs.dominated (pairDistance N.Nat^::zero s)
+        (\fun (p,q: N.Nat^) => ComplexGeometry.metric.distance (image s Dist.Directions::nil p) (image s Dist.Directions::nil q))
+        (\fun (p,q: N.Nat^) => RealOrder.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (Distance[k := N.Nat^::zero].zero (s p) (s q))) (RealOrder.leRefl _))
+        (all Dist.Directions::nil (Nat.zeroLe N.Nat^::zero))
+    | succ: \fun (k: N.Nat^)(previous: _)(s: Sequence)(all: _) => \block {
+      \let partials: Fin.Fin n -> Pairs.Pair := \fun (i: Fin.Fin n) => pairDistance k (differentiated s i) \then
+      \let tails: Pairs.Pair := \fun (p,q: N.Nat^) => Sum.sum n (\fun (i: Fin.Fin n) => partials i p q) \then
+      \return Pairs.dominated (pairDistance (N.Nat^::succ k) s) (\fun (p,q: N.Nat^) => R.add (pairDistance k s p q) (tails p q))
+        (\fun (p,q: N.Nat^) => Distance[k := k].step (s p) (s q))
+        (Pairs.add (pairDistance k s) tails (previous s (lower k s all))
+          (Pairs.sum n partials (\fun (i: Fin.Fin n) => previous (differentiated s i) (lowerPartial k s i all))))
+    }
+  };

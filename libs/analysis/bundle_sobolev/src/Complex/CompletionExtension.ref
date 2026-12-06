@@ -1,0 +1,74 @@
+\import \parent.NormMetric[V := V, space := sourceSpace, norm := sourceNorm] \as SourceGeometry;
+\import \parent.NormMetric[V := W, space := targetSpace, norm := targetNorm] \as TargetGeometry;
+\import functional_analysis.Metric[Carrier := V] \as SourceSequences;
+\import functional_analysis.Metric[Carrier := W] \as TargetSequences;
+\import complex_hilbert.Space[V := V, space := sourceSpace] \as SourceHilbert;
+\import complex_hilbert.Space[V := W, space := targetSpace] \as TargetHilbert;
+\import functional_analysis.Normed[V := V, space := SourceHilbert.realSpace] \as SourceNormed;
+\import functional_analysis.Normed[V := W, space := TargetHilbert.realSpace] \as TargetNormed;
+\import SourceHilbert.Operators[W := W, target := targetSpace, norm := sourceNorm, targetNorm := targetNorm] \as Operators;
+\import Spaces.Linear[V := X, W := V, source := smoothSpace, target := sourceSpace] \as IntoSource;
+\import Spaces.Linear[V := X, W := W, source := smoothSpace, target := targetSpace] \as IntoTarget;
+\import Spaces.Linear[V := V, W := W, source := sourceSpace, target := targetSpace] \as Maps;
+\import R.Estimates[].Product[] \as Product;
+\import R.Sequence[] \as ScalarSequence;
+\import ScalarSequence.Operations[] \as SequenceOperations;
+\import functional_analysis.ScalarLimits[] \as ScalarLimits;
+\definition SourceMetric: \Set := metric_spaces.MetricSpace[Carrier := V].Metric;
+\definition TargetMetric: \Set := metric_spaces.MetricSpace[Carrier := W].Metric;
+\definition sourceMetric: SourceMetric := SourceGeometry.metric;
+\definition targetMetric: TargetMetric := TargetGeometry.metric;
+\definition Approximants[include: IntoSource.Map][x: V]: \Set :=
+  \Cast[(N.Nat^ -> X)] ({ s: N.Nat^ -> X \where SourceSequences.Converges sourceMetric
+    (\fun (j: N.Nat^) => include.apply (s j)) x });
+\definition sequenceLimit[include: IntoSource.Map][x: V][s: Approximants include x]:
+  SourceSequences.Converges sourceMetric (\fun (j: N.Nat^) => include.apply (s j)) x :=
+  \bysub((N.Nat^ -> X), Approximants include x, s);
+\definition DistanceBound[includeSource: IntoSource.Map][includeTarget: IntoTarget.Map][c: R.Real]: \Prop :=
+  \forall (s,t: X) -> RealOrder.Le (targetMetric.distance (includeTarget.apply s) (includeTarget.apply t))
+    (R.mul c (sourceMetric.distance (includeSource.apply s) (includeSource.apply t)));
+
+\import module_theory.Module[].Over[R := C.Complex, ring := Spaces.ring] \as Modules;
+\import Modules.Hom[V := X, W := V, source := smoothSpace, target := sourceSpace] \as SourceModuleMaps;
+\import Modules.Hom[V := X, W := W, source := smoothSpace, target := targetSpace] \as TargetModuleMaps;
+\definition distanceOfNorm[includeSource: IntoSource.Map][includeTarget: IntoTarget.Map][c: R.Real]
+  [bound: \forall (s: X) -> RealOrder.Le (targetNorm.realNorm.norm (includeTarget.apply s))
+    (R.mul c (sourceNorm.realNorm.norm (includeSource.apply s)))]: DistanceBound includeSource includeTarget c :=
+  \fun (s,t: X) => \block {
+    \let u: X := smoothSpace.add s (smoothSpace.neg t) \then
+    \let x: V := SourceNormed.sub (includeSource.apply s) (includeSource.apply t) \then
+    \let y: W := TargetNormed.sub (includeTarget.apply s) (includeTarget.apply t) \then
+    \return RealOrder.leReplace
+      (targetNorm.realNorm.norm (includeTarget.apply u)) (targetNorm.realNorm.norm y)
+      (R.mul c (sourceNorm.realNorm.norm (includeSource.apply u))) (R.mul c (sourceNorm.realNorm.norm x))
+      (congr!{W R.Real} targetNorm.realNorm.norm _ _ (TargetModuleMaps.differencePreserved (IntoTarget.asModuleMap includeTarget) s t))
+      (congr!{V R.Real} (\fun (v: V) => R.mul c (sourceNorm.realNorm.norm v)) _ _
+        (SourceModuleMaps.differencePreserved (IntoSource.asModuleMap includeSource) s t))
+      (bound u)
+  };
+\definition BoundedMap: \Set := Operators.Map;
+
+\import SourceNormed.Operators[W := W, target := TargetHilbert.realSpace,
+  norm := sourceNorm.realNorm, targetNorm := targetNorm.realNorm] \as RealOperators;
+\definition PreservesLimits[f: V -> W]: \Prop :=
+  \forall (s: N.Nat^ -> V)(x: V) -> SourceSequences.Converges sourceMetric s x ->
+    TargetSequences.Converges targetMetric (\fun (j: N.Nat^) => f (s j)) (f x);
+\definition boundedConverges[f: Operators.Map]: PreservesLimits f.apply :=
+  RealOperators.mapsConvergent (Operators.asReal f);
+\definition denseAgreement[include: IntoSource.Map][dense: \forall (x: V) -> \exists Approximants include x]
+  [f,g: V -> W][fConverges: PreservesLimits f][gConverges: PreservesLimits g]
+  [onDense: \forall (s: X) -> f (include.apply s) = g (include.apply s)][x: V]: f x = g x := \block {
+  \takefrom s: Approximants include x \by dense x \then
+  \let u: N.Nat^ -> V := \fun (j: N.Nat^) => include.apply (s j) \then
+  \let sx: SourceSequences.Converges sourceMetric u x := sequenceLimit include x s \then
+  \let a: N.Nat^ -> W := \fun (j: N.Nat^) => f (u j) \then
+  \let b: N.Nat^ -> W := \fun (j: N.Nat^) => g (u j) \then
+  \return TargetSequences.limitUnique targetMetric a (f x) (g x) (fConverges u x sx)
+    (TargetGeometry.pointwise b a (g x) (\fun (j: N.Nat^) => sym!{W} (a j) (b j) (onDense (s j))) (gConverges u x sx))
+};
+
+\module With(includeSource: IntoSource.Map, includeTarget: IntoTarget.Map,
+  dense: \forall (x: V) -> \exists Approximants includeSource x,
+  complete: TargetSequences.Complete targetMetric,
+  factor: R.Real, factorPositive: RealOrder.Lt R.zero factor,
+  smoothDistance: DistanceBound includeSource includeTarget factor);

@@ -1,0 +1,61 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import Rows.From[rows := rows] \as Lifted;
+\definition rowIntegral[i: Fin.Fin partition.size]: Real.Real :=
+  Sums.sum dimension (\fun (j: Fin.Fin dimension) => Right.PieceIntegral[piece := Lifted.pieces i j].integral);
+\module For(i: Fin.Fin partition.size) {
+  \import \parent.\parent.\parent.\parent.Term[i := i] \as Term;
+  \import Lift.Row[piece := Term.piece].Values[terms := rows i] \as Row;
+  \module With(extension: Term.Extension) {
+    \import Term.With[extension := extension] \as Stokes;
+    \import \root.CornerDifferential[n := n].On[M := M].Stokes[].Local[upperOrientation := Oriented.interiorOrientation, form := Term.form,
+      c := Term.c, oriented := Term.piece.oriented, K := Term.piece.carrier, compact := Term.piece.compact, within := Term.piece.within,
+      support := Term.formSupport, derivativeSupport := Term.derivativeSupport].With[data := extension] \as Local;
+    \definition sign: Real.Real := orientation.sign Term.c;
+    \definition face[j: Fin.Fin dimension]: Real.Real := Right.PieceIntegral[piece := Lifted.pieces i j].integral;
+    \module Active(j: Fin.Fin dimension, valid: \In[Fin.Fin dimension] Term.c.constraints j) {
+      \definition axis: \Cast[Fin.Fin dimension] Term.c.constraints := \into[Fin.Fin dimension](j, Term.c.constraints) \by { valid };
+      \import Stokes.Face[j := axis] \as Facet;
+      \definition law: Real.mul sign (Local.faceValue j) = face j :=
+        eq_reason_in!{Real.Real _
+          "=" {Real.mul sign (Local.faceIntegral axis)} "by" {
+            congr!{Real.Real Real.Real} (Real.mul sign) _ _ (Local.facePresent axis) }
+          "=" {Right.PieceIntegral[piece := Facet.patch].integral} "by" { sym!{Real.Real} _ _ Facet.law }
+          "=" _ "by" { congr!{Right.Piece Real.Real} (\fun (p: Right.Piece) => Right.PieceIntegral[piece := p].integral)
+            _ _ (sym!{Right.Piece} _ _ (Row.active j valid)) }
+        };
+    }
+    \definition dormant[j: Fin.Fin dimension][absent: Logic.Not (\In[Fin.Fin dimension] Term.c.constraints j)]:
+        Real.mul sign (Local.faceValue j) = face j :=
+      eq_reason_in!{Real.Real _
+        "=" {Real.mul sign Real.zero} "by" { congr!{Real.Real Real.Real} (Real.mul sign) _ _ (Local.faceAbsent j absent) }
+        "=" {Real.zero} "by" { Laws.fieldMulZeroRight sign }
+        "=" {Right.PieceIntegral[piece := Lift.zero].integral} "by" {
+          sym!{Real.Real} _ _ (Right.PieceIntegral[piece := Lift.zero].zero (\fun (_: Normalized.Point) => \refl(Real.zero))) }
+        "=" _ "by" { congr!{Right.Piece Real.Real} (\fun (p: Right.Piece) => Right.PieceIntegral[piece := p].integral)
+          _ _ (sym!{Right.Piece} _ _ (Row.inactive j absent)) }
+      };
+    \definition faceLaw[j: Fin.Fin dimension]: Real.mul sign (Local.faceValue j) = face j :=
+      Logic.orElim (\In[Fin.Fin dimension] Term.c.constraints j) (Logic.Not (\In[Fin.Fin dimension] Term.c.constraints j)) (Real.mul sign (Local.faceValue j) = face j)
+        (Classical.excludedMiddle (\In[Fin.Fin dimension] Term.c.constraints j))
+        (\fun (valid: \In[Fin.Fin dimension] Term.c.constraints j) => Active[j := j, valid := valid].law) (dormant j);
+    \definition law: bulkTerm i = rowIntegral i :=
+      eq_reason_in!{Real.Real _
+        "=" {Real.mul sign Local.boundary} "by" { Stokes.law }
+        "=" {Sums.sum dimension (\fun (j: Fin.Fin dimension) => Real.mul sign (Local.faceValue j))} "by" {
+          sym!{Real.Real} _ _ (Sums.scalar dimension sign Local.faceValue) }
+        "=" _ "by" { Sums.congruent dimension _ _ faceLaw }
+      };
+  }
+  \definition law: bulkTerm i = rowIntegral i := \block {
+    \takefrom ext: Term.Extension \by Term.exists \then
+    \return With[extension := ext].law
+  };
+}
+\definition law: bulk = boundary :=
+  eq_reason_in!{Real.Real _
+    "=" {Sums.sum partition.size bulkTerm} "by" { bulkSum }
+    "=" {Sums.sum partition.size rowIntegral} "by" {
+      Sums.congruent partition.size _ _ (\fun (i: Fin.Fin partition.size) => For[i := i].law) }
+    "=" {Right.sum BoundarySets.Whole Lifted.result} "by" { sym!{Real.Real} _ _ Lifted.integralLaw }
+    "=" _ "by" { sym!{Real.Real} _ _ (BoundaryIntegral.evaluates Lifted.result) }
+  };

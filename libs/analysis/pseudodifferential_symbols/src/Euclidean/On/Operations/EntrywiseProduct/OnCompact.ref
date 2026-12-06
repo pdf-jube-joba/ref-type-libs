@@ -1,0 +1,113 @@
+\definition Bound[a: Amplitude][m: Real.Real][B: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: FrequencyPoint) ->
+  R.Le (Absolute.abs (value domain a (ProductDomain.joinPoint x xi) r c)) (Real.mul B (weight m xi));
+\definition Bounded[a: Amplitude][m: Real.Real]: \Prop :=
+  \exists (B: Tests.Nonnegative \where Bound a m B);
+\definition initial[m: Real.Real][a: Symbol m]: Bounded a m :=
+  \idelim decrease m Directions::nil = m \with s: Real.Real => Bounded a s \by {
+    base: estimates m a K compact Directions::nil Directions::nil r c,
+    equality: decreaseZero m
+  };
+\definition sumBound[a,b: Amplitude][m: Real.Real]: Bounded a m -> Bounded b m -> Bounded (add a b) m :=
+  \fun (left: _)(right: _) => \block {
+    \takefrom A: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Bound a m B }) \by left \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Bound b m B }) \by right \then
+    \let aBound: Bound a m A := \bysub(Tests.Nonnegative, { C: Tests.Nonnegative \where Bound a m C }, A) \then
+    \let bBound: Bound b m B := \bysub(Tests.Nonnegative, { C: Tests.Nonnegative \where Bound b m C }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { C: Tests.Nonnegative \where Bound (add a b) m C }]
+      (Nonnegative.sum A B)
+      (\fun (x: Position)(member: _)(xi: FrequencyPoint) => \block {
+        \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+        \return R.leTrans _ _ _ (Absolute.triangle (value domain a p r c) (value domain b p r c))
+          (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Algebra.mulAddRight A B (weight m xi)))
+            (Estimates.addLe _ _ _ _ (aBound x member xi) (bBound x member xi)))
+      })
+  };
+\definition productBound[a,b: Amplitude][m,k: Real.Real]: Bounded a m -> Bounded b k -> Bounded (multiply a b) (Real.add m k) :=
+  \fun (left: _)(right: _) => \block {
+    \takefrom A: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Bound a m B }) \by left \then
+    \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Bound b k B }) \by right \then
+    \let aBound: Bound a m A := \bysub(Tests.Nonnegative, { C: Tests.Nonnegative \where Bound a m C }, A) \then
+    \let bBound: Bound b k B := \bysub(Tests.Nonnegative, { C: Tests.Nonnegative \where Bound b k C }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { C: Tests.Nonnegative \where Bound (multiply a b) (Real.add m k) C }]
+      (Nonnegative.product A B)
+      (\fun (x: Position)(member: _)(xi: FrequencyPoint) => \block {
+        \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+        \let z: Complex.Complex := value domain a p r c \then
+        \let w: Complex.Complex := value domain b p r c \then
+        \let lhs: Absolute.abs (value domain (multiply a b) p r c) = Real.mul (Absolute.abs z) (Absolute.abs w) :=
+          trans!{Real.Real} _ _ _ (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (pointwise a b p r c)) (Absolute.multiplicative z w) \then
+        \let rhs: Real.mul (Real.mul A (weight m xi)) (Real.mul B (weight k xi)) =
+          Real.mul (Real.mul A B) (weight (Real.add m k) xi) :=
+          trans!{Real.Real} _ _ _ (Algebra.mulFour A (weight m xi) B (weight k xi))
+            (congr!{Real.Real Real.Real} (Real.mul (Real.mul A B)) _ _ (sym!{Real.Real} _ _ (weightAdd m k xi))) \then
+        \return R.leReplace _ _ _ _ (sym!{Real.Real} _ _ lhs) rhs
+          (R.leTrans _ _ _
+            (R.leReplace _ _ _ _ (Laws.fieldMulComm (Absolute.abs w) (Absolute.abs z))
+              (Laws.fieldMulComm (Absolute.abs w) (Real.mul A (weight m xi)))
+              (Estimates.mulMonotone _ _ _ (Absolute.nonnegative w) (aBound x member xi)))
+            (Estimates.mulMonotone _ _ _
+              (Laws.fieldMulNonnegative A _ (Exponents.baseNonnegative A) (Order.leOfLt _ _ (weightPositive m xi)))
+              (bBound x member xi)))
+      })
+  };
+\definition differentiate[embed: Coordinate -> JointCoordinate][a,b: Amplitude][i: Coordinate][tail,d: Directions][s: Real.Real]:
+  Bounded (jet domain (multiply (partial domain a (embed i)) b) tail d) s ->
+  Bounded (jet domain (multiply a (partial domain b (embed i))) tail d) s ->
+  Bounded (jet domain (partial domain (multiply a b) (embed i)) tail d) s :=
+  \fun (left: _)(right: _) => \block {
+    \let L: Amplitude := multiply (partial domain a (embed i)) b \then
+    \let R0: Amplitude := multiply a (partial domain b (embed i)) \then
+    \return \idelim add (jet domain L tail d) (jet domain R0 tail d) = jet domain (partial domain (multiply a b) (embed i)) tail d
+      \with g: Amplitude => Bounded g s \by {
+        base: sumBound (jet domain L tail d) (jet domain R0 tail d) s left right,
+        equality: trans!{Amplitude} _ _ _ (sym!{Amplitude} _ _ (jetAdd L R0 tail d))
+          (congr!{Amplitude Amplitude} (\fun (g: Amplitude) => jet domain g tail d) _ _ (sym!{Amplitude} _ _ (partialMultiply a b (embed i))))
+      }
+  };
+\definition frequencyBounds: \forall (d: Directions)(m,k: Real.Real)(a: Symbol m)(b: Symbol k) ->
+  Bounded (jet domain (multiply a b) Directions::nil d) (decrease (Real.add m k) d) :=
+  \induction (d: Directions) \return \forall (m,k: Real.Real)(a: Symbol m)(b: Symbol k) ->
+    Bounded (jet domain (multiply a b) Directions::nil d) (decrease (Real.add m k) d) \with {
+      | nil: \fun (m,k: Real.Real)(a: Symbol m)(b: Symbol k) =>
+        \idelim Real.add m k = decrease (Real.add m k) Directions::nil \with s: Real.Real => Bounded (multiply a b) s \by {
+          base: productBound a b m k (initial m a) (initial k b),
+          equality: sym!{Real.Real} _ _ (decreaseZero (Real.add m k))
+        }
+      | cons: \fun (i: Coordinate)(tail: Directions)(prior: _)(m,k: Real.Real)(a: Symbol m)(b: Symbol k) => \block {
+        \let s: Real.Real := Real.sub (Real.add m k) Real.one \then
+        \let L: Amplitude := jet domain (multiply (frequency domain a i) b) Directions::nil tail \then
+        \let R0: Amplitude := jet domain (multiply a (frequency domain b i)) Directions::nil tail \then
+        \let left: Bounded L (decrease s tail) :=
+          \idelim Real.add (Real.sub m Real.one) k = s \with t: Real.Real => Bounded L (decrease t tail) \by {
+            base: prior (Real.sub m Real.one) k (partialXi m a i) b,
+            equality: lowerLeft m k
+          } \then
+        \let right: Bounded R0 (decrease s tail) :=
+          \idelim Real.add m (Real.sub k Real.one) = s \with t: Real.Real => Bounded R0 (decrease t tail) \by {
+            base: prior m (Real.sub k Real.one) a (partialXi k b i),
+            equality: sym!{Real.Real} _ _ (Laws.addAssoc m k (Real.neg Real.one))
+          } \then
+        \let g: Amplitude := jet domain (multiply a b) Directions::nil (Directions::cons i tail) \then
+        \let bound: Bounded g (decrease s tail) :=
+          \idelim jet domain (frequency domain (multiply a b) i) Directions::nil tail = g \with f: Amplitude => Bounded f (decrease s tail) \by {
+            base: differentiate Indices.right a b i Directions::nil tail (decrease s tail) left right,
+            equality: jetFrequency domain (multiply a b) i Directions::nil tail
+          } \then
+        \return \idelim decrease s tail = decrease (Real.add m k) (Directions::cons i tail)
+          \with t: Real.Real => Bounded g t \by { base: bound, equality: sym!{Real.Real} _ _ (decreaseStep (Real.add m k) i tail) }
+      }
+    };
+\definition mixed: \forall (dx,dxi: Directions)(m,k: Real.Real)(a: Symbol m)(b: Symbol k) ->
+  \exists (B: Tests.Nonnegative \where JetEstimate (Real.add m k) (multiply a b) K dx dxi r c B) :=
+  \induction (dx: Directions) \return \forall (dxi: Directions)(m,k: Real.Real)(a: Symbol m)(b: Symbol k) ->
+    \exists (B: Tests.Nonnegative \where JetEstimate (Real.add m k) (multiply a b) K dx dxi r c B) \with {
+      | nil: frequencyBounds
+      | cons: \fun (i: Coordinate)(tail: Directions)(prior: _)(d: Directions)(m,k: Real.Real)(a: Symbol m)(b: Symbol k) =>
+        \idelim jet domain (spatial domain (multiply a b) i) tail d = jet domain (multiply a b) (Directions::cons i tail) d
+          \with f: Amplitude => Bounded f (decrease (Real.add m k) d) \by {
+            base: differentiate Indices.left a b i tail d (decrease (Real.add m k) d)
+              (prior d m k (partialX m a i) b) (prior d m k a (partialX k b i)),
+            equality: jetSpatial domain (multiply a b) i tail d
+          }
+    };

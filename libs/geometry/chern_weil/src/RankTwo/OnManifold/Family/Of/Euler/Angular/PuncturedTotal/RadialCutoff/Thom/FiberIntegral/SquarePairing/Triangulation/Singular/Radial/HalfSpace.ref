@@ -1,0 +1,206 @@
+\import algebraic_topology.Interval[] \as Time;
+\import metric_spaces.RealLine[] \as RealLine;
+\import Model.Geometry[] \as Norm;
+\import Reals.Order[] \as Order;
+\import R.Estimates[].Product[] \as Products;
+\import std.Logic[].Classical[] \as Classical;
+\definition region: \Pow Point := { p: Point \where Reals.Lt R.zero (R.mul side (p axis)) };
+\import PlaneSets.Subspace[S := region] \as Subspace;
+\definition Carrier: \Set := Subspace.CarrierSet;
+\definition topology: topology.Topology[Carrier := Carrier].Topology := Subspace.topology Model.topology;
+\definition rawCentre: Point := \fun (_: Index) => side;
+\definition centre: Carrier := \into[Point](rawCentre, region) \by {
+  Reals.ltReplaceRight _ R.one _ (sym!{R.Real} _ _ unit) Products.onePositive
+};
+\definition positive[x: Carrier]: Reals.Lt R.zero (R.mul side (x axis)) := \bysub(Point, region, x);
+\definition blend[t: Time.Carrier][x, y: R.Real]: R.Real := R.add (R.mul (Time.reverse t) x) (R.mul t y);
+\definition blendStart[x, y: R.Real]: blend Time.start x y = x :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a x) _ _ Time.reverseStart)
+        (Laws.fieldMulOneLeft x)) (Laws.fieldMulZeroLeft y))
+    (Laws.addZeroRight x);
+\definition blendEnd[x, y: R.Real]: blend Time.end x y = y :=
+  trans!{R.Real} _ _ _
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a x) _ _ Time.reverseEnd)
+        (Laws.fieldMulZeroLeft x)) (Laws.fieldMulOneLeft y))
+    (Laws.addZeroLeft y);
+\definition blendPositive[t: Time.Carrier][x, y: R.Real][xp: Reals.Lt R.zero x][yp: Reals.Lt R.zero y]:
+    Reals.Lt R.zero (blend t x y) :=
+  Logic.orElim (R.zero = t) (Logic.Not (R.zero = t)) (Reals.Lt R.zero (blend t x y))
+    (Classical.excludedMiddle (R.zero = t))
+    (\fun (e: R.zero = t) => \idelim Time.start = t \with u: Time.Carrier => Reals.Lt R.zero (blend u x y) \by {
+      base: Reals.ltReplaceRight _ x _ (sym!{R.Real} _ _ (blendStart x y)) xp, equality: e
+    })
+    (\fun (different: Logic.Not (R.zero = t)) =>
+      Reals.ltLeTrans _ (R.mul t y) _
+        (Products.mulPositive t y (Order.ltOfLeNotEq R.zero t (Time.bounds t).left different) yp)
+        (Reals.leReplaceRight _ (R.add (R.mul t y) (R.mul (Time.reverse t) x)) _ (Laws.addComm (R.mul t y) (R.mul (Time.reverse t) x))
+          (R.Algebra[].leAddRight (R.mul t y) (R.mul (Time.reverse t) x)
+            (Laws.fieldMulNonnegative (Time.reverse t) x (Time.bounds (Time.reverse t)).left (Order.leOfLt _ _ xp)))));
+\definition scaleBlend[t: Time.Carrier][x, y: R.Real]: R.mul side (blend t x y) = blend t (R.mul side x) (R.mul side y) :=
+  trans!{R.Real} _ _ _ (Laws.fieldMulAdd side (R.mul (Time.reverse t) x) (R.mul t y))
+    (congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (Laws.fieldMulAssoc side (Time.reverse t) x))
+        (trans!{R.Real} _ _ _
+          (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a x) _ _ (Laws.fieldMulComm side (Time.reverse t)))
+          (Laws.fieldMulAssoc (Time.reverse t) side x)))
+      (trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (Laws.fieldMulAssoc side t y))
+        (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (\fun (a: R.Real) => R.mul a y) _ _ (Laws.fieldMulComm side t))
+          (Laws.fieldMulAssoc t side y))));
+\definition motion[t: Time.Carrier][x: Carrier]: Carrier :=
+  \into[Point]((\fun (i: Index) => blend t (x i) side), region) \by {
+    Reals.ltReplaceRight _ (blend t (R.mul side (x axis)) (R.mul side side)) _
+      (sym!{R.Real} _ _ (scaleBlend t (x axis) side)) (blendPositive t _ _ (positive x) (positive centre))
+  };
+\import algebraic_topology.Cylinder[A := Carrier] \as Cylinder;
+\definition family[p: Cylinder.Carrier]: Carrier := motion (Cylinder.time p) (Cylinder.point p);
+\definition source: topology.Topology[Carrier := Cylinder.Carrier].Topology := Cylinder.topology topology;
+\import metric_spaces.RealFunctions[A := Cylinder.Carrier] \as Functions;
+\import Functions.Product[] \as ProductFunctions;
+\import topological_algebra.Coordinates[K := R.Real, I := Index] \as PlaneCoordinates;
+\import PlaneCoordinates.Universal[A := Cylinder.Carrier] \as Coordinates;
+\import topology.Composition[A := Cylinder.Carrier, B := Time.Carrier, C := R.Real] \as TimeComposition;
+\import topology.Composition[A := Cylinder.Carrier, B := Carrier, C := R.Real] \as PointComposition;
+\import topology.Composition[A := Carrier, B := Point, C := R.Real] \as AmbientComposition;
+\import topology.Continuity[A := Carrier, B := Point].Corestriction[S := region] \as Inclusion;
+\import topology.Continuity[A := Cylinder.Carrier, B := Point].Corestriction[S := region] \as Into;
+\definition time[p: Cylinder.Carrier]: R.Real := Cylinder.time p;
+\definition timeContinuous: Functions.Continuous source time :=
+  TimeComposition.composeContinuous source Time.topology RealLine.topology Cylinder.time (\fun (t: Time.Carrier) => t)
+    (Cylinder.timeContinuous topology) Time.inclusionContinuous;
+\definition coordinateContinuous[i: Index]: Functions.Continuous source (\fun (p: Cylinder.Carrier) => Cylinder.point p i) :=
+  PointComposition.composeContinuous source topology RealLine.topology Cylinder.point (\fun (x: Carrier) => x i)
+    (Cylinder.pointContinuous topology)
+    (AmbientComposition.composeContinuous topology Model.topology RealLine.topology (\fun (x: Carrier) => x) (\fun (x: Point) => x i)
+      (Inclusion.inclusionContinuous Model.topology) (PlaneCoordinates.evaluationContinuous RealLine.topology i));
+\definition continuous: topology.Continuity[A := Cylinder.Carrier, B := Carrier].Continuous source topology family :=
+  Into.corestrictContinuous source Model.topology family
+    (Coordinates.continuous source RealLine.topology (\fun (p: Cylinder.Carrier) => family p)
+      (\fun (i: Index) => Functions.sumContinuous source _ _
+        (ProductFunctions.continuous source (\fun (p: Cylinder.Carrier) => R.sub R.one (time p)) (\fun (p: Cylinder.Carrier) => Cylinder.point p i)
+          (Functions.subContinuous source (\fun (_: Cylinder.Carrier) => R.one) time (Functions.constantContinuous source R.one) timeContinuous)
+          (coordinateContinuous i))
+        (ProductFunctions.continuous source time (\fun (_: Cylinder.Carrier) => side) timeContinuous (Functions.constantContinuous source side))));
+\import algebraic_topology.Homotopy[A := Carrier, B := Carrier] \as Homotopy;
+\import algebraic_topology.Contraction[A := Carrier, source := topology] \as Contractible;
+\definition contraction: Contractible.Data := Contractible.Data {
+  centre := centre,
+  homotopy := \into[Homotopy.Family](family, Homotopy.Homotopy[topology, topology, (\fun (x: Carrier) => x), (\fun (_: Carrier) => centre)]) \by {
+    Homotopy.Laws[topology, topology, (\fun (x: Carrier) => x), (\fun (_: Carrier) => centre), family] {
+      continuous := continuous,
+      start := \fun (x: Carrier) => \axiom:funext(motion Time.start x, x, \fun (i: Index) => blendStart (x i) side),
+      end := \fun (x: Carrier) => \axiom:funext(motion Time.end x, centre, \fun (i: Index) => blendEnd (x i) side)
+    }
+  },
+};
+\definition nonzero[x: Carrier]: Normalization.Nonzero :=
+  \into[Point](x, Normalization.Nonzero) \by {
+    \fun (z: Model.normSquared x = R.zero) =>
+      Order.ltNotEq _ _ (positive x)
+        (sym!{R.Real} _ _
+          (trans!{R.Real} _ _ _
+            (congr!{Point R.Real} (\fun (p: Point) => R.mul side (p axis)) _ _ (Norm.normSquaredZero x z))
+            (Laws.fieldMulZeroRight side)))
+  };
+\definition normalize[x: Carrier]: Model.Sphere := Normalization.normalize (nonzero x);
+\definition normalizeContinuous: topology.Continuity[A := Carrier, B := Model.Sphere].Continuous topology Model.sphereTopology normalize :=
+  Normalization.Continuity[A := Carrier].continuous topology nonzero (Inclusion.inclusionContinuous Model.topology);
+\import Barycentric.At[n := one] \as Segment;
+\import singular_cohomology.Simplices[A := Model.Sphere, source := Model.sphereTopology] \as SphereSimplices;
+\import singular_cohomology.Simplices[A := Carrier, source := topology] \as Simplices;
+\import singular_cohomology.Chains[A := Carrier, source := topology] \as Chains;
+\import Chains.Reduced[] \as Reduced;
+\import IntegerChains.At[C := Reduced.complex, z := RelativeCycle.degreeOne] \as Homology;
+\import singular_cohomology.Calculations[A := Carrier, source := topology].ReducedContractible[].Filling[
+    z := RelativeCycle.degreeOne, contraction := contraction] \as Filling;
+\import topology.Continuity[A := Barycentric.Carrier one, B := Point].Corestriction[S := region] \as IntoRegion;
+\import topology.Composition[A := Barycentric.Carrier one, B := Model.Sphere, C := Point] \as LiftComposition;
+\definition Contained[f: SphereSimplices.Carrier one]: \Prop :=
+  \forall (x: Barycentric.Carrier one) -> Reals.Lt R.zero (R.mul side (f x axis));
+\definition liftedValue[f: SphereSimplices.Carrier one][inside: Contained f][x: Barycentric.Carrier one]: Carrier :=
+  \into[Point](f x, region) \by { inside x };
+\definition lifted[f: SphereSimplices.Carrier one][inside: Contained f]: Simplices.Carrier one :=
+  \into[Simplices.At[n := one].Function](liftedValue f inside, Simplices.Carrier one) \by {
+    IntoRegion.corestrictContinuous Segment.topology Model.topology (liftedValue f inside)
+      (LiftComposition.composeContinuous Segment.topology Model.sphereTopology Model.topology f (\fun (x: Model.Sphere) => x)
+        (SphereSimplices.At[n := one].continuous f) (SphereInclusion.inclusionContinuous Model.topology))
+  };
+\definition Endpoints[f, g: SphereSimplices.Carrier one]: \Prop :=
+  \forall (i: Fin.Fin two)(x: Barycentric.Carrier zero) -> f (Barycentric.face zero i x) = g (Barycentric.face zero i x);
+\definition pointEqual[x, y: Carrier][equal: (x \of Point) = (y \of Point)]: x = y :=
+  (\idelim (x \of Point) = (y \of Point) \with p: Point => \forall (member: \In[Point] region p) -> x = (\into[Point](p, region) \by { member }) \by {
+    base: \fun (member: \In[Point] region x) => \refl(x), equality: equal
+  }) (\bysub(Point, region, y));
+\definition equalFaces[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g][ends: Endpoints f g]
+    [i: Fin.Fin two]: Simplices.face zero i (lifted f fi) = Simplices.face zero i (lifted g gi) :=
+  Simplices.ext zero (Simplices.face zero i (lifted f fi)) (Simplices.face zero i (lifted g gi))
+    (\fun (x: Barycentric.Carrier zero) =>
+      pointEqual (liftedValue f fi (Barycentric.face zero i x)) (liftedValue g gi (Barycentric.face zero i x))
+        (congr!{Model.Sphere Point} (\fun (p: Model.Sphere) => p) _ _ (ends i x)));
+\import Chains.Boundary[n := zero] \as Differential;
+\import IntegerModules.Alternating[V := Chains.Carrier zero, space := Chains.space zero] \as VertexSigns;
+\import IntegerModules.Laws[V := Chains.Carrier zero, space := Chains.space zero] \as VertexValues;
+\import IntegerModules.Laws[V := Chains.Carrier one, space := Chains.space one] \as EdgeValues;
+\import algebra.Group[].Of[Carrier := Chains.Carrier zero, group := VertexValues.additive] \as VertexGroup;
+\import algebra.Group[].Of[Carrier := Chains.Carrier one, group := EdgeValues.additive] \as EdgeGroup;
+\import IntegerModules.Hom[V := Chains.Carrier one, W := Chains.Carrier zero, source := Chains.space one, target := Chains.space zero] \as BoundaryMaps;
+\definition chain[f: SphereSimplices.Carrier one][inside: Contained f]: Chains.Carrier one := Chains.generator one (lifted f inside);
+\definition boundaryEquality[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g][same: Endpoints f g]:
+    (Chains.boundary zero).apply (chain f fi) = (Chains.boundary zero).apply (chain g gi) :=
+  trans!{{Chains.Carrier zero}} _ _ _ (Differential.onGenerator (lifted f fi))
+    (trans!{{Chains.Carrier zero}} _ _ _
+      (VertexSigns.congruent two
+        (\fun (i: Fin.Fin two) => Chains.generator zero (Simplices.face zero i (lifted f fi)))
+        (\fun (i: Fin.Fin two) => Chains.generator zero (Simplices.face zero i (lifted g gi)))
+        (\fun (i: Fin.Fin two) => congr!{{Simplices.Carrier zero} {Chains.Carrier zero}} (Chains.generator zero)
+          _ _ (equalFaces f g fi gi same i)))
+      (sym!{{Chains.Carrier zero}} _ _ (Differential.onGenerator (lifted g gi))));
+\definition difference[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g]: Chains.Carrier one :=
+  EdgeGroup.difference (chain f fi) (chain g gi);
+\definition closed[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g][same: Endpoints f g]:
+    (Chains.boundary zero).apply (difference f g fi gi) = VertexGroup.zero :=
+  eq_reason_in!{{Chains.Carrier zero} _
+    "=" _ "by" { BoundaryMaps.differencePreserved (Chains.boundary zero) (chain f fi) (chain g gi) }
+    "=" {VertexGroup.difference ((Chains.boundary zero).apply (chain g gi)) ((Chains.boundary zero).apply (chain g gi))} "by" {
+      congr!{{Chains.Carrier zero} {Chains.Carrier zero}}
+        (\fun (a: Chains.Carrier zero) => VertexGroup.difference a ((Chains.boundary zero).apply (chain g gi))) _ _
+        (boundaryEquality f g fi gi same) }
+    "=" _ "by" { VertexGroup.inverseRight ((Chains.boundary zero).apply (chain g gi)) }
+  };
+\definition localFilling[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g][ends: Endpoints f g]: Chains.Carrier two :=
+  Filling.map.apply (Homology.cycle (difference f g fi gi) (closed f g fi gi ends));
+\import std.Logic[].Equality[].Transport[A := SignedInteger.Int^] \as Transport;
+\definition localBoundary[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g][ends: Endpoints f g]:
+    (Chains.boundary one).apply (localFilling f g fi gi ends) = difference f g fi gi :=
+  trans!{{Chains.Carrier one}} _ _ _
+    (sym!{{Chains.Carrier one}} _ _ (Transport.castRefl Reduced.Carrier RelativeCycle.degreeOne
+      ((Chains.boundary one).apply (localFilling f g fi gi ends))))
+    (Filling.boundary (Homology.cycle (difference f g fi gi) (closed f g fi gi ends)));
+\import singular_cohomology.Maps[A := Carrier, B := Model.Sphere, source := topology, target := Model.sphereTopology] \as Push;
+\import IntegerModules.Hom[V := Chains.Carrier one, W := CircleChains.Carrier one, source := Chains.space one, target := CircleChains.space one] \as EdgeMaps;
+\definition pushedEdge[f: SphereSimplices.Carrier one][inside: Contained f]:
+    (Push.At[n := one].push normalize normalizeContinuous).apply (chain f inside) = CircleChains.generator one f :=
+  \block {
+    \let p: SphereSimplices.Carrier one := Push.postcompose one normalize normalizeContinuous (lifted f inside) \then
+    \return trans!{{CircleChains.Carrier one}} _ _ _
+      (Push.At[n := one].onGenerator normalize normalizeContinuous (lifted f inside))
+      (congr!{{SphereSimplices.Carrier one} {CircleChains.Carrier one}} (CircleChains.generator one) _ _
+        (SphereSimplices.ext one p f (\fun (x: Barycentric.Carrier one) => Normalization.normalizesUnit (f x))))
+  };
+\definition filling[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g][ends: Endpoints f g]: CircleChains.Carrier two :=
+  (Push.At[n := two].push normalize normalizeContinuous).apply (localFilling f g fi gi ends);
+\definition boundaryLaw[f, g: SphereSimplices.Carrier one][fi: Contained f][gi: Contained g][ends: Endpoints f g]:
+    (CircleChains.boundary one).apply (filling f g fi gi ends) =
+      CircleGroup.difference (CircleChains.generator one f) (CircleChains.generator one g) :=
+  eq_reason_in!{{CircleChains.Carrier one} _
+    "=" _ "by" { Push.Differential[n := one].commutes normalize normalizeContinuous (localFilling f g fi gi ends) }
+    "=" {(Push.At[n := one].push normalize normalizeContinuous).apply (difference f g fi gi)} "by" {
+      congr!{{Chains.Carrier one} {CircleChains.Carrier one}} (Push.At[n := one].push normalize normalizeContinuous).apply
+        _ _ (localBoundary f g fi gi ends) }
+    "=" _ "by" { EdgeMaps.differencePreserved (Push.At[n := one].push normalize normalizeContinuous) (chain f fi) (chain g gi) }
+    "=" _ "by" {
+      congr!{{CircleChains.Carrier one} {CircleChains.Carrier one} {CircleChains.Carrier one}} CircleGroup.difference _ _ _ _
+        (pushedEdge f fi) (pushedEdge g gi) }
+  };

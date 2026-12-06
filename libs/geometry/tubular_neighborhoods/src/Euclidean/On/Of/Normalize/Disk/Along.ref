@@ -1,0 +1,81 @@
+\definition laws: NormalHomeo.Laws[Normal.topology,Normal.topology,h] := NormalHomeo.laws Normal.topology Normal.topology h;
+\definition length[p: D.Point]: R.Real := Lengths.norm p;
+\definition imageLength[p: D.Point]: R.Real := Lengths.norm (h.forward p);
+\definition denominator[p: D.Point]: R.Real := R.add (R.sub R.one (length p)) (imageLength p);
+\definition extra[p: D.Point]: Order.Le R.zero (R.sub R.one (length p)) := R.Distance[].subNonnegative R.one _ (Lengths.diskBound p);
+\definition dominates[p: D.Point]: Order.Le (imageLength p) (denominator p) :=
+  Order.leReplaceRight _ _ _ (Field.addComm (imageLength p) (R.sub R.one (length p)))
+    (R.Algebra[].leAddRight (imageLength p) (R.sub R.one (length p)) (extra p));
+\definition positive[p: D.Point]: Order.Lt R.zero (denominator p) :=
+  Order.Order[].ltOfLeNotEq R.zero (denominator p)
+    (Order.leTrans _ _ _ (Lengths.nonnegative (h.forward p)) (dominates p))
+    (\fun (vanishes: R.zero = denominator p) => \block {
+      \let imageZero: imageLength p = R.zero := Order.leAntisym _ _
+        (Order.leReplaceRight _ _ _ (sym!{{R.Real}} _ _ vanishes) (dominates p))
+        (Lengths.nonnegative (h.forward p)) \then
+      \let collapsed: h.forward p = D.scale R.zero (h.forward p) :=
+        trans!{{Normal.Point}} _ _ _ (Lengths.zeroNorm (h.forward p) imageZero)
+          (sym!{{Normal.Point}} _ _ (D.scaleZero (h.forward p))) \then
+      \let pointZero: (p \of Normal.Point) = D.scale R.zero p := eq_reason_in!{{Normal.Point} _
+        "=" _ "by" { sym!{{Normal.Point}} _ _ (laws.leftInverse p) }
+        "=" _ "by" { congr!{{Normal.Point} {Normal.Point}} h.backward _ _ collapsed }
+        "=" _ "by" { congr!{{Normal.Point} {Normal.Point}} h.backward _ _ (sym!{{Normal.Point}} _ _ (commutes R.zero p)) }
+        "=" _ "by" { laws.leftInverse (D.scale R.zero p) }
+      } \then
+      \let lengthZero: length p = R.zero := eq_reason_in!{{R.Real} _
+        "=" _ "by" { congr!{{Normal.Point} {R.Real}} Lengths.norm _ _ pointZero }
+        "=" _ "by" { Lengths.scale R.zero p (Order.leRefl R.zero) }
+        "=" _ "by" { Field.fieldMulZeroLeft (length p) }
+      } \then
+      \let dOne: denominator p = R.one := eq_reason_in!{{R.Real} _
+        "=" _ "by" { congr!{{R.Real} {R.Real} {R.Real}} R.add _ _ _ _
+          (congr!{{R.Real} {R.Real}} (R.sub R.one) _ _ lengthZero) imageZero }
+        "=" _ "by" { Field.addZeroRight (R.sub R.one R.zero) }
+        "=" _ "by" { Field.subZeroRight R.one }
+      } \then
+      \return Field.zeroNeOne (trans!{{R.Real}} _ _ _ vanishes dOne)
+    });
+\definition factor[p: D.Point]: R.Real := Field.fieldInv (denominator p);
+\definition factorPositive[p: D.Point]: Order.Lt R.zero (factor p) := Estimates.Product[].invPositive _ (positive p);
+\definition reciprocal[p: D.Point]: R.mul (factor p) (denominator p) = R.one :=
+  Field.fieldInverseNonzero _ (R.Inverse[].positiveNonzero _ (positive p));
+\definition raw[p: D.Point]: Normal.Point := D.scale (factor p) (h.forward p);
+\definition rawLength[p: D.Point]: Lengths.norm (raw p) = R.mul (factor p) (imageLength p) :=
+  Lengths.scale (factor p) (h.forward p) (Order.Order[].leOfLt _ _ (factorPositive p));
+\definition bound[p: D.Point]: Order.Le (Lengths.norm (raw p)) R.one :=
+  Order.leReplace _ _ _ _ (sym!{{R.Real}} _ _ (rawLength p)) (reciprocal p)
+    (Estimates.mulMonotone (factor p) _ _ (Order.Order[].leOfLt _ _ (factorPositive p)) (dominates p));
+\definition apply[p: D.Point]: D.Point := Lengths.disk (raw p) (bound p);
+\definition boundaryDenominator[p: D.Point][member: \In[D.Point] D.boundary p]: denominator p = imageLength p :=
+  eq_reason_in!{{R.Real} _
+    "=" _ "by" { congr!{{R.Real} {R.Real}} (\fun (a: R.Real) => R.add (R.sub R.one a) (imageLength p)) _ _ (Lengths.boundary p member) }
+    "=" _ "by" { congr!{{R.Real} {R.Real}} (\fun (a: R.Real) => R.add a (imageLength p)) _ _ (Field.subSelf R.one) }
+    "=" _ "by" { Field.addZeroLeft (imageLength p) }
+  };
+\definition boundary[p: D.Point][member: \In[D.Point] D.boundary p]: \In[D.Point] D.boundary (apply p) :=
+  Lengths.unit (apply p) (eq_reason_in!{{R.Real} _
+    "=" _ "by" { rawLength p }
+    "=" _ "by" { congr!{{R.Real} {R.Real}} (R.mul (factor p)) _ _ (sym!{{R.Real}} _ _ (boundaryDenominator p member)) }
+    "=" _ "by" { reciprocal p }
+  });
+\import metric_spaces.RealFunctions[A := D.Point] \as Functions;
+\definition originalContinuous: Functions.Continuous D.topology length :=
+  topology.Continuity[A := Normal.Point,B := R.Real].Restriction[S := D.closedBall].restrictContinuous
+    Normal.topology RealLine.topology Lengths.norm Lengths.continuous;
+\definition imageContinuous: topology.Continuity[A := D.Point,B := Normal.Point].Continuous D.topology Normal.topology
+  (\fun (p: D.Point) => h.forward p) :=
+  topology.Continuity[A := Normal.Point,B := Normal.Point].Restriction[S := D.closedBall].restrictContinuous
+    Normal.topology Normal.topology h.forward laws.forwardContinuous;
+\definition imageLengthContinuous: Functions.Continuous D.topology imageLength :=
+  topology.Composition[A := D.Point,B := Normal.Point,C := R.Real].composeContinuous D.topology Normal.topology RealLine.topology
+    (\fun (p: D.Point) => h.forward p) Lengths.norm imageContinuous Lengths.continuous;
+\definition denominatorContinuous: Functions.Continuous D.topology denominator :=
+  Functions.sumContinuous D.topology _ _ (Functions.subContinuous D.topology (\fun (_: D.Point) => R.one) length
+    (Functions.constantContinuous D.topology R.one) originalContinuous) imageLengthContinuous;
+\definition factorContinuous: Functions.Continuous D.topology factor :=
+  Functions.Reciprocal[].continuousPositive D.topology denominator denominatorContinuous positive;
+\definition rawContinuous: topology.Continuity[A := D.Point,B := Normal.Point].Continuous D.topology Normal.topology raw :=
+  D.Family[X := D.Point,source := D.topology,a := factor,q := \fun (p: D.Point) => h.forward p,
+    scalar := factorContinuous,regular := imageContinuous].continuous;
+\definition continuous: topology.Continuity[A := D.Point,B := D.Point].Continuous D.topology D.topology apply :=
+  topology.Continuity[A := D.Point,B := Normal.Point].Corestriction[S := D.closedBall].corestrictContinuous D.topology Normal.topology apply rawContinuous;

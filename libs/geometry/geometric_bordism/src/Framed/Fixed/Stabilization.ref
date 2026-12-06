@@ -1,0 +1,84 @@
+\import \root.Framed[n := n, k := k].Fixed[].Quotient[] \as From;
+\import \root.Framed[n := n, k := next].Fixed[] \as Larger;
+\import Larger.Quotient[] \as To;
+\import From.Addition[] \as Source;
+\import To.Addition[] \as Target;
+\import Source.Unit[] \as OldZero;
+\import Target.Unit[] \as NewZero;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\import linear_algebra.Euclidean[n := next] \as Extra;
+\import Euclidean.Successor[] \as Line;
+\import \root.FramedCollar[n := n, k := next] \as Big;
+\module Choice(first, last: NextEnumeration);
+\definition Function: \Set := From.Carrier -> To.Carrier;
+\module AtEnumeration(indices: NextEnumeration);
+\definition withEnumeration[indices: NextEnumeration][x: From.Carrier]: To.Carrier :=
+  AtEnumeration[indices := indices].value x;
+\definition agree[first,last: NextEnumeration]: withEnumeration first = withEnumeration last :=
+  Choice[first := first, last := last].same;
+\definition Agrees: \Pow Function := { f: Function \where \forall (e: NextEnumeration) -> f = withEnumeration e };
+\definition Value: \Set := \Cast[Function] Agrees;
+\definition exists: \exists Value := \block {
+  \takefrom e: NextEnumeration \by nextEnumeration \then
+  \return \exact(\into[Function](withEnumeration e, Agrees) \by {
+    agree e
+  }, Value)
+};
+\definition unique[f,g: Value]: f = g := \block {
+  \takefrom e: NextEnumeration \by nextEnumeration \then
+  \return boundary_manifolds.Refinement[A := Function].equality Agrees f g
+    (trans!{{Function}} _ _ _ ((\bysub(Function, Agrees, f)) e) (sym!{{Function}} _ _ ((\bysub(Function, Agrees, g)) e)))
+};
+\definition chosen: Value := \choice Value \by { existence: exists, uniqueness: unique };
+\definition map: Function := chosen;
+\definition ofEnumeration[e: NextEnumeration]: map = withEnumeration e :=
+  (\bysub(Function, Agrees, chosen)) e;
+\definition onClass[a: Representative][indices: NextEnumeration]:
+  map (From.class a) = AtEnumeration[indices := indices].classOf a :=
+  trans!{{To.Carrier}} _ _ _
+    (congr!{{Function} {To.Carrier}} (\fun (f: Function) => f (From.class a)) _ _ (ofEnumeration indices))
+    (AtEnumeration[indices := indices].onClass a);
+\definition preservesZero: map OldZero.zero = NewZero.zero := \block {
+  \takefrom e: NextEnumeration \by nextEnumeration \then
+  \return \idelim withEnumeration e = map \with f: Function => f OldZero.zero = NewZero.zero \by {
+    base: AtEnumeration[indices := e].zero, equality: sym!{{Function}} _ _ (ofEnumeration e)
+  }
+};
+\definition preservesAdd[x,y: From.Carrier]:
+  map (Source.add x y) = Target.add (map x) (map y) := \block {
+  \takefrom e: NextEnumeration \by nextEnumeration \then
+  \return \idelim withEnumeration e = map \with f: Function =>
+    f (Source.add x y) = Target.add (f x) (f y) \by {
+      base: AtEnumeration[indices := e].add x y, equality: sym!{{Function}} _ _ (ofEnumeration e)
+    }
+};
+\import std.Alg[].Monoid[] \as Monoid;
+\import Source.Associativity[] \as OldAssoc;
+\import Target.Associativity[] \as NewAssoc;
+\definition sourceMonoid: Monoid.Monoid[From.Carrier] := Monoid.Monoid[From.Carrier] {
+  unit := OldZero.zero, op := Source.add,
+  leftIdentity := OldZero.left, rightIdentity := OldZero.right, associative := OldAssoc.holds,
+};
+\definition targetMonoid: Monoid.Monoid[To.Carrier] := Monoid.Monoid[To.Carrier] {
+  unit := NewZero.zero, op := Target.add,
+  leftIdentity := NewZero.left, rightIdentity := NewZero.right, associative := NewAssoc.holds,
+};
+\import algebra.Hom[A := From.Carrier, B := To.Carrier] \as Hom;
+\definition monoid: Hom.MonoidMap sourceMonoid targetMonoid :=
+  \into[Function](map, Hom.MonoidMap sourceMonoid targetMonoid) \by {
+    Hom.MonoidLaws[sourceMonoid, targetMonoid, map] { unit := preservesZero, operation := preservesAdd }
+  };
+\import Nat.Basic[].Def[] \as Arithmetic;
+\import std.Data[].Bool[] \as Bool;
+\definition targetPositive: Larger.PositiveOutputRank :=
+  \idelim Nat.Nat^::succ (Arithmetic.add k n) = Arithmetic.add next n
+  \with rank: Nat.Nat^ => RankOrder.Lt Nat.Nat^::zero rank \by {
+    base: \refl(Bool.Bool^::true), equality: sym!{{Nat.Nat^}} _ _ (RankOrder.addSuccLeft k n)
+  };
+\import std.Alg[].Alg[] \as Alg;
+\definition sourceGroup[positive: PositiveOutputRank]: Alg.Group[From.Carrier] := Alg.asGroup From.Carrier (Source.group positive);
+\definition targetGroup: Alg.Group[To.Carrier] := Alg.asGroup To.Carrier (Target.group targetPositive);
+\definition group[positive: PositiveOutputRank]: Hom.GroupMap (sourceGroup positive) targetGroup := monoid;

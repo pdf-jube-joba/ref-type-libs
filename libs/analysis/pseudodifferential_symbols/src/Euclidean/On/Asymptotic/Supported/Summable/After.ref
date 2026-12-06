@@ -1,0 +1,67 @@
+\import Real.Geometric[q := Real.half] \as Dyadic;
+\definition skip: N.Nat^ := N.Nat^::succ h;
+\definition start: N.Nat^ := Nat.add first skip;
+\definition index[j: N.Nat^]: N.Nat^ := Nat.add start j;
+\definition after[j: N.Nat^]: NatLe.Le h (index j) :=
+  NatLe.leTrans h skip (index j) (NatLe.leSelfSucc h)
+    (NatLe.leTrans skip start (index j) (NatLe.leAddLeft first skip) (NatLe.leAddRight start j));
+\definition advanced[j: N.Nat^]: NatLe.Le (N.Nat^::succ first) (index j) :=
+  NatLe.leTrans (N.Nat^::succ first) start (index j)
+    (NatLe.leSuccSucc first (Nat.add first h) (NatLe.leAddRight first h)) (NatLe.leAddRight start j);
+\definition lowerOrder[j: N.Nat^]: R.Le (Real.add (order (index j)) Real.one) (order first) :=
+  R.leReplaceRight _ _ _ (orderGain first)
+    (Laws.addMonotoneRight _ _ Real.one (orderAntitone (N.Nat^::succ first) (index j) (advanced j)));
+\definition halfBelow: R.Le Real.half Real.one :=
+  R.leReplaceRight _ _ _ Estimates.halfDouble (Algebra.leAddRight Real.half Real.half Estimates.halfNonnegative);
+\definition factorBound[j: N.Nat^]: R.Le (Budgets.factor (index j)) (Budgets.factor j) :=
+  Dyadic.antitone Estimates.halfNonnegative halfBelow (index j) j (NatLe.leAddLeft start j);
+\definition coefficientOne: Tests.Nonnegative := \into[Real.Real](Real.one, Tests.Nonnegative) \by { Laws.oneNonnegative };
+\definition termControl[j: N.Nat^][x: Position, member: \In[Point] K x, xi: FrequencyPoint]:
+  R.Le (Absolute.abs (value domain (jet domain (terms (index j)) dx dxi) (ProductDomain.joinPoint x xi) r c))
+    (Real.mul (Real.mul coefficientOne (weight (decrease (order first) dxi) xi)) (Budgets.factor j)) := \block {
+  \let w: Real.Real := weight (decrease (order first) dxi) xi \then
+  \let v: Real.Real := weight (decrease (Real.add (order (index j)) Real.one) dxi) xi \then
+  \let factor: R.Le (Real.mul (Budgets.factor (index j)) w) (Real.mul (Budgets.factor j) w) :=
+    R.leReplace _ _ _ _ (Laws.fieldMulComm w (Budgets.factor (index j))) (Laws.fieldMulComm w (Budgets.factor j))
+      (Estimates.mulMonotone w _ _ (Order.leOfLt _ _ (weightPositive (decrease (order first) dxi) xi)) (factorBound j)) \then
+  \return R.leTrans _ _ _ (bound (index j) (after j) x member xi)
+    (R.leTrans _ _ _
+      (Estimates.mulMonotone (Budgets.factor (index j)) v w (Order.leOfLt _ _ (Budgets.factorPositive (index j)))
+        (weightMonotone _ _ xi (decreaseMonotone _ _ dxi (lowerOrder j))))
+      (R.leReplaceRight _ _ _
+        (trans!{Real.Real} _ _ _ (Laws.fieldMulComm (Budgets.factor j) w)
+          (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (Budgets.factor j)) _ _ (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft w))))
+        factor))
+};
+\import \parent.\parent.Geometric[first := start, target := order first, K := K,
+  dx := dx, dxi := dxi, r := r, c := c, B := coefficientOne, termControl := termControl] \as Far;
+\definition prefix: Amplitude := prefixFrom first skip;
+\definition past: Amplitude := \parent.\parent.Tail[first := start].amplitude;
+\definition actual: Amplitude := \parent.\parent.Tail[first := first].amplitude;
+\definition additive: actual = MatrixOps.add prefix past :=
+  Subtract.valueExt actual (MatrixOps.add prefix past)
+    (\fun (p: JointOpen.Carrier domain)(r: Row)(c: Column) => splitTail first skip p r c);
+\definition jets:
+  jet domain actual dx dxi = MatrixOps.add (jet domain prefix dx dxi) (jet domain past dx dxi) :=
+  trans!{Amplitude} _ _ _ (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => jet domain a dx dxi) _ _ additive)
+    (MatrixOps.jetAdd prefix past dx dxi);
+\definition estimate: \exists (b: Tests.Nonnegative \where JetEstimate (order first) actual K dx dxi r c b) := \block {
+  \takefrom A: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate (order first) prefix K dx dxi r c b })
+    \by prefixOrder first skip K compact dx dxi r c \then
+  \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate (order first) past K dx dxi r c b })
+    \by Far.bound \then
+  \let near: JetEstimate (order first) prefix K dx dxi r c A :=
+    \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate (order first) prefix K dx dxi r c b }, A) \then
+  \let far: JetEstimate (order first) past K dx dxi r c B :=
+    \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate (order first) past K dx dxi r c b }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate (order first) actual K dx dxi r c b }]
+    (Nonnegative.sum A B) (\fun (x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => \block {
+      \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+      \let u: Complex.Complex := value domain (jet domain prefix dx dxi) p r c \then
+      \let v: Complex.Complex := value domain (jet domain past dx dxi) p r c \then
+      \return R.leReplace _ _ _ _
+        (congr!{Amplitude Real.Real} (\fun (a: Amplitude) => Absolute.abs (value domain a p r c)) _ _ (sym!{Amplitude} _ _ jets))
+        (sym!{Real.Real} _ _ (Algebra.mulAddRight A B (weight (decrease (order first) dxi) xi)))
+        (R.leTrans _ _ _ (Absolute.triangle u v) (Estimates.addLe _ _ _ _ (near x member xi) (far x member xi)))
+    })
+};

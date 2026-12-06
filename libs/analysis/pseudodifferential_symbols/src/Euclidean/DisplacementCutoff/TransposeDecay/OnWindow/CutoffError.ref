@@ -1,0 +1,43 @@
+\import \parent.Envelope[] \as Envelope;
+\import WholeDomain.FourierCutoff[f := Integrability.complex Schwartz.zero, eta := Coordinates.origin,
+  cutoff := cutoff, pointwise := pointwise] \as CutoffLaw;
+\import CutoffLaw.Error[] \as Defect;
+\import Smoothing.Separated[].Bounds[] \as ScalarBounds;
+\definition mass[g: I.Representatives][k: N.Nat^]: I.Representatives := Defect.mass g k;
+\definition factor[k: N.Nat^][xi: Point]: Real.Real := Defect.factor k xi;
+\definition value[g: I.Representatives][k: N.Nat^][xi: Point]: mass g k xi = Real.mul (factor k xi) (g xi) :=
+  Defect.value g k xi;
+\definition upper[k: N.Nat^][xi: Point]: (R.Le ((cutoff k).function xi) Real.one) := Defect.upper k xi;
+\definition factorNonnegative[k: N.Nat^][xi: Point]: R.Le Real.zero (factor k xi) := Defect.factorNonnegative k xi;
+\definition convergence[g: I.Representatives]:
+  Sequence.Converges (\fun (k: N.Nat^) => I.integral (mass g k)) Real.zero := Defect.vanishes g;
+\definition error[f: Tests.Test][k: N.Nat^][y, xi: Point]: Complex.Complex := C.scale (factor k xi) (spectralTerm f y xi);
+\definition EnvelopeSequence: \Set := N.Nat^ -> I.Representatives;
+\structure ErrorEnvelope[f: Tests.Test, p: N.Nat^, e: N.Nat^ -> I.Representatives]: \Prop := {
+  bound: \forall (k: N.Nat^)(y, xi: Point) -> R.Le (Real.mul (Fourier.weight p xi) (Absolute.abs (error f k y xi))) (e k xi),
+  limit: Sequence.Converges (\fun (k: N.Nat^) => I.integral (e k)) Real.zero,
+};
+\definition existsEnvelope[f: Tests.Test][p: N.Nat^]: Sets.Subset (Bumps.support f) K ->
+  \exists (e: N.Nat^ -> I.Representatives \where ErrorEnvelope[f, p, e]) :=
+  \fun (within: _) => \block {
+    \takefrom g: \Cast[I.Representatives] ({ g: I.Representatives \where
+      \forall (y, xi: Point) -> R.Le (Envelope.weightedModulus f p y xi) (g xi) }) \by Envelope.domination f p within \then
+    \let bounded: \forall (y, xi: Point) -> R.Le (Envelope.weightedModulus f p y xi) (g xi) :=
+      \bysub(I.Representatives, { g: I.Representatives \where
+        \forall (y, xi: Point) -> R.Le (Envelope.weightedModulus f p y xi) (g xi) }, g) \then
+    \return Logic.existsIntro[EnvelopeSequence, { e: N.Nat^ -> I.Representatives \where ErrorEnvelope[f, p, e] }]
+      (mass g) (ErrorEnvelope[f, p, mass g] {
+        bound := \fun (k: N.Nat^)(y, xi: Point) => R.leReplace _ _ _ _
+          (sym!{Real.Real} _ _ (eq_reason_in!{Real.Real _
+            "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Fourier.weight p xi)) _ _
+              (ScalarBounds.absoluteScale (factor k xi) (spectralTerm f y xi)) }
+            "=" _ "by" { congr!{Real.Real Real.Real}
+              (\fun (v: Real.Real) => Real.mul (Fourier.weight p xi) (Real.mul v (Absolute.abs (spectralTerm f y xi)))) _ _
+              (Product.absOfNonnegative (factor k xi) (factorNonnegative k xi)) }
+            "=" _ "by" { Algebra.mulSwap (Fourier.weight p xi) (factor k xi) (Absolute.abs (spectralTerm f y xi)) }
+          }))
+          (sym!{Real.Real} _ _ (value g k xi))
+          (Estimates.mulMonotone (factor k xi) _ _ (factorNonnegative k xi) (bounded y xi)),
+        limit := convergence g,
+      })
+  };

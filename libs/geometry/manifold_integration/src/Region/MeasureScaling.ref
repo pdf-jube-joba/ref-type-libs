@@ -1,0 +1,162 @@
+\import std.Data[].Nat[] \as N;
+\import std.Data[].FinSet[] \as Fin;
+\import M.Integral[mu := mu] \as LebIntegral;
+\import M.Finite[mu := mu] \as Finite;
+\import M.ValueLaws[] \as Values;
+\import Real.Algebra[] \as Algebra;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import R.Order[] \as Order;
+\use std.Logic[].Equality[].eq_reason_in;
+\import product_integration.SeriesValues[A := E.Point, mu := mu] \as Series;
+\import LebIntegral.Convergence[] \as Original;
+\import LebIntegral.Convergence[].Monotone[] \as OriginalMonotone;
+\import LebIntegral.Scaling[] \as Scale;
+\import dedekind_reals.DedekindReal[].Completeness[] \as Complete;
+\definition positiveScalar: Scale.PositiveScalar :=
+  \into[R.Real](factor, { c: R.Real \where R.Lt Real.zero c }) \by { positive };
+\import Scale.Positive[c := positiveScalar] \as Factor;
+\definition nonnegative: R.Le Real.zero factor := Scale.nonnegative Factor.scalar;
+\definition data: M.MeasureData := M.MeasureData {
+  sigma := mu.sigma,
+  value := \fun (S: \Pow E.Point) => M.scale factor (mu.value S),
+};
+\definition law: M.MeasureLaws[data] := M.MeasureLaws[data] {
+  nonnegative := \fun (S: \Pow E.Point)(valid: _) => Values.scaleNonnegative factor _ nonnegative (Finite.laws.nonnegative S valid),
+  empty := trans!{M.Value} _ _ _
+    (congr!{M.Value M.Value} (M.scale factor) _ _ Finite.laws.empty) (Values.scaleZeroValue factor nonnegative),
+  countableAdditivity := \fun (sets: N.Nat^ -> \Pow E.Point)(valid: _)(disjoint: _) =>
+    trans!{M.Value} _ _ _ (congr!{M.Value M.Value} (M.scale factor) _ _ (Finite.laws.countableAdditivity sets valid disjoint))
+      (Series.scale factor (\fun (n: N.Nat^) => mu.value (sets n)) nonnegative
+        (\fun (n: N.Nat^) => Finite.laws.nonnegative (sets n) (valid n))),
+};
+\definition measure: M.Measure := \into[M.MeasureData](data, M.Measure) \by { law };
+\import M.Integral[mu := measure] \as ScaledIntegral;
+\import ScaledIntegral.Convergence[] \as Scaled;
+\import ScaledIntegral.Convergence[].Monotone[] \as ScaledMonotone;
+\definition simple[n: N.Nat^][s: LebIntegral.Simple[n]]: ScaledIntegral.Simple[n] := ScaledIntegral.Simple[n] {
+  cells := s.cells, coefficients := s.coefficients, measurable := s.measurable, nonnegative := s.nonnegative, disjoint := s.disjoint,
+};
+\definition simpleLaw[n: N.Nat^][s: LebIntegral.Simple[n]]: ScaledIntegral.simpleIntegral n (simple n s) = M.scale factor (LebIntegral.simpleIntegral n s) :=
+  \block {
+    \let f: Fin.Fin n -> M.Value := \fun (j: Fin.Fin n) => M.scale (s.coefficients j) (mu.value (s.cells j)) \then
+    \return trans!{M.Value} _ _ _
+      (congr!{{Fin.Fin n -> M.Value} M.Value} (M.sum n) _ _
+        (\axiom:funext((\fun (j: Fin.Fin n) => M.scale (s.coefficients j) (data.value (s.cells j))),
+          (\fun (j: Fin.Fin n) => M.scale factor (f j)), \fun (j: Fin.Fin n) => \block {
+            \let a: R.Real := s.coefficients j \then
+            \let v: M.Value := mu.value (s.cells j) \then
+            \let valid: M.NonnegativeValue[v] := Finite.laws.nonnegative (s.cells j) (s.measurable j) \then
+            \return trans!{M.Value} _ _ _ (Values.scaleCompose a factor v (s.nonnegative j) nonnegative valid)
+              (trans!{M.Value} _ _ _ (congr!{R.Real M.Value} (\fun (b: R.Real) => M.scale b v) _ _ (Laws.fieldMulComm a factor))
+                (sym!{M.Value} _ _ (Values.scaleCompose factor a v nonnegative (s.nonnegative j) valid)))
+          })))
+      (sym!{M.Value} _ _ (Values.scaleSum n factor f nonnegative
+        (\fun (j: Fin.Fin n) => Values.scaleNonnegative (s.coefficients j) _ (s.nonnegative j) (Finite.laws.nonnegative (s.cells j) (s.measurable j)))))
+  };
+\module Evaluation(n: N.Nat^, s: LebIntegral.CompleteSimple[n]) {
+  \import LebIntegral.Evaluation[n := n, s := s] \as Source;
+  \definition complete: ScaledIntegral.CompleteSimple[n] := \into[ScaledIntegral.Simple[n]](simple n s, ScaledIntegral.CompleteSimple[n]) \by { Source.covers };
+  \import ScaledIntegral.Evaluation[n := n, s := complete] \as Target;
+  \definition agrees[x: E.Point]: Target.value x = Source.value x :=
+    \block {
+      \takefrom j: \Cast[Fin.Fin n] ({ j: Fin.Fin n \where Sets.Member (s.cells j) x }) \by Source.covers x \then
+      \let inside: Sets.Member (s.cells j) x := \bysub(Fin.Fin n, { j: Fin.Fin n \where Sets.Member (s.cells j) x }, j) \then
+      \return trans!{R.Real} _ _ _ (Target.atCell j x inside) (sym!{R.Real} _ _ (Source.atCell j x inside))
+    };
+  \definition lower: ScaledIntegral.lowerIntegral Source.value = M.scale factor (LebIntegral.lowerIntegral Source.value) :=
+    eq_reason_in!{M.Value _
+      "=" {ScaledIntegral.lowerIntegral Target.value} "by" {
+        congr!{{E.Point -> R.Real} M.Value} ScaledIntegral.lowerIntegral _ _
+          (sym!{{E.Point -> R.Real}} _ _ (\axiom:funext(Target.value, Source.value, agrees))) }
+      "=" {ScaledIntegral.simpleIntegral n complete} "by" { Target.Exact[].lower }
+      "=" {M.scale factor (LebIntegral.simpleIntegral n s)} "by" { simpleLaw n s }
+      "=" _ "by" { congr!{M.Value M.Value} (M.scale factor) _ _ (sym!{M.Value} _ _ Source.Exact[].lower) }
+    };
+}
+\module Nonnegative(f: LebIntegral.NonnegativeMeasurable) {
+  \import LebIntegral.Approximation[f := f] \as Approx;
+  \definition sequence: Original.MeasurableSequence :=
+    \into[N.Nat^ -> E.Point -> R.Real](Approx.value, Original.MeasurableSequence) \by { Approx.measurable };
+  \definition scaledSequence: Scaled.MeasurableSequence :=
+    \into[N.Nat^ -> E.Point -> R.Real](Approx.value, Scaled.MeasurableSequence) \by { Approx.measurable };
+  \definition lower: ScaledIntegral.lowerIntegral f.function = M.scale factor (LebIntegral.lowerIntegral f.function) :=
+    eq_reason_in!{M.Value _
+      "=" {Scaled.Sup (\fun (k: N.Nat^) => ScaledIntegral.lowerIntegral (Approx.value k))} "by" {
+        ScaledMonotone.monotone scaledSequence f.function Approx.pointwiseSup Approx.increasing }
+      "=" {Scaled.Sup (\fun (k: N.Nat^) => M.scale factor (LebIntegral.lowerIntegral (Approx.value k)))} "by" {
+        congr!{{N.Nat^ -> M.Value} M.Value} Scaled.Sup _ _
+          (\axiom:funext((\fun (k: N.Nat^) => ScaledIntegral.lowerIntegral (Approx.value k)),
+            (\fun (k: N.Nat^) => M.scale factor (LebIntegral.lowerIntegral (Approx.value k))),
+            \fun (k: N.Nat^) => \parent.Evaluation[n := (Approx.stages k).size, s := (Approx.stages k).simple].lower)) }
+      "=" {M.scale factor (Original.Sup (\fun (k: N.Nat^) => LebIntegral.lowerIntegral (Approx.value k)))} "by" {
+        sym!{M.Value} _ _ (Original.scaleSup factor (\fun (k: N.Nat^) => LebIntegral.lowerIntegral (Approx.value k))) }
+      "=" _ "by" {
+        congr!{M.Value M.Value} (M.scale factor) _ _
+          (sym!{M.Value} _ _ (OriginalMonotone.monotone sequence f.function Approx.pointwiseSup Approx.increasing)) }
+    };
+}
+\module Function(f: LebIntegral.Representatives) {
+  \import M.Functions[mu := mu] \as Measurability;
+  \import LebIntegral.Linear[] \as Parts;
+  \definition absolute: LebIntegral.NonnegativeMeasurable := LebIntegral.NonnegativeMeasurable {
+    function := \fun (x: E.Point) => Absolute.abs (f x),
+    measurable := Measurability.absMeasurable f (LebIntegral.integralLaw f).integrable.left,
+    nonnegative := \fun (x: E.Point) => Absolute.absNonnegative (f x),
+  };
+  \import \parent.Nonnegative[f := absolute] \as Abs;
+  \import \parent.Nonnegative[f := Parts.positiveData f] \as Pos;
+  \import \parent.Nonnegative[f := Parts.negativeData f] \as Neg;
+  \definition integrable: ScaledIntegral.Integrable f :=
+    \block {
+      \takefrom b: \Cast[R.Real] ({ b: R.Real \where LebIntegral.IntegralBound[absolute.function, b] })
+        \by (LebIntegral.integralLaw f).integrable.right.right \then
+      \let bound: LebIntegral.IntegralBound[absolute.function, b] :=
+        \bysub(R.Real, { b: R.Real \where LebIntegral.IntegralBound[absolute.function, b] }, b) \then
+      \return Logic.And[_, _]::# (LebIntegral.integralLaw f).integrable.left (Logic.And[_, _]::# absolute.nonnegative
+        (Logic.existsIntro[R.Real, { q: R.Real \where ScaledIntegral.IntegralBound[absolute.function, q] }] (Real.mul factor b)
+          (ScaledIntegral.IntegralBound[absolute.function, Real.mul factor b] {
+            nonnegative := Laws.fieldMulNonnegative factor b nonnegative bound.nonnegative,
+            bound := \fun (r: R.Real)(member: _) => \block {
+              \let scaled: M.below (M.scale factor (LebIntegral.lowerIntegral absolute.function)) r :=
+                \idelim ScaledIntegral.lowerIntegral absolute.function = M.scale factor (LebIntegral.lowerIntegral absolute.function)
+                  \with v: M.Value => M.below v r \by { base: member, equality: Abs.lower } \then
+              \takefrom a: \Cast[R.Real] ({ a: R.Real \where Logic.And[M.below (LebIntegral.lowerIntegral absolute.function) a, R.Lt r (Real.mul factor a)] }) \by scaled \then
+              \let item: Logic.And[M.below (LebIntegral.lowerIntegral absolute.function) a, R.Lt r (Real.mul factor a)] :=
+                \bysub(R.Real, { a: R.Real \where Logic.And[M.below (LebIntegral.lowerIntegral absolute.function) a, R.Lt r (Real.mul factor a)] }, a) \then
+              \return Order.leOfLt _ _ (R.ltLeTrans _ _ _ item.right
+                (Real.Estimates[].mulMonotone factor a b nonnegative (bound.bound a item.left)))
+            },
+          })))
+    };
+  \definition representative: ScaledIntegral.Representatives := \into[E.Point -> R.Real](f, ScaledIntegral.Representatives) \by { integrable };
+  \definition hasIntegral: ScaledIntegral.HasIntegral[f, Real.mul factor (LebIntegral.integral f)] :=
+    ScaledIntegral.HasIntegral[f, Real.mul factor (LebIntegral.integral f)] {
+      integrable := integrable,
+      parts := \block {
+        \takefrom p: \Cast[R.Real] ({ p: R.Real \where \exists ( q: R.Real \where LebIntegral.Parts[f, LebIntegral.integral f, p, q] ) })
+          \by (LebIntegral.integralLaw f).parts \then
+        \takefrom q: \Cast[R.Real] ({ q: R.Real \where LebIntegral.Parts[f, LebIntegral.integral f, p, q] })
+          \by (\bysub(R.Real, { p: R.Real \where \exists ( q: R.Real \where LebIntegral.Parts[f, LebIntegral.integral f, p, q] ) }, p)) \then
+        \let parts: LebIntegral.Parts[f, LebIntegral.integral f, p, q] := \bysub(R.Real, { q: R.Real \where LebIntegral.Parts[f, LebIntegral.integral f, p, q] }, q) \then
+        \return Logic.existsIntro[R.Real, { u: R.Real \where \exists ( v: R.Real \where ScaledIntegral.Parts[f, Real.mul factor (LebIntegral.integral f), u, v] ) }] (Real.mul factor p)
+          (Logic.existsIntro[R.Real, { v: R.Real \where ScaledIntegral.Parts[f, Real.mul factor (LebIntegral.integral f), Real.mul factor p, v] }] (Real.mul factor q)
+            (ScaledIntegral.Parts[f, Real.mul factor (LebIntegral.integral f), Real.mul factor p, Real.mul factor q] {
+              positiveLaw := \idelim M.scale factor (LebIntegral.lowerIntegral (LebIntegral.positivePart f)) = ScaledIntegral.lowerIntegral (ScaledIntegral.positivePart f)
+                \with v: M.Value => Complete.LeastUpperBound[v, Real.mul factor p] \by {
+                  base: Factor.supScale (LebIntegral.lowerIntegral (LebIntegral.positivePart f)) p parts.positiveLaw,
+                  equality: sym!{M.Value} _ _ Pos.lower
+                },
+              negativeLaw := \idelim M.scale factor (LebIntegral.lowerIntegral (LebIntegral.negativePart f)) = ScaledIntegral.lowerIntegral (ScaledIntegral.negativePart f)
+                \with v: M.Value => Complete.LeastUpperBound[v, Real.mul factor q] \by {
+                  base: Factor.supScale (LebIntegral.lowerIntegral (LebIntegral.negativePart f)) q parts.negativeLaw,
+                  equality: sym!{M.Value} _ _ Neg.lower
+                },
+              difference := trans!{R.Real} _ _ _
+                (congr!{R.Real R.Real} (Real.mul factor) _ _ parts.difference)
+                (Algebra.mulSub factor p q),
+            }))
+      },
+    };
+  \definition integral: ScaledIntegral.integral representative = Real.mul factor (LebIntegral.integral f) :=
+    ScaledIntegral.integralUnique f _ _ (ScaledIntegral.integralLaw representative) hasIntegral;
+}

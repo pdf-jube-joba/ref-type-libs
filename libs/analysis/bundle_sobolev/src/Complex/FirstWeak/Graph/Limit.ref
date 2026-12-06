@@ -1,0 +1,50 @@
+\import Fourier.Sequences[] \as L2Limits;
+\import std.Data[].Option[] \as Option;
+\definition target: Product.Point := vector u v;
+\definition window[k: N.Nat^]: Product.Point := image (s k);
+\definition result[x: Point]: \Prop := Logic.And[Approximation s x,
+  Logic.And[physical x = u, \forall (i: Fin.Fin n) -> derivativeValue i x = v i]];
+\definition headLimit[uv: Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => Embedding.value (s k)) u]:
+  Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => window k (Fin.zero n)) (target (Fin.zero n)) :=
+  L2Limits.replace _ u _ (sym!{L2.Space} _ _ (Tuples.atZero n u v))
+    (L2Limits.pointwise _ _ u (\fun (k: N.Nat^) => sym!{L2.Space} _ _ (head (s k))) uv);
+\definition tailLimit[i: Fin.Fin n][dv: Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => partialClass i (s k)) (v i)]:
+  Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => window k (Fin.succ n i)) (target (Fin.succ n i)) :=
+  L2Limits.replace _ (v i) _ (sym!{L2.Space} _ _ (Tuples.atSuccessor n u v i))
+    (L2Limits.pointwise _ _ (v i) (\fun (k: N.Nat^) => sym!{L2.Space} _ _ (tail (s k) i)) dv);
+\definition coordinates[uv: Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => Embedding.value (s k)) u]
+  [dv: \forall (i: Fin.Fin n) -> Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => partialClass i (s k)) (v i)]
+  [j: Fin.Fin (N.Nat^::succ n)]: Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => window k j) (target j) := \block {
+  \let P: Fin.Fin (N.Nat^::succ n) -> \Prop := \fun (l: Fin.Fin (N.Nat^::succ n)) =>
+    Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => window k l) (target l) \then
+  \let cases: \forall (o: Option.Option[Fin.Fin n]) -> P (Fin.inflate n o) :=
+    \induction (o: Option.Option[Fin.Fin n]) \return P (Fin.inflate n o) \with {
+      | none: headLimit uv
+      | some: \fun (i: Fin.Fin n) => tailLimit i (dv i)
+    } \then
+  \return \idelim Fin.inflate n (Fin.split n j) = j \with l: Fin.Fin (N.Nat^::succ n) => P l \by {
+    base: cases (Fin.split n j), equality: Fin.inflateSplit n j
+  }
+};
+\definition cauchy[limit: ProductSequences.Converges ProductMetric.metric window target]: Sequences.Cauchy Geometry.metric (source s) :=
+  \fun (epsilon: R.Real)(positive: _) => \block {
+    \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where ProductSequences.CauchyControl ProductMetric.metric window epsilon k })
+      \by ProductSequences.convergentCauchy ProductMetric.metric window target limit epsilon positive \then
+    \let close: ProductSequences.CauchyControl ProductMetric.metric window epsilon k :=
+      \bysub(N.Nat^, { k: N.Nat^ \where ProductSequences.CauchyControl ProductMetric.metric window epsilon k }, k) \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Sequences.CauchyControl Geometry.metric (source s) epsilon k }] k
+      (\fun (p,q: N.Nat^)(kp: _)(kq: _) => RealOrder.ltReplaceLeft _ _ _ (sym!{R.Real} _ _
+        (\parent.Distance[f := s p, g := s q].equal)) (close p q kp kq))
+  };
+\definition exists[uv: Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => Embedding.value (s k)) u]
+  [dv: \forall (i: Fin.Fin n) -> Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => partialClass i (s k)) (v i)]:
+  \exists (x: Point \where result x) := \block {
+  \takefrom x: \Cast[Point] ({ x: Point \where Approximation s x }) \by
+    Complete.complete (source s) (cauchy (ProductMetric.convergesByCoordinates window target (coordinates uv dv))) \then
+  \let converges: Approximation s x := \bysub(Point, { y: Point \where Approximation s y }, x) \then
+  \return Logic.existsIntro[Point, { y: Point \where result y }] x
+    (Logic.And[_, _]::# converges (Logic.And[_, _]::#
+      (Sequences.limitUnique Geometry.metric _ (physical x) u (physicalConverges s x converges) uv)
+      (\fun (i: Fin.Fin n) => Sequences.limitUnique Geometry.metric _ (derivativeValue i x) (v i)
+        (\parent.\parent.At[i := i].converges s x converges) (dv i))))
+};

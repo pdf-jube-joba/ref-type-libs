@@ -1,0 +1,80 @@
+\import AmbientTangent.CoordinateOperations[chart := Chart.targetChart] \as CoordinateLaws;
+\import Spaces.Laws[V := AmbientTangent.Vector, space := AmbientTangent.space] \as TangentLaws;
+\import Spaces.Coordinates[I := Fin.Fin n] \as FaceVectors;
+\import Spaces.FiniteCoordinates[n := n] \as FaceBasis;
+\import Spaces.Linear[V := FaceTangent.Vector, W := AmbientTangent.Vector, source := FaceTangent.space, target := AmbientTangent.space].Composition[
+  U := FaceVectors.Vector, domain := FaceVectors.space] \as Composition;
+\import Spaces.Multilinear[V := FaceVectors.Vector, space := FaceVectors.space].Alternating[] \as FaceAlternating;
+\import Spaces.Linear[V := FaceVectors.Vector, W := AmbientTangent.Vector, source := FaceVectors.space, target := AmbientTangent.space] \as Joint;
+\import FaceAlternating.Precomposition[W := AmbientTangent.Vector, target := AmbientTangent.space] \as FacePullback;
+\import FaceAlternating.Dimension[n := n, b := FaceBasis.basis].Above[k := degree] \as Above;
+\import Fin.Tuples[A := FaceVectors.Vector].Mapping[B := AmbientTangent.Vector] \as Mapped;
+\import Fin.Tuples[A := FaceVectors.Vector] \as FaceTuples;
+
+\definition scaled: AmbientTangent.Vector := AmbientTangent.space.smul (coefficient v) normal;
+\definition remainder: AmbientTangent.Vector := AmbientTangent.space.add v (AmbientTangent.space.neg scaled);
+\definition recover: AmbientTangent.space.add scaled remainder = v :=
+  eq_reason_in!{{AmbientTangent.Vector} _
+    "=" _ "by" { TangentLaws.comm scaled remainder }
+    "=" _ "by" { TangentLaws.assoc v (AmbientTangent.space.neg scaled) scaled }
+    "=" _ "by" { congr!{{AmbientTangent.Vector} {AmbientTangent.Vector}} (AmbientTangent.space.add v) _ _
+      (TangentLaws.inverseLeft scaled) }
+    "=" _ "by" { TangentLaws.zeroRight v }
+  };
+\definition remainderZero: coefficient remainder = S.zero :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { congr!{{Vectors.Vector} S.Real} (\fun (w: Vectors.Vector) => w BoundaryAtlas.normal) _ _
+      (CoordinateLaws.addition v (AmbientTangent.space.neg scaled)) }
+    "=" _ "by" { congr!{S.Real S.Real} (S.add (coefficient v)) _ _
+      (congr!{{Vectors.Vector} S.Real} (\fun (w: Vectors.Vector) => w BoundaryAtlas.normal) _ _ (CoordinateLaws.negative scaled)) }
+    "=" _ "by" { congr!{S.Real S.Real} (\fun (a: S.Real) => S.add (coefficient v) (S.neg a)) _ _
+      (congr!{{Vectors.Vector} S.Real} (\fun (w: Vectors.Vector) => w BoundaryAtlas.normal) _ _
+        (CoordinateLaws.scalar (coefficient v) normal)) }
+    "=" _ "by" { congr!{S.Real S.Real} (\fun (a: S.Real) => S.add (coefficient v) (S.neg (S.mul (coefficient v) a))) _ _ normalCoefficient }
+    "=" _ "by" { congr!{S.Real S.Real} (\fun (a: S.Real) => S.add (coefficient v) (S.neg a)) _ _ (Algebra.mulOneRight (coefficient v)) }
+    "=" _ "by" { Laws.addNegRight (coefficient v) }
+  };
+
+\definition joint: Joint.Map := Composition.compose InclusionDerivative.value FaceMaps.backward;
+\definition restriction: FaceAlternating.Form degree := FacePullback.precompose degree joint omega;
+\definition vanishes[u: Arguments]: Forms.inward omega remainder u = S.zero := \block {
+  \takefrom origin: \Cast[FaceTangent.Vector] ({ w: FaceTangent.Vector \where Boundary.apply w = remainder })
+    \by Boundary.ontoTangential remainder (tangent remainder remainderZero) \then
+  \let coord: FaceVectors.Vector -> AmbientTangent.Vector := joint.apply \then
+  \let args: Fin.Fin degree -> FaceVectors.Vector :=
+    FaceTuples.extend n (FaceCoordinates.decode origin) (\fun (i: Fin.Fin n) => FaceCoordinates.decode (u i)) \then
+  \let decoded: \forall (w: FaceTangent.Vector) -> coord (FaceCoordinates.decode w) = Boundary.apply w :=
+    \fun (w: FaceTangent.Vector) => congr!{{FaceTangent.Vector} {AmbientTangent.Vector}} Boundary.apply _ _ (FaceCoordinates.encodeDecode w) \then
+  \let mapped: (\fun (i: Fin.Fin degree) => coord (args i)) =
+    Tuples.extend n remainder (\fun (i: Fin.Fin n) => Boundary.apply (u i)) :=
+    trans!{{Fin.Fin degree -> AmbientTangent.Vector}} _ _ _
+      (Mapped.extendMap n coord (FaceCoordinates.decode origin) (\fun (i: Fin.Fin n) => FaceCoordinates.decode (u i)))
+      (congr!{{AmbientTangent.Vector} {Fin.Fin n -> AmbientTangent.Vector} {Fin.Fin degree -> AmbientTangent.Vector}}
+        (Tuples.extend n) _ _ _ _
+        (trans!{{AmbientTangent.Vector}} _ _ _ (decoded origin)
+          (\bysub(FaceTangent.Vector, { w: FaceTangent.Vector \where Boundary.apply w = remainder }, origin)))
+        (\axiom:funext((\fun (i: Fin.Fin n) => coord (FaceCoordinates.decode (u i))),
+          (\fun (i: Fin.Fin n) => Boundary.apply (u i)), \fun (i: Fin.Fin n) => decoded (u i)))) \then
+  \return trans!{{S.Real}} _ _ _
+    (congr!{{Fin.Fin degree -> AmbientTangent.Vector} S.Real} omega _ _ (sym!{{Fin.Fin degree -> AmbientTangent.Vector}} _ _ mapped))
+    (congr!{{FaceAlternating.Form degree} S.Real} (\fun (f: FaceAlternating.Form degree) => f args) _ _
+      (Above.zeroAbove restriction (NatLaws.ltOfSuccLe degree n (NatLaws.leRefl degree))))
+};
+\definition inwardValue[u: Arguments]: Forms.inward omega v u = S.mul (coefficient v) (Forms.inward omega normal u) :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { congr!{{AmbientTangent.Vector} S.Real} (\fun (w: AmbientTangent.Vector) => Forms.inward omega w u) _ _
+      (sym!{{AmbientTangent.Vector}} _ _ recover) }
+    "=" _ "by" { congr!{{Ambient.Form n} S.Real} (\fun (f: Ambient.Form n) => f (\fun (i: Fin.Fin n) => Boundary.apply (u i))) _ _
+      (Contract.headAddition omega scaled remainder) }
+    "=" _ "by" { congr!{S.Real S.Real S.Real} S.add _ _ _ _
+      (congr!{{Domain.Form n} S.Real} (\fun (f: Domain.Form n) => f u) _ _ (Forms.rescale omega normal (coefficient v)))
+      (vanishes u) }
+    "=" _ "by" { Laws.addZeroRight (S.mul (coefficient v) (Forms.inward omega normal u)) }
+  };
+\definition outward[u: Arguments]: Forms.outward omega v u = S.mul (coefficient v) (Forms.outward omega normal u) :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { Forms.oppositeValue omega v u }
+    "=" _ "by" { congr!{S.Real S.Real} S.neg _ _ (inwardValue u) }
+    "=" _ "by" { sym!{{S.Real}} _ _ (Laws.fieldMulNegRight (coefficient v) (Forms.inward omega normal u)) }
+    "=" _ "by" { congr!{S.Real S.Real} (S.mul (coefficient v)) _ _ (sym!{{S.Real}} _ _ (Forms.oppositeValue omega normal u)) }
+  };

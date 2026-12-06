@@ -1,0 +1,47 @@
+\import E.SignedReflection[sign := (\fun (_: Fin.Fin one) => Bool.Bool^::true)] \as Flip;
+\import product_integration.MeasureMap[A := E.Point, B := E.Point, source := Measure.measure, target := Measure.measure] \as Maps;
+\definition map: Maps.Data := Maps.Data {
+  function := Flip.point,
+  measurable := Flip.measureMeasurable,
+  value := \fun (S: \Pow E.Point)(valid: _) => Flip.measureInvariant S,
+};
+\import Maps.On[map := map] \as Change;
+\definition pair[p: Joint.PairPoint]: Joint.PairPoint := Pair.pair E.Point E.Point (Joint.first p) (Flip.point (Joint.second p));
+\definition xFlipped[p: Joint.PairPoint]: x (pair p) = R.neg (x p) := \refl(R.neg (x p));
+\definition yFlipped[p: Joint.PairPoint]: y (pair p) = y p := \refl(y p);
+\definition gaussianInvariant[p: Joint.PairPoint]: gaussian (pair p) = gaussian p :=
+  trans!{R.Real} _ _ _ (gaussianLaw (pair p))
+    (trans!{R.Real} _ _ _
+      (congr!{R.Real R.Real} (R.mul (Gaussian.function (Joint.first p))) _ _ (Gaussian.even (Joint.second p)))
+      (sym!{R.Real} _ _ (gaussianLaw p)));
+\import \parent.Mask[S := rightRegion, measurable := rightMeasurable] \as Right;
+\import \parent.Mask[S := leftRegion, measurable := leftMeasurable] \as Left;
+\definition member[p: Joint.PairPoint]: Sets.Member leftRegion p -> Sets.Member rightRegion (pair p) :=
+  \fun (left: Logic.And[Reals.Lt R.zero (negativeX p), Reals.Le (absoluteY p) (negativeX p)]) =>
+    Logic.And[_, _]::# left.left left.right;
+\definition reflectedMember[p: Joint.PairPoint]: Sets.Member rightRegion (pair p) -> Sets.Member leftRegion p :=
+  \fun (right: Logic.And[Reals.Lt R.zero (x (pair p)), Reals.Le (absoluteY (pair p)) (x (pair p))]) =>
+    Logic.And[_, _]::# right.left right.right;
+\definition pointwise[p: Joint.PairPoint]: Left.value p = Right.value (pair p) :=
+  either!{{Classical.excludedMiddle (Sets.Member leftRegion p)} {Left.value p = Right.value (pair p)}
+    {\fun (inside: _) => trans!{R.Real} _ _ _ (Left.inside p inside)
+      (sym!{R.Real} _ _ (trans!{R.Real} _ _ _ (Right.inside (pair p) (member p inside)) (gaussianInvariant p)))}
+    {\fun (outside: _) => trans!{R.Real} _ _ _ (Left.outside p outside)
+      (sym!{R.Real} _ _ (Right.outside (pair p) (\fun (inside: _) => outside (reflectedMember p inside))))}
+  };
+\definition section[f: PI.NonnegativeMeasurable][p: E.Point]: EI.NonnegativeMeasurable :=
+  Fubini.Nonnegative[f := f].section p;
+\definition leftSection[p: E.Point]: Fubini.sectionLower Left.data p = Fubini.sectionLower Right.data p :=
+  trans!{EM.Value} _ _ _
+    (congr!{{E.Point -> R.Real} EM.Value} EI.lowerIntegral _ _
+      (\axiom:funext((section Left.data p).function, (\fun (q: E.Point) => (section Right.data p).function (Flip.point q)),
+        \fun (q: E.Point) => pointwise (Pair.pair E.Point E.Point p q))))
+    (Change.Nonnegative[f := section Right.data p].lower);
+\definition lower: PI.lowerIntegral Left.value = PI.lowerIntegral Right.value :=
+  trans!{PM.Value} _ _ _ (Fubini.tonelli Left.data)
+    (trans!{PM.Value} _ _ _
+      (congr!{{E.Point -> EM.Value} PM.Value} Outer.lowerIntegral _ _
+        (\axiom:funext((Fubini.sectionLower Left.data), (Fubini.sectionLower Right.data), leftSection)))
+      (sym!{PM.Value} _ _ (Fubini.tonelli Right.data)));
+\definition integral: PI.integral Left.representative = PI.integral Right.representative :=
+  integralByLower Left.representative Right.representative Left.valueNonnegative Right.valueNonnegative lower;

@@ -1,0 +1,141 @@
+\import std.Data[].List[] \as Lists;
+\import Spaces.FiniteCoordinates[n := m] \as Basis;
+\import Spaces.FiniteCoordinates[n := dimension] \as JointBasis;
+\import Spaces.Coordinates[I := Fin.Fin dimension] \as JointVectors;
+\import Vectors.Kronecker[] \as Delta;
+\import JointVectors.Kronecker[] \as JointDelta;
+\import Spaces.Exterior[V := Coordinates.Point, space := Vectors.space] \as Exterior;
+\import Spaces.Shuffle[I := Coordinates.Point].Boundary[] \as Boundary;
+\import Spaces.Sums[I := Fin.Fin m] \as Sums;
+\import Sums.Prop[] \as SumLaws;
+\import Spaces.FiniteCoordinateEnumeration[] \as Enumeration;
+\import LocalForms.ExteriorDerivative[k := one] \as D;
+\import D.SeriesBoundary[] \as Series;
+\import LocalForms.Partial[k := one] \as FormPartials;
+\import Multilinear.ListSeries[k := one] \as OneSeries;
+\import Multilinear.ListSeries[k := two] \as TwoSeries;
+\import Fin.FromList[A := Coordinates.Point] \as ListTuple;
+\import \parent.\parent.Along[x := x] \as Slice;
+\import Slice.IntegratedIdentity[] \as Cross;
+\import \root.TwoSimplex[].LineIntegrals[] \as LineIntegrals;
+\import Smooth.Derivative[] \as JointD;
+\import Smooth.Differential[] \as JointDifferential;
+\definition singleton[v: Coordinates.Point]: Lists.List[Coordinates.Point] :=
+  Lists.List[Coordinates.Point]::cons v Lists.List[Coordinates.Point]::nil;
+\definition pair[v,w: Coordinates.Point]: Lists.List[Coordinates.Point] :=
+  Lists.List[Coordinates.Point]::cons v (singleton w);
+\definition listPair[v,w: Coordinates.Point]: ListTuple.list two (small v w) = pair v w :=
+  congr!{{Coordinates.Point} {Coordinates.Point} {Lists.List[Coordinates.Point]}} pair _ _ _ _
+    (SmallTuple.atZero One.dimension v (\fun (_: One.Index) => w))
+    (SmallTuple.atSuccessor One.dimension v (\fun (_: One.Index) => w) One.index);
+\definition coordinateDerivative[i: Fin.Fin m][v: Coordinates.Point]:
+    Exterior.component one (FormPartials.apply i primitive x) (singleton v) =
+      Partials.partial U \parent.Integrated[v := v].coefficient i x :=
+  OneSeries.onArguments (FormPartials.apply i primitive x) (\fun (_: One.Index) => v);
+\definition alongBasis[i: Fin.Fin m][v: Coordinates.Point]:
+    Series.directional primitive x (Basis.vectors i) (singleton v) = Partials.partial U \parent.Integrated[v := v].coefficient i x :=
+  trans!{Real.Real} _ _ _
+    (SumLaws.congruent (Fin.elements m) _ _ (\fun (j: Fin.Fin m) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul (Basis.vectors i j)) _ _ (coordinateDerivative j v))
+        (Laws.fieldMulComm (Basis.vectors i j) (Partials.partial U \parent.Integrated[v := v].coefficient j x))))
+    (Basis.dualReconstruction (\fun (j: Fin.Fin m) => Partials.partial U \parent.Integrated[v := v].coefficient j x) i);
+\definition boundary[i,j: Fin.Fin m]:
+    D.apply primitive x (small (Basis.vectors i) (Basis.vectors j)) =
+      Real.sub (Partials.partial U \parent.Integrated[v := Basis.vectors j].coefficient i x)
+        (Partials.partial U \parent.Integrated[v := Basis.vectors i].coefficient j x) :=
+  \block {
+    \let v: Coordinates.Point := Basis.vectors i \then
+    \let w: Coordinates.Point := Basis.vectors j \then
+    \let h: Coordinates.Point -> Lists.List[Coordinates.Point] -> Real.Real := Series.directional primitive x \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Exterior.component two (D.apply primitive x) (ListTuple.list two (small v w))} "by" {
+        sym!{Real.Real} _ _ (TwoSeries.onArguments (D.apply primitive x) (small v w)) }
+      "=" {Exterior.component two (D.apply primitive x) (pair v w)} "by" {
+        congr!{{Lists.List[Coordinates.Point]} Real.Real} (Exterior.component two (D.apply primitive x)) _ _ (listPair v w) }
+      "=" {Boundary.apply h (pair v w)} "by" { Series.law primitive x (pair v w) }
+      "=" {Real.sub (h v (singleton w)) (h w (singleton v))} "by" {
+        congr!{Real.Real Real.Real} (Real.sub (h v (singleton w))) _ _ (Laws.subZeroRight (h w (singleton v))) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (alongBasis i w) (alongBasis j v) }
+    }
+  };
+\definition leftDelta[i,j: Fin.Fin m]: Delta.delta i j = JointDelta.delta (Indices.left i) (Indices.left j) :=
+  Logic.orElim (i = j) (Logic.Not (i = j)) (Delta.delta i j = JointDelta.delta (Indices.left i) (Indices.left j))
+    (Classical.excludedMiddle (i = j))
+    (\fun (same: i = j) => trans!{Real.Real} _ _ _ (Delta.equal i j same)
+      (sym!{Real.Real} _ _ (JointDelta.equal (Indices.left i) (Indices.left j) (congr!{{Fin.Fin m} {Fin.Fin dimension}} Indices.left _ _ same))))
+    (\fun (different: Logic.Not (i = j)) => trans!{Real.Real} _ _ _ (Delta.different i j different)
+      (sym!{Real.Real} _ _ (JointDelta.different (Indices.left i) (Indices.left j)
+        (\fun (same: Indices.left i = Indices.left j) => different (Indices.leftInjective i j same)))));
+\definition spatialBasis[i: Fin.Fin m]: spaceVector (Basis.vectors i) = JointBasis.vectors (Indices.left i) :=
+  \axiom:funext(spaceVector (Basis.vectors i), JointBasis.vectors (Indices.left i), \fun (k: Fin.Fin dimension) =>
+    \idelim Indices.inflate (Indices.split k) = k \with l: Fin.Fin dimension =>
+      spaceVector (Basis.vectors i) l = JointBasis.vectors (Indices.left i) l \by {
+      base: (\induction (l: Indices.Index) \return
+        spaceVector (Basis.vectors i) (Indices.inflate l) = JointBasis.vectors (Indices.left i) (Indices.inflate l) \with {
+        | inl: \fun (j: Fin.Fin m) => trans!{Real.Real} _ _ _ (Tuples.atLeft (Basis.vectors i) (timeCoordinate Real.zero) j) (leftDelta i j)
+        | inr: \fun (j: One.Index) => trans!{Real.Real} _ _ _ (Tuples.atRight (Basis.vectors i) (timeCoordinate Real.zero) j)
+          (sym!{Real.Real} _ _ (JointDelta.different (Indices.left i) (Indices.right j) (Indices.different i j)))
+      }) (Indices.split k),
+      equality: Indices.inflateSplit k
+    });
+\definition partialAtBasis[i: Fin.Fin m][h: Smooth.SmoothFunction domain][q: CylinderOpen.Carrier domain]:
+    Cross.variation (spaceVector (Basis.vectors i)) h q = JointD.partial domain h (Indices.left i) q :=
+  eq_reason_in!{Real.Real _
+    "=" { (JointDifferential.value domain h q).apply (JointBasis.vectors (Indices.left i)) } "by" {
+      congr!{{Cylinder.Point} Real.Real} (JointDifferential.value domain h q).apply _ _ (spatialBasis i) }
+    "=" _ "by" { sym!{Real.Real} _ _
+      (Enumeration.sumLaw dimension (\fun (j: Fin.Fin dimension) => Real.mul (JointD.partial domain h j q) (JointBasis.vectors (Indices.left i) j))) }
+    "=" _ "by" { JointBasis.dualReconstruction (\fun (j: Fin.Fin dimension) => JointD.partial domain h j q) (Indices.left i) }
+  };
+\module PairOf(i,j: Fin.Fin m) {
+  \definition v: Coordinates.Point := Basis.vectors i;
+  \definition w: Coordinates.Point := Basis.vectors j;
+  \import TimeIntegral.Local[U := U, W := domain, within := within, f := Cross.smoothCross v w] \as Integrals;
+  \definition first: UnitContinuous.Function := Integrals.Along[x := x].coefficient (\parent.\parent.Integrated[v := w].derivative i);
+  \definition second: UnitContinuous.Function := Integrals.Along[x := x].coefficient (\parent.\parent.Integrated[v := v].derivative j);
+  \definition signed: UnitContinuous.Function := Integrals.Along[x := x].coefficient (Cross.smoothCross v w);
+  \definition pointwise[t: UnitContinuous.Point]: LineIntegrals.minus first second t = signed t :=
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (Integrals.Along[x := x].agrees (\parent.\parent.Integrated[v := w].derivative i) t)
+        (Integrals.Along[x := x].agrees (\parent.\parent.Integrated[v := v].derivative j) t) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (sym!{Real.Real} _ _ (partialAtBasis i (temporal w) (pointAt x t)))
+        (sym!{Real.Real} _ _ (partialAtBasis j (temporal v) (pointAt x t))) }
+      "=" _ "by" { sym!{Real.Real} _ _ (Integrals.Along[x := x].agrees (Cross.smoothCross v w) t) }
+    };
+  \definition law[isClosed: LocalD.apply omega = LocalThree.zero]:
+      D.apply primitive x (small v w) = omega x (small v w) :=
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { boundary i j }
+      "=" {Real.sub (LineIntegrals.value first) (LineIntegrals.value second)} "by" {
+        congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+          (\parent.\parent.Integrated[v := w].partial i x) (\parent.\parent.Integrated[v := v].partial j x) }
+      "=" {LineIntegrals.value (LineIntegrals.minus first second)} "by" {
+        sym!{Real.Real} _ _ (LineIntegrals.Difference[f := first, g := second].law) }
+      "=" {Cross.integral v w} "by" {
+        LineIntegrals.extensional (LineIntegrals.minus first second) signed
+          (\fun (t: Real.Real)(a: R.Le Real.zero t)(b: R.Le t Real.one) =>
+            pointwise (\into[Real.Real](t, RealLine.ClosedInterval Real.zero Real.one) \by { Logic.And[_, _]::# a b })) }
+      "=" _ "by" { Cross.law isClosed v w }
+    };
+}
+\definition first: Fin.Fin two := Fin.zero One.dimension;
+\definition second: Fin.Fin two := Fin.succ One.dimension head;
+\definition basisArgs[indices: Fin.Fin two -> Fin.Fin m]:
+    (\fun (k: Fin.Fin two) => Basis.vectors (indices k)) =
+      small (Basis.vectors (indices first)) (Basis.vectors (indices second)) :=
+  SmallTuple.extensionality One.dimension _ _
+    (sym!{{Coordinates.Point}} _ _ (SmallTuple.atZero One.dimension (Basis.vectors (indices first)) (\fun (_: One.Index) => Basis.vectors (indices second))))
+    (\fun (j: One.Index) => trans!{{Coordinates.Point}} _ _ _
+      (congr!{{One.Index} {Coordinates.Point}} (\fun (k: One.Index) => Basis.vectors (indices (Fin.succ One.dimension k))) _ _ (Fin.singletonValue j))
+      (sym!{{Coordinates.Point}} _ _
+        (SmallTuple.atSuccessor One.dimension (Basis.vectors (indices first)) (\fun (_: One.Index) => Basis.vectors (indices second)) j)));
+\definition onBasis[isClosed: LocalD.apply omega = LocalThree.zero][indices: Fin.Fin two -> Fin.Fin m]:
+    LocalForms.coefficient two (D.apply primitive) indices x = LocalForms.coefficient two omega indices x :=
+  \idelim small (Basis.vectors (indices first)) (Basis.vectors (indices second)) = (\fun (k: Fin.Fin two) => Basis.vectors (indices k))
+    \with args: (Fin.Fin two -> Coordinates.Point) => D.apply primitive x args = omega x args \by {
+      base: PairOf[i := indices first, j := indices second].law isClosed,
+      equality: sym!{{Fin.Fin two -> Coordinates.Point}} _ _ (basisArgs indices)
+    };

@@ -1,0 +1,68 @@
+\import \parent.\parent.Band[radius := radius] \as Input;
+\import BulkTopology.Subspace[S := U].Open[] \as Lift;
+\definition trace: \Pow Region.Point := { p: Region.Point \where SourceSpace.Member Input.region (d.backward.apply p) };
+\definition traceOpen: topology.Topology[Carrier := Region.Point].IsOpenIn Region.topology trace :=
+  d.backward.continuous Input.region Input.open;
+\definition region: \Pow W.Point := Lift.image trace;
+\definition open: BulkTopology.IsOpenIn W.space region := Lift.imageOpen W.space originalOpen trace traceOpen;
+\definition inU[x: W.Point][inside: BulkTopology.Member region x]: BulkTopology.Member U x :=
+  Lift.imageIncluded trace x inside;
+\definition inCollar[x: W.Point][inside: BulkTopology.Member region x]: Region.Point :=
+  \into[W.Point](x, U) \by { inU x inside };
+\definition inverseSmall[x: W.Point][inside: BulkTopology.Member region x]: SourceSpace.Member Input.region (d.backward.apply (inCollar x inside)) :=
+  Lift.imageElim trace x (SourceSpace.Member Input.region (d.backward.apply (inCollar x inside)))
+    (\fun (p: Region.Point)(member: \In[Region.Point] trace p)(same: (p \of W.Point) = x) =>
+      \idelim p = inCollar x inside \with q: Region.Point => SourceSpace.Member Input.region (d.backward.apply q) \by {
+        base: member, equality: boundary_manifolds.Refinement[A := W.Point].equality U p (inCollar x inside) same
+      }) inside;
+\definition containsZero[b: Converted.manifold.Point]: BulkTopology.Member region (collar.apply (center b)) :=
+  Lift.imageMember trace (d.forward.apply (center b))
+    (\idelim center b = d.backward.apply (d.forward.apply (center b))
+      \with q: Parameters.Point => SourceSpace.Member Input.region q \by {
+        base: positive, equality: sym!{{Parameters.Point}} _ _ ((CollarIsos.laws d).leftInverse (center b))
+      });
+\definition boundaryInside[x: W.Point][member: Tangent.At[x := x].Cones[].Boundary]: BulkTopology.Member region x := \block {
+  \takefrom b: \Cast[Converted.manifold.Point] ({ b: Converted.manifold.Point \where collar.apply (center b) = x }) \by coversBoundary x member \then
+  \return \idelim collar.apply (center b) = x \with y: W.Point => BulkTopology.Member region y \by {
+    base: containsZero b, equality: \bysub(Converted.manifold.Point, { b: Converted.manifold.Point \where collar.apply (center b) = x }, b)
+  }
+};
+\definition exterior: \Pow W.Point := BulkTopology.Complement region;
+\definition closed: BulkTopology.IsClosedIn W.space exterior :=
+  BulkTopology.Finite[].openComplementClosed W.space region open;
+\import topology.Maps[A := W.Point, B := Ray.halfLine.Point] \as Images;
+\definition exteriorHeights: \Pow Ray.halfLine.Point := Images.Image heightMap.apply exterior;
+\definition heightsClosed: RaySpace.IsClosedIn Ray.halfLine.space exteriorHeights :=
+  RaySpace.Compactness[].compactClosed Ray.halfLine.space Ray.halfLine.hausdorff exteriorHeights
+    (topology.Compactness[A := W.Point, B := Ray.halfLine.Point].continuousImage W.space Ray.halfLine.space heightMap.apply
+      heightMap.continuous exterior (BulkTopology.Compactness[].closedCompact W.space compactW exterior closed));
+\definition awayFromZero: RaySpace.Member (RaySpace.Complement exteriorHeights) (TimeInclusion.map.apply Time.zero) :=
+  \fun (bad: RaySpace.Member exteriorHeights (TimeInclusion.map.apply Time.zero)) =>
+    Images.imageElim heightMap.apply exterior (TimeInclusion.map.apply Time.zero) Logic.False
+      (\fun (x: W.Point)(outside: BulkTopology.Member exterior x)(same: heightMap.apply x = TimeInclusion.map.apply Time.zero) =>
+        outside (boundaryInside x (zeroBoundary x (congr!{{Ray.halfLine.Point} {R.Real}} (\fun (t: Ray.halfLine.Point) => t One.index) _ _ same)))) bad;
+\definition neighborhood: \Pow Time.Point := { t: Time.Point \where RaySpace.Member (RaySpace.Complement exteriorHeights) (TimeInclusion.map.apply t) };
+\definition neighborhoodOpen: TimeSpace.IsOpenIn Time.manifold.space neighborhood :=
+  TimeInclusion.map.continuous (RaySpace.Complement exteriorHeights) heightsClosed;
+\import manifold_gluing.CollarWidth[].In[W := neighborhood, open := neighborhoodOpen, contains := awayFromZero] \as Widths;
+\definition Width: \Set := Widths.Width;
+\definition exists: \exists Width := Widths.exists;
+\definition rayEqual[x: W.Point][t: Time.Point][same: value x = Time.value t]: heightMap.apply x = TimeInclusion.map.apply t :=
+  RayModel.equality Ray.constraints RayOpen.whole (heightMap.apply x) (TimeInclusion.map.apply t)
+    (\axiom:funext((heightMap.apply x \of RayModel.Point), (TimeInclusion.map.apply t \of RayModel.Point),
+      \fun (i: One.Index) => eq_reason_in!{{R.Real} _
+        "=" _ "by" { congr!{{One.Index} {R.Real}} (\fun (j: One.Index) => heightMap.apply x j) _ _ (Fin.singletonValue i) }
+        "=" _ "by" { same }
+        "=" _ "by" { sym!{{R.Real}} _ _ (congr!{{One.Index} {R.Real}} (\fun (j: One.Index) => TimeInclusion.map.apply t j) _ _ (Fin.singletonValue i)) }
+      }));
+\definition containsLow[w: Width][x: W.Point][small: Reals.Lt (value x) w.radius]: BulkTopology.Member region x := \block {
+  \let t: Time.Point := Time.point (value x) (nonnegative x) (Reals.ltLeTrans _ _ _ small w.bounded) \then
+  \let free: RaySpace.Member (RaySpace.Complement exteriorHeights) (TimeInclusion.map.apply t) := w.within t small \then
+  \return BulkTopology.Finite[].doubleNegElim (BulkTopology.Member region x)
+    (\fun (outside: BulkTopology.Member exterior x) => free
+      (\idelim heightMap.apply x = TimeInclusion.map.apply t \with y: Ray.halfLine.Point => RaySpace.Member exteriorHeights y \by {
+        base: Images.imageMember heightMap.apply exterior x outside, equality: rayEqual x t (\refl(value x))
+      }))
+};
+\definition exteriorLower[w: Width][x: W.Point][outside: BulkTopology.Member exterior x]: Reals.Le w.radius (value x) :=
+  Order.leOfNotLtReverse w.radius (value x) (\fun (small: Reals.Lt (value x) w.radius) => outside (containsLow w x small));

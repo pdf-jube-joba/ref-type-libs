@@ -1,0 +1,45 @@
+\import \parent.Axis[reference := reference] \as Axis;
+\import \parent.Families[] \as Paths;
+\module Element(s: Permutations.Swap);
+\module For(word: Permutations.Word) {
+  \structure Realization: \Set := {
+    family: Path,
+    starts: \forall (v: E.Vector)(i: Index) -> (family.at I.start).linear.forward.apply v i = v (Permutations.action word i),
+    ends: \forall (v: E.Vector) -> (family.at I.end).linear.forward.apply v reference = Rule.signed word (v reference),
+    fixes: \forall (v: E.Vector)(i: Index)(away: Logic.Not (i = reference)) -> (family.at I.end).linear.forward.apply v i = v i,
+  };
+  \definition visible[proof: Realization][v: E.Vector]: (proof.family.at I.end).linear.forward.apply v reference = R.mul (Rule.sign word) (v reference) :=
+    trans!{R.Real} _ _ _ (proof.ends v) (Rule.signValue word (v reference));
+}
+\import For[word := Lists.List[Permutations.Swap]::nil] \as Empty;
+\definition empty: Empty.Realization := Empty.Realization {
+  family := Paths.constant identity,
+  starts := \fun (v: E.Vector)(i: Index) => \refl(v i),
+  ends := \fun (v: E.Vector) => \refl(v reference),
+  fixes := \fun (v: E.Vector)(i: Index)(_: Logic.Not (i = reference)) => \refl(v i),
+};
+\module Cons(s: Permutations.Swap, rest: Permutations.Word) {
+  \import \parent.Element[s := s] \as First;
+  \import \parent.For[word := rest] \as Tail;
+  \import \parent.For[word := Lists.List[Permutations.Swap]::cons s rest] \as Combined;
+  \definition build[first: First.Realization][last: Tail.Realization]: Combined.Realization := Combined.Realization {
+    family := Paths.combine last.family first.family,
+    starts := \fun (v: E.Vector)(i: Index) => trans!{R.Real} _ _ _
+      (first.starts ((last.family.at I.start).linear.forward.apply v) i) (last.starts v (Permutations.swap s i)),
+    ends := \fun (v: E.Vector) => trans!{R.Real} _ _ _
+      (first.axis ((last.family.at I.end).linear.forward.apply v))
+      (congr!{R.Real R.Real} (Rule.multiplier s) _ _ (last.ends v)),
+    fixes := \fun (v: E.Vector)(i: Index)(away: Logic.Not (i = reference)) => trans!{R.Real} _ _ _
+      (first.fixed ((last.family.at I.end).linear.forward.apply v) i away) (last.fixes v i away),
+  };
+  \definition exists[earlier: \exists Tail.Realization]: \exists Combined.Realization := \block {
+    \takefrom first: First.Realization \by First.exists \then
+    \takefrom tail: Tail.Realization \by earlier \then
+    \return \exact(build first tail, Combined.Realization)
+  };
+}
+\definition exists: \forall (word: Permutations.Word) -> \exists For[word := word].Realization :=
+  \induction (word: Permutations.Word) \return \exists For[word := word].Realization \with {
+    | nil: \exact(empty, Empty.Realization)
+    | cons: \fun (s: Permutations.Swap)(rest: Permutations.Word)(earlier: \exists For[word := rest].Realization) => Cons[s := s, rest := rest].exists earlier
+  };

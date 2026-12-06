@@ -1,0 +1,63 @@
+\import Local.Using[e := e] \as Center;
+\import Calculus.Preimage[U := e.neighborhood,W := RawOpen.whole,V := target.neighborhood,f := e.map] \as Preimage;
+\import Calculus.Composition[U := Preimage.domain,V := target.neighborhood,f := Preimage.map] \as Pull;
+\import Open.Smooth[] \as Smooth;
+\import Open.Smooth[].Operations[] \as Operations;
+\import RawOpen.Smooth[].Derivative[] \as Scalars;
+\import calculus.Vector[n := ProductCollar.dimension,m := total] \as TangentMaps;
+\definition jac[u: Open.Carrier Preimage.domain]: TangentMaps.LinearMap :=
+  Calculus.Differential[U := e.neighborhood,V := RawOpen.whole,f := e.map,a := Preimage.input u].value;
+\module Column(j: Fin.Fin ProductCollar.dimension) {
+  \import Calculus.FixedDifferential[U := e.neighborhood,V := RawOpen.whole,f := e.map,v := ProductValues.basis j] \as ValuesAtColumn;
+  \definition smooth[i: Fin.Fin total]:
+    Smooth.SmoothOn Preimage.domain (\fun (u: Open.Carrier Preimage.domain) => (jac u).apply (ProductValues.basis j) i) :=
+    Open.Restriction[].localSmooth Preimage.domain e.neighborhood Preimage.included (ValuesAtColumn.value i) (ValuesAtColumn.smooth i);
+}
+\definition regularJac: Jacobians.Regular Preimage.domain jac :=
+  \fun (i: Fin.Fin total)(j: Fin.Fin ProductCollar.dimension) => Column[j := j].smooth i;
+\definition input[u: Open.Carrier Preimage.domain][v: ProductPacked.Vector]: RawPacked.Vector :=
+  RawEncoding.join ((jac u).apply (ProductEncoding.left v)) (ProductEncoding.right v);
+\module AtVector(v: ProductPacked.Vector) {
+  \import \root.FramingProduct[n := n,m := m,k := k,l := l].Joined[q := ProductCollar.dimension,i := total,j := stabilization].On[
+    U := Preimage.domain,
+    left := \fun (u: Open.Carrier Preimage.domain) => (jac u).apply (ProductEncoding.left v),
+    right := \fun (u: Open.Carrier Preimage.domain) => ProductEncoding.right v,
+    regularLeft := Jacobians.evaluate Preimage.domain jac regularJac (ProductEncoding.left v),
+    regularRight := \fun (j: Fin.Fin stabilization) => Operations.constantSmooth Preimage.domain (ProductEncoding.right v j)] \as ByParts;
+  \definition regular[j: Fin.Fin RawEncoding.dimension]:
+    Smooth.SmoothOn Preimage.domain (\fun (u: Open.Carrier Preimage.domain) => input u v j) := ByParts.regular j;
+}
+\definition entry[i: Fin.Fin ProductCollar.rank][j: Fin.Fin RawEncoding.dimension]: Scalars.Function target.neighborhood :=
+  \into[RawOpen.ScalarFunction target.neighborhood]((\fun (u: RawOpen.Carrier target.neighborhood) =>
+    (target.map u).apply (RawPacked.basis j) i),Scalars.Function target.neighborhood) \by { target.regular i j };
+\definition pulled[u: Open.Carrier Preimage.domain]: RawMatrices.Map := target.map (Preimage.output u);
+\definition regularPulled: Rectangular.Regular Preimage.domain pulled :=
+  \fun (i: Fin.Fin ProductCollar.rank)(j: Fin.Fin RawEncoding.dimension) => Pull.smooth (entry i j);
+\definition value[u: Open.Carrier Preimage.domain][v: ProductPacked.Vector]: ProductPacked.Vector :=
+  (pulled u).apply (input u v);
+\definition regularValue[v: ProductPacked.Vector][i: Fin.Fin ProductCollar.rank]:
+  Smooth.SmoothOn Preimage.domain (\fun (u: Open.Carrier Preimage.domain) => value u v i) :=
+  Rectangular.action Preimage.domain pulled regularPulled (\fun (u: Open.Carrier Preimage.domain) => input u v) AtVector[v := v].regular i;
+\import \root.FramingProduct[n := n,m := m,k := k,l := l].CoefficientMatrix[
+  q := ProductCollar.dimension,p := ProductCollar.rank,r := ProductCollar.rank].On[
+  U := Preimage.domain,value := value,regular := regularValue] \as Matrix;
+\module At(q: Domain.Point,inside: \In[ProductValues.Vector] Preimage.domain.points (Domain.coordinate q));
+\definition extension: Domain.ForwardExtension[field] := Domain.ForwardExtension[field] {
+  neighborhood := Preimage.domain,map := Matrix.matrix,regular := Matrix.smooth,
+  agrees := \fun (q: Domain.Point)(inside: _) => At[q := q,inside := inside].agrees,
+};
+\import Domain.Complete[s := field,e := extension] \as Complete;
+\definition contains[at: Charts.Contains h (d.forward.apply x)]
+  [inside: \In[RawValues.Vector] target.neighborhood.points (Range.coordinate (\into[Product.Point](d.forward.apply x,h.domain) \by { at }))]:
+  \In[ProductValues.Vector] Preimage.domain.points (Domain.coordinate x) :=
+  Preimage.intro Center.center
+    (\idelim (Range.coordinate (\into[Product.Point](d.forward.apply x,h.domain) \by { at }) \of RawValues.Vector) =
+      (Calculus.apply e.neighborhood RawOpen.whole e.map Center.center \of RawValues.Vector)
+      \with v: RawValues.Vector => \In[RawValues.Vector] target.neighborhood.points v \by {
+        base: inside,equality: sym!{{RawValues.Vector}} _ _ Center.centerValue
+      });
+\definition exists[at: Charts.Contains h (d.forward.apply x)]
+  [inside: \In[RawValues.Vector] target.neighborhood.points (Range.coordinate (\into[Product.Point](d.forward.apply x,h.domain) \by { at }))]:
+  \exists (e: Domain.Extension[field] \where \In[ProductValues.Vector] e.neighborhood.points (Domain.coordinate x)) :=
+  Logic.existsIntro[Domain.Extension[field],{ e: Domain.Extension[field] \where \In[ProductValues.Vector] e.neighborhood.points (Domain.coordinate x) }]
+    Complete.extension (Complete.At[x := x,inside := contains at inside].regularPoint);

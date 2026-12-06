@@ -1,0 +1,181 @@
+\import Smooth.SquareRoot[U := Local.U, f := piece.density, positive := piece.positive] \as DensityRoot;
+\import R.Estimates[].Product[] \as Product;
+\import R.Inverse[] \as Inverse;
+\import fourier_schwartz.Scalars[] \as ScalarLaws;
+\import R.Estimates[] \as Estimates;
+\import L2.Vector[] \as L2Vector;
+\import L2.Geometry[] \as L2Geometry;
+\import L2.Inner[] \as L2Inner;
+\import L2.Complete[] \as L2Complete;
+\import \parent.\parent.SectionSpace[] \as SmoothSections;
+\import \root.Complex[n := n, r := r].FinitePower[m := r, V := L2.Space, space := L2Vector.space,
+  coordinateNorm := L2Geometry.norm, coordinateInner := L2Inner.inner] \as Fiber;
+\import Fiber.Complete[coordinateComplete := L2Complete.hilbert] \as CompleteFiber;
+\import Spaces.Linear[V := SmoothSections.Point, W := Fiber.Point, source := SmoothSections.vectorSpace, target := Fiber.productSpace] \as Coordinates;
+\import fourier_schwartz.Euclidean[n := n] \as Jets;
+\import Jets.Complex[] \as Schwartz;
+\import Jets.Integrability[] \as RegularSchwartz;
+\import fourier_l2.Euclidean[n := n] \as Fourier;
+\import Fourier.Embedding[] \as Embedding;
+\import Fourier.Density[] \as Density;
+\import Fourier.Sequences[] \as Limits;
+\import functional_analysis.Metric[Carrier := L2.Space] \as Sequences;
+
+\definition weight[x: Open.Carrier Local.U]: R.Real :=
+  R.mul (DensityRoot.value x) (piece.weight (Charts.point (chart piece.index) x));
+\definition regular: Smooth.SmoothOn Local.U weight :=
+  SmoothOperations.mulSmooth Local.U DensityRoot.value (ManifoldScalars.coordinates (chart piece.index) piece.weight)
+    DensityRoot.smooth ((Scalars.regular piece.weight) (chart piece.index));
+\definition weightOutside[x: Open.Carrier Local.U][away: Logic.Not (PointSets.Member Local.coordinateSupport x)]: weight x = R.zero :=
+  trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.mul (DensityRoot.value x)) _ _
+    (weightZero (Charts.point (chart piece.index) x) (Local.chartOutside x away)))
+    (Laws.fieldMulZeroRight (DensityRoot.value x));
+\import Local.Extension[f := weight, regular := regular, vanishes := weightOutside] \as Extend;
+\definition effective: Euclidean.SmoothCompact := Extend.value;
+\definition effectiveOn[x: Open.Carrier Local.U]: effective x = weight x := Extend.inside x;
+\definition densityPositive[x: Open.Carrier Local.U]: RealOrder.Lt R.zero (DensityRoot.value x) :=
+  Order.ltOfLeNotEq R.zero (DensityRoot.value x) (Root.nonnegative (piece.density x))
+    (\fun (zero: R.zero = DensityRoot.value x) => Order.ltNotEq R.zero (piece.density x) (piece.positive x)
+      (eq_reason_in!{R.Real _
+        "=" _ "by" { sym!{R.Real} _ _ (Laws.fieldMulZeroLeft R.zero) }
+        "=" _ "by" { congr!{R.Real R.Real R.Real} R.mul _ _ _ _ zero zero }
+        "=" _ "by" { Root.squareOfNonnegative (piece.density x) (Order.leOfLt _ _ (piece.positive x)) }
+      }));
+\definition nonnegative[x: Point]: RealOrder.Le R.zero (effective x) := Logic.orElim
+  (PointSets.Member Local.U.points x) (Logic.Not (PointSets.Member Local.U.points x))
+  (RealOrder.Le R.zero (effective x)) (Classical.excludedMiddle (PointSets.Member Local.U.points x))
+  (\fun (member: _) => \block {
+    \let y: Open.Carrier Local.U := \into[Point](x, Local.U.points) \by { member } \then
+    \return RealOrder.leReplaceRight _ _ _ (sym!{R.Real} _ _ (effectiveOn y))
+      (Laws.fieldMulNonnegative _ _ (Order.leOfLt _ _ (densityPositive y)) (piece.nonnegative (Charts.point (chart piece.index) y)))
+  })
+  (\fun (absent: _) => RealOrder.leReplaceRight _ _ _
+    (sym!{R.Real} _ _ (Extend.outside x (\fun (member: _) => absent (Local.coordinateWithin x member)))) (RealOrder.leRefl R.zero));
+\import \root.Complex[n := n, r := r].WeightRange[w := effective, nonnegative := nonnegative] \as Weight;
+\definition withinChart[x: Point][present: PointSets.Member Weight.locus x]: PointSets.Member Local.U.points x :=
+  Local.coordinateWithin x (Order.byContradiction (PointSets.Member Local.coordinateSupport x)
+    (\fun (away: _) => Inverse.positiveNonzero (effective x) present (Extend.outside x away)));
+\definition onChart[x: Open.Carrier Local.U]:
+  Logic.PropEquiv[PointSets.Member Weight.locus x, RealOrder.Lt R.zero (piece.weight (Charts.point (chart piece.index) x))] :=
+  Logic.PropEquiv[PointSets.Member Weight.locus x, RealOrder.Lt R.zero (piece.weight (Charts.point (chart piece.index) x))]::#
+    (\fun (present: PointSets.Member Weight.locus x) => \block {
+      \let p: M.Point := Charts.point (chart piece.index) x \then
+      \return Order.ltOfLeNotEq R.zero (piece.weight p) (piece.nonnegative p) (\fun (same: _) =>
+        Inverse.positiveNonzero (effective x) present (eq_reason_in!{R.Real _
+          "=" _ "by" { effectiveOn x }
+          "=" _ "by" { congr!{R.Real R.Real} (R.mul (DensityRoot.value x)) _ _ (sym!{R.Real} _ _ same) }
+          "=" _ "by" { Laws.fieldMulZeroRight (DensityRoot.value x) }
+        }))
+    })
+    (\fun (positive: _) => RealOrder.ltReplaceRight _ _ _ (sym!{R.Real} _ _ (effectiveOn x))
+      (Product.mulPositive _ _ (densityPositive x) positive));
+\definition coordinateMap: Coordinates.Map := Coordinates.Map {
+  apply := value,
+  preservesAdd := \fun (s,t: SmoothSections.Point) => Fiber.ext _ _ (addValue s t),
+  preservesScale := \fun (c: C.Complex)(s: SmoothSections.Point) => Fiber.ext _ _ (scaleValue c s),
+};
+\import \root.Complex[n := n, r := r].ImageClosure[X := SmoothSections.Point, V := Fiber.Point,
+  source := SmoothSections.vectorSpace, ambient := Fiber.productSpace, norm := Fiber.norm,
+  inner := Fiber.inner, complete := CompleteFiber.hilbert, map := coordinateMap] \as Image;
+\definition representative[s: SmoothSections.Point][a: Fin.Fin r]: L2.Representatives := Local.representative (localize s) a;
+\definition representativeOn[s: SmoothSections.Point][a: Fin.Fin r][x: Open.Carrier Local.U]:
+  representative s a x = Op.scale (effective x) (coordinate s piece.index x a) := \block {
+  \let p: Charts.LocalPoint (chart piece.index) := Charts.point (chart piece.index) x \then
+  \let frame: BundleFamily.FrameAt p := (bundle.atlas.local piece.index).frame p \then
+  \let z: C.Complex := coordinate s piece.index x a \then
+  \return eq_reason_in!{C.Complex _
+    "=" _ "by" { Local.Component[s := localize s, a := a].inside x }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (DensityRoot.value x)) _ _
+      (congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => v a) _ _
+        (frame.forward.preservesScale (Op.ofReal (piece.weight p)) (s.value p))) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (DensityRoot.value x)) _ _ (ScalarLaws.realProduct (piece.weight p) z) }
+    "=" _ "by" { ScalarLaws.scaleCompose (DensityRoot.value x) (piece.weight p) z }
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (t: R.Real) => Op.scale t z) _ _ (sym!{R.Real} _ _ (effectiveOn x)) }
+  }
+};
+\definition representativeOff[s: SmoothSections.Point][a: Fin.Fin r][x: Point]
+  [outside: Logic.Not (PointSets.Member Local.U.points x)]: representative s a x = Op.zero :=
+  Local.Component[s := localize s, a := a].outside x (\fun (member: _) => outside (Local.coordinateWithin x member));
+\definition supportedSmooth[s: SmoothSections.Point][a: Fin.Fin r]: Weight.Supported (value s a) :=
+  Weight.fromVanishes (representative s a)
+    (Measure.AlmostEverywhere[mu := Euclidean.measure].nullSubset _ PointSets.Empty
+      (\fun (x: Point)(bad: Logic.And[effective x = R.zero, Logic.Not (representative s a x = Op.zero)]) => bad.right
+        (Logic.orElim (PointSets.Member Local.U.points x) (Logic.Not (PointSets.Member Local.U.points x))
+          (representative s a x = Op.zero) (Classical.excludedMiddle (PointSets.Member Local.U.points x))
+          (\fun (present: _) => \block {
+            \let y: Open.Carrier Local.U := \into[Point](x, Local.U.points) \by { present } \then
+            \return eq_reason_in!{C.Complex _
+              "=" _ "by" { representativeOn s a y }
+              "=" _ "by" { congr!{R.Real C.Complex} (\fun (t: R.Real) => Op.scale t (coordinate s piece.index y a)) _ _ bad.left }
+              "=" _ "by" { sym!{C.Complex} _ _ (ScalarLaws.realProduct R.zero (coordinate s piece.index y a)) }
+              "=" _ "by" { ComplexLaws.mulZeroLeft (coordinate s piece.index y a) }
+            }
+          })
+          (representativeOff s a x)))
+      Measure.AlmostEverywhere[mu := Euclidean.measure].nullEmpty);
+\definition Supported[v: Fiber.Point]: \Prop := \forall (a: Fin.Fin r) -> Weight.Supported (v a);
+\definition necessary[v: Fiber.Point][near: Image.Near v]: Supported v := \block {
+  \let p: Image.Point := \into[Fiber.Point](v, Image.carrier) \by { near } \then
+  \takefrom s: Image.Approximants p \by Image.sequenceExists p \then
+  \return \fun (a: Fin.Fin r) => Weight.keepsLimit (\fun (k: N.Nat^) => value (s k) a) (v a)
+    (\fun (k: N.Nat^) => supportedSmooth (s k) a)
+    (CompleteFiber.coordinateConverges (\fun (k: N.Nat^) => value (s k)) v a (Image.sequenceLimit p s))
+};
+\module Realize(k: N.Nat^, c: Weight.Level[k := k].CutoffData, f: Fin.Fin r -> Schwartz.Function);
+\import std.Set[].Quotient[A := L2.Representatives, Equivalent := L2.Equivalent] \as Quotient;
+\module ByRepresentatives(g: Fin.Fin r -> L2.Representatives);
+\definition Reps[v: Fiber.Point][a: Fin.Fin r]: \Set := Quotient.Representative (v a);
+\definition representatives[v: Fiber.Point]: \exists (\forall (a: Fin.Fin r) -> Reps v a) :=
+  \axiom:classicalIndefiniteChoice(Fin.Fin r, Reps v, (\fun (a: Fin.Fin r) => Quotient.classProperty (v a)));
+\definition classOf[v: Fiber.Point][g: \forall (a: Fin.Fin r) -> Reps v a][a: Fin.Fin r]: L2.ofFunction (g a) = v a :=
+  sym!{L2.Space} (v a) (L2.ofFunction (g a)) (Quotient.represents (v a) (g a));
+\definition sufficient[v: Fiber.Point][supported: Supported v]: Image.Near v := \block {
+  \takefrom g: \forall (a: Fin.Fin r) -> Reps v a \by representatives v \then
+  \let f: Fin.Fin r -> L2.Representatives := \fun (a: Fin.Fin r) => g a \then
+  \let u: Fiber.Point := \fun (a: Fin.Fin r) => L2.ofFunction (f a) \then
+  \let same: u = v := Fiber.ext u v (classOf v g) \then
+  \let supportedClasses: Supported u := \idelim v = u \with x: Fiber.Point => Supported x \by {
+    base: supported, equality: sym!{Fiber.Point} u v same
+  } \then
+  \return \idelim u = v \with x: Fiber.Point => Image.Near x \by {
+    base: ByRepresentatives[g := f].near supportedClasses, equality: same
+  }
+};
+\definition characterization[v: Fiber.Point]: Logic.PropEquiv[Image.Near v, Supported v] :=
+  Logic.PropEquiv[Image.Near v, Supported v]::# (necessary v) (sufficient v);
+\definition vanishingCharacterization[g: Fin.Fin r -> L2.Representatives]:
+  Logic.PropEquiv[Image.Near (\fun (a: Fin.Fin r) => L2.ofFunction (g a)), \forall (a: Fin.Fin r) -> Weight.Vanishes (g a)] :=
+  ByRepresentatives[g := g].vanishing;
+\definition CoordinateApproximation[v: Fiber.Point][s: N.Nat^ -> SmoothSections.Point]: \Prop :=
+  \forall (a: Fin.Fin r) -> Sequences.Converges L2Geometry.metric (\fun (k: N.Nat^) => value (s k) a) (v a);
+\definition Approximation[v: Fiber.Point]: \Set :=
+  \Cast[(N.Nat^ -> SmoothSections.Point)] ({ s: N.Nat^ -> SmoothSections.Point \where CoordinateApproximation v s });
+\definition approximates[v: Fiber.Point][supported: Supported v]: \exists Approximation v := \block {
+  \let p: Image.Point := \into[Fiber.Point](v, Image.carrier) \by { sufficient v supported } \then
+  \takefrom s: Image.Approximants p \by Image.sequenceExists p \then
+  \return Logic.existsIntro[(N.Nat^ -> SmoothSections.Point), { s: N.Nat^ -> SmoothSections.Point \where CoordinateApproximation v s }] s
+    (\fun (a: Fin.Fin r) => CompleteFiber.coordinateConverges (\fun (k: N.Nat^) => value (s k)) v a (Image.sequenceLimit p s))
+};
+\definition supportFromApproximation[v: Fiber.Point][s: Approximation v]: Supported v :=
+  \fun (a: Fin.Fin r) => Weight.keepsLimit (\fun (k: N.Nat^) => value (s k) a) (v a)
+    (\fun (k: N.Nat^) => supportedSmooth (s k) a)
+    ((\bysub((N.Nat^ -> SmoothSections.Point), Approximation v, s)) a);
+
+\definition SupportedClass[v: L2.Space]: \Prop := Weight.Supported v;
+\definition mask[f: L2.Representatives]: L2.Representatives := Weight.mask f;
+\definition maskClass[f: L2.Representatives][supported: SupportedClass (L2.ofFunction f)]: L2.ofFunction (mask f) = L2.ofFunction f :=
+  Weight.maskClass f supported;
+\definition maskZero[f: L2.Representatives][x: Point][zero: effective x = R.zero]: mask f x = Op.zero :=
+  Weight.maskZero f x zero;
+\definition supportFromPointwise[f: L2.Representatives][vanishes: \forall (y: Point) -> effective y = R.zero -> f y = Op.zero]:
+  SupportedClass (L2.ofFunction f) :=
+  Weight.fromVanishes f (Measure.AlmostEverywhere[mu := Euclidean.measure].nullSubset _ PointSets.Empty
+    (\fun (y: Point)(bad: Logic.And[effective y = R.zero, Logic.Not (f y = Op.zero)]) => bad.right (vanishes y bad.left))
+    Measure.AlmostEverywhere[mu := Euclidean.measure].nullEmpty);
+\definition unweighted[f: L2.Representatives]: Point -> C.Complex := Weight.Decoding[f := f].value;
+\definition unweightedMeasurable[f: L2.Representatives]: L2.Characterization[].Measurable (unweighted f) :=
+  Weight.Decoding[f := f].measurable;
+\definition unweightedOn[f: L2.Representatives][y: Open.Carrier Local.U]
+  [positive: RealOrder.Lt R.zero (piece.weight (Charts.point (chart piece.index) y))]:
+  unweighted f y = Op.scale (Laws.fieldInv (effective y)) (f y) :=
+  Weight.Decoding[f := f].onLocus y ((onChart y).rtl positive);

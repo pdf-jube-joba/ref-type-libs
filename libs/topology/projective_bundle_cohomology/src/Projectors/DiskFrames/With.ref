@@ -1,0 +1,61 @@
+\import std.Alg[].Field[] \as Fields;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.congr;
+\use Eq.trans;
+\import std.Data[].Pair[] \as Pair;
+\import linear_algebra.Commutative[K := K, scalarRing := Fields.fieldAsCommutativeRing K field] \as Linear;
+\import vector_bundles.Bundles[].Over[K := K, field := field, conjugation := scalar, scalar := scalarBundle] \as Bundles;
+\definition rank: N.Nat^ := model.dimension;
+\import Bundles.Trivial[X := Disk.Disk, n := rank, baseSpace := Disk.diskTopology] \as Trivial;
+\import Bundles.Family[X := Disk.Disk, F := \fun (x: Disk.Disk) => Bundles.Vector rank] \as TrivialFamily;
+\import Bundles.Family[X := Disk.Disk, F := Image.Fiber] \as ImageFamily;
+\import Bundles.Morphisms[X := Disk.Disk, Y := Disk.Disk, F := \fun (x: Disk.Disk) => Bundles.Vector rank, G := Image.Fiber,
+  source := Trivial.bundle, target := Image.bundle, f := \fun (x: Disk.Disk) => x] \as Backward;
+\import Bundles.Isomorphisms[X := Disk.Disk, F := Image.Fiber, G := \fun (x: Disk.Disk) => Bundles.Vector rank,
+  source := Image.bundle, target := Trivial.bundle] \as Iso;
+\definition laws: Iso.Laws[model.isomorphism] := \bysub(Iso.Data, Iso.Isomorphism, model.isomorphism);
+\module At(x: Disk.Disk) {
+  \import Image.At[x := x] \as Point;
+  \import Linear.Linear[V := Image.Fiber x, W := Ambient.Vector, source := Point.space, target := Coordinates.space]
+    .Composition[U := Bundles.Vector rank, domain := Bundles.coordinates rank] \as Include;
+  \import Linear.Linear[V := Image.Fiber x, W := Bundles.Vector rank, source := Point.space, target := Bundles.coordinates rank]
+    .Composition[U := Ambient.Vector, domain := Coordinates.space] \as Restrict;
+  \import Ambient.OnProjection[P := P x].Rank[k := rank] \as Rank;
+  \definition basis: Rank.Basis := Rank.Basis {
+    value := Include.compose Point.include (model.isomorphism.backward.fiber x),
+    coordinate := Restrict.compose (model.isomorphism.forward.fiber x) Point.project,
+    leftInverse := \fun (v: Bundles.Vector rank) => \block {
+      \let u: Image.Fiber x := (model.isomorphism.backward.fiber x).apply v \then
+      \let fixed: Point.project.apply u = u := \bysub(Ambient.Vector, Image.Image x, u) \then
+      \return trans!{{Bundles.Vector rank}} _ _ _
+        (congr!{{Image.Fiber x} {Bundles.Vector rank}} (model.isomorphism.forward.fiber x).apply _ _ fixed)
+        (laws.rightInverse x v)
+    },
+    reconstruction := \fun (v: Ambient.Vector) => laws.leftInverse x (Point.project.apply v)
+  };
+}
+\definition basis[x: Disk.Disk]: Ambient.OnProjection[P := P x].Rank[k := rank].Basis := At[x := x].basis;
+\import topological_constructions.Product[A := Disk.Disk, B := Bundles.Vector rank] \as Product;
+\definition productTopology: _ := Product.topology Disk.diskTopology (Bundles.coordinateTopology rank);
+\definition constantPair[v: Bundles.Vector rank][x: Disk.Disk]: Product.CarrierSet := Pair.pair Disk.Disk (Bundles.Vector rank) x v;
+\definition regularPair[v: Bundles.Vector rank]: _ := Product.Universal[X := Disk.Disk].pairContinuous
+  Disk.diskTopology Disk.diskTopology (Bundles.coordinateTopology rank) (\fun (x: Disk.Disk) => x) (\fun (x: Disk.Disk) => v)
+  (topology.Maps[A := Disk.Disk, B := Disk.Disk].Identity[].continuous Disk.diskTopology)
+  (topology.Maps[A := Disk.Disk, B := Bundles.Vector rank].constantContinuous Disk.diskTopology (Bundles.coordinateTopology rank) v);
+\definition section[v: Bundles.Vector rank][x: Disk.Disk]: TrivialFamily.Point := Trivial.backward (constantPair v x);
+\definition sectionContinuous[v: Bundles.Vector rank]: _ :=
+  topology.Composition[A := Disk.Disk, B := Product.CarrierSet, C := TrivialFamily.Point].composeContinuous
+    Disk.diskTopology productTopology Trivial.topology (constantPair v) Trivial.backward (regularPair v) Trivial.backwardContinuous;
+\definition regular[v: Bundles.Vector rank][i: Fin.Fin n]:
+  topology.Continuity[A := Disk.Disk, B := K].Continuous Disk.diskTopology topological.space (\fun (x: Disk.Disk) => (basis x).value.apply v i) :=
+  topology.Composition[A := Disk.Disk, B := Ambient.Vector, C := K].composeContinuous
+    Disk.diskTopology (Bundles.coordinateTopology n) topological.space (\fun (x: Disk.Disk) => (basis x).value.apply v)
+    (\fun (w: Ambient.Vector) => w i)
+    (topology.Composition[A := Disk.Disk, B := ImageFamily.Point, C := Ambient.Vector].composeContinuous
+      Disk.diskTopology Image.topology (Bundles.coordinateTopology n)
+      (\fun (x: Disk.Disk) => Backward.total model.isomorphism.backward (section v x)) (\fun (p: ImageFamily.Point) => p.vector)
+      (topology.Composition[A := Disk.Disk, B := TrivialFamily.Point, C := ImageFamily.Point].composeContinuous
+        Disk.diskTopology Trivial.topology Image.topology (section v) (Backward.total model.isomorphism.backward)
+        (sectionContinuous v) (Backward.continuous model.isomorphism.backward)) Image.vectorContinuous)
+    (topological_algebra.Coordinates[K := K, I := Fin.Fin n].evaluationContinuous topological.space i);
+\definition result: Result := Result { dimension := rank, basis := basis, regular := regular };

@@ -1,0 +1,60 @@
+\import dedekind_reals.DedekindReal[] \as R;
+\definition amplitude: Local.Amplitude := Multiply.multiply multiplier a;
+\definition order: Local.HasOrder m amplitude :=
+  \idelim Real.add Real.zero m = m \with k: Real.Real => Local.HasOrder k amplitude \by {
+    base: Multiply.order Real.zero m multiplier a,
+    equality: RealLaws.addZeroLeft m
+  };
+\definition local: Local.Symbol m := \into[Local.Amplitude](amplitude, Local.Symbol m) \by { order };
+\definition pointwise[z: SymbolOpen.Carrier Local.domain][i,j: Fin.Fin rank]:
+  Matrix.value Local.domain local z i j = C.mul (C.ofReal (chi (SymbolDimensions.left z))) (Matrix.value Local.domain a z i j) :=
+  trans!{Complex.Complex} _ _ _ (Multiply.pointwise multiplier a z i j)
+    (congr!{Complex.Complex Complex.Complex} (\fun (c: Complex.Complex) => C.mul c (Matrix.value Local.domain a z i j))
+      _ _ (coefficientValue z i j));
+\definition supported: Extension.Supported local :=
+  \fun (i,j: Fin.Fin rank)(z: SymbolOpen.Carrier Local.domain)(off: _) =>
+    eq_reason_in!{Complex.Complex _
+      "=" _ "by" { pointwise z i j }
+      "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (c: Real.Real) => C.mul (C.ofReal c) (Matrix.value Local.domain a z i j)) _ _
+        (Support.zeroOutsideSupport Ambient.topology chi (SymbolDimensions.left z) off) }
+      "=" _ "by" { ComplexLaws.mulZeroLeft (Matrix.value Local.domain a z i j) }
+    };
+\import Extension.Extend[m := m, a := local, supported := supported] \as Extended;
+\definition symbol: WholeDomain.Symbol m := Extended.symbol;
+\definition inside[x: Local.Position][xi: Local.FrequencyPoint][i,j: Fin.Fin rank][one: chi x = Real.one]:
+  Matrix.value WholeDomain.domain symbol (WholePair.joinPoint (Whole.point x) xi) i j =
+    Matrix.value Local.domain a (LocalPair.joinPoint x xi) i j :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Extended.inside (LocalPair.joinPoint x xi) i j }
+    "=" _ "by" { pointwise (LocalPair.joinPoint x xi) i j }
+    "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (s: Real.Real) =>
+      C.mul (C.ofReal s) (Matrix.value Local.domain a (LocalPair.joinPoint x xi) i j)) _ _
+      (trans!{Real.Real} _ _ _ (congr!{Matrix.Point Real.Real} chi _ _ (SymbolDimensions.leftJoin x xi)) one) }
+    "=" _ "by" { ComplexLaws.mulOneLeft (Matrix.value Local.domain a (LocalPair.joinPoint x xi) i j) }
+  };
+\import Local.Quantization[] \as LocalOperator;
+\import WholeDomain.Quantization[] \as AmbientOperator;
+\import LocalOperator.Left[] \as LocalLeft;
+\import AmbientOperator.Left[] \as AmbientLeft;
+\import fourier_schwartz.Euclidean[n := n] \as Fourier;
+\import Fourier.Complex[] \as Schwartz;
+\import Fourier.Transform[].Preservation[] \as Preserve;
+\import Fourier.Integral[] \as Integral;
+\import fourier_schwartz.Normalization[] \as Normalization;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\definition old[u: Schwartz.Function][x: Local.Position][i,j: Fin.Fin rank]: Integral.Input :=
+  LocalOperator.integrand m a x i j (Preserve.value u);
+\definition new[u: Schwartz.Function][x: Local.Position][i,j: Fin.Fin rank]: Integral.Input :=
+  AmbientOperator.integrand m symbol (Whole.point x) i j (Preserve.value u);
+\definition integrand[u: Schwartz.Function][x: Local.Position][i,j: Fin.Fin rank][one: chi x = Real.one][xi: Matrix.Point]:
+  new u x i j xi = old u x i j xi :=
+  congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z (Schwartz.value (Preserve.value u) xi))
+    _ _ (inside x (Whole.point xi) i j one);
+\definition quantize[u: Fin.Fin rank -> Schwartz.Function][x: Local.Position][i: Fin.Fin rank][one: chi x = Real.one]:
+  AmbientLeft.quantize m symbol u (Whole.point x) i = LocalLeft.quantize m a u x i :=
+  congr!{Complex.Complex Complex.Complex} (C.scale (Normalization.inverse n)) _ _
+    (LocalLeft.sumCongruence rank
+      (\fun (j: Fin.Fin rank) => Integral.transform (new (u j) x i j) (Coordinates.negPoint x))
+      (\fun (j: Fin.Fin rank) => Integral.transform (old (u j) x i j) (Coordinates.negPoint x))
+      (\fun (j: Fin.Fin rank) => LocalLeft.transformPointwise (new (u j) x i j) (old (u j) x i j)
+        (Coordinates.negPoint x) (integrand (u j) x i j one)));

@@ -1,0 +1,63 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import Fin.Permutations[n := N.Nat^::succ n] \as BasePermutations;
+\definition forward[i: BarycentricIndex]: BarycentricIndex := encode (p.forward (decode i));
+\definition backward[i: BarycentricIndex]: BarycentricIndex := encode (p.backward (decode i));
+\definition data: BasePermutations.Data := BasePermutations.Data { forward := forward, backward := backward };
+\definition cancels[left, right: Fin.Fin dimension -> Fin.Fin dimension]
+    [law: \forall (i: Fin.Fin dimension) -> left (right i) = i][j: BarycentricIndex]:
+    encode (left (decode (encode (right (decode j))))) = j :=
+  trans!{BarycentricIndex} _ _ _
+    (congr!{{Fin.Fin dimension} BarycentricIndex} (\fun (x: Fin.Fin dimension) => encode (left x)) _ _ (decodeEncode (right (decode j))))
+    (trans!{BarycentricIndex} _ _ _ (congr!{{Fin.Fin dimension} BarycentricIndex} encode _ _ (law (decode j))) (encodeDecode j));
+\definition permutation: BasePermutations.Permutation :=
+  \into[BasePermutations.Data](data, BasePermutations.Permutation) \by {
+    BasePermutations.Laws[data] {
+      leftInverse := cancels p.backward p.forward (Permutations.laws p).leftInverse,
+      rightInverse := cancels p.forward p.backward (Permutations.laws p).rightInverse,
+    }
+  };
+\import BaseSimplex.BarycentricReindex[p := permutation] \as Parametrization;
+\import Barycentric.Reindex[m := n, n := n] \as Reindex;
+\import \root.Permute[n := dimension, p := p] \as Reorder;
+\import Reorder.Between[S := SolidSimplex.points, T := SolidSimplex.points, sourceCompact := SolidSimplex.compact,
+  targetCompact := SolidSimplex.compact, within := \parent.\parent.Relabel[p := p].membership] \as Transport;
+\definition base[x: BaseRegion.Carrier]: BaseRegion.Carrier := Parametrization.onRegion x;
+\definition baseProject[x: BaseRegion.Carrier]:
+    BaseSimplex.project (Reindex.apply permutation.backward (weights x)) = (base x \of Base.Point) :=
+  trans!{Base.Point} _ _ _
+    (sym!{Base.Point} _ _ (Parametrization.onSimplex (weights x)))
+    (congr!{Base.Point Base.Point} Parametrization.forward _ _ (projectWeights x));
+\definition baseWeights[x: BaseRegion.Carrier]:
+    weights (base x) = Reindex.apply permutation.backward (weights x) :=
+  \block {
+    \let y: BaseRegion.Carrier := base x \then
+    \let t: Barycentric.Carrier n := Reindex.apply permutation.backward (weights x) \then
+    \let standing: Logic.And[BaseSimplex.Nonnegative y, R.Le (Sums.sum n y) Real.one] :=
+      BaseSimplex.inequalities y (\bysub(Base.Point, BaseSimplex.points, y)) \then
+    \return trans!{{Barycentric.Carrier n}} _ _ _
+      (\idelim BaseSimplex.project t = (y \of Base.Point) \with b: Base.Point =>
+        \forall (positive: BaseSimplex.Nonnegative b)(bounded: R.Le (Sums.sum n b) Real.one) ->
+          BaseSimplex.lift b positive bounded = BaseSimplex.lift (BaseSimplex.project t) (BaseSimplex.projectNonnegative t) (BaseSimplex.projectBound t)
+        \by {
+          base: \fun (positive: BaseSimplex.Nonnegative (BaseSimplex.project t))(bounded: R.Le (Sums.sum n (BaseSimplex.project t)) Real.one) =>
+            \refl(BaseSimplex.lift (BaseSimplex.project t) positive bounded),
+          equality: baseProject x
+        } standing.left standing.right)
+      (BaseSimplex.liftProject t)
+  };
+\definition measureParametrization[x: BaseRegion.Carrier]: Reorder.point (Graph.graph x) = (Graph.graph (base x) \of Solid.Point) :=
+  \axiom:funext(Reorder.point (Graph.graph x), (Graph.graph (base x) \of Solid.Point), \fun (i: Fin.Fin dimension) =>
+    eq_reason_in!{Real.Real _
+      "=" {weights x (encode (p.forward i))} "by" { graphWeight x (p.forward i) }
+      "=" {weights x (permutation.forward (encode i))} "by" {
+        congr!{BarycentricIndex Real.Real} (weights x) _ _
+          (congr!{{Fin.Fin dimension} BarycentricIndex} (\fun (j: Fin.Fin dimension) => encode (p.forward j)) _ _
+            (sym!{{Fin.Fin dimension}} _ _ (decodeEncode i)))
+      }
+      "=" {Reindex.apply permutation.backward (weights x) (encode i)}
+        "by" { sym!{Real.Real} _ _ (Parametrization.reindexWeights (weights x) (encode i)) }
+      "=" {weights (base x) (encode i)} "by" { congr!{{Barycentric.Carrier n} Real.Real}
+        (\fun (b: Barycentric.Carrier n) => b (encode i)) _ _ (sym!{{Barycentric.Carrier n}} _ _ (baseWeights x)) }
+      "=" _ "by" { sym!{Real.Real} _ _ (graphWeight (base x) i) }
+    });
+\module Of(f: SolidRegion.Coefficient);

@@ -1,0 +1,62 @@
+\definition Old: \Pow X := Stage k rest;
+\definition New: \Pow X := Stage k (Lists.List[Cells.CellData]::cons cell rest);
+\definition OldWitness[x: X]: \Set := Witness[k, rest, x];
+\definition NewWitness[x: X]: \Set := Witness[k, Lists.List[Cells.CellData]::cons cell rest, x];
+\definition advance[x: X][w: OldWitness x]: NewWitness x :=
+  Witness[k, Lists.List[Cells.CellData]::cons cell rest, x] {
+    cell := w.cell, member := Logic.Or[_, _]::right w.member, dimension := w.dimension, contains := w.contains
+  };
+\definition newItem[x: X][dimension: cell.dimension = k][present: \In[X] (Cells.InteriorImage cell) x]: \In[X] New x :=
+  Logic.Or[_, _]::right (\exact(Witness[k, Lists.List[Cells.CellData]::cons cell rest, x] {
+      cell := cell, member := Logic.Or[_, _]::left (\refl(cell)), dimension := dimension, contains := present
+    }, NewWitness x));
+\definition extend[x: X][present: \In[X] Old x]: \In[X] New x :=
+  either!{present {\In[X] New x}
+    {\fun (low: \In[X] (Filtration.subset k) x) => Logic.Or[_, _]::left low}
+    {\fun (some: \exists OldWitness x) => \block {
+      \takefrom w: OldWitness x \by some \then
+      \return Logic.Or[\In[X] (Filtration.subset k) x, \exists NewWitness x]::right (\exact(advance x w, NewWitness x))
+    }}
+  };
+\definition Added[x: X]: \Prop := Logic.And[cell.dimension = k, \In[X] (Cells.InteriorImage cell) x];
+\definition Split[x: X]: \Prop := Logic.Or[\In[X] Old x, Added x];
+\definition splitWitness[x: X][w: NewWitness x]: Split x :=
+  either!{{w.member} {Split x}
+    {\fun (same: w.cell = cell) => Logic.Or[_, _]::right
+      (\idelim w.cell = cell \with c: Cells.CellData => Logic.And[c.dimension = k, \In[X] (Cells.InteriorImage c) x] \by {
+        base: Logic.And[_, _]::# w.dimension w.contains, equality: same
+      })}
+    {\fun (old: Cells.CellMember rest w.cell) => Logic.Or[_, _]::left (Logic.Or[_, _]::right
+      (\exact(Witness[k, rest, x] { cell := w.cell, member := old, dimension := w.dimension, contains := w.contains }, OldWitness x)))}
+  };
+\definition split[x: X][h: \In[X] New x]: Split x :=
+  either!{h {Split x}
+    {\fun (low: \In[X] (Filtration.subset k) x) => Logic.Or[_, _]::left (Logic.Or[_, _]::left low)}
+    {\fun (some: \exists NewWitness x) => \block {
+      \takefrom w: NewWitness x \by some \then
+      \return splitWitness x w
+    }}
+  };
+\definition skip[drop: \forall (x: X) -> Added x -> \In[X] Old x]: New = Old :=
+  \axiom:setext(New, Old,
+    (\fun (x: X)(h: \In[X] New x) => either!{{split x h} {\In[X] Old x}
+      {\fun (known: \In[X] Old x) => known} {drop x}}), extend);
+\definition NoDimension[different: Logic.Not (cell.dimension = k)][x: X][w: Added x]: \In[X] Old x :=
+  Logic.falseElim (\In[X] Old x) (different w.left);
+\definition Duplicate[old: Cells.CellMember rest cell][x: X][w: Added x]: \In[X] Old x :=
+  Logic.Or[_, _]::right (\exact(Witness[k, rest, x] { cell := cell, member := old, dimension := w.left, contains := w.right }, OldWitness x));
+\definition carried[sequence: Sequence[Filtration.subset k] Old][same: New = Old]: \exists Sequence[Filtration.subset k] New :=
+  \idelim Old = New \with S: \Pow X => \exists Sequence[Filtration.subset k] S \by {
+    base: \exact(sequence, Sequence[Filtration.subset k] Old), equality: sym!{{\Pow X}} _ _ same
+  };
+\module Attach(dimension: cell.dimension = k, fresh: Logic.Not (Cells.CellMember rest cell));
+\definition theorem[sequence: Sequence[Filtration.subset k] Old]: \exists Sequence[Filtration.subset k] New :=
+  either!{{Classical.excludedMiddle (cell.dimension = k)} {\exists Sequence[Filtration.subset k] New}
+    {\fun (dimension: cell.dimension = k) =>
+      either!{{Classical.excludedMiddle (Cells.CellMember rest cell)} {\exists Sequence[Filtration.subset k] New}
+        {\fun (old: Cells.CellMember rest cell) => carried sequence (skip (Duplicate old))}
+        {\fun (fresh: Logic.Not (Cells.CellMember rest cell)) => \exact(Sequence[Filtration.subset k]::attach Old New cell.dimension sequence
+          Attach[dimension := dimension, fresh := fresh].result, Sequence[Filtration.subset k] New)}
+      }}
+    {\fun (different: Logic.Not (cell.dimension = k)) => carried sequence (skip (NoDimension different))}
+  };

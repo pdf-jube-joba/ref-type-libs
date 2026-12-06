@@ -1,0 +1,84 @@
+\import \parent.\parent.TruncationLimit[m := m, a := a, r := r, c := c, f := f,
+  chi := chi, cutoffBound := cutoffBound, pointwise := pointwise] \as Limit;
+\import \parent.\parent.TransposeDecay[m := m, a := a, r := r, c := c] \as Decay;
+\definition input: Stage -> Point -> Integral.Input :=
+  \induction (s: Stage) \return (Point -> Integral.Input) \with {
+    | limit: Limit.profile
+    | cutoff: \fun (k: N.Nat^) => Limit.truncated k
+  };
+\definition output: Stage -> Point -> Complex.Complex :=
+  \induction (s: Stage) \return (Point -> Complex.Complex) \with {
+    | limit: Limit.value
+    | cutoff: \fun (k: N.Nat^) => Limit.actual k
+  };
+\definition integral[y: Point]: \forall (s: Stage) -> output s y = C.scale normalizer (Integral.mass (input s y)) :=
+  \induction (s: Stage) \return output s y = C.scale normalizer (Integral.mass (input s y)) \with {
+    | limit: \refl(Limit.value y)
+    | cutoff: \fun (k: N.Nat^) => Limit.actualValue k y
+  };
+\definition inputValue[y, xi: Point]: \forall (s: Stage) -> input s y xi = C.scale (factor s xi) (Decay.spectralTerm f y xi) :=
+  \induction (s: Stage) \return input s y xi = C.scale (factor s xi) (Decay.spectralTerm f y xi) \with {
+    | limit: sym!{Complex.Complex} _ _ (Scalars.scaleOne (Decay.spectralTerm f y xi))
+    | cutoff: \fun (k: N.Nat^) => Limit.truncatedValue k y xi
+  };
+\definition representative[s: Stage][part: Spatial.Component][y: Point]: I.Representatives :=
+  Spatial.representative part (input s y);
+\definition representativeValue[s: Stage][part: Spatial.Component][y, xi: Point]:
+  representative s part y xi = Real.mul (factor s xi) (Spatial.project part (Decay.spectralTerm f y xi)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Spatial.representativeValue (input s y) xi part }
+    "=" _ "by" { congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (inputValue y xi s) }
+    "=" _ "by" { Limit.scaleComponent part (factor s xi) (Decay.spectralTerm f y xi) }
+  };
+\definition massProjection[h: Integral.Input]: \forall (part: Spatial.Component) ->
+  Spatial.project part (Integral.mass h) = I.integral (Spatial.representative part h) :=
+  \induction (part: Spatial.Component) \return
+    Spatial.project part (Integral.mass h) = I.integral (Spatial.representative part h) \with {
+      | real: \refl(I.integral (CI.realPart h))
+      | imaginary: \refl(I.integral (CI.imaginaryPart h))
+    };
+\definition normalized[s: Stage][part: Spatial.Component][y: Open.Carrier Open.whole]: Real.Real :=
+  Real.mul normalizer (I.integral (representative s part y));
+\definition scalar[s: Stage][part: Spatial.Component][y: Open.Carrier Open.whole]: Real.Real :=
+  Spatial.project part (output s y);
+\definition scalarValue[s: Stage][part: Spatial.Component][y: Open.Carrier Open.whole]:
+  scalar s part y = normalized s part y :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (integral y s) }
+    "=" _ "by" { Limit.scaleComponent part normalizer (Integral.mass (input s y)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul normalizer) _ _ (massProjection (input s y) part) }
+  };
+\definition Dominates[g: I.Representatives]: \Prop := \forall (s: Stage)(part: Spatial.Component)(y, xi: Point) ->
+  R.Le (Product.abs (representative s part y xi)) (g xi);
+\definition representativeBound[g: Limit.Dominator][part: Spatial.Component][y, xi: Point]: \forall (s: Stage) ->
+  R.Le (Product.abs (representative s part y xi)) (g xi) :=
+  \induction (s: Stage) \return R.Le (Product.abs (representative s part y xi)) (g xi) \with {
+    | limit: R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (Spatial.representativeValue (input Stage::limit y) xi part)))
+      (R.leTrans _ _ _ (Limit.projectionBound (Decay.spectralTerm f y xi) part)
+        ((\bysub(I.Representatives, { h: I.Representatives \where Limit.Dominates h }, g)) y xi))
+    | cutoff: \fun (k: N.Nat^) => R.leReplaceLeft _ _ _
+      (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (Spatial.representativeValue (input (Stage::cutoff k) y) xi part)))
+      (Limit.boundedTruncation g k y xi part)
+  };
+\definition domination: \exists (g: I.Representatives \where Dominates g) := \block {
+  \takefrom g: Limit.Dominator \by Limit.domination \then
+  \return Logic.existsIntro[I.Representatives, { h: I.Representatives \where Dominates h }] g
+    (\fun (s: Stage)(part: Spatial.Component)(y, xi: Point) => representativeBound g part y xi s)
+};
+\module Continuous(s: Stage, part: Spatial.Component, y: Point, g: I.Representatives, bounds: Dominates g);
+\definition unnormalized[s: Stage][part: Spatial.Component][y: Open.Carrier Open.whole]: Real.Real :=
+  I.integral (representative s part y);
+\definition continuousIntegral[s: Stage][part: Spatial.Component]: Analysis.ContinuousOn Open.whole (unnormalized s part) :=
+  \fun (y: Open.Carrier Open.whole)(epsilon: Real.Real)(positive: _) => \block {
+    \takefrom g: \Cast[I.Representatives] ({ h: I.Representatives \where Dominates h }) \by domination \then
+    \return Continuous[s := s, part := part, y := y, g := g,
+      bounds := \bysub(I.Representatives, { h: I.Representatives \where Dominates h }, g)].continuous epsilon positive
+  };
+\definition continuous[s: Stage][part: Spatial.Component]: Analysis.ContinuousOn Open.whole (scalar s part) :=
+  transferContinuous (normalized s part) (scalar s part)
+    (\fun (y: Open.Carrier Open.whole) => sym!{Real.Real} _ _ (scalarValue s part y))
+    (AnalysisOps.mulContinuous Open.whole (\fun (y: Open.Carrier Open.whole) => normalizer) (unnormalized s part)
+      (AnalysisOps.constantContinuous Open.whole normalizer) (continuousIntegral s part));
+\module Partial(s: Stage, part: Spatial.Component, y: Point, i: Coordinate);
+\module Direction(i: Coordinate);

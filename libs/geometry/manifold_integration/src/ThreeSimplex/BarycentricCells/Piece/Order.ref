@@ -1,0 +1,76 @@
+\import \parent.\parent.Cover[] \as Cover;
+\import Real.Inverse[] \as Inverse;
+\import Real.Estimates[] \as Estimates;
+\import Real.Distance[] \as Distance;
+\definition weights[t: Barycentric.Carrier three][a: Fin.Fin three]: Real.Real := t (Fin.succ three a);
+\definition weightTotal[t: Barycentric.Carrier three]: Real.Real := Sums.sum three (weights t);
+\definition weightNonnegative[t: Barycentric.Carrier three][a: Fin.Fin three]: R.Le Real.zero (weights t a) :=
+  (Barycentric.barycentric three t).nonnegative (Fin.succ three a);
+\definition totalNonnegative[t: Barycentric.Carrier three]: R.Le Real.zero (weightTotal t) :=
+  Sums.nonnegative three (weights t) (weightNonnegative t);
+\definition keptNonnegative[t: Barycentric.Carrier three][a: Fin.Fin three]: R.Le Real.zero (kept t a) :=
+  Sums.nonnegative three (\fun (b: Fin.Fin three) => Real.mul (weights t b) (TrianglePieces.vertices j k b a))
+    (\fun (b: Fin.Fin three) => Laws.fieldMulNonnegative (weights t b) (TrianglePieces.vertices j k b a) (weightNonnegative t b)
+      ((Barycentric.barycentric two (TrianglePieces.vertices j k b)).nonnegative a));
+\definition minimum[t: Barycentric.Carrier three]: Cover.Minimum three (point t) i :=
+  Cover.survivingCases i (\fun (a: Faces.Face) => R.Le (point t i) (point t a)) (R.leRefl (point t i))
+    (\fun (a: Fin.Fin three) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (omittedCoordinate t))
+      (sym!{Real.Real} _ _ (survivingCoordinate t a))
+      (Algebra.leAddRight (base t) (kept t a) (keptNonnegative t a)));
+\definition allZero[t: Barycentric.Carrier three][none: weightTotal t = Real.zero][a: Fin.Fin three]: weights t a = Real.zero :=
+  R.leAntisym _ _ (R.leReplaceRight _ _ _ none (Sums.coordinateUpper three (weights t) (weightNonnegative t) a))
+    (weightNonnegative t a);
+\definition zeroKept[t: Barycentric.Carrier three][none: weightTotal t = Real.zero][a: Fin.Fin three]: kept t a = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (Sums.congruent three _ _
+      (\fun (b: Fin.Fin three) => trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.mul x (TrianglePieces.vertices j k b a)) _ _ (allZero t none b))
+        (Laws.fieldMulZeroLeft (TrianglePieces.vertices j k b a))))
+    (Sums.zeroSum three);
+\definition positive[t: Barycentric.Carrier three][untied: Cover.Untied (point t)]: R.Lt Real.zero (weightTotal t) :=
+  Order.ltOfLeNotEq Real.zero (weightTotal t) (totalNonnegative t)
+    (\fun (none: Real.zero = weightTotal t) =>
+      Cover.different i (untied (Cover.someOther i) i (eq_reason_in!{Real.Real _
+        "=" {Real.add (base t) (kept t (Fin.zero two))} "by" { survivingCoordinate t (Fin.zero two) }
+        "=" {Real.add (base t) Real.zero} "by" {
+          congr!{Real.Real Real.Real} (Real.add (base t)) _ _ (zeroKept t (sym!{Real.Real} _ _ none) (Fin.zero two)) }
+        "=" {base t} "by" { Laws.addZeroRight (base t) }
+        "=" _ "by" { sym!{Real.Real} _ _ (omittedCoordinate t) }
+      })));
+\module Positive(t: Barycentric.Carrier three, pos: R.Lt Real.zero (weightTotal t)) {
+  \definition r: Real.Real := weightTotal t;
+  \definition inv: Real.Real := Laws.fieldInv r;
+  \definition normalized[a: Fin.Fin three]: Real.Real := Real.mul inv (weights t a);
+  \definition lower: Barycentric.Carrier two :=
+    \into[Barycentric.Coordinate three](normalized, Barycentric.Points two) \by {
+      Barycentric.Barycentric[three, normalized] {
+        nonnegative := \fun (a: Fin.Fin three) => Laws.fieldMulNonnegative inv (weights t a)
+          (Order.leOfLt _ _ (Absolute.invPositive r pos)) (weightNonnegative t a),
+        total := trans!{Real.Real} _ _ _ (Sums.scalar three inv (weights t))
+          (Laws.fieldInverseNonzero r (Inverse.positiveNonzero r pos)),
+      }
+    };
+  \definition recovered[a: Fin.Fin three]: weights t a = Real.mul r (lower a) :=
+    sym!{Real.Real} _ _ (eq_reason_in!{Real.Real _
+      "=" {Real.mul (Real.mul r inv) (weights t a)} "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc r inv (weights t a)) }
+      "=" {Real.mul Real.one (weights t a)} "by" {
+        congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.mul x (weights t a)) _ _
+          (trans!{Real.Real} _ _ _ (Laws.fieldMulComm r inv) (Laws.fieldInverseNonzero r (Inverse.positiveNonzero r pos))) }
+      "=" _ "by" { Laws.fieldMulOneLeft (weights t a) }
+    });
+  \definition coordinate[a: Fin.Fin three]:
+      point t (skip i a) = Real.add (base t) (Real.mul r (TrianglePieces.point j k lower a)) :=
+    trans!{Real.Real} _ _ _ (survivingCoordinate t a)
+      (congr!{Real.Real Real.Real} (Real.add (base t)) _ _ (scaledTail t lower r recovered a));
+  \definition comparison[a,b: Fin.Fin three][le: R.Le (TrianglePieces.point j k lower a) (TrianglePieces.point j k lower b)]:
+      R.Le (point t (skip i a)) (point t (skip i b)) :=
+    R.leReplace _ _ _ _ (sym!{Real.Real} _ _ (coordinate a)) (sym!{Real.Real} _ _ (coordinate b))
+      (Laws.addMonotoneLeft _ _ (base t) (Estimates.mulMonotone r _ _ (Order.leOfLt _ _ pos) le));
+  \definition ordered: Cover.Ordered (point t) i j k :=
+    Logic.And[_, _]::#
+      (comparison j (TrianglePieces.middle j k) (TrianglePieces.Piece[i := j, j := k].orderedImage lower).left)
+      (comparison (TrianglePieces.middle j k) (TrianglePieces.high j k) (TrianglePieces.Piece[i := j, j := k].orderedImage lower).right);
+}
+\definition ordered[t: Barycentric.Carrier three][untied: Cover.Untied (point t)]: Cover.Ordered (point t) i j k :=
+  Positive[t := t, pos := positive t untied].ordered;

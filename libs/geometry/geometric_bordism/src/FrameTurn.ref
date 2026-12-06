@@ -1,0 +1,171 @@
+\import real.Analysis[] \as R;
+\import std.Data[].FinSet[] \as Fin;
+\import calculus.Real[].OneDimension[] \as One;
+\import std.Logic[].Equality[] \as Equality;
+\use Equality.congr;
+\use Equality.sym;
+\use Equality.trans;
+\use Equality.eq_reason_in;
+\import linear_algebra.Commutative[K := R.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing R.Real R.Algebra[].field] \as Spaces;
+\import Spaces.Coordinates[I := One.Index] \as Line;
+\import Spaces.Coordinates[I := Fin.Fin r] \as Values;
+\import Values.Kronecker[] \as Delta;
+\import Spaces.Laws[V := Values.Vector, space := Values.space] \as ValueLaws;
+\import Spaces.Laws[V := Line.Vector, space := Line.space] \as LineLaws;
+\import std.Alg[].Ring[] \as Rings;
+\import algebra.Group[].Of[Carrier := Line.Vector, group := Rings.ringModuleAsCommutativeGroup R.Real Line.Vector Spaces.ring Line.space] \as LineGroup;
+\import algebra.Group[].Of[Carrier := R.Real, group := Rings.ringModuleAsCommutativeGroup R.Real R.Real Spaces.ring Spaces.scalarSpace] \as Scalars;
+\import Spaces.Rotation[V := Line.Vector, space := Line.space] \as Plane;
+\import Spaces.DirectSum[V := Line.Vector, W := Values.Vector, left := Line.space, right := Values.space] \as Output;
+\import Spaces.Blocks[V := Line.Vector, W := Values.Vector, left := Line.space, right := Values.space] \as Blocks;
+\import std.Data[].Pair[].Prop[A := Line.Vector, B := Values.Vector] \as Pair;
+\import Spaces.Linear[V := Values.Vector, W := Line.Vector, source := Values.space, target := Line.space] \as Projection;
+\import Spaces.Linear[V := Line.Vector, W := Values.Vector, source := Line.space, target := Values.space] \as Inclusion;
+\definition project: Projection.Map := Projection.Map {
+  apply := \fun (v: Values.Vector)(i: One.Index) => v selected,
+  preservesAdd := \fun (v, w: Values.Vector) => \refl(\fun (i: One.Index) => R.add (v selected) (w selected)),
+  preservesScale := \fun (a: R.Real)(v: Values.Vector) => \refl(\fun (i: One.Index) => R.mul a (v selected)),
+};
+\definition insertValue[u: Line.Vector]: Values.Vector := \fun (i: Fin.Fin r) => R.mul (u One.index) (Delta.delta selected i);
+\definition insert: Inclusion.Map := Inclusion.Map {
+  apply := insertValue,
+  preservesAdd := \fun (u, v: Line.Vector) => \axiom:funext(insertValue (Line.plus u v), Values.plus (insertValue u) (insertValue v), \fun (i: Fin.Fin r) => Spaces.addMul (u One.index) (v One.index) (Delta.delta selected i)),
+  preservesScale := \fun (a: R.Real)(u: Line.Vector) => \axiom:funext(insertValue (Line.scale a u), Values.scale a (insertValue u), \fun (i: Fin.Fin r) => Spaces.mulAssoc a (u One.index) (Delta.delta selected i)),
+};
+\definition retraction[u: Line.Vector]: project.apply (insert.apply u) = u :=
+  \axiom:funext(project.apply (insert.apply u), u, \fun (i: One.Index) => eq_reason_in!{{R.Real} _
+    "=" _ "by" { congr!{{R.Real} {R.Real}} (R.mul (u One.index)) _ _ (Delta.self selected) }
+    "=" _ "by" { Spaces.mulOneRight (u One.index) }
+    "=" _ "by" { congr!{{One.Index} {R.Real}} u _ _ (sym!{{One.Index}} _ _ (Fin.singletonValue i)) }
+  });
+\import Spaces.Isomorphism[V := Output.Carrier, W := Output.Carrier, source := Output.space, target := Output.space] \as Turns;
+\definition quarter[s: R.Real]: Turns.Isomorphism :=
+  Blocks.compose (Blocks.upperIsomorphism project s)
+    (Blocks.compose (Blocks.lowerIsomorphism insert (R.neg s)) (Blocks.upperIsomorphism project s));
+\definition halfTurn[s: R.Real]: Turns.Isomorphism := Blocks.compose (quarter s) (quarter s);
+\definition quarterAtZero[p: Output.Carrier]: (quarter R.zero).forward.apply p = p :=
+  eq_reason_in!{{Output.Carrier} _
+    "=" _ "by" { congr!{{Output.Carrier} {Output.Carrier}}
+      (\fun (q: Output.Carrier) => (Blocks.upper project R.zero).apply ((Blocks.lower insert (R.neg R.zero)).apply q))
+      _ _ (Blocks.upperZero project p) }
+    "=" _ "by" { congr!{{R.Real} {Output.Carrier}}
+      (\fun (s: R.Real) => (Blocks.upper project R.zero).apply ((Blocks.lower insert s).apply p)) _ _ Scalars.negZero }
+    "=" _ "by" { congr!{{Output.Carrier} {Output.Carrier}} (Blocks.upper project R.zero).apply _ _ (Blocks.lowerZero insert p) }
+    "=" _ "by" { Blocks.upperZero project p }
+  };
+\definition atZero[p: Output.Carrier]: (halfTurn R.zero).forward.apply p = p :=
+  trans!{{Output.Carrier}} _ _ _ (quarterAtZero ((quarter R.zero).forward.apply p)) (quarterAtZero p);
+\definition based[t: Line.Vector][v: Values.Vector][z: Line.Vector]: Output.Carrier := Output.make t (Values.plus v (insert.apply z));
+\definition projectBased[v: Values.Vector][zero: project.apply v = Line.origin][z: Line.Vector]:
+  project.apply (Values.plus v (insert.apply z)) = z :=
+  eq_reason_in!{{Line.Vector} _
+    "=" _ "by" { project.preservesAdd v (insert.apply z) }
+    "=" _ "by" { congr!{{Line.Vector} {Line.Vector} {Line.Vector}} Line.plus _ _ _ _ zero (retraction z) }
+    "=" _ "by" { LineLaws.zeroLeft z }
+  };
+\definition upperOne[t: Line.Vector][v: Values.Vector][zero: project.apply v = Line.origin][z: Line.Vector]:
+  (Blocks.upper project R.one).apply (based t v z) = based (Line.plus t z) v z :=
+  Pair.pairCong _ _ _ _ (congr!{{Line.Vector} {Line.Vector}} (Line.plus t) _ _
+    (trans!{{Line.Vector}} _ _ _ (Line.space.scalarOne (project.apply (Values.plus v (insert.apply z)))) (projectBased v zero z))) (\refl(Values.plus v (insert.apply z)));
+\definition lowerMinusOne[t: Line.Vector][v: Values.Vector][z: Line.Vector]:
+  (Blocks.lower insert (R.neg R.one)).apply (based t v z) = based t v (Line.plus z (Line.negative t)) :=
+  Pair.pairCong _ _ _ _ (\refl(t)) (eq_reason_in!{{Values.Vector} _
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (Values.plus (Values.plus v (insert.apply z))) _ _ (ValueLaws.minusOneScale (insert.apply t)) }
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (Values.plus (Values.plus v (insert.apply z))) _ _
+      (sym!{{Values.Vector}} _ _ (Inclusion.Operations[].preservesNeg insert t)) }
+    "=" _ "by" { ValueLaws.assoc v (insert.apply z) (insert.apply (Line.negative t)) }
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (Values.plus v) _ _
+      (sym!{{Values.Vector}} _ _ (insert.preservesAdd z (Line.negative t))) }
+  });
+\definition quarterAtOne[t: Line.Vector][v: Values.Vector][zero: project.apply v = Line.origin][z: Line.Vector]:
+  (quarter R.one).forward.apply (based t v z) = based z v (Line.negative t) :=
+  eq_reason_in!{{Output.Carrier} _
+    "=" _ "by" { congr!{{Output.Carrier} {Output.Carrier}}
+      (\fun (q: Output.Carrier) => (Blocks.upper project R.one).apply ((Blocks.lower insert (R.neg R.one)).apply q))
+      _ _ (upperOne t v zero z) }
+    "=" _ "by" { congr!{{Output.Carrier} {Output.Carrier}} (Blocks.upper project R.one).apply _ _ (lowerMinusOne (Line.plus t z) v z) }
+    "=" _ "by" { congr!{{Line.Vector} {Output.Carrier}}
+      (\fun (q: Line.Vector) => (Blocks.upper project R.one).apply (based (Line.plus t z) v q)) _ _ (Plane.middle t z) }
+    "=" _ "by" { upperOne (Line.plus t z) v zero (Line.negative t) }
+    "=" _ "by" { congr!{{Line.Vector} {Output.Carrier}} (\fun (u: Line.Vector) => based u v (Line.negative t)) _ _ (Plane.finish t z) }
+  };
+\definition halfOnBased[t: Line.Vector][v: Values.Vector][zero: project.apply v = Line.origin][z: Line.Vector]:
+  (halfTurn R.one).forward.apply (based t v z) = based (Line.negative t) v (Line.negative z) :=
+  trans!{{Output.Carrier}} _ _ _ (congr!{{Output.Carrier} {Output.Carrier}} (quarter R.one).forward.apply _ _ (quarterAtOne t v zero z))
+    (quarterAtOne z v zero (Line.negative t));
+\definition residual[v: Values.Vector]: Values.Vector := Values.plus v (insert.apply (Line.negative (project.apply v)));
+\definition residualZero[v: Values.Vector]: project.apply (residual v) = Line.origin :=
+  eq_reason_in!{{Line.Vector} _
+    "=" _ "by" { project.preservesAdd v (insert.apply (Line.negative (project.apply v))) }
+    "=" _ "by" { congr!{{Line.Vector} {Line.Vector}} (Line.plus (project.apply v)) _ _ (retraction (Line.negative (project.apply v))) }
+    "=" _ "by" { LineGroup.inverseRight (project.apply v) }
+  };
+\definition decompose[t: Line.Vector][v: Values.Vector]: based t (residual v) (project.apply v) = Output.make t v :=
+  Pair.pairCong _ _ _ _ (\refl(t)) (eq_reason_in!{{Values.Vector} _
+    "=" _ "by" { ValueLaws.assoc v (insert.apply (Line.negative (project.apply v))) (insert.apply (project.apply v)) }
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (Values.plus v) _ _
+      (congr!{{Values.Vector} {Values.Vector}} (\fun (w: Values.Vector) => Values.plus w (insert.apply (project.apply v))) _ _
+        (Inclusion.Operations[].preservesNeg insert (project.apply v))) }
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (Values.plus v) _ _ (ValueLaws.inverseLeft (insert.apply (project.apply v))) }
+    "=" _ "by" { ValueLaws.zeroRight v }
+  });
+\definition reflected[v: Values.Vector]: Values.Vector := Values.plus (residual v) (insert.apply (Line.negative (project.apply v)));
+\definition atOne[t: Line.Vector][v: Values.Vector]:
+  (halfTurn R.one).forward.apply (Output.make t v) = Output.make (Line.negative t) (reflected v) :=
+  trans!{{Output.Carrier}} _ _ _ (congr!{{Output.Carrier} {Output.Carrier}} (halfTurn R.one).forward.apply _ _
+    (sym!{{Output.Carrier}} _ _ (decompose t v))) (halfOnBased t (residual v) (residualZero v) (project.apply v));
+\import Spaces.Linear[V := Values.Vector, W := Values.Vector, source := Values.space, target := Values.space] \as ValueMaps;
+\import Spaces.Isomorphism[V := Values.Vector, W := Values.Vector, source := Values.space, target := Values.space] \as ValueIsos;
+\definition correction: ValueMaps.Map := ValueMaps.Operations[].negative
+  (Inclusion.Composition[U := Values.Vector, domain := Values.space].compose insert project);
+\import Spaces.Rotation[V := Values.Vector, space := Values.space] \as ValueRotation;
+\definition reflection: ValueMaps.Map := ValueMaps.Operations[].plus
+  (ValueMaps.Operations[].plus ValueRotation.identity correction) correction;
+\definition correctionValue[v: Values.Vector]: correction.apply v = insert.apply (Line.negative (project.apply v)) :=
+  trans!{{Values.Vector}} _ _ _ (ValueLaws.minusOneScale (insert.apply (project.apply v)))
+    (sym!{{Values.Vector}} _ _ (Inclusion.Operations[].preservesNeg insert (project.apply v)));
+\definition reflectionValue[v: Values.Vector]: reflection.apply v = reflected v :=
+  congr!{{Values.Vector} {Values.Vector}}
+    (\fun (z: Values.Vector) => Values.plus (Values.plus v z) z) _ _ (correctionValue v);
+\definition undo[v: Values.Vector][z: Line.Vector]: Values.plus (Values.plus v (insert.apply (Line.negative z))) (insert.apply z) = v :=
+  eq_reason_in!{{Values.Vector} _
+    "=" _ "by" { ValueLaws.assoc v (insert.apply (Line.negative z)) (insert.apply z) }
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (Values.plus v) _ _
+      (sym!{{Values.Vector}} _ _ (insert.preservesAdd (Line.negative z) z)) }
+    "=" _ "by" { congr!{{Line.Vector} {Values.Vector}} (\fun (u: Line.Vector) => Values.plus v (insert.apply u)) _ _ (LineLaws.inverseLeft z) }
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (Values.plus v) _ _ (insert.preservesZero) }
+    "=" _ "by" { ValueLaws.zeroRight v }
+  };
+\definition restoredProjection[v: Values.Vector]: Line.negative (project.apply (reflected v)) = project.apply v :=
+  eq_reason_in!{{Line.Vector} _
+    "=" _ "by" { congr!{{Line.Vector} {Line.Vector}} Line.negative _ _ (projectBased (residual v) (residualZero v) (Line.negative (project.apply v))) }
+    "=" _ "by" { LineGroup.negNeg (project.apply v) }
+  };
+\definition involutive[v: Values.Vector]: reflection.apply (reflection.apply v) = v :=
+  eq_reason_in!{{Values.Vector} _
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} reflection.apply _ _ (reflectionValue v) }
+    "=" _ "by" { reflectionValue (reflected v) }
+    "=" _ "by" { congr!{{Line.Vector} {Values.Vector}}
+      (\fun (z: Line.Vector) => Values.plus (Values.plus (reflected v) (insert.apply z)) (insert.apply z)) _ _ (restoredProjection v) }
+    "=" _ "by" { congr!{{Values.Vector} {Values.Vector}} (\fun (w: Values.Vector) => Values.plus w (insert.apply (project.apply v))) _ _
+      (undo (residual v) (project.apply v)) }
+    "=" _ "by" { undo v (project.apply v) }
+  };
+\definition opposite: ValueIsos.Isomorphism := ValueIsos.Isomorphism {
+  forward := reflection, backward := reflection, leftInverse := involutive, rightInverse := involutive,
+};
+\definition endpoint[t: Line.Vector][v: Values.Vector]:
+  (halfTurn R.one).forward.apply (Output.make t v) = Output.make (Line.negative t) (opposite.forward.apply v) :=
+  trans!{{Output.Carrier}} _ _ _ (atOne t v)
+    (congr!{{Values.Vector} {Output.Carrier}} (Output.make (Line.negative t)) _ _ (sym!{{Values.Vector}} _ _ (reflectionValue v)));
+\import std.Data[].Nat[] \as Nat;
+\module Smooth(d: Nat.Nat^, U: calculus.Real[].Multivariable[n := d].Open[].OpenSet);
+\definition parameter[t: R.Real]: R.Real := R.mul R.half (R.add R.one t);
+\definition atStart: parameter (R.neg R.one) = R.zero :=
+  trans!{{R.Real}} _ _ _ (congr!{{R.Real} {R.Real}} (R.mul R.half) _ _ (Spaces.addNegRight R.one)) (Spaces.mulZeroRight R.half);
+\definition atFinish: parameter R.one = R.one :=
+  eq_reason_in!{{R.Real} _
+    "=" _ "by" { Spaces.mulAdd R.half R.one R.one }
+    "=" _ "by" { congr!{{R.Real} {R.Real} {R.Real}} R.add _ _ _ _ (Spaces.mulOneRight R.half) (Spaces.mulOneRight R.half) }
+    "=" _ "by" { R.Estimates[].halfDouble }
+  };

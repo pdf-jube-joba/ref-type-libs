@@ -1,0 +1,65 @@
+\import Sections.SpatialAt[p := profile f g xi, xi := xi] \as Transform;
+\import Open.Analysis[].Operations[] \as AnalysisOps;
+\import Open.Smooth[].Operations[] \as SmoothOps;
+\import Open.Smooth[].Properties[] \as SmoothProps;
+\import Kernel.Smooth[xi := Coordinates.negPoint xi] \as PhaseSmooth;
+\import Open.Restriction[] \as Restrict;
+\import Open.Analysis[] \as Analysis;
+\import Kernels.DistributionAction[] \as Distributions;
+\import Tests.On[U := Open.whole] \as Local;
+\import Kernel.Smooth[xi := xi] \as InputPhase;
+\definition inputCosine[y: Open.Carrier Open.whole]: Real.Real := Complex.re (Kernel.value y xi);
+\definition inputSine[y: Open.Carrier Open.whole]: Real.Real := Complex.im (Kernel.value y xi);
+\import Local.SmoothRegular[f := inputCosine, smooth := InputPhase.real] \as Cosine;
+\import Local.SmoothRegular[f := inputSine, smooth := InputPhase.imaginary] \as Sine;
+\definition r[x: Open.Carrier Open.whole]: Real.Real := Transform.re (profile f g xi) x;
+\definition i[x: Open.Carrier Open.whole]: Real.Real := Transform.im (profile f g xi) x;
+\definition cosine[x: Open.Carrier Open.whole]: Real.Real := Complex.re (phase x xi);
+\definition sine[x: Open.Carrier Open.whole]: Real.Real := Complex.im (phase x xi);
+\definition minusSine[x: Open.Carrier Open.whole]: Real.Real := Real.neg (sine x);
+\definition realContinuous: Analysis.ContinuousOn Open.whole r :=
+  AnalysisOps.addContinuous Open.whole _ _
+    (Distributions.continuous (Sections.full (f xi)) Cosine.distribution)
+    (AnalysisOps.mulContinuous Open.whole (\fun (x: Open.Carrier Open.whole) => Real.neg Real.one)
+      (Restrict.function Open.whole (Transform.imaginaryPair (g xi)))
+      (AnalysisOps.constantContinuous Open.whole (Real.neg Real.one))
+      (Distributions.continuous (Sections.full (g xi)) Sine.distribution));
+\definition imaginaryContinuous: Analysis.ContinuousOn Open.whole i :=
+  AnalysisOps.addContinuous Open.whole _ _
+    (Distributions.continuous (Sections.full (f xi)) Sine.distribution)
+    (Distributions.continuous (Sections.full (g xi)) Cosine.distribution);
+\definition realKernel: Analysis.ContinuousOn Open.whole cosine := SmoothProps.continuous Open.whole cosine PhaseSmooth.real;
+\definition imaginaryKernel: Analysis.ContinuousOn Open.whole sine := SmoothProps.continuous Open.whole sine PhaseSmooth.imaginary;
+\definition negativeKernel: Analysis.ContinuousOn Open.whole minusSine :=
+  SmoothProps.continuous Open.whole minusSine (SmoothOps.negSmooth Open.whole sine PhaseSmooth.imaginary);
+\definition real[x: Open.Carrier Open.whole]: Real.Real := Real.add (Real.mul (r x) (cosine x)) (Real.mul (i x) (minusSine x));
+\definition imaginary[x: Open.Carrier Open.whole]: Real.Real := Real.add (Real.mul (r x) (sine x)) (Real.mul (i x) (cosine x));
+\definition realSmooth: Analysis.ContinuousOn Open.whole real := AnalysisOps.addContinuous Open.whole _ _
+  (AnalysisOps.mulContinuous Open.whole r cosine realContinuous realKernel)
+  (AnalysisOps.mulContinuous Open.whole i minusSine imaginaryContinuous negativeKernel);
+\definition imaginarySmooth: Analysis.ContinuousOn Open.whole imaginary := AnalysisOps.addContinuous Open.whole _ _
+  (AnalysisOps.mulContinuous Open.whole r sine realContinuous imaginaryKernel)
+  (AnalysisOps.mulContinuous Open.whole i cosine imaginaryContinuous realKernel);
+\definition realLaw[x: Open.Carrier Open.whole]: real x = component Frequency.Component::real x xi :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+      (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (cosine x)) _ _ (Transform.realValue x))
+      (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (minusSine x)) _ _ (Transform.imaginaryValue x)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (Real.mul (Complex.re (transform f g x xi)) (cosine x))) _ _
+      (Laws.fieldMulNegRight (Complex.im (transform f g x xi)) (sine x)) }
+    "=" _ "by" { sym!{Real.Real} _ _ (componentValue Frequency.Component::real x xi) }
+  };
+\definition imaginaryLaw[x: Open.Carrier Open.whole]: imaginary x = component Frequency.Component::imaginary x xi :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+    (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (sine x)) _ _ (Transform.realValue x))
+    (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.mul t (cosine x)) _ _ (Transform.imaginaryValue x)))
+    (sym!{Real.Real} _ _ (componentValue Frequency.Component::imaginary x xi));
+\module Transfer(p: Frequency.Component, h: Open.ScalarFunction Open.whole,
+  hContinuous: Analysis.ContinuousOn Open.whole h, law: \forall (x: Open.Carrier Open.whole) -> h x = component p x xi);
+\definition continuous: \forall (p: Frequency.Component) -> Analysis.ContinuousOn Open.whole
+  (\fun (x: Open.Carrier Open.whole) => component p x xi) :=
+  \induction (p: Frequency.Component) \return Analysis.ContinuousOn Open.whole
+    (\fun (x: Open.Carrier Open.whole) => component p x xi) \with {
+      | real: Transfer[p := Frequency.Component::real, h := real, hContinuous := realSmooth, law := realLaw].continuous
+      | imaginary: Transfer[p := Frequency.Component::imaginary, h := imaginary, hContinuous := imaginarySmooth, law := imaginaryLaw].continuous
+    };

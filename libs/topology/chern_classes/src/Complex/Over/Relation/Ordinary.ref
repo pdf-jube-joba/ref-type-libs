@@ -1,0 +1,78 @@
+\import Eq.Transport[A := N.Nat^] \as Regrade;
+\import Eq.Transport[A := I.Int^] \as SignedGrade;
+\import Total.Pullback[B := X, target := base] \as Pull;
+\import leray_hirsch.ForgetPair[A := Projectivization.Space, source := Projectivization.topology, subset := Forget.preimageEmpty,
+  K := I.Int^, ring := Integers.commutativeRing] \as ForgetCup;
+\definition NativeTotal[n: N.Nat^]: \Set := Relative.totalFamily.Carrier (I.Int^::ofNat n);
+\definition ordinary[n: N.Nat^][a: NativeTotal n]: Total.Group n := (ForgetCup.map n).apply a;
+\definition transport[n, m: N.Nat^][same: n = m][a: NativeTotal n]:
+  ordinary m (SignedGrade.cast Relative.totalFamily.Carrier (I.Int^::ofNat n) (I.Int^::ofNat m)
+    (congr!{N.Nat^ I.Int^} I.Int^::ofNat n m same) a) =
+  Regrade.cast Total.Group n m same (ordinary n a) :=
+  (\idelim n = m \with k: N.Nat^ => \forall (equal: n = k) ->
+    ordinary k (SignedGrade.cast Relative.totalFamily.Carrier (I.Int^::ofNat n) (I.Int^::ofNat k)
+      (congr!{N.Nat^ I.Int^} I.Int^::ofNat n k equal) a) =
+    Regrade.cast Total.Group n k equal (ordinary n a)
+    \by {
+      base: \fun (equal: n = n) => trans!{{Total.Group n}} _ _ _
+        (congr!{{NativeTotal n} {Total.Group n}} (ordinary n) _ _
+          (SignedGrade.castRefl Relative.totalFamily.Carrier (I.Int^::ofNat n) a))
+        (sym!{{Total.Group n}} _ _ (Regrade.castRefl Total.Group n (ordinary n a))),
+      equality: same
+    }) same;
+\module At(i: Index) {
+  \import \parent.\parent.\parent.At[i := i] \as Coefficient;
+  \definition p: N.Nat^ := degree i;
+  \definition q: N.Nat^ := termDegree i;
+  \definition n: N.Nat^ := Nat.add p q;
+  \import Relative.Shifted[q := q, u := terms i].To[z := totalIndex] \as Shifted;
+  \import Shifted.Native[p := p, same := sym!{I.Int^} Coefficient.input Coefficient.ordinary Coefficient.equalDegree] \as InDegree;
+  \import Relative.Component[p := p, q := q] \as RelativeCup;
+  \import Total.Cup[p := p, q := q] \as Cup;
+  \import ForgetCup.Right[p := p, q := q] \as CupComparison;
+  \import projective_bundle_cohomology.Ordinary[X := X, E := Projectivization.Space, base := base, total := Projectivization.topology,
+    projection := Projectivization.projection, continuous := Projectivization.continuous,
+    K := I.Int^, ring := Integers.commutativeRing, p := p] \as Input;
+  \import cohomology_thom.RelativeMayerVietoris[].Pair[A := X, source := base, subset := Base.Empty]
+    .Empty[empty := \fun (x: \Cast[X] Base.Empty) => \bysub(X, Base.Empty, x)]
+    .Ring[R := I.Int^, ring := Integers.commutativeRing].Degree[n := p] \as BaseConversion;
+  \definition coefficient[c: Classes]: Class i := Coefficient.signed (c i);
+  \definition term[c: Classes]: Total.Group totalDegree :=
+    Regrade.cast Total.Group n totalDegree (degreeSum i)
+      (Cup.apply (Pull.apply p Projectivization.projection Projectivization.continuous (coefficient c)) (terms i));
+  \definition decode[c: Classes]: Coefficient.fromOrdinary (InDegree.raw (signed c i)) = coefficient c :=
+    trans!{{Class i}} _ _ _
+      (congr!{{Relative.baseFamily.Carrier (I.Int^::ofNat p)} {Class i}}
+        Coefficient.fromOrdinary _ _
+        (SignedGrade.castInverse Relative.baseFamily.Carrier Coefficient.ordinary Coefficient.input
+          (sym!{I.Int^} _ _ Coefficient.equalDegree) (BaseConversion.isomorphism.backward.apply (coefficient c))))
+      (BaseConversion.isomorphism.rightInverse (coefficient c));
+  \definition compare[c: Classes]: Forget.fromTotal ((Coefficients.components i).apply (signed c i)) = term c :=
+    eq_reason_in!{{Total.Group totalDegree} _
+      "=" _ "by" { congr!{Forget.RelativeTotal {Total.Group totalDegree}} Forget.fromTotal _ _ (InDegree.law (signed c i)) }
+      "=" _ "by" { transport n totalDegree (degreeSum i) (RelativeCup.apply (terms i) (InDegree.raw (signed c i))) }
+      "=" _ "by" { congr!{{Total.Group n} {Total.Group totalDegree}} (Regrade.cast Total.Group n totalDegree (degreeSum i)) _ _
+        (CupComparison.law (Input.relativePullback (InDegree.raw (signed c i))) (terms i)) }
+      "=" _ "by" { congr!{{Total.Group p} {Total.Group totalDegree}}
+        (\fun (b: Total.Group p) => Regrade.cast Total.Group n totalDegree (degreeSum i) (Cup.apply b (terms i))) _ _
+        (Input.compatibility (InDegree.raw (signed c i))) }
+      "=" _ "by" { congr!{{Class i} {Total.Group totalDegree}}
+        (\fun (a: Class i) => Regrade.cast Total.Group n totalDegree (degreeSum i)
+          (Cup.apply (Pull.apply p Projectivization.projection Projectivization.continuous a) (terms i))) _ _ (decode c) }
+    };
+}
+\import Modules.Sums[I := Index].Vector[V := Total.Group totalDegree, space := Total.moduleSpace totalDegree] \as Values;
+\import Modules.Sums[I := Index].Vector[V := Forget.RelativeTotal, space := Relative.totalFamily.space totalIndex]
+  .Mapping[W := Total.Group totalDegree, target := Total.moduleSpace totalDegree] \as MapSum;
+\definition term[c: Classes][i: Index]: Total.Group totalDegree := At[i := i].term c;
+\definition value[c: Classes]: Total.Group totalDegree := Values.sum (Fin.elements rank) (term c);
+\definition formula[c: Classes]: polynomial c = value c :=
+  trans!{{Total.Group totalDegree}} _ _ _
+    (MapSum.law (ForgetCup.map totalDegree) (Fin.elements rank) (\fun (i: Index) => (Coefficients.components i).apply (signed c i)))
+    (Values.congruent (Fin.elements rank)
+      (\fun (i: Index) => Forget.fromTotal ((Coefficients.components i).apply (signed c i))) (term c)
+      (\fun (i: Index) => At[i := i].compare c));
+\definition law: value classes = Powers.power rank :=
+  trans!{{Total.Group totalDegree}} _ _ _ (sym!{{Total.Group totalDegree}} _ _ (formula classes)) equation;
+\definition unique[c: Classes][same: value c = Powers.power rank][i: Index]: c i = classes i :=
+  only c (trans!{{Total.Group totalDegree}} _ _ _ (formula c) same) i;

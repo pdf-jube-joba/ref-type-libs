@@ -1,0 +1,85 @@
+\import real.Analysis[] \as R;
+\import R.SquareRoot[] \as Root;
+\import R.Estimates[].Product[] \as Product;
+\import dedekind_reals.DedekindReal[] \as Order;
+\import Order.Order[] \as Bounds;
+\import Order.Arithmetic[].Prop[] \as Field;
+\import std.Logic[].Proposition[] \as Logic;
+\import std.Logic[].Equality[] \as Eq;
+\use Eq.sym;
+\use Eq.trans;
+\use Eq.congr;
+\use Eq.eq_reason_in;
+\import algebraic_topology.Euclidean[].Dimension[n := n] \as Ball;
+\import Ball.Geometry[] \as Geometry;
+\import linear_algebra.Euclidean[n := n] \as E;
+\import metric_spaces.RealFunctions[A := X] \as Functions;
+\import metric_spaces.RealLine[] \as Line;
+\definition tailLength[x: X]: R.Real := Geometry.norm (vector x);
+\definition denominator[x: X]: R.Real := R.add (R.sub R.one (length x)) (tailLength x);
+\definition scale[x: X]: R.Real := Field.fieldInv (denominator x);
+\definition moved[x: X]: E.Vector := E.space.smul (scale x) (vector x);
+\module OnDisk(bounded: \forall (x: X) -> Order.Le (length x) R.one,
+  separate: \forall (x: X) -> tailLength x = R.zero -> length x = R.zero) {
+  \definition dominates[x: X]: Order.Le (tailLength x) (denominator x) :=
+    Order.leReplaceRight _ _ _ (Field.addComm (tailLength x) (R.sub R.one (length x)))
+      (R.Algebra[].leAddRight (tailLength x) (R.sub R.one (length x)) (R.Distance[].subNonnegative R.one _ (bounded x)));
+  \definition positive[x: X]: Order.Lt R.zero (denominator x) :=
+    Bounds.ltOfLeNotEq R.zero (denominator x)
+      (Order.leTrans _ _ _ (Root.nonnegative (Ball.normSquared (vector x))) (dominates x))
+      (\fun (vanishes: R.zero = denominator x) => \block {
+        \let tailZero: tailLength x = R.zero := Order.leAntisym _ _
+          (Order.leReplaceRight _ _ _ (sym!{R.Real} _ _ vanishes) (dominates x)) (Root.nonnegative (Ball.normSquared (vector x))) \then
+        \return Field.zeroNeOne (eq_reason_in!{R.Real R.zero
+          "=" _ "by" { vanishes }
+          "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+            (congr!{R.Real R.Real} (R.sub R.one) _ _ (separate x tailZero)) tailZero }
+          "=" _ "by" { Field.addZeroRight (R.sub R.one R.zero) }
+          "=" R.one "by" { Field.subZeroRight R.one }
+        })
+      });
+  \definition positiveScale[x: X]: Order.Lt R.zero (scale x) := Product.invPositive _ (positive x);
+  \definition inverse[x: X]: R.mul (scale x) (denominator x) = R.one :=
+    Field.fieldInverseNonzero _ (R.Inverse[].positiveNonzero _ (positive x));
+  \definition squared[x: X]: Ball.normSquared (moved x) =
+    R.mul (R.mul (scale x) (tailLength x)) (R.mul (scale x) (tailLength x)) :=
+    eq_reason_in!{R.Real _
+      "=" _ "by" { Ball.Contraction[].normScale (scale x) (vector x) }
+      "=" _ "by" { congr!{R.Real R.Real} (R.mul (R.mul (scale x) (scale x))) _ _
+        (sym!{R.Real} _ _ (Geometry.normSquaredOfNorm (vector x))) }
+      "=" _ "by" { Field.fieldMulAssoc (scale x) (scale x) (R.mul (tailLength x) (tailLength x)) }
+      "=" _ "by" { congr!{R.Real R.Real} (R.mul (scale x)) _ _ (R.Algebra[].mulSwap (scale x) (tailLength x) (tailLength x)) }
+      "=" _ "by" { sym!{R.Real} _ _ (Field.fieldMulAssoc (scale x) (tailLength x) (R.mul (scale x) (tailLength x))) }
+    };
+  \definition scaledNonnegative[x: X]: Order.Le R.zero (R.mul (scale x) (tailLength x)) :=
+    Field.fieldMulNonnegative _ _ (Bounds.leOfLt _ _ (positiveScale x)) (Root.nonnegative (Ball.normSquared (vector x)));
+  \definition scaledBound[x: X]: Order.Le (R.mul (scale x) (tailLength x)) R.one :=
+    Order.leReplaceRight _ _ _ (inverse x) (R.Estimates[].mulMonotone (scale x) _ _
+      (Bounds.leOfLt _ _ (positiveScale x)) (dominates x));
+  \definition disk[x: X]: Order.Le (Ball.normSquared (moved x)) R.one :=
+    Order.leReplace _ _ _ _ (sym!{R.Real} _ _ (squared x)) (Field.fieldMulOneLeft R.one)
+      (Root.squareMonotone _ R.one (scaledNonnegative x) Field.oneNonnegative (scaledBound x));
+  \definition boundary[x: X][unit: length x = R.one]: Ball.normSquared (moved x) = R.one := \block {
+    \let formula: denominator x = tailLength x := eq_reason_in!{R.Real _
+      "=" _ "by" { congr!{R.Real R.Real} (\fun (a: R.Real) => R.add (R.sub R.one a) (tailLength x)) _ _ unit }
+      "=" _ "by" { congr!{R.Real R.Real} (\fun (a: R.Real) => R.add a (tailLength x)) _ _ (Field.subSelf R.one) }
+      "=" _ "by" { Field.addZeroLeft (tailLength x) }
+    } \then
+    \let law: R.mul (scale x) (tailLength x) = R.one :=
+      trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.mul (scale x)) _ _ (sym!{R.Real} _ _ formula)) (inverse x) \then
+    \return trans!{R.Real} _ _ _ (squared x)
+      (trans!{R.Real} _ _ _ (congr!{R.Real R.Real R.Real} R.mul _ _ _ _ law law) (Field.fieldMulOneLeft R.one))
+  };
+  \definition unchanged[x: X][same: length x = tailLength x]: moved x = vector x := \block {
+    \let one: denominator x = R.one := trans!{R.Real} _ _ _
+      (congr!{R.Real R.Real} (R.add (R.sub R.one (length x))) _ _ (sym!{R.Real} _ _ same))
+      (R.Distance[].subAddCancel R.one (length x)) \then
+    \let byOne: scale x = R.one :=
+      trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (R.Algebra[].mulOneRight (scale x)))
+        (trans!{R.Real} _ _ _ (congr!{R.Real R.Real} (R.mul (scale x)) _ _ (sym!{R.Real} _ _ one)) (inverse x)) \then
+    \return trans!{E.Vector} _ _ _ (congr!{R.Real E.Vector} (\fun (a: R.Real) => E.space.smul a (vector x)) _ _ byOne)
+      (E.space.scalarOne (vector x))
+  };
+  \module Continuous(lengthLaw: Functions.Continuous source length,
+    vectorLaw: topology.Continuity[A := X, B := E.Vector].Continuous source Ball.topology vector);
+}

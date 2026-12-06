@@ -1,0 +1,89 @@
+\import algebraic_topology.Interval[] \as Parameter;
+\import metric_spaces.RealFunctions[A := Continuous.Point] \as Functions;
+\import calculus.Real[].Derivative[].Def[] \as Derivative;
+\import calculus.Real[].Derivative[].Prop[] \as BasicDerivative;
+\import calculus.Real[].Derivative[].Operations[] \as Derivatives;
+\import functional_analysis.Measure[A := Real.Real].Integral[mu := Line.measure] \as Integral;
+\import Integral.Linear[] \as Linear;
+\import Integral.Negation[] \as Negation;
+\import lp_spaces.On[A := Real.Real, mu := Line.measure].One[].Norm[] \as Equality;
+\import change_of_variables.Interval[interval := Unit.interval] \as Change;
+\definition value[f: Continuous.Function]: Real.Real := Continuous.Of[f := f].value;
+\definition continuous[f: Continuous.Function]: Continuous.IsContinuous f := \bysub(Real.Real -> Real.Real, Continuous.Function, f);
+\definition minus[f, g: Continuous.Function]: Continuous.Function :=
+  \into[Real.Real -> Real.Real]((\fun (t: Real.Real) => Real.sub (f t) (g t)), Continuous.Function) \by {
+    Functions.subContinuous Continuous.topology (Continuous.restrict f) (Continuous.restrict g) (continuous f) (continuous g)
+  };
+\definition extensional[f, g: Continuous.Function]
+    [same: \forall (t: Real.Real) -> R.Le Real.zero t -> R.Le t Real.one -> f t = g t]: value f = value g :=
+  trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Change.Lebesgue[f := f].integral))
+    (trans!{Real.Real} _ _ _ (Change.Lebesgue[f := f].Equality[g := g].theorem same) (Change.Lebesgue[f := g].integral));
+\module Difference(f, g: Continuous.Function) {
+  \import Change.Lebesgue[f := f] \as Left;
+  \import Change.Lebesgue[f := g] \as Right;
+  \import Change.Lebesgue[f := minus f g] \as Subtract;
+  \import Line.IntervalIntegral[interval := Unit.interval] \as Mask;
+  \definition combined: Integral.Representatives := Linear.addRepresentative Left.representative (Negation.representative Right.representative);
+  \definition pointwise[t: Real.Real]: Subtract.representative t = combined t :=
+    Estimates.mulSub (Mask.representative t) (f t) (g t);
+  \definition law: value (minus f g) = Real.sub (value f) (value g) :=
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { sym!{Real.Real} _ _ Subtract.integral }
+      "=" _ "by" { Equality.integralPointwise Subtract.representative combined pointwise }
+      "=" _ "by" { Linear.integralAdd Left.representative (Negation.representative Right.representative) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (Integral.integral Left.representative)) _ _ (Negation.integralNeg Right.representative) }
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ Left.integral Right.integral }
+    };
+}
+\definition capFunction: Continuous.Function := \into[Real.Real -> Real.Real](cap, Continuous.Function) \by {
+  Functions.subContinuous Continuous.topology (\fun (_: Continuous.Point) => Real.one) (\fun (t: Continuous.Point) => t)
+    (Functions.constantContinuous Continuous.topology Real.one)
+    (topology.Continuity[A := Continuous.Point, B := Real.Real].Corestriction[S := RealLine.ClosedInterval Real.zero Real.one]
+      .inclusionContinuous RealLine.topology)
+};
+\definition reverse[f: Continuous.Function]: Continuous.Function :=
+  \into[Real.Real -> Real.Real]((\fun (t: Real.Real) => f (cap t)), Continuous.Function) \by {
+    topology.Composition[A := Continuous.Point, B := Continuous.Point, C := Real.Real].composeContinuous
+      Continuous.topology Continuous.topology RealLine.topology Parameter.reverse (Continuous.restrict f)
+      Parameter.reverseContinuous (continuous f)
+  };
+\definition minusOne: Continuous.Function :=
+  \into[Real.Real -> Real.Real]((\fun (_: Real.Real) => Real.neg Real.one), Continuous.Function) \by {
+    Functions.constantContinuous Continuous.topology (Real.neg Real.one)
+  };
+\definition capDerivative[t: Real.Real]: Derivative.HasDerivativeAt cap t (Real.neg Real.one) :=
+  \idelim Real.sub Real.zero Real.one = Real.neg Real.one \with d: Real.Real => Derivative.HasDerivativeAt cap t d \by {
+    base: Derivatives.subDerivative (\fun (_: Real.Real) => Real.one) (\fun (x: Real.Real) => x)
+      t Real.zero Real.one (BasicDerivative.constantDerivative Real.one t) (BasicDerivative.identityDerivative t),
+    equality: Laws.addZeroLeft (Real.neg Real.one)
+  };
+\definition capInside[t: Continuous.Point]: Logic.And[R.Le Real.zero (cap t), R.Le (cap t) Real.one] :=
+  Parameter.bounds (Parameter.reverse t);
+\definition capInterior[t: Real.Real][positive: R.Lt Real.zero t][below: R.Lt t Real.one]:
+    Logic.And[R.Lt Real.zero (cap t), R.Lt (cap t) Real.one] :=
+  Logic.And[_, _]::# (Estimates.Product[].subPositive Real.one t below)
+    (R.ltReplaceRight _ _ _ (Laws.addZeroRight Real.one)
+      (Laws.ltAddLeft Real.one (Real.neg t) Real.zero
+        (R.ltReplaceRight _ _ _ Laws.negZero (Laws.negStrictAntitone Real.zero t positive))));
+\module Reversal(f: Continuous.Function) {
+  \import Change.ReverseSubstitution[target := Unit.interval, h := f, g := capFunction, dg := minusOne] \as ChangeOfParameter;
+  \definition conditions: ChangeOfParameter.Conditions := ChangeOfParameter.Conditions {
+    inside := capInside, interior := capInterior, left := Laws.subZeroRight Real.one, right := Laws.subSelf Real.one,
+    derivative := \fun (t: Real.Real)(a: _)(b: _) => capDerivative t,
+  };
+  \import ChangeOfParameter.For[conditions := conditions].Absolute[] \as Reversed;
+  \definition absOne: Real.Estimates[].Product[].abs (Real.neg Real.one) = Real.one :=
+    trans!{Real.Real} _ _ _ (Real.Estimates[].Product[].absNeg Real.one) (Real.Estimates[].Product[].absOfNonnegative Real.one Laws.oneNonnegative);
+  \definition law: value (reverse f) = value f :=
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { sym!{Real.Real} _ _ (Change.Lebesgue[f := reverse f].integral) }
+      "=" _ "by" {
+        Change.Lebesgue[f := reverse f].Equality[g := Reversed.absoluteInput].theorem
+          (\fun (t: Real.Real)(a: _)(b: _) => sym!{Real.Real} _ _
+            (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.mul (f (cap t))) _ _ absOne) (Algebra.mulOneRight (f (cap t))))) }
+      "=" _ "by" {
+        Reversed.theorem (\fun (t: Real.Real)(a: _)(b: _) =>
+          R.leReplaceRight _ _ _ Laws.negZero (Laws.negAntitone Real.zero Real.one Laws.oneNonnegative)) }
+      "=" _ "by" { Change.Lebesgue[f := f].integral }
+    };
+}

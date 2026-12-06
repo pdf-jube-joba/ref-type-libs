@@ -1,0 +1,107 @@
+\import fourier_schwartz.Euclidean[n := n] \as Fourier;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Norm;
+\import real.Analysis[].Algebra[] \as Algebra;
+\import real.Analysis[].FiniteSums[] \as Sums;
+\import real.Analysis[].SquareRoot[] \as Root;
+\import real.Analysis[].Distance[] \as Distance;
+\import real.Analysis[].Estimates[] \as Bounds;
+\import Bounds.Product[] \as Product;
+\import functional_analysis.Powers[] \as Powers;
+\import lp_spaces.Powers[] \as Exponents;
+\import dedekind_reals.DedekindReal[] \as R;
+\import R.Order[] \as Order;
+\import fourier_schwartz.Scalars[] \as FourierScalars;
+\definition square[x: Real.Real]: Real.Real := Real.mul x x;
+\definition constantSum[a: Real.Real]: \forall (k: N.Nat^) -> Sums.sum k (\fun (i: Fin.Fin k) => a) = Real.mul (Powers.natural k) a :=
+  \induction (k: N.Nat^) \return Sums.sum k (\fun (i: Fin.Fin k) => a) = Real.mul (Powers.natural k) a \with {
+    | zero: sym!{Real.Real} _ _ (RealLaws.fieldMulZeroLeft a)
+    | succ: \fun (k: N.Nat^)(prior: _) => eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.add a) _ _ prior }
+        "=" _ "by" { RealLaws.addComm a (Real.mul (Powers.natural k) a) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (Real.mul (Powers.natural k) a)) _ _
+          (sym!{Real.Real} _ _ (RealLaws.fieldMulOneLeft a)) }
+        "=" _ "by" { sym!{Real.Real} _ _ (Algebra.mulAddRight (Powers.natural k) Real.one a) }
+      }
+  };
+\definition squareProduct[a,b: Real.Real]: square (Real.mul a b) = Real.mul (square a) (square b) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { RealLaws.fieldMulAssoc a b (Real.mul a b) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul a) _ _ (Algebra.mulSwap b a b) }
+    "=" _ "by" { sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc a a (square b)) }
+  };
+\definition squareAbs[x: Real.Real]: square (Product.abs x) = square x :=
+  FourierScalars.squareAbs x;
+\definition rootMonotone[a,b: Real.Real][a0: R.Le Real.zero a][b0: R.Le Real.zero b][ab: R.Le a b]:
+  R.Le (Root.sqrt a) (Root.sqrt b) :=
+  Order.leOfNotLtReverse _ _
+    (\fun (gt: R.Lt (Root.sqrt b) (Root.sqrt a)) =>
+      Order.notLtReverseOfLe a b ab
+        (R.ltReplaceRight _ _ _ (Root.squareOfNonnegative a a0)
+          (R.ltReplaceLeft _ _ _ (Root.squareOfNonnegative b b0)
+            (Root.squareStrict (Root.sqrt b) (Root.sqrt a) (Root.nonnegative b) gt))));
+\definition normSquared[x: A13.Point]: R.Le (square (Coordinates.norm x)) (Fourier.radiusSquared x) := \block {
+  \let r: Real.Real := Fourier.radiusSquared x \then
+  \let upper: \forall (i: Coordinate) -> R.Le (Product.abs (x i)) (Root.sqrt r) :=
+    \fun (i: Coordinate) => R.leReplaceLeft _ _ _ (FourierScalars.rootSquare (x i))
+      (rootMonotone (square (x i)) r (Algebra.squareNonnegative (x i)) (Fourier.radiusNonnegative x)
+        (Sums.coordinateUpper n (\fun (j: Coordinate) => square (x j)) (\fun (j: Coordinate) => Algebra.squareNonnegative (x j)) i)) \then
+  \let cap: R.Le (Coordinates.norm x) (Root.sqrt r) := Norm.finiteUpper n x _ (Root.nonnegative r)
+    (\fun (i: Coordinate) => R.leReplaceLeft _ _ _ (Distance.distanceSymmetric Real.zero (x i)) (upper i)) \then
+  \return R.leReplaceRight _ _ _ (Root.squareOfNonnegative r (Fourier.radiusNonnegative x))
+    (Root.squareMonotone (Coordinates.norm x) (Root.sqrt r) (Norm.nonnegative x) (Root.nonnegative r) cap)
+};
+\definition radiusBound[x: A13.Point]: R.Le (Fourier.radiusSquared x) (Real.mul (Powers.natural n) (square (Coordinates.norm x))) :=
+  R.leReplaceRight _ _ _ (constantSum (square (Coordinates.norm x)) n)
+    (Sums.comparison n (\fun (i: Coordinate) => square (x i)) (\fun (i: Coordinate) => square (Coordinates.norm x))
+      (\fun (i: Coordinate) => R.leReplaceLeft _ _ _ (squareAbs (x i))
+        (Root.squareMonotone (Product.abs (x i)) (Coordinates.norm x) (Product.absNonnegative (x i)) (Norm.nonnegative x)
+          (R.leReplaceLeft _ _ _ (Distance.distanceSymmetric (x i) Real.zero) (Norm.coordinate x i)))));
+\definition coefficient[c: Real.Real]: Real.Real := Real.mul (Powers.natural n) (square c);
+\definition factor[c: Real.Real]: Real.Real := Real.add Real.one (coefficient c);
+\definition coefficientNonnegative[c: Real.Real]: R.Le Real.zero (coefficient c) :=
+  RealLaws.fieldMulNonnegative _ _ (Exponents.naturalNonnegative n) (Algebra.squareNonnegative c);
+\definition factorOne[c: Real.Real]: R.Le Real.one (factor c) := Algebra.leAddRight Real.one _ (coefficientNonnegative c);
+\definition bound[c: Real.Real][cNonnegative: R.Le Real.zero c][x,y: A13.Point]
+  [given: R.Le (Coordinates.norm y) (Real.mul c (Coordinates.norm x))]:
+  R.Le (A13.weightBase y) (Real.mul (factor c) (A13.weightBase x)) := \block {
+  \let cs: Real.Real := square c \then
+  \let r: Real.Real := Fourier.radiusSquared x \then
+  \let normBound: R.Le (square (Coordinates.norm y)) (Real.mul cs r) :=
+    R.leTrans _ (Real.mul cs (square (Coordinates.norm x))) _
+      (R.leReplaceRight _ _ _ (squareProduct c (Coordinates.norm x))
+        (Root.squareMonotone (Coordinates.norm y) (Real.mul c (Coordinates.norm x)) (Norm.nonnegative y)
+          (RealLaws.fieldMulNonnegative _ _ cNonnegative (Norm.nonnegative x)) given))
+      (Bounds.mulMonotone cs _ _ (Algebra.squareNonnegative c) (normSquared x)) \then
+  \let radius: R.Le (Fourier.radiusSquared y) (Real.mul (coefficient c) r) := R.leTrans _ _ _ (radiusBound y)
+    (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (RealLaws.fieldMulAssoc (Powers.natural n) cs r))
+      (Bounds.mulMonotone (Powers.natural n) _ _ (Exponents.naturalNonnegative n) normBound)) \then
+  \let last: R.Le (Real.add Real.one (Real.mul (coefficient c) r)) (Real.mul (factor c) (A13.weightBase x)) :=
+    R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (RealLaws.fieldMulAdd (factor c) Real.one r))
+      (Bounds.addLe _ _ _ _
+        (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Algebra.mulOneRight (factor c))) (factorOne c))
+        (R.leReplace _ _ _ _ (RealLaws.fieldMulComm r (coefficient c)) (RealLaws.fieldMulComm r (factor c))
+          (Bounds.mulMonotone r _ _ (Fourier.radiusNonnegative x)
+            (R.leReplaceRight _ _ _ (RealLaws.addComm (coefficient c) Real.one)
+              (Algebra.leAddRight (coefficient c) Real.one RealLaws.oneNonnegative))))) \then
+  \return R.leTrans _ _ _ (RealLaws.addMonotoneLeft _ _ Real.one radius) last
+};
+\import lp_spaces.Exponential[] \as Log;
+\import smooth_partitions.Exponential[].Global[] \as Exponential;
+\import pseudodifferential_symbols.OrderWeight[] \as RealPowers;
+\definition positiveFactor[c: Real.Real]: Log.Positive :=
+  \into[Real.Real](factor c, Log.Positive) \by { R.ltLeTrans Real.zero Real.one (factor c) Product.onePositive (factorOne c) };
+\definition pairFactor[c,d: Real.Real]: Log.Positive :=
+  \into[Real.Real](Real.mul (positiveFactor c) (positiveFactor d), Log.Positive) \by {
+    Product.mulPositive _ _ (Log.positive (positiveFactor c)) (Log.positive (positiveFactor d))
+  };
+\definition firstFactor[c,d: Real.Real]: R.Le (factor c) (pairFactor c d) :=
+  R.leReplaceLeft _ _ _ (Algebra.mulOneRight (factor c))
+    (Bounds.mulMonotone (factor c) Real.one (factor d) (Order.leOfLt _ _ (Log.positive (positiveFactor c))) (factorOne d));
+\definition secondFactor[c,d: Real.Real]: R.Le (factor d) (pairFactor c d) :=
+  R.leReplaceRight _ _ _ (RealLaws.fieldMulComm (factor d) (factor c)) (firstFactor d c);
+\definition exponent[s: Real.Real]: Real.Real := Real.mul Real.half s;
+\definition constant[s,c,d: Real.Real]: Real.Real := RealPowers.power (pairFactor c d) (Product.abs (exponent s));
+\module Comparison(c,d: Real.Real, x,y: A13.Point,
+  forward: R.Le (A13.weightBase y) (Real.mul (factor c) (A13.weightBase x)),
+  backward: R.Le (A13.weightBase x) (Real.mul (factor d) (A13.weightBase y)));

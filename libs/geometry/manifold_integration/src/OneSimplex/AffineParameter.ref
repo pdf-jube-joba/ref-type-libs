@@ -1,0 +1,111 @@
+\import std.Data[].FinSet[] \as Fin;
+\import Barycentric.Interval[] \as Standard;
+\import Barycentric.Affine[m := One.dimension, n := One.dimension] \as Affine;
+\import Fin.Tuples[A := Barycentric.Carrier One.dimension] \as Vertices;
+\import Real.Algebra[] \as Algebra;
+\import Real.Distance[] \as Distance;
+\import Real.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Product;
+\import R.Order[] \as Order;
+\definition left: Real.Real := Standard.projection a;
+\definition right: Real.Real := Standard.projection b;
+\definition slope: Real.Real := Real.sub right left;
+\definition scalar[t: Real.Real]: Real.Real := Real.add left (Real.mul slope t);
+\definition vertices: Affine.Vertices := Vertices.extend One.dimension a (\fun (_: One.Index) => b);
+\definition segment[t: Barycentric.Carrier One.dimension]: Barycentric.Carrier One.dimension := Affine.apply vertices t;
+\definition weighted[t: Real.Real]:
+    scalar t = Real.add (Real.mul (Real.sub Real.one t) left) (Real.mul t right) :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.add left (Real.sub (Real.mul right t) (Real.mul left t))} "by" {
+      congr!{Real.Real Real.Real} (Real.add left) _ _ (Algebra.subMul right left t) }
+    "=" {Real.add (Real.sub left (Real.mul left t)) (Real.mul right t)} "by" {
+      trans!{Real.Real} _ (Real.add left (Real.add (Real.neg (Real.mul left t)) (Real.mul right t))) _
+        (congr!{Real.Real Real.Real} (Real.add left) _ _ (Laws.addComm (Real.mul right t) (Real.neg (Real.mul left t))))
+        (sym!{Real.Real} _ _ (Laws.addAssoc left (Real.neg (Real.mul left t)) (Real.mul right t))) }
+    "=" _ "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft left)) (Laws.fieldMulComm left t))
+          (sym!{Real.Real} _ _ (Algebra.subMul Real.one t left)))
+        (Laws.fieldMulComm right t) }
+  };
+\definition firstCoordinate[t: Barycentric.Carrier One.dimension]: t Standard.first = Real.sub Real.one (t Standard.last) :=
+  Laws.addCancelRight _ _ (t Standard.last)
+    (trans!{Real.Real} _ _ _ (Standard.total t) (sym!{Real.Real} _ _ (Distance.subAddCancel Real.one (t Standard.last))));
+\definition segmentLaw[t: Barycentric.Carrier One.dimension]: scalar (Standard.projection t) = Standard.projection (segment t) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { weighted (Standard.projection t) }
+    "=" {Real.add (Real.mul (t Standard.first) (vertices Standard.first Standard.last))
+      (Real.mul (t Standard.last) (vertices Standard.last Standard.last))} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ (sym!{Real.Real} _ _ (firstCoordinate t))
+          (sym!{Real.Real} _ _ (congr!{{Barycentric.Carrier One.dimension} Real.Real}
+            (\fun (v: Barycentric.Carrier One.dimension) => v Standard.last) _ _
+            (Vertices.atZero One.dimension a (\fun (_: One.Index) => b)))))
+        (congr!{Real.Real Real.Real} (Real.mul (t Standard.last)) _ _
+          (sym!{Real.Real} _ _ (congr!{{Barycentric.Carrier One.dimension} Real.Real}
+            (\fun (v: Barycentric.Carrier One.dimension) => v Standard.last) _ _
+            (Vertices.atSuccessor One.dimension a (\fun (_: One.Index) => b) One.index)))) }
+    "=" _ "by" { sym!{Real.Real} _ _ (Standard.sumTwo (\fun (i: Fin.Fin Standard.count) => Real.mul (t i) (vertices i Standard.last))) }
+  };
+\definition atZero: scalar Real.zero = left :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add left) _ _ (Laws.fieldMulZeroRight slope)) (Laws.addZeroRight left);
+\definition atOne: scalar Real.one = right :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add left) _ _ (Algebra.mulOneRight slope)) (Estimates.addSubCancel right left);
+\definition inside[t: Continuous.Point]: Logic.And[R.Le Real.zero (scalar t), R.Le (scalar t) Real.one] :=
+  \idelim (Standard.projection (segment (Standard.embedding t)) \of Real.Real) = scalar t
+    \with v: Real.Real => Logic.And[R.Le Real.zero v, R.Le v Real.one] \by {
+      base: \bysub(Real.Real, RealLine.ClosedInterval Real.zero Real.one, Standard.projection (segment (Standard.embedding t))),
+      equality: sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} scalar _ _ (sym!{Real.Real} _ _ (Standard.lastCoordinate t))) (segmentLaw (Standard.embedding t)))
+    };
+\module Interior(leftPositive: R.Lt Real.zero left, leftBelow: R.Lt left Real.one);
+\import Open.Whole[] \as Whole;
+\import Open.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as Operations;
+\import calculus.Maps[n := One.dimension, m := One.dimension] \as Maps;
+\import calculus.Vector[n := One.dimension, m := One.dimension] \as Vector;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := One.Index] \as Coordinates;
+\import Spaces.Linear[V := E.Point, W := E.Point, source := Coordinates.space, target := Coordinates.space] \as Linear;
+\definition linear: Linear.Map := Linear.Map {
+  apply := \fun (x: E.Point) => Coordinates.space.smul slope x,
+  preservesAdd := \fun (x, y: E.Point) => Coordinates.space.vectorAdd slope x y,
+  preservesScale := \fun (c: Real.Real)(x: E.Point) => trans!{E.Point} _ _ _
+    (sym!{E.Point} _ _ (Coordinates.space.scalarAssoc slope c x))
+    (trans!{E.Point} _ _ _
+      (congr!{Real.Real E.Point} (\fun (u: Real.Real) => Coordinates.space.smul u x) _ _ (Laws.fieldMulComm slope c))
+      (Coordinates.space.scalarAssoc c slope x)),
+};
+\definition point[x: Open.Carrier Open.whole]: Open.Carrier Open.whole :=
+  Whole.point (Vector.affine Open.whole (Line.point left) linear x);
+\definition component[i: One.Index]: Smooth.SmoothOn Open.whole (\fun (x: Open.Carrier Open.whole) => point x i) :=
+  Operations.addSmooth Open.whole (\fun (x: Open.Carrier Open.whole) => left) _
+    (Operations.constantSmooth Open.whole left)
+    (Operations.mulSmooth Open.whole (\fun (x: Open.Carrier Open.whole) => slope) (\fun (x: Open.Carrier Open.whole) => x i)
+      (Operations.constantSmooth Open.whole slope) (Open.Examples[].projectionSmooth Open.whole i));
+\definition data: Maps.Data[Open.whole, Open.whole] := Maps.Data[Open.whole, Open.whole] { apply := point };
+\definition map: Maps.Map Open.whole Open.whole := \into[Maps.Data[Open.whole, Open.whole]](data, Maps.Map Open.whole Open.whole) \by {
+  Maps.Laws[Open.whole, Open.whole, data] { smooth := component }
+};
+\definition differential[x: Open.Carrier Open.whole]: Maps.Differential[U := Open.whole, V := Open.whole, f := map, a := x].value = linear :=
+  Vector.Differential[U := Open.whole, f := point, a := x,
+    d := Maps.Differential[U := Open.whole, V := Open.whole, f := map, a := x].value].uniqueness linear
+    (Maps.Differential[U := Open.whole, V := Open.whole, f := map, a := x].vectorLaw)
+    (Vector.affineDifferential Open.whole (Line.point left) linear x);
+\definition onPoint[t: Barycentric.Carrier One.dimension]:
+    (map.apply (Whole.point (Projected.project t)) \of E.Point) = Projected.project (segment t) :=
+  \axiom:funext((map.apply (Whole.point (Projected.project t)) \of E.Point), Projected.project (segment t),
+    \fun (i: One.Index) => eq_reason_in!{Real.Real _
+      "=" {scalar (Standard.projection t)} "by" {
+        congr!{{One.Index} Real.Real} (\fun (j: One.Index) => point (Whole.point (Projected.project t)) j)
+          i One.index (Fin.singletonValue i) }
+      "=" {Standard.projection (segment t)} "by" { segmentLaw t }
+      "=" _ "by" {
+        congr!{{One.Index} Real.Real} (Projected.project (segment t)) One.index i
+          (sym!{{One.Index}} _ _ (Fin.singletonValue i)) }
+    });
+\import Barycentric.At[n := One.dimension] \as StandardSpace;
+\import singular_cohomology.Simplices[A := Barycentric.Carrier One.dimension, source := StandardSpace.topology] \as Simplices;
+\definition simplex: Simplices.Carrier One.dimension :=
+  \into[Simplices.At[n := One.dimension].Function](segment, Simplices.Carrier One.dimension) \by { Affine.continuous vertices };

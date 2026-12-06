@@ -1,0 +1,120 @@
+\import Forms.Restriction[U := Union.leftRegion, open := Sides.leftOpen] \as LeftPatch;
+\import Forms.Restriction[U := Union.rightRegion, open := Sides.rightOpen] \as RightPatch;
+\import Orientation.On[W := LeftPatch.manifold] \as LocalLeft;
+\import Orientation.On[W := RightPatch.manifold] \as LocalRight;
+\import Orientation.Pullback[W := LeftPatch.manifold, Z := W].Via[d := Left.diffeomorphism] \as LeftTransfer;
+\import Orientation.Pullback[W := RightPatch.manifold, Z := V].Via[d := Right.diffeomorphism] \as RightTransfer;
+\definition leftVolume: LocalLeft.Volume := LeftTransfer.continuousVolume alpha;
+\definition rightVolume: LocalRight.Volume := RightTransfer.continuousVolume beta;
+\definition leftForm[y: \Cast[manifold.Point] Union.leftRegion]: Forms.Form y := LeftPatch.At[x := y].extend (leftVolume y);
+\definition rightForm[y: \Cast[manifold.Point] Union.rightRegion]: Forms.Form y := RightPatch.At[x := y].extend (rightVolume y);
+\import topological_constructions.Coproduct[A := W.Point, B := V.Point] \as Sum;
+\definition field: Forms.VolumeField :=
+  \induction (y: Sum.Carrier) \return Forms.Form y \with {
+    | inl: \fun (x: W.Point) => leftForm (Union.leftHomeomorphism.forward x)
+    | inr: \fun (x: V.Point) => rightForm (Union.rightHomeomorphism.forward x)
+  };
+\import topology.Homeomorphism[A := W.Point, B := \Cast[manifold.Point] Union.leftRegion] \as LeftHomeo;
+\import topology.Homeomorphism[A := V.Point, B := \Cast[manifold.Point] Union.rightRegion] \as RightHomeo;
+\definition onLeft[y: \Cast[manifold.Point] Union.leftRegion]: field y = leftForm y := \block {
+  \let x: W.Point := Union.leftHomeomorphism.backward y \then
+  \let law: Union.leftHomeomorphism.forward x = y :=
+    (LeftHomeo.laws W.space LeftPatch.manifold.space Union.leftHomeomorphism).rightInverse y \then
+  \return \idelim Union.leftHomeomorphism.forward x = y
+    \with z: \Cast[manifold.Point] Union.leftRegion => field z = leftForm z \by {
+      base: \refl(leftForm (Union.leftHomeomorphism.forward x)), equality: law
+    }
+};
+\definition onRight[y: \Cast[manifold.Point] Union.rightRegion]: field y = rightForm y := \block {
+  \let x: V.Point := Union.rightHomeomorphism.backward y \then
+  \let law: Union.rightHomeomorphism.forward x = y :=
+    (RightHomeo.laws V.space RightPatch.manifold.space Union.rightHomeomorphism).rightInverse y \then
+  \return \idelim Union.rightHomeomorphism.forward x = y
+    \with z: \Cast[manifold.Point] Union.rightRegion => field z = rightForm z \by {
+      base: \refl(rightForm (Union.rightHomeomorphism.forward x)), equality: law
+    }
+};
+\definition nonzero: \forall (y: manifold.Point) -> Forms.Nonzero y (field y) :=
+  \induction (y: Sum.Carrier) \return Forms.Nonzero y (field y) \with {
+    | inl: \fun (x: W.Point) => LeftPatch.At[x := Union.leftHomeomorphism.forward x].extendNonzero
+        (leftVolume (Union.leftHomeomorphism.forward x)) ((LocalLeft.volumeLaws leftVolume).nonzero (Union.leftHomeomorphism.forward x))
+    | inr: \fun (x: V.Point) => RightPatch.At[x := Union.rightHomeomorphism.forward x].extendNonzero
+        (rightVolume (Union.rightHomeomorphism.forward x)) ((LocalRight.volumeLaws rightVolume).nonzero (Union.rightHomeomorphism.forward x))
+  };
+\import manifold_gluing.ChartTransport[n := dimension].From[M := W].Into[
+  A := manifold.Point, space := manifold.space, U := Union.leftRegion, open := Sides.leftOpen, h := Union.leftHomeomorphism] \as LeftCharts;
+\import manifold_gluing.ChartTransport[n := dimension].From[M := V].Into[
+  A := manifold.Point, space := manifold.space, U := Union.rightRegion, open := Sides.rightOpen, h := Union.rightHomeomorphism] \as RightCharts;
+\import topological_constructions.Coproduct[A := LeftCharts.OldChart, B := RightCharts.OldChart] \as Index;
+\definition leftChart[c: LeftCharts.OldChart]: Forms.MemberChart :=
+  \into[Charts.Chart](LeftCharts.In[c := c].chart, manifold.atlas.charts) \by { Atlas.leftMember c };
+\definition rightChart[c: RightCharts.OldChart]: Forms.MemberChart :=
+  \into[Charts.Chart](RightCharts.In[c := c].chart, manifold.atlas.charts) \by { Atlas.rightMember c };
+\definition inLeft[c: LeftCharts.OldChart][x: Charts.LocalPoint (leftChart c)]: Space.Member Union.leftRegion x :=
+  \bysub(manifold.Point, Union.leftRegion, LeftCharts.In[c := c].range x);
+\definition inRight[c: RightCharts.OldChart][x: Charts.LocalPoint (rightChart c)]: Space.Member Union.rightRegion x :=
+  \bysub(manifold.Point, Union.rightRegion, RightCharts.In[c := c].range x);
+\definition cLeft[c: LeftCharts.OldChart]: Forms.InChart[c := leftChart c].Continuous field :=
+  LeftPatch.ContainsChart[c := leftChart c, contains := inLeft c].continuous field leftVolume onLeft;
+\definition cRight[c: RightCharts.OldChart]: Forms.InChart[c := rightChart c].Continuous field :=
+  RightPatch.ContainsChart[c := rightChart c, contains := inRight c].continuous field rightVolume onRight;
+\definition chart: Index.Carrier -> Forms.MemberChart :=
+  \induction (i: Index.Carrier) \return Forms.MemberChart \with {
+    | inl: leftChart
+    | inr: rightChart
+  };
+\definition inChart: \forall (i: Index.Carrier) -> Forms.InChart[c := chart i].Continuous field :=
+  \induction (i: Index.Carrier) \return Forms.InChart[c := chart i].Continuous field \with {
+    | inl: cLeft
+    | inr: cRight
+  };
+\definition underlyingChart: \forall (i: Index.Carrier) -> (chart i \of Charts.Chart) = Union.chart i :=
+  \induction (i: Index.Carrier) \return (chart i \of Charts.Chart) = Union.chart i \with {
+    | inl: \fun (c: LeftCharts.OldChart) => \refl(LeftCharts.In[c := c].chart)
+    | inr: \fun (c: RightCharts.OldChart) => \refl(RightCharts.In[c := c].chart)
+  };
+\definition continuous[c: Forms.MemberChart]: Forms.InChart[c := c].Continuous field := \block {
+  \takefrom i: \Cast[Index.Carrier] ({ i: Index.Carrier \where (c \of Charts.Chart) = Union.chart i })
+    \by \bysub(Charts.Chart, manifold.atlas.charts, c) \then
+  \let same: c = chart i := boundary_manifolds.Refinement[A := Charts.Chart].equality manifold.atlas.charts c (chart i)
+    (trans!{{Charts.Chart}} _ _ _
+      (\bysub(Index.Carrier, { j: Index.Carrier \where (c \of Charts.Chart) = Union.chart j }, i))
+      (sym!{{Charts.Chart}} _ _ (underlyingChart i))) \then
+  \return \idelim chart i = c \with d: Forms.MemberChart => Forms.InChart[c := d].Continuous field \by {
+    base: inChart i, equality: sym!{{Forms.MemberChart}} _ _ same
+  }
+};
+\definition volume: Forms.Volume := \into[Forms.VolumeField](field, Forms.Volumes) \by {
+  Forms.VolumeLaws[field] { nonzero := nonzero, continuous := continuous }
+};
+
+\import LeftPatch.AlongDiffeomorphism[Z := W, d := Left.diffeomorphism] \as LeftRoute;
+\import boundary_manifolds.SmoothMap[n := dimension, m := dimension].Between[M := W, N := manifold] \as LeftMaps;
+\import boundary_manifolds.Differential[n := dimension, m := dimension].Between[M := W, N := manifold] \as LeftDifferential;
+\import boundary_manifolds.Tangent[n := dimension].On[M := W] \as LeftTangent;
+\import boundary_manifolds.Tangent[n := dimension].On[M := manifold] \as SumTangent;
+\definition leftMap: LeftMaps.Map := LeftRoute.map;
+\definition leftStrict[x: W.Point][v: LeftTangent.Vector x]
+  [inside: Logic.And[LeftTangent.At[x := x].Cones[].Inward v, Logic.Not (LeftTangent.At[x := x].Cones[].Tangential v)]]:
+  Logic.And[SumTangent.At[x := leftMap.apply x].Cones[].Inward (LeftDifferential.At[f := leftMap, x := x].value.apply v),
+    Logic.Not (SumTangent.At[x := leftMap.apply x].Cones[].Tangential (LeftDifferential.At[f := leftMap, x := x].value.apply v))] :=
+  Logic.And[_, _]::# (LeftRoute.AtPoint[x := x].inward v inside.left) (LeftRoute.AtPoint[x := x].strict v inside.right);
+\definition leftEvaluates[x: W.Point][u: std.Data[].FinSet[].Fin Orientation.degree -> LeftTangent.Vector x]:
+  volume (leftMap.apply x) (\fun (i: std.Data[].FinSet[].Fin Orientation.degree) => LeftDifferential.At[f := leftMap, x := x].value.apply (u i)) =
+  alpha x u :=
+  LeftRoute.AtPoint[x := x].evaluates alpha volume (onLeft (Left.diffeomorphism.forward.apply x)) u;
+
+\import RightPatch.AlongDiffeomorphism[Z := V, d := Right.diffeomorphism] \as RightRoute;
+\import boundary_manifolds.SmoothMap[n := dimension, m := dimension].Between[M := V, N := manifold] \as RightMaps;
+\import boundary_manifolds.Differential[n := dimension, m := dimension].Between[M := V, N := manifold] \as RightDifferential;
+\import boundary_manifolds.Tangent[n := dimension].On[M := V] \as RightTangent;
+\definition rightMap: RightMaps.Map := RightRoute.map;
+\definition rightStrict[x: V.Point][v: RightTangent.Vector x]
+  [inside: Logic.And[RightTangent.At[x := x].Cones[].Inward v, Logic.Not (RightTangent.At[x := x].Cones[].Tangential v)]]:
+  Logic.And[SumTangent.At[x := rightMap.apply x].Cones[].Inward (RightDifferential.At[f := rightMap, x := x].value.apply v),
+    Logic.Not (SumTangent.At[x := rightMap.apply x].Cones[].Tangential (RightDifferential.At[f := rightMap, x := x].value.apply v))] :=
+  Logic.And[_, _]::# (RightRoute.AtPoint[x := x].inward v inside.left) (RightRoute.AtPoint[x := x].strict v inside.right);
+\definition rightEvaluates[x: V.Point][u: std.Data[].FinSet[].Fin Orientation.degree -> RightTangent.Vector x]:
+  volume (rightMap.apply x) (\fun (i: std.Data[].FinSet[].Fin Orientation.degree) => RightDifferential.At[f := rightMap, x := x].value.apply (u i)) =
+  beta x u :=
+  RightRoute.AtPoint[x := x].evaluates beta volume (onRight (Right.diffeomorphism.forward.apply x)) u;

@@ -1,0 +1,69 @@
+\import \parent.Locality[V := V] \as Locality;
+\import \parent.\parent.Reconstruction[] \as Reconstruction;
+\import Fourier.Kernel[] \as Kernel;
+\import Kernel.Differentiation[xi := Coordinates.negPoint eta] \as WaveDerivative;
+\import Open.Smooth[].Algebra[U := Open.whole] \as Functions;
+\import Open.Smooth[].Derivative[] \as Partials;
+\import Open.Analysis[] \as Analysis;
+\definition wave[y: Point]: Complex.Complex := Kernel.value y (Coordinates.negPoint eta);
+\definition Match[f: Schwartz.Function][t: Real.Real]: \Prop :=
+  \forall (y: Open.Carrier V) -> Schwartz.value f y = C.scale t (wave y);
+\definition scaledPartial[t: Real.Real][g: Fourier.Function][i: Coordinate][d: Open.ScalarFunction Open.whole][y: Point]:
+  Analysis.HasPartialDerivative Open.whole g i d ->
+  Fourier.value (Partials.derivative Open.whole (Functions.scale t g) i) y = Real.mul t (d (Whole.point y)) :=
+  \fun (law: _) => Analysis.Properties[].partialUnique Open.whole (Functions.scale t g) i (Whole.point y)
+    (Partials.derivative Open.whole (Functions.scale t g) i (Whole.point y)) (Real.mul t (d (Whole.point y)))
+    (Partials.partialLaw Open.whole (Functions.scale t g) i (Whole.point y))
+    (Analysis.Scale[U := Open.whole, f := g, i := i].partial t d law (Whole.point y));
+\definition derivative[f: Schwartz.Function][t: Real.Real][i: Coordinate][y: Open.Carrier V]:
+  Match f t -> Schwartz.value (Schwartz.partial f i) y = C.scale t (WaveDerivative.coefficient y i) :=
+  \fun (same: _) => \block {
+    \let re: Fourier.Function := Reconstruction.realKernel (Coordinates.negPoint eta) \then
+    \let im: Fourier.Function := Reconstruction.imaginaryKernel (Coordinates.negPoint eta) \then
+    \return ComplexLaws.ext (Schwartz.value (Schwartz.partial f i) y) (C.scale t (WaveDerivative.coefficient y i))
+      (trans!{Real.Real} _ _ _
+        (Locality.scalarPartial f.real (Functions.scale t re) i y
+          (\fun (z: Open.Carrier V) => congr!{Complex.Complex Real.Real} Complex.re _ _ (same z)))
+        (scaledPartial t re i (\fun (z: Open.Carrier Open.whole) => Complex.re (WaveDerivative.coefficient z i)) y
+          (WaveDerivative.realPartial i)))
+      (trans!{Real.Real} _ _ _
+        (Locality.scalarPartial f.imaginary (Functions.scale t im) i y
+          (\fun (z: Open.Carrier V) => congr!{Complex.Complex Real.Real} Complex.im _ _ (same z)))
+        (scaledPartial t im i (\fun (z: Open.Carrier Open.whole) => Complex.im (WaveDerivative.coefficient z i)) y
+          (WaveDerivative.imaginaryPartial i)))
+  };
+\definition multiply[f: Schwartz.Function][t,s: Real.Real]: Match f t -> Match (Schwartz.realScale s f) (Real.mul s t) :=
+  \fun (same: _)(y: Open.Carrier V) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Locality.scaleValue s f y }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale s) _ _ (same y) }
+    "=" _ "by" { Scalars.scaleCompose s t (wave y) }
+  };
+\definition coordinate[f: Schwartz.Function][t: Real.Real][i: Coordinate]:
+  Match f t -> Match (differential i f) (Real.mul (eta i) t) :=
+  \fun (same: _)(y: Open.Carrier V) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Schwartz.jetScale (C.neg C.i) (Schwartz.partial f i) Directions::nil y }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _ (derivative f t i y same) }
+    "=" _ "by" { Scalars.scaleRight t (C.neg C.i) (WaveDerivative.coefficient y i) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.scale t (C.mul (C.neg C.i) z)) _ _
+      (congr!{Real.Real Complex.Complex} (\fun (s: Real.Real) => C.scale s (Phase.rotate (wave y))) _ _ (Laws.negInvolutive (eta i))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale t) _ _ (Basic.cancelRotation (eta i) (wave y)) }
+    "=" _ "by" { Scalars.scaleCompose t (eta i) (wave y) }
+    "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (s: Real.Real) => C.scale s (wave y)) _ _ (Laws.fieldMulComm t (eta i)) }
+  };
+\definition symbol[p: P.Expression]: Real.Real := Fourier.value (P.function p) eta;
+\definition evaluate[f: Schwartz.Function][same: Match f Real.one]:
+  \forall (p: P.Expression) -> Match (action f p) (symbol p) :=
+  \induction (p: P.Expression) \return Match (action f p) (symbol p) \with {
+    | constant: \fun (a: Real.Real) =>
+      \idelim Real.mul a Real.one = a \with s: Real.Real => Match (Schwartz.realScale a f) s \by {
+        base: multiply f Real.one a same, equality: Algebra.mulOneRight a
+      }
+    | add: \fun (p: P.Expression)(left: Match (action f p) (symbol p))(q: P.Expression)(right: Match (action f q) (symbol q))
+      (y: Open.Carrier V) => eq_reason_in!{Complex.Complex _
+        "=" _ "by" { Schwartz.jetAdd (action f p) (action f q) Directions::nil y }
+        "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (left y) (right y) }
+        "=" _ "by" { Scalars.scaleAdd (symbol p) (symbol q) (wave y) }
+      }
+    | scale: \fun (s: Real.Real)(p: P.Expression)(prior: Match (action f p) (symbol p)) => multiply (action f p) (symbol p) s prior
+    | coordinate: \fun (i: Coordinate)(p: P.Expression)(prior: Match (action f p) (symbol p)) => coordinate (action f p) (symbol p) i prior
+  };

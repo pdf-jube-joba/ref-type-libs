@@ -1,0 +1,116 @@
+\import Coordinates.Space[].Def[] \as Vector;
+\import Coordinates.Space[].Prop[] \as VectorLaws;
+\import Coordinates.Space[].Linear[] \as VectorLinear;
+\import Coordinates.Differential[].Def[] \as Differentials;
+\import TargetOpen.Analysis[] \as Analysis;
+\import TargetOpen.Smooth[] \as Smooth;
+\import Smooth.Properties[] \as Regular;
+\import Smooth.Derivative[] \as Partials;
+\import Smooth.Differential[] \as Differential;
+\import TargetOpen.C1[] \as CalculusC1;
+\import topological_algebra.Euclidean[].Dimension[n := m].Norm[] \as MetricLaws;
+\import Euclidean.On[U := chart.image] \as Forms;
+\import Real.Distance[] \as Distance;
+\import Estimates.Product[] \as Product;
+\import Spaces.Coordinates[I := Fin.Fin m] \as Vectors;
+\import Spaces.Multilinear[V := Coordinates.Point, space := Vectors.space] \as Multilinear;
+\import Multilinear.Properties[] \as MultilinearLaws;
+\import Multilinear.Alternating[] \as Alternating;
+\definition f: TargetOpen.ScalarFunction chart.image := chartPotential h chart;
+\definition arguments[v: Coordinates.Point]: One.Index -> Coordinates.Point := \fun (i: One.Index) => v;
+\definition g[i: Fin.Fin m]: Smooth.SmoothFunction chart.image :=
+  Forms.evaluate One.dimension (omega chart) (arguments (Vector.basis i));
+\definition smoothAtBasis[i: Fin.Fin m]: Smooth.SmoothOn chart.image (g i) :=
+  \bysub(TargetOpen.ScalarFunction chart.image, { g: TargetOpen.ScalarFunction chart.image \where Smooth.SmoothOn chart.image g }, g i);
+\definition update[v, w: Coordinates.Point]:
+    Multilinear.update One.dimension (arguments v) One.index w = arguments w :=
+  \axiom:funext(Multilinear.update One.dimension (arguments v) One.index w, arguments w,
+    \fun (i: One.Index) => trans!{{Coordinates.Point}} _ _ _
+      (congr!{{One.Index} {Coordinates.Point}} (Multilinear.update One.dimension (arguments v) One.index w) _ _ (Fin.singletonValue i))
+      (MultilinearLaws.updateSelf One.dimension (arguments v) One.index w));
+\definition atPoint[a: TargetOpen.Carrier chart.image][v: Coordinates.Point]: Real.Real :=
+  omega chart a (arguments v);
+\definition linearity[a: TargetOpen.Carrier chart.image]: Multilinear.Laws[One.dimension, omega chart a] :=
+  \bysub(Multilinear.Function One.dimension, Multilinear.Form One.dimension,
+    Alternating.asMultilinear One.dimension (omega chart a));
+\definition covector[a: TargetOpen.Carrier chart.image]: Differentials.LinearMap := Differentials.LinearMap {
+  apply := atPoint a,
+  additive := \fun (v,w: Coordinates.Point) => eq_reason_in!{Real.Real _
+    "=" {omega chart a (Multilinear.update One.dimension (arguments v) One.index (Vector.addPoint v w))} "by" {
+      congr!{{One.Index -> Coordinates.Point} Real.Real} (omega chart a) _ _ (sym!{{One.Index -> Coordinates.Point}} _ _ (update v (Vector.addPoint v w))) }
+    "=" _ "by" { (linearity a).addition (arguments v) One.index v w }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+      (congr!{{One.Index -> Coordinates.Point} Real.Real} (omega chart a) _ _ (update v v))
+      (congr!{{One.Index -> Coordinates.Point} Real.Real} (omega chart a) _ _ (update v w)) }
+  },
+  homogeneous := \fun (s: Real.Real)(v: Coordinates.Point) => eq_reason_in!{Real.Real _
+    "=" {omega chart a (Multilinear.update One.dimension (arguments v) One.index (Vector.scale s v))} "by" {
+      congr!{{One.Index -> Coordinates.Point} Real.Real} (omega chart a) _ _ (sym!{{One.Index -> Coordinates.Point}} _ _ (update v (Vector.scale s v))) }
+    "=" _ "by" { (linearity a).scalar (arguments v) One.index s v }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul s) _ _
+      (congr!{{One.Index -> Coordinates.Point} Real.Real} (omega chart a) _ _ (update v v)) }
+  },
+};
+\module Along(a: TargetOpen.Carrier chart.image, i: Fin.Fin m, t: Real.Real, radius: Real.Real,
+  ball: TargetOpen.BallInside[chart.image.points, a, radius], near: R.Lt (Real.distance t (a i)) radius);
+\definition continuousCoefficient[i: Fin.Fin m]: Analysis.ContinuousOn chart.image (g i) :=
+  Regular.continuous chart.image (g i) (smoothAtBasis i);
+\module PartialAt(a: TargetOpen.Carrier chart.image, i: Fin.Fin m);
+\definition partial[i: Fin.Fin m]: Analysis.HasPartialDerivative chart.image f i (g i) :=
+  \fun (a: TargetOpen.Carrier chart.image) => PartialAt[a := a, i := i].law;
+\definition continuousAt[a: TargetOpen.Carrier chart.image]: Analysis.ContinuousAt chart.image f a :=
+  \block {
+    \fun (epsilon: Real.Real)(positive: R.Lt Real.zero epsilon) \then
+    \takefrom patch: CalculusC1.LipschitzNeighborhood[chart.image, f, a] \by
+      CalculusC1.Local[U := chart.image, f := f, g := g, a := a].locallyLipschitz partial
+        (\fun (i: Fin.Fin m) => continuousCoefficient i a) \then
+    \let bound: Real.Real := Product.coefficient patch.coefficient Real.zero \then
+    \let boundPositive: R.Lt Real.zero bound := Product.coefficientPositive patch.coefficient Real.zero \then
+    \let dominated: R.Le patch.coefficient bound :=
+      R.leReplaceLeft (Product.abs patch.coefficient) patch.coefficient bound (Product.absOfNonnegative patch.coefficient patch.nonnegative)
+        (Distance.leAddOfNonnegative (Product.abs patch.coefficient) (Real.add (Product.abs Real.zero) Real.one)
+          (Laws.addNonnegative (Product.abs Real.zero) Real.one (Product.absNonnegative Real.zero) Laws.oneNonnegative)) \then
+    \let r: Real.Real := Product.radius bound epsilon \then
+    \let rp: R.Lt Real.zero r := Product.radiusPositive bound epsilon boundPositive positive \then
+    \let delta: Real.Real := Distance.min patch.radius r \then
+    \return Logic.existsIntro[Real.Real, { d: Real.Real \where Analysis.ContinuityControl[chart.image, f, a, epsilon, d] }] delta
+      (Analysis.ContinuityControl[chart.image, f, a, epsilon, delta] {
+        positive := Product.minPositive patch.radius r patch.positive rp,
+        estimate := \block {
+          \fun (x: TargetOpen.Carrier chart.image)(near: R.Lt (Vector.pointDistance x a) delta) \then
+          \let distance: Real.Real := Vector.pointDistance x a \then
+          \let aNear: R.Lt (Vector.pointDistance a a) patch.radius :=
+            R.ltReplaceLeft Real.zero _ _ (sym!{Real.Real} _ _
+              (MetricLaws.distanceSelf a)) patch.positive \then
+          \let xNear: R.Lt distance patch.radius := R.ltLeTrans _ _ _ near (Distance.minLeft patch.radius r) \then
+          \let dr: R.Le distance r := R.leTrans _ _ _
+            (R.Order[].leOfLt _ _ near) (Distance.minRight patch.radius r) \then
+          \return R.leLtTrans _ (Real.mul bound r) _
+            (R.leTrans _ _ _ (patch.estimate a x aNear xNear)
+              (R.leTrans _ (Real.mul bound distance) _
+                (R.leReplace (Real.mul distance patch.coefficient) _ (Real.mul distance bound) _
+                  (Laws.fieldMulComm distance patch.coefficient) (Laws.fieldMulComm distance bound)
+                  (Estimates.mulMonotone distance patch.coefficient bound (MetricLaws.nonnegative (Vector.subPoint x a)) dominated))
+                (Estimates.mulMonotone bound distance r (R.Order[].leOfLt _ _ boundPositive) dr)))
+            (Product.radiusSmall bound epsilon boundPositive positive)
+        },
+      })
+  };
+\definition smooth: Smooth.SmoothOn chart.image f :=
+  \induction (k: N.Nat^) \return Smooth.ContDiffOn chart.image k f \with {
+    | zero: Regular.zeroOfContinuous chart.image f continuousAt
+    | succ: \fun (k: N.Nat^)(previous: Smooth.ContDiffOn chart.image k f) =>
+      Smooth.Successor[U := chart.image, f := f, g := g, k := k].contDiff continuousAt partial
+        (\fun (i: Fin.Fin m) => smoothAtBasis i k)
+  };
+\definition function: Smooth.SmoothFunction chart.image :=
+  \into[TargetOpen.ScalarFunction chart.image](f, { q: TargetOpen.ScalarFunction chart.image \where Smooth.SmoothOn chart.image q }) \by { smooth };
+\definition partialValue[a: TargetOpen.Carrier chart.image][i: Fin.Fin m]: Partials.partial chart.image function i a = g i a :=
+  Analysis.Properties[].partialUnique chart.image f i a _ _
+    (Partials.partialLaw chart.image function i a) (partial i a);
+\definition differential[a: TargetOpen.Carrier chart.image][v: Coordinates.Point]:
+    (Differential.value chart.image function a).apply v = (covector a).apply v :=
+  trans!{Real.Real} _ _ _
+    (congr!{{Coordinates.Point} Real.Real} (\fun (c: Coordinates.Point) => VectorLinear.pairing c v) _ _
+      (\axiom:funext(Differential.coefficients chart.image function a, VectorLinear.coefficients (covector a), partialValue a)))
+    (sym!{Real.Real} _ _ (VectorLinear.representation (covector a) v));

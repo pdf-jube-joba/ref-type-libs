@@ -1,0 +1,96 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import \parent.Affine[i := Fin.succ dimension i] \as FaceMap;
+\import std.Data[].Option[] \as Option;
+\import Barycentric.Pairing[] \as Pairing;
+\import Barycentric.Deletion[].Positive[n := n] \as Deletion;
+\import Tuples.Omission[] \as Omission;
+\import Real.Algebra[] \as Algebra;
+\import Fin.Skipping[] \as Skipping;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.FiniteCoordinateEnumeration[] \as Enumeration;
+\import Spaces.Coordinates[I := Fin.Fin n] \as Base;
+\import Spaces.Coordinates[I := Fin.Fin dimension] \as Vectors;
+\import Spaces.FiniteCoordinates[n := n] \as BaseBasis;
+\import Spaces.FiniteCoordinates[n := dimension] \as Basis;
+\import Vectors.Kronecker[] \as Kronecker;
+\import Spaces.Linear[V := E.Point, W := Ambient, source := Base.space, target := Vectors.space] \as Linear;
+\definition position[j: Fin.Fin n]: Fin.Fin dimension := Skipping.apply n i j;
+\definition column[j: Fin.Fin n]: Ambient := Basis.vectors (position j);
+\definition apply[v: E.Point][k: Fin.Fin dimension]: Real.Real :=
+    Sums.sum n (\fun (j: Fin.Fin n) => Real.mul (v j) (column j k));
+\definition linear: Linear.Map := Linear.Map {
+  apply := apply,
+  preservesAdd := \fun (v,w: E.Point) =>
+    \axiom:funext(apply (Base.plus v w), Vectors.plus (apply v) (apply w), \fun (k: Fin.Fin dimension) =>
+      trans!{Real.Real} _ _ _
+        (Sums.congruent n _ _ (\fun (j: Fin.Fin n) => Algebra.mulAddRight (v j) (w j) (column j k)))
+        (Sums.addition n (\fun (j: Fin.Fin n) => Real.mul (v j) (column j k))
+          (\fun (j: Fin.Fin n) => Real.mul (w j) (column j k)))),
+  preservesScale := \fun (a: Real.Real)(v: E.Point) =>
+    \axiom:funext(apply (Base.scale a v), Vectors.scale a (apply v), \fun (k: Fin.Fin dimension) =>
+      trans!{Real.Real} _ _ _
+        (Sums.congruent n _ _ (\fun (j: Fin.Fin n) => Laws.fieldMulAssoc a (v j) (column j k)))
+        (Sums.scalar n a (\fun (j: Fin.Fin n) => Real.mul (v j) (column j k)))),
+};
+\definition basisColumn[j: Fin.Fin n]: linear.apply (BaseBasis.vectors j) = column j :=
+  \axiom:funext(linear.apply (BaseBasis.vectors j), column j, \fun (k: Fin.Fin dimension) =>
+    trans!{Real.Real} _ _ _
+      (Sums.congruent n _ _ (\fun (l: Fin.Fin n) => Laws.fieldMulComm (BaseBasis.vectors j l) (column l k)))
+      (trans!{Real.Real} _ _ _
+        (sym!{Real.Real} _ _ (Enumeration.sumLaw n (\fun (l: Fin.Fin n) => Real.mul (column l k) (BaseBasis.vectors j l))))
+        (BaseBasis.dualReconstruction (\fun (l: Fin.Fin n) => column l k) j)));
+\definition extract[v: Ambient][k: Fin.Fin dimension]: Pairing.pair dimension v (Basis.vectors k) = v k :=
+  trans!{Real.Real} _ _ _
+    (sym!{Real.Real} _ _ (Enumeration.sumLaw dimension (\fun (j: Fin.Fin dimension) => Real.mul (v j) (Basis.vectors k j))))
+    (Basis.dualReconstruction v k);
+\definition insertion[v: E.Point]: Barycentric.insertZero n i v = apply v :=
+  \axiom:funext(Barycentric.insertZero n i v, apply v, \fun (k: Fin.Fin dimension) =>
+    eq_reason_in!{Real.Real _
+      "=" {Pairing.pair dimension (Barycentric.insertZero n i v) (Basis.vectors k)} "by" {
+        sym!{Real.Real} _ _ (extract (Barycentric.insertZero n i v) k) }
+      "=" {Pairing.pair n v (Omission.omit n i (Basis.vectors k))} "by" {
+        Pairing.insertion n i v (Basis.vectors k) }
+      "=" {Pairing.pair n v (\fun (j: Fin.Fin n) => Basis.vectors k (position j))} "by" {
+        congr!{E.Point Real.Real} (Pairing.pair n v) _ _ (sym!{E.Point} _ _ (Deletion.equation i (Basis.vectors k))) }
+      "=" _ "by" { Sums.congruent n _ _ (\fun (j: Fin.Fin n) => congr!{Real.Real Real.Real}
+        (Real.mul (v j)) _ _ (Kronecker.symmetric k (position j))) }
+    });
+\definition face[x: E.Point]: FaceMap.ambient x = Barycentric.insertZero n i x :=
+  \block {
+    \let a: Barycentric.Coordinate dimension := Tuples.extend n (slack x) x \then
+    \let tail: E.Point := \fun (k: Fin.Fin n) => a (Fin.succ n k) \then
+    \return \axiom:funext(FaceMap.ambient x, Barycentric.insertZero n i x, \fun (j: Fin.Fin dimension) =>
+      eq_reason_in!{Real.Real _
+        "=" {Tuples.extend dimension (a (Fin.zero n)) (Barycentric.insertZero n i tail) (Fin.succ dimension j)} "by" {
+          congr!{{Option.Option[Fin.Fin dimension]} Real.Real}
+            (\fun (s: Option.Option[Fin.Fin dimension]) =>
+              Barycentric.insertStep n (Barycentric.insertZero n) a s (Fin.succ dimension j)) _ _
+            (Fin.splitInflate dimension (Option.Option[Fin.Fin dimension]::some i)) }
+        "=" {Barycentric.insertZero n i tail j} "by" { Tuples.atSuccessor dimension (a (Fin.zero n)) (Barycentric.insertZero n i tail) j }
+        "=" _ "by" { congr!{E.Point Real.Real} (\fun (z: E.Point) => Barycentric.insertZero n i z j) _ _
+          (\axiom:funext(tail, x, Tuples.atSuccessor n (slack x) x)) }
+      })
+  };
+\import Open.Whole[] \as Whole;
+\import calculus.Maps[n := n, m := dimension] \as Maps;
+\import calculus.Vector[n := n, m := dimension] \as Vector;
+\import calculus.Real[].Multivariable[n := dimension].Open[] \as TargetOpen;
+\definition pointLaw[x: Open.Carrier Open.whole]: FaceMap.ambient x = Vector.affine Open.whole Vectors.space.zero linear x :=
+  trans!{Ambient} _ _ _ (face x)
+    (trans!{Ambient} _ _ _ (insertion x)
+      (\axiom:funext(apply x, Vector.affine Open.whole Vectors.space.zero linear x,
+        \fun (j: Fin.Fin dimension) => sym!{Real.Real} _ _ (Laws.addZeroLeft (apply x j)))));
+\definition differential[x: Open.Carrier Open.whole]:
+    Maps.Differential[U := Open.whole, V := TargetOpen.whole, f := FaceMap.global, a := x].value = linear :=
+  Vector.Differential[U := Open.whole, f := (\fun (y: Open.Carrier Open.whole) => FaceMap.ambient y), a := x,
+    d := Maps.Differential[U := Open.whole, V := TargetOpen.whole, f := FaceMap.global, a := x].value].uniqueness linear
+      (Maps.Differential[U := Open.whole, V := TargetOpen.whole, f := FaceMap.global, a := x].vectorLaw)
+      (\idelim Vector.affine Open.whole Vectors.space.zero linear = (\fun (y: Open.Carrier Open.whole) => FaceMap.ambient y)
+        \with f: Vector.Function Open.whole => Vector.HasDifferentialAt Open.whole f x linear \by {
+          base: Vector.affineDifferential Open.whole Vectors.space.zero linear x,
+          equality: \axiom:funext(Vector.affine Open.whole Vectors.space.zero linear,
+            (\fun (y: Open.Carrier Open.whole) => FaceMap.ambient y), \fun (y: Open.Carrier Open.whole) => sym!{Ambient} _ _ (pointLaw y))
+        });
+\module Coefficient;
+\import topology.Topology[Carrier := Ambient] \as AmbientSets;
+\module In(U: TargetOpen.OpenSet, within: AmbientSets.Subset Higher.points U.points);

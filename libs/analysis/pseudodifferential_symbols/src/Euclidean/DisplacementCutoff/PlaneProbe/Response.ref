@@ -1,0 +1,73 @@
+\import \parent.AtFrequency[eta := eta] \as Probe;
+\import \parent.\parent.RegularInput[u := Probe.realTest, r := r, c := c].Forward[m := m, a := a] \as RealForward;
+\import \parent.\parent.RegularInput[u := Probe.imaginaryTest, r := r, c := c].Forward[m := m, a := a] \as ImaginaryForward;
+\import RealForward.Ordinary[] \as RealOrdinary;
+\import ImaginaryForward.Ordinary[] \as ImaginaryOrdinary;
+\definition realOutput[part: Spatial.Component]: Tests.Test := RealForward.TestOutput[part := part].test;
+\definition imaginaryOutput[part: Spatial.Component]: Tests.Test := ImaginaryForward.TestOutput[part := part].test;
+\definition first: Complex.Complex := Complex.make (realOutput Spatial.Component::real x) (realOutput Spatial.Component::imaginary x);
+\definition second: Complex.Complex := Complex.make (imaginaryOutput Spatial.Component::real x) (imaginaryOutput Spatial.Component::imaginary x);
+\definition phase: Complex.Complex := Kernel.value (Coordinates.negPoint eta) (Coordinates.negPoint x);
+\definition valueAt: Complex.Complex := C.mul phase (Combine.join first second);
+\definition integrand: Integral.Input :=
+  Quantization.integrand m a (Whole.point x) r c (Preservation.value Probe.combined);
+\definition symbol[xi: Point]: Complex.Complex := RealForward.symbolValue x xi;
+\definition realAgreement: first = RealOrdinary.valueAt x :=
+  trans!{Complex.Complex} _ _ _ (ComplexLaws.eta (RealForward.output x))
+    (RealOrdinary.agreement x (\fun (y: Point)(inside: _) => plateau y (Probe.realSupport y inside)));
+\definition imaginaryAgreement: second = ImaginaryOrdinary.valueAt x :=
+  trans!{Complex.Complex} _ _ _ (ComplexLaws.eta (ImaginaryForward.output x))
+    (ImaginaryOrdinary.agreement x (\fun (y: Point)(inside: _) => plateau y (Probe.imaginarySupport y inside)));
+\definition integrandParts[xi: Point]:
+  integrand xi = Combine.join (RealOrdinary.integrand x xi) (ImaginaryOrdinary.integrand x xi) :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (C.mul (symbol xi)) _ _
+      (Combine.transform Probe.realInput Probe.imaginaryInput xi))
+    (Combine.multiplication (symbol xi) (Transform.function Probe.realInput xi) (Transform.function Probe.imaginaryInput xi));
+\definition joined: Combine.join first second = Left.inverseIntegral integrand (Whole.point x) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} Combine.join _ _ _ _ realAgreement imaginaryAgreement }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Combine.scalar normalization
+      (Integral.transform (RealOrdinary.integrand x) (Coordinates.negPoint x))
+      (Integral.transform (ImaginaryOrdinary.integrand x) (Coordinates.negPoint x))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalization) _ _
+      (congr!{Complex.Complex Complex.Complex} (C.add (Integral.transform (RealOrdinary.integrand x) (Coordinates.negPoint x))) _ _
+        (sym!{Complex.Complex} _ _ (IntegralLaws.scalar C.i (ImaginaryOrdinary.integrand x) (Coordinates.negPoint x)))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalization) _ _
+      (sym!{Complex.Complex} _ _ (IntegralLaws.addition (RealOrdinary.integrand x)
+        (Integral.scaleInput C.i (ImaginaryOrdinary.integrand x)) (Coordinates.negPoint x))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalization) _ _
+      (Left.transformPointwise (Integral.addInput (RealOrdinary.integrand x) (Integral.scaleInput C.i (ImaginaryOrdinary.integrand x)))
+        integrand (Coordinates.negPoint x) (\fun (xi: Point) => sym!{Complex.Complex} _ _ (integrandParts xi))) }
+  };
+\definition density: Integral.Input := Integral.section integrand (Coordinates.negPoint x);
+\import Integral.Translate[a := eta, f := density] \as Shift;
+\definition shifted: Integral.Input := Integral.scaleInput phase Shift.value;
+\definition inversePhase[xi: Point]:
+  C.mul phase (Kernel.value (frequency eta xi) (Coordinates.negPoint x)) = Kernel.value xi (Coordinates.negPoint x) :=
+  Kernel.translate eta xi (Coordinates.negPoint x);
+\definition shiftedValue[xi: Point]: shifted xi = C.mul (symbol (frequency eta xi)) (spectralWeight xi) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul phase (C.mul (C.mul (symbol (frequency eta xi)) z)
+      (Kernel.value (frequency eta xi) (Coordinates.negPoint x)))) _ _ (Probe.transformShift xi) }
+    "=" _ "by" { ComplexLaws.mulComm phase (C.mul (C.mul (symbol (frequency eta xi)) (spectrum xi))
+      (Kernel.value (frequency eta xi) (Coordinates.negPoint x))) }
+    "=" _ "by" { ComplexLaws.mulAssoc (C.mul (symbol (frequency eta xi)) (spectrum xi))
+      (Kernel.value (frequency eta xi) (Coordinates.negPoint x)) phase }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.mul (symbol (frequency eta xi)) (spectrum xi))) _ _
+      (trans!{Complex.Complex} _ _ _ (ComplexLaws.mulComm (Kernel.value (frequency eta xi) (Coordinates.negPoint x)) phase) (inversePhase xi)) }
+    "=" _ "by" { ComplexLaws.mulAssoc (symbol (frequency eta xi)) (spectrum xi) (Kernel.value xi (Coordinates.negPoint x)) }
+  };
+\definition spectralFormula: valueAt = C.scale normalization (Integral.mass shifted) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul phase) _ _ joined }
+    "=" _ "by" { Scalars.scaleRight normalization phase (Integral.mass density) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.scale normalization (C.mul phase z)) _ _
+      (sym!{Complex.Complex} _ _ Shift.integral) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalization) _ _
+      (sym!{Complex.Complex} _ _ (CI.integralComplexScalar phase Shift.value)) }
+  };
+\module RegularWitness(chi: N.Nat^ -> Tests.Test,
+  cutoffBound: \forall (j: N.Nat^)(xi: Point) -> R.Le (Product.abs (chi j xi)) Real.one,
+  pointwise: \forall (xi: Point) -> Sequence.Converges (\fun (j: N.Nat^) => chi j xi) Real.one,
+  part: Spatial.Component);

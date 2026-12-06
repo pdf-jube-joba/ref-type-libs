@@ -1,0 +1,79 @@
+\import \parent.\parent.\parent.DisplacementCutoff[b := reflected Coordinates.origin] \as Reflected;
+\import WholeDomain.Examples[] \as Symbols;
+\import Blocks.On[U := Open.whole, V := Open.whole] \as GlobalProduct;
+\definition unit: Matrix := \fun (i: Row)(j: Column) => C.one;
+\definition symbol: WholeDomain.Symbol Real.zero := Symbols.constantSymbol unit;
+\import Reflected.TransposeDecay[m := Real.zero, a := symbol, r := r, c := c] \as Decay;
+\import Decay.FourierFormula[] \as Formula;
+\import Decay.OnWindow[K := Bumps.support u, compact := (L.smoothCompactLaws u).compact] \as Window;
+\import Window.Amplitude[] \as Amplitude;
+\import Window.Envelope[] \as Envelope;
+\import Fourier.Decay[] \as FourierDecay;
+\definition doubleNegative[xi: Point]: Coordinates.negPoint (Coordinates.negPoint xi) = xi :=
+  Separated.pointEqual _ _ (\fun (i: Coordinate) => Laws.negInvolutive (xi i));
+\definition reversed[x, y: Point]: Coordinates.subPoint Coordinates.origin (Coordinates.subPoint y x) = Coordinates.subPoint x y :=
+  Separated.pointEqual _ _ (\fun (i: Coordinate) => trans!{Real.Real} _ _ _
+    (Laws.addZeroLeft (Real.neg (Coordinates.subPoint y x i))) (Algebra.negSub (y i) (x i)));
+\definition fiberValue[x, y, xi: Point]:
+  Schwartz.value (Decay.fiber u x xi) y = Schwartz.value (Inputs.lift (input x)) y :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Formula.fiberValue u y x xi }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale (Formula.factor u y x)) _ _
+      (Symbols.constantValue unit (GlobalProduct.joinPoint (Whole.point y) (Whole.point xi)) r c) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.realProduct (Formula.factor u y x) C.one) }
+    "=" _ "by" { ComplexLaws.mulOneRight (C.ofReal (Formula.factor u y x)) }
+    "=" _ "by" { congr!{Point Complex.Complex}
+      (\fun (v: Point) => C.ofReal (Real.mul (b v) (u y))) _ _ (reversed x y) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (inputValue x y) }
+  };
+\definition transformValue[x, xi: Point]:
+  Transform.function (Decay.fiber u x (Coordinates.negPoint xi)) (Coordinates.negPoint (Coordinates.negPoint xi)) = transform x xi :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Point Complex.Complex} (Transform.function (Decay.fiber u x (Coordinates.negPoint xi))) _ _ (doubleNegative xi))
+    (IntegralLaws.integralPointwise
+      (Integral.section (Integrability.complex (Decay.fiber u x (Coordinates.negPoint xi))) xi)
+      (Integral.section (Integrability.complex (Inputs.lift (input x))) xi)
+      (\fun (y: Point) => congr!{Complex.Complex Complex.Complex} (\fun (z: Complex.Complex) => C.mul z (Kernel.value y xi))
+        _ _ (fiberValue x y (Coordinates.negPoint xi))));
+\definition modulus[x, xi: Point]:
+  Absolute.abs (Decay.spectralTerm u x (Coordinates.negPoint xi)) = Absolute.abs (transform x xi) :=
+  trans!{Real.Real} _ _ _ (Amplitude.spectralModulus u x (Coordinates.negPoint xi))
+    (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (transformValue x xi));
+\definition power[p: N.Nat^]: N.Nat^ := N.Basic[].Def[].add FourierDecay.degree p;
+\definition Moment[q: N.Nat^][B: Tests.Nonnegative]: \Prop :=
+  \forall (x, xi: Point) -> R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (transform x xi))) B;
+\definition weightedTransfer[p: N.Nat^][x, xi: Point]:
+  Real.mul (Fourier.weight FourierDecay.degree (Coordinates.negPoint xi))
+    (Envelope.weightedModulus u p x (Coordinates.negPoint xi)) =
+    Real.mul (Fourier.weight (power p) xi) (Absolute.abs (transform x xi)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc
+      (Fourier.weight FourierDecay.degree (Coordinates.negPoint xi)) (Fourier.weight p (Coordinates.negPoint xi))
+      (Absolute.abs (Decay.spectralTerm u x (Coordinates.negPoint xi)))) }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _
+      (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ (Amplitude.weightEven xi FourierDecay.degree) (Amplitude.weightEven xi p))
+      (modulus x xi) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.mul s (Absolute.abs (transform x xi)))
+      _ _ (sym!{Real.Real} _ _ (fourier_schwartz.NaturalPowers[].addition (Fourier.weightBase xi) FourierDecay.degree p)) }
+  };
+\definition moment[p: N.Nat^]: \exists (B: Tests.Nonnegative \where Moment (power p) B) := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where \forall (x, xi: Point) ->
+    R.Le (Real.mul (Fourier.weight FourierDecay.degree xi) (Envelope.weightedModulus u p x xi)) B })
+    \by Envelope.weighted u p (\fun (y: Point)(member: _) => member) \then
+  \let bound: \forall (x, xi: Point) -> R.Le (Real.mul (Fourier.weight FourierDecay.degree xi) (Envelope.weightedModulus u p x xi)) B :=
+    \bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where \forall (x, xi: Point) ->
+      R.Le (Real.mul (Fourier.weight FourierDecay.degree xi) (Envelope.weightedModulus u p x xi)) B }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { B: Tests.Nonnegative \where Moment (power p) B }] B
+    (\fun (x, xi: Point) => R.leReplaceLeft _ _ _ (weightedTransfer p x xi) (bound x (Coordinates.negPoint xi)))
+};
+\import FourierDecay.Envelope[] \as Shells;
+\import N.Induction[] \as Induction;
+\import euclidean_measure.Exhaustion[n := n] \as Exhaustion;
+\definition shellBound[B: Tests.Nonnegative][t: Real.Real][xi: Point]:
+  R.Le Real.zero t -> R.Le (Real.mul (Fourier.weight FourierDecay.degree xi) t) B ->
+    R.Le t (Real.mul B (Shells.value xi)) :=
+  \fun (nonnegative: _)(bound: _) => \block {
+    \takefrom k: Induction.LeastValue (Envelope.predicate xi) \by Induction.leastExists (Envelope.predicate xi) (Exhaustion.covers xi) \then
+    \return Envelope.envelopeAt xi t B nonnegative bound k
+      (\bysub(N.Nat^, { h: N.Nat^ \where Induction.LeastLaws[Envelope.predicate xi, h] }, k))
+  };

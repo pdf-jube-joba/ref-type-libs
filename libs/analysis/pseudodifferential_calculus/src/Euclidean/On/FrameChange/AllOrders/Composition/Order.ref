@@ -1,0 +1,44 @@
+\definition weaken[k,m: N.Nat^][q: Expansion][fits: Bounds.OrderBound k q][le: Nat.Le k m]: Bounds.OrderBound m q :=
+  All.transform (Bounds.TermBound k) (Bounds.TermBound m) q
+    (\fun (t: Term)(bound: Bounds.TermBound k t) => Nat.leTrans (length t.word) k m bound le) fits;
+\definition multiplied[A: Matrix][k: N.Nat^][q: Expansion]:
+  Bounds.OrderBound k q -> Bounds.OrderBound k (multiply A q) :=
+  Map.mapAll (Bounds.TermBound k) (Bounds.TermBound k) (multiplyTerm A) q (\fun (t: Term)(bound: Bounds.TermBound k t) => bound);
+\definition differentiated[i: Coordinate][k: N.Nat^]: \forall (q: Expansion) ->
+  Bounds.OrderBound k q -> Bounds.OrderBound (N.Nat^::succ k) (differentiate i q) :=
+  \induction (q: Expansion) \return Bounds.OrderBound k q -> Bounds.OrderBound (N.Nat^::succ k) (differentiate i q) \with {
+    | nil: \fun (bound: _) => Logic.True::intro
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(bound: Logic.And[Bounds.TermBound k t, Bounds.OrderBound k tail]) =>
+      Logic.And[_, _]::# (Nat.leTrans (length t.word) k (N.Nat^::succ k) bound.left (Nat.leSelfSucc k))
+        (Logic.And[_, _]::# (Nat.leSuccSucc (length t.word) k bound.left) (prior bound.right))
+  };
+\definition iterated[q: Expansion][k: N.Nat^][bound: Bounds.OrderBound k q]: \forall (w: Word) ->
+  Bounds.OrderBound (Natural.add (length w) k) (differentiateExpansion w q) :=
+  \induction (w: Word) \return Bounds.OrderBound (Natural.add (length w) k) (differentiateExpansion w q) \with {
+    | nil: \idelim k = Natural.add N.Nat^::zero k
+      \with m: N.Nat^ => Bounds.OrderBound m q
+      \by { base: bound, equality: sym!{N.Nat^} _ _ (Nat.addZeroLeft k) }
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _) =>
+      \idelim N.Nat^::succ (Natural.add (length tail) k) = Natural.add (N.Nat^::succ (length tail)) k
+      \with m: N.Nat^ => Bounds.OrderBound m (differentiate i (differentiateExpansion tail q))
+      \by { base: differentiated i (Natural.add (length tail) k) (differentiateExpansion tail q) prior,
+        equality: sym!{N.Nat^} _ _ (Nat.addSuccLeft (length tail) k) }
+  };
+\definition addRight[m,d: N.Nat^][le: Nat.Le m d]: \forall (k: N.Nat^) -> Nat.Le (Natural.add m k) (Natural.add d k) :=
+  \induction (k: N.Nat^) \return Nat.Le (Natural.add m k) (Natural.add d k) \with {
+    | zero: le
+    | succ: \fun (k: N.Nat^)(prior: _) => Nat.leSuccSucc (Natural.add m k) (Natural.add d k) prior
+  };
+\definition term[m,k: N.Nat^][t: Term][q: Expansion][left: Bounds.TermBound m t][right: Bounds.OrderBound k q]:
+  Bounds.OrderBound (Natural.add m k) (composeTerm t q) :=
+  multiplied t.matrix (Natural.add m k) (differentiateExpansion t.word q)
+    (weaken (Natural.add (length t.word) k) (Natural.add m k) (differentiateExpansion t.word q)
+      (iterated q k right t.word) (addRight (length t.word) m left k));
+\definition composed[m,k: N.Nat^][q: Expansion][right: Bounds.OrderBound k q]: \forall (p: Expansion) ->
+  Bounds.OrderBound m p -> Bounds.OrderBound (Natural.add m k) (compose q p) :=
+  \induction (p: Expansion) \return Bounds.OrderBound m p -> Bounds.OrderBound (Natural.add m k) (compose q p) \with {
+    | nil: \fun (bound: _) => Logic.True::intro
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(bound: Logic.And[Bounds.TermBound m t, Bounds.OrderBound m tail]) =>
+      All.appendAll (Bounds.TermBound (Natural.add m k)) (composeTerm t q) (compose q tail)
+        (term m k t q bound.left right) (prior bound.right)
+  };

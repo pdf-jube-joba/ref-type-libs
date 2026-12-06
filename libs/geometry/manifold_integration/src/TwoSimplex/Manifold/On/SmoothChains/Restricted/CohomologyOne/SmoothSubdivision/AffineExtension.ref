@@ -1,0 +1,59 @@
+\import \root.Simplex[n := k] \as Simplex;
+\import Barycentric.Affine[m := k, n := One.dimension] \as Affine;
+\import euclidean_measure.Euclidean[n := k] \as E;
+\import calculus.Real[].Multivariable[n := k].Open[] \as OpenK;
+\import OpenK.Whole[] \as Whole;
+\import OpenK.Smooth[] \as Smooth;
+\import Smooth.Operations[] \as Operations;
+\import Smooth.Sums[] \as SumsK;
+\import euclidean_forms.Euclidean[n := k].On[U := OpenK.whole] \as Forms;
+\import Fin.Tuples[A := Real.Real] \as Tuples;
+\import calculus.Maps[n := k, m := One.dimension] \as Maps;
+\definition weights[x: E.Point]: Fin.Fin (N.Nat^::succ k) -> Real.Real := Tuples.extend k (Simplex.slack x) x;
+\definition rawSum[x: OpenK.Carrier OpenK.whole]: Real.Real :=
+  SumsK.sum OpenK.whole k (\fun (i: Fin.Fin k)(y: OpenK.Carrier OpenK.whole) => y i) x;
+\definition slackSmooth: Smooth.SmoothOn OpenK.whole (\fun (x: OpenK.Carrier OpenK.whole) => Simplex.slack x) :=
+  Forms.smoothOfEqual (\fun (x: OpenK.Carrier OpenK.whole) => Real.sub Real.one (rawSum x))
+    (\fun (x: OpenK.Carrier OpenK.whole) => Simplex.slack x)
+    (\fun (x: OpenK.Carrier OpenK.whole) => congr!{Real.Real Real.Real} (Real.sub Real.one) _ _
+      (Sums.congruent k (\fun (i: Fin.Fin k) => x i) x (\fun (i: Fin.Fin k) => \refl(x i))))
+    (Operations.subSmooth OpenK.whole (\fun (x: OpenK.Carrier OpenK.whole) => Real.one) rawSum
+      (Operations.constantSmooth OpenK.whole Real.one)
+      (SumsK.smooth OpenK.whole k (\fun (i: Fin.Fin k)(x: OpenK.Carrier OpenK.whole) => x i)
+        (\fun (i: Fin.Fin k) => OpenK.Examples[].projectionSmooth OpenK.whole i)));
+\definition weightSmooth[i: Fin.Fin (N.Nat^::succ k)]:
+    Smooth.SmoothOn OpenK.whole (\fun (x: OpenK.Carrier OpenK.whole) => weights x i) :=
+  Fin.cases k (\fun (j: Fin.Fin (N.Nat^::succ k)) => Smooth.SmoothOn OpenK.whole (\fun (x: OpenK.Carrier OpenK.whole) => weights x j))
+    (Forms.smoothOfEqual (\fun (x: OpenK.Carrier OpenK.whole) => Simplex.slack x)
+      (\fun (x: OpenK.Carrier OpenK.whole) => weights x (Fin.zero k))
+      (\fun (x: OpenK.Carrier OpenK.whole) => sym!{Real.Real} _ _ (Tuples.atZero k (Simplex.slack x) x)) slackSmooth)
+    (\fun (j: Fin.Fin k) => Forms.smoothOfEqual (\fun (x: OpenK.Carrier OpenK.whole) => x j)
+      (\fun (x: OpenK.Carrier OpenK.whole) => weights x (Fin.succ k j))
+      (\fun (x: OpenK.Carrier OpenK.whole) => sym!{Real.Real} _ _ (Tuples.atSuccessor k (Simplex.slack x) x j))
+      (OpenK.Examples[].projectionSmooth OpenK.whole j)) i;
+\definition term[j: One.Index][i: Fin.Fin (N.Nat^::succ k)][x: OpenK.Carrier OpenK.whole]: Real.Real :=
+  Real.mul (weights x i) (Edge.project (verts i) j);
+\definition smoothTerm[j: One.Index][i: Fin.Fin (N.Nat^::succ k)]: Smooth.SmoothOn OpenK.whole (term j i) :=
+  Operations.mulSmooth OpenK.whole (\fun (x: OpenK.Carrier OpenK.whole) => weights x i)
+    (\fun (x: OpenK.Carrier OpenK.whole) => Edge.project (verts i) j)
+    (weightSmooth i) (Operations.constantSmooth OpenK.whole (Edge.project (verts i) j));
+\definition coordinates[x: OpenK.Carrier OpenK.whole][j: One.Index]: Real.Real :=
+  SumsK.sum OpenK.whole (N.Nat^::succ k) (term j) x;
+\definition data: Maps.Data[OpenK.whole, LineOpen.whole] := Maps.Data[OpenK.whole, LineOpen.whole] {
+  apply := \fun (x: OpenK.Carrier OpenK.whole) => LineWhole.point (coordinates x),
+};
+\definition map: Maps.Map OpenK.whole LineOpen.whole :=
+  \into[Maps.Data[OpenK.whole, LineOpen.whole]](data, Maps.Map OpenK.whole LineOpen.whole) \by {
+    Maps.Laws[OpenK.whole, LineOpen.whole, data] {
+      smooth := \fun (j: One.Index) => SumsK.smooth OpenK.whole (N.Nat^::succ k) (term j) (smoothTerm j),
+    }
+  };
+\definition weightLaw[t: Barycentric.Carrier k][i: Fin.Fin (N.Nat^::succ k)]: weights (Simplex.project t) i = t i :=
+  congr!{{Barycentric.Carrier k} Real.Real} (\fun (v: Barycentric.Carrier k) => v i) _ _ (Simplex.liftProject t);
+\definition law[t: Barycentric.Carrier k]:
+    (map.apply (Whole.point (Simplex.project t)) \of Axis.Point) = Edge.project (Affine.apply verts t) :=
+  \axiom:funext(coordinates (Whole.point (Simplex.project t)), Edge.project (Affine.apply verts t),
+    \fun (j: One.Index) => Sums.congruent (N.Nat^::succ k) _ _
+      (\fun (i: Fin.Fin (N.Nat^::succ k)) => congr!{Real.Real Real.Real}
+        (\fun (a: Real.Real) => Real.mul a (Edge.project (verts i) j)) _ _ (weightLaw t i)));
+\module Compose(tau: SmoothEdge, extension: EdgeModel.Extension[tau]);

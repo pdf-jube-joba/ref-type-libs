@@ -1,0 +1,56 @@
+\import \parent.\parent.Pullback[U := U, V := V, e := e].Polynomial[step := Coordinates.step] \as Transform;
+\import Target.NormalForm[] \as Normal;
+\import Lists.All[A := Target.Term] \as All;
+\import All.Mapping[B := Target.Term] \as Mapping;
+\import std.Logic[].Proposition[] \as Logic;
+\import OldOperator.Bounds[] \as Bounds;
+\definition IsWord[t: Target.Term]: \Prop := \exists (w: OldOperator.Word \where Entries.frequency w = t.frequency);
+\definition Words[a: Target.Expansion]: \Prop := All.Holds IsWord a;
+\definition coefficient[g: TargetFunctions.Function][a: Target.Expansion]: Words a -> Words (Normal.multiplyCoefficient g a) :=
+  Mapping.mapAll IsWord IsWord (Normal.multiplyTerm g) a (\fun (t: Target.Term)(h: IsWord t) => h);
+\definition append[a,b: Target.Expansion]: Words a -> Words b -> Words (Lists.append Target.Term a b) :=
+  All.appendAll IsWord a b;
+\definition extend[i: Coordinate][t: Target.Term][mono: IsWord t]: IsWord (Normal.shiftTerm i t) := \block {
+  \takefrom w: \Cast[OldOperator.Word] ({ w: OldOperator.Word \where Entries.frequency w = t.frequency }) \by mono \then
+  \return Logic.existsIntro[OldOperator.Word,
+    { w: OldOperator.Word \where Entries.frequency w = (Normal.shiftTerm i t).frequency }]
+    (Lists.List[Coordinate]::cons i w)
+    (congr!{P.Expression P.Expression} (P.Expression::coordinate i) _ _
+      (\bysub(OldOperator.Word, { w: OldOperator.Word \where Entries.frequency w = t.frequency }, w)))
+};
+\definition differentiate[i: Coordinate]: \forall (a: Target.Expansion) -> Words a -> Words (Normal.differentiate i a) :=
+  \induction (a: Target.Expansion) \return Words a -> Words (Normal.differentiate i a) \with {
+    | nil: \fun (held: _) => held
+    | cons: \fun (t: Target.Term)(tail: Target.Expansion)(prior: _)(held: Logic.And[IsWord t, Words tail]) =>
+      Logic.And[_, _]::# held.left (Logic.And[_, _]::# (extend i t held.left) (prior held.right))
+  };
+\definition finiteSum: \forall (k: N.Nat^)(a: Fin.Fin k -> Target.Expansion) ->
+  (\forall (j: Fin.Fin k) -> Words (a j)) -> Words (Coordinates.sum k a) :=
+  \induction (k: N.Nat^) \return \forall (a: Fin.Fin k -> Target.Expansion) ->
+    (\forall (j: Fin.Fin k) -> Words (a j)) -> Words (Coordinates.sum k a) \with {
+      | zero: \fun (a: _)(held: _) => Logic.True::intro
+      | succ: \fun (k: N.Nat^)(prior: _)(a: Fin.Fin (N.Nat^::succ k) -> Target.Expansion)(held: _) =>
+        append (a (Fin.zero k)) (Coordinates.sum k (\fun (j: Fin.Fin k) => a (Fin.succ k j)))
+          (held (Fin.zero k)) (prior (\fun (j: Fin.Fin k) => a (Fin.succ k j)) (\fun (j: Fin.Fin k) => held (Fin.succ k j)))
+    };
+\definition step[i: Coordinate][a: Target.Expansion][held: Words a]: Words (Coordinates.step i a) :=
+  finiteSum n (\fun (j: Coordinate) => Coordinates.coordinateStep i j a) (\fun (j: Coordinate) =>
+    coefficient (Coordinates.targetJacobian j i) (Normal.differentiate j a) (differentiate j a held));
+\definition polynomial: \forall (w: OldOperator.Word) -> Words (Coordinates.polynomial (Entries.frequency w)) :=
+  \induction (w: OldOperator.Word) \return Words (Coordinates.polynomial (Entries.frequency w)) \with {
+    | nil: Logic.And[_, _]::#
+      (Logic.existsIntro[OldOperator.Word,
+        { w: OldOperator.Word \where Entries.frequency w = P.Expression::constant Real.one }]
+        Lists.List[Coordinate]::nil (\refl(P.Expression::constant Real.one))) Logic.True::intro
+    | cons: \fun (i: Coordinate)(w: OldOperator.Word)(prior: _) =>
+      step i (Coordinates.polynomial (Entries.frequency w)) prior
+  };
+\definition coordinate[a,b: OldFrame.Index]: \forall (p: OldOperator.Expansion) -> Words (coordinateChange p a b) :=
+  \induction (p: OldOperator.Expansion) \return Words (coordinateChange p a b) \with {
+    | nil: Logic.True::intro
+    | cons: \fun (t: OldOperator.Term)(tail: OldOperator.Expansion)(prior: _) =>
+      append (Transform.term (Entries.scalarTerm t a b)) (coordinateChange tail a b)
+        (coefficient (Pullback.move (t.matrix a b)) (Coordinates.polynomial (Entries.frequency t.word)) (polynomial t.word)) prior
+  };
+\definition overlap[g: OldFrame.Frame][p: OldOperator.Expansion][a,b: OldFrame.Index]: Words (change g p a b) :=
+  coordinate a b (OldOperator.change g p);

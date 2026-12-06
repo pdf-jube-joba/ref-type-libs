@@ -1,0 +1,73 @@
+\import Kernels.FourierBridge[] \as Bridge;
+\import Bridge.General[k := cutoff] \as Certificates;
+\import \root.Euclidean[n := n, rows := rows, columns := columns].JointFourier[] \as Joint;
+\import Fourier.Transform[] \as Transform;
+\import Transform.Preservation[] \as Preservation;
+\import Fourier.Inversion[] \as Inversion;
+\import Complex.Prop[] \as ComplexLaws;
+
+\definition realKernel[r: Row][c: Column]: Kernels.Kernel := kernel a cutoff r c Spatial.Component::real;
+\definition imaginaryKernel[r: Row][c: Column]: Kernels.Kernel := kernel a cutoff r c Spatial.Component::imaginary;
+\definition profile[r: Row][c: Column]: Joint.Profile := Joint.Profile {
+  realPart := Bridge.Displacement[k := realKernel r c].test,
+  imaginaryPart := Bridge.Displacement[k := imaginaryKernel r c].test,
+};
+\definition fiber[x: Position][r: Row][c: Column]: Schwartz.Function := Joint.fiber (profile r c) x;
+\definition EntryFamily: \Set := Row -> Column -> Amplitude;
+\definition combine[family: EntryFamily]: Amplitude :=
+  \fun (r: Row)(c: Column) => family r c r c;
+\definition entryAmplitude[r: Row][c: Column]: Amplitude := Certificates.amplitude (profile r c);
+\definition amplitude: Amplitude := combine entryAmplitude;
+\definition mapIterate[embedding: Coordinate -> JointCoordinate][family: EntryFamily]:
+  \forall (d: Directions) -> iterate domain embedding (combine family) d =
+    combine (\fun (r: Row)(c: Column) => iterate domain embedding (family r c) d) :=
+  \induction (d: Directions) \return iterate domain embedding (combine family) d =
+    combine (\fun (r: Row)(c: Column) => iterate domain embedding (family r c) d) \with {
+      | nil: \refl(combine family)
+      | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) =>
+        congr!{Amplitude Amplitude} (\fun (b: Amplitude) => partial domain b (embedding i)) _ _ previous
+    };
+\definition jetEntries[dx, dxi: Directions]:
+  jet domain amplitude dx dxi = combine (\fun (r: Row)(c: Column) => jet domain (entryAmplitude r c) dx dxi) :=
+  trans!{Amplitude} _ _ _
+    (congr!{Amplitude Amplitude} (\fun (b: Amplitude) => iterate domain Indices.left b dx) _ _
+      (mapIterate Indices.right entryAmplitude dxi))
+    (mapIterate Indices.left (\fun (r: Row)(c: Column) => iterate domain Indices.right (entryAmplitude r c) dxi) dx);
+\definition estimate[m: Real.Real]: HasOrder m amplitude :=
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) =>
+    \idelim combine (\fun (i: Row)(j: Column) => jet domain (entryAmplitude i j) dx dxi) = jet domain amplitude dx dxi
+      \with j: Amplitude => \exists ( b: Tests.Nonnegative \where \forall (x: Position) -> \In[Point] K x ->
+        \forall (xi: FrequencyPoint) ->
+          R.Le (Absolute.abs (value domain j (ProductDomain.joinPoint x xi) r c))
+            (Real.mul b (weight (decrease m dxi) xi)) ) \by {
+        base: Certificates.Estimates[].estimate (profile r c) m K dx dxi r c,
+        equality: sym!{Amplitude} _ _ (jetEntries dx dxi)
+      };
+\definition symbol: SmoothingSymbol := \into[Amplitude](amplitude, SmoothingSymbol) \by { estimate };
+\definition frequencyValue[x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain symbol (ProductDomain.joinPoint x xi) r c = Transform.function (fiber x r c) xi :=
+  Certificates.valueAt (profile r c) x xi r c;
+\module Recover(x: Position, r: Row, c: Column);
+
+\definition localizedKernel[q: JointOpen.Carrier Kernels.productDomain][r: Row][c: Column]:
+  Inverse.kernel symbol (KernelDomain.leftPoint q) (Blocks.right q) r c =
+    C.scale (cutoff q) (Inverse.kernel a (KernelDomain.leftPoint q) (Blocks.right q) r c) := \block {
+  \let x: Position := KernelDomain.leftPoint q \then
+  \let y: Point := Blocks.right q \then
+  \let original: Complex.Complex := Inverse.kernel a x y r c \then
+  \let realValue: realKernel r c q = Real.mul (cutoff q) (Complex.re original) :=
+    trans!{Real.Real} _ _ _
+      (\parent.Component[a := a, cutoff := cutoff, r := r, c := c, part := Spatial.Component::real].inside q)
+      (Laws.fieldMulComm (Complex.re original) (cutoff q)) \then
+  \let imaginaryValue: imaginaryKernel r c q = Real.mul (cutoff q) (Complex.im original) :=
+    trans!{Real.Real} _ _ _
+      (\parent.Component[a := a, cutoff := cutoff, r := r, c := c, part := Spatial.Component::imaginary].inside q)
+      (Laws.fieldMulComm (Complex.im original) (cutoff q)) \then
+  \return trans!{Complex.Complex} _ _ _ (Recover[x := x, r := r, c := c].kernelValue y)
+    (ComplexLaws.ext (Complex.make (realKernel r c (Blocks.join x y)) (imaginaryKernel r c (Blocks.join x y)))
+      (C.scale (cutoff q) original)
+      (trans!{Real.Real} _ _ _
+        (congr!{JointPoint Real.Real} (realKernel r c) _ _ (Blocks.recover q)) realValue)
+      (trans!{Real.Real} _ _ _
+        (congr!{JointPoint Real.Real} (imaginaryKernel r c) _ _ (Blocks.recover q)) imaginaryValue))
+};

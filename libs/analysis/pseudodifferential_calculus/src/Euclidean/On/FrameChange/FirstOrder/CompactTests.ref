@@ -1,0 +1,72 @@
+\import Polynomial.Distributions[].ComplexAction[] \as Tests;
+\import \parent.\parent.\parent.TestAction[] \as Test;
+\definition TestVector: \Set := Index -> Inputs.ComplexTest;
+\definition embed[u: TestVector][a: Index]: Local.Function := Test.embed (u a);
+\definition testSum: \forall (k: N.Nat^) -> (Fin.Fin k -> Inputs.ComplexTest) -> Inputs.ComplexTest :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> Inputs.ComplexTest) -> Inputs.ComplexTest \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest) => Tests.testZero
+    | succ: \fun (k: N.Nat^)(prior: (Fin.Fin k -> Inputs.ComplexTest) -> Inputs.ComplexTest)
+      (f: Fin.Fin (N.Nat^::succ k) -> Inputs.ComplexTest) =>
+      Tests.testAdd (f (Fin.zero k)) (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j)))
+  };
+\definition matrix[A: Matrix][u: TestVector][a: Index]: Inputs.ComplexTest :=
+  testSum r (\fun (b: Index) => Tests.testComplexMultiply (A a b) (u b));
+\definition testDifferential[i: Coordinate][u: TestVector][a: Index]: Inputs.ComplexTest :=
+  Tests.testDifferential i (u a);
+\definition operator[P: Operator][u: TestVector][a: Index]: Inputs.ComplexTest :=
+  Tests.testAdd (matrix P.zeroth u a)
+    (testSum n (\fun (i: Coordinate) => matrix (P.principal i) (testDifferential i u) a));
+\definition sum: \forall (k: N.Nat^)(f: Fin.Fin k -> Inputs.ComplexTest) ->
+  Test.embed (testSum k f) = Local.sum k (\fun (j: Fin.Fin k) => Test.embed (f j)) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Inputs.ComplexTest) ->
+    Test.embed (testSum k f) = Local.sum k (\fun (j: Fin.Fin k) => Test.embed (f j)) \with {
+    | zero: \fun (f: _) => Test.zero
+    | succ: \fun (k: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ k) -> Inputs.ComplexTest) =>
+      trans!{Local.Function} _ _ _ (Test.add (f (Fin.zero k)) (testSum k (\fun (j: Fin.Fin k) => f (Fin.succ k j))))
+        (congr!{Local.Function Local.Function} (Local.add (Test.embed (f (Fin.zero k)))) _ _
+          (prior (\fun (j: Fin.Fin k) => f (Fin.succ k j))))
+  };
+\definition sumAgreement[k: N.Nat^][f: Fin.Fin k -> Inputs.ComplexTest][g: Fin.Fin k -> Local.Function]
+  [same: \forall (j: Fin.Fin k) -> Test.embed (f j) = g j]: Test.embed (testSum k f) = Local.sum k g :=
+  trans!{Local.Function} _ _ _ (sum k f)
+    (Sums.congruent k (\fun (j: Fin.Fin k) => Test.embed (f j)) g same);
+\definition matrixAgreement[A: Matrix][u: TestVector][v: Vector]
+  [same: \forall (b: Index) -> embed u b = v b][a: Index]: Test.embed (matrix A u a) = apply A v a :=
+  sumAgreement r (\fun (b: Index) => Tests.testComplexMultiply (A a b) (u b))
+    (\fun (b: Index) => Local.product (A a b) (v b))
+    (\fun (b: Index) => trans!{Local.Function} _ _ _
+      (Test.multiply (A a b) (u b))
+      (congr!{Local.Function Local.Function} (Local.product (A a b)) _ _ (same b)));
+\definition operatorAgreement[P: Operator][u: TestVector][v: Vector]
+  [same: \forall (b: Index) -> embed u b = v b][a: Index]: Test.embed (operator P u a) = action P v a :=
+  trans!{Local.Function} _ _ _
+    (Test.add (matrix P.zeroth u a) (testSum n (\fun (i: Coordinate) => matrix (P.principal i) (testDifferential i u) a)))
+    (congr!{Local.Function Local.Function Local.Function} Local.add _ _ _ _
+      (matrixAgreement P.zeroth u v same a)
+      (sumAgreement n (\fun (i: Coordinate) => matrix (P.principal i) (testDifferential i u) a)
+        (\fun (i: Coordinate) => apply (P.principal i) (differential i v) a)
+        (\fun (i: Coordinate) => matrixAgreement (P.principal i) (testDifferential i u) (differential i v)
+          (\fun (b: Index) => trans!{Local.Function} _ _ _ (Test.differential i (u b))
+            (congr!{Local.Function Local.Function} (Smooth.differential i) _ _ (same b))) a)));
+\definition frameAgreement[A: Matrix][u: TestVector][a: Index]: embed (matrix A u) a = apply A (embed u) a :=
+  matrixAgreement A u (embed u) (\fun (b: Index) => \refl(embed u b)) a;
+\definition actionAgreement[P: Operator][u: TestVector][a: Index]: embed (operator P u) a = action P (embed u) a :=
+  operatorAgreement P u (embed u) (\fun (b: Index) => \refl(embed u b)) a;
+\definition changeAction[g: Frame][P: Operator][u: TestVector][a: Index]:
+  operator (change g P) u a = matrix g.toNew (operator P (matrix g.toOld u)) a :=
+  Test.injective _ _ (eq_reason_in!{Local.Function _
+    "=" _ "by" { actionAgreement (change g P) u a }
+    "=" _ "by" { sym!{Local.Function} _ _ (intertwines g P (embed u) a) }
+    "=" _ "by" { sym!{Local.Function} _ _
+      (matrixAgreement g.toNew (operator P (matrix g.toOld u)) (action P (apply g.toOld (embed u)))
+        (operatorAgreement P (matrix g.toOld u) (apply g.toOld (embed u)) (frameAgreement g.toOld u)) a) }
+  });
+\definition oldCoordinates[g: Frame][P: Operator][u: TestVector][a: Index]:
+  matrix g.toOld (operator (change g P) u) a = operator P (matrix g.toOld u) a :=
+  Test.injective _ _ (eq_reason_in!{Local.Function _
+    "=" _ "by" { matrixAgreement g.toOld (operator (change g P) u) (action (change g P) (embed u))
+      (actionAgreement (change g P) u) a }
+    "=" _ "by" { oldAction g P (embed u) a }
+    "=" _ "by" { sym!{Local.Function} _ _
+      (operatorAgreement P (matrix g.toOld u) (apply g.toOld (embed u)) (frameAgreement g.toOld u) a) }
+  });

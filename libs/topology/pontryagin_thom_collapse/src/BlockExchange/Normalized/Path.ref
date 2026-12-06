@@ -1,0 +1,83 @@
+\import std.Logic[].Proposition[] \as Logic;
+\import \root.OrthogonalPath[n := beforeDimension] \as Paths;
+\import Paths.Word[reference := reference] \as Realize;
+\import Paths.Axis[reference := reference] \as Axis;
+\import algebraic_topology.Interval[] \as Interval;
+\import Spaces.FiniteCoordinates[n := beforeDimension].Top[] \as Top;
+\import Spaces.Multilinear[V := Start.Vector, space := Start.space].Alternating[].PermutationRule[k := beforeDimension] \as Rule;
+\import std.Logic[].Classical[] \as Classical;
+\definition column[i,j: Fin.Fin beforeDimension]:
+  Orientation.reverse.apply (Start.basis i) j = Start.basis (permutation.forward i) j :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (Start.dotBasis j (Orientation.reverse.apply (Start.basis i))) }
+    "=" _ "by" { Start.symmetric (Start.basis j) (Orientation.reverse.apply (Start.basis i)) }
+    "=" _ "by" { Orientation.reversedAdjoint (Start.basis i) (Start.basis j) }
+    "=" _ "by" { Start.dotBasis i (orthogonal.linear.forward.apply (Start.basis j)) }
+    "=" _ "by" { coordinate (Start.basis j) i }
+    "=" _ "by" { Start.basisSymmetric j (permutation.forward i) }
+  };
+\import Spaces.Coordinates[I := Fin.Fin beforeDimension].Kronecker[] \as Delta;
+\definition basisPoint[i,j: Fin.Fin beforeDimension]: Top.basisArguments i j = Start.basis i j :=
+  Logic.orElim (j = i) (Logic.Not (j = i)) (Top.basisArguments i j = Start.basis i j) (Classical.excludedMiddle (j = i))
+    (\fun (same: j = i) => \idelim i = j \with h: Fin.Fin beforeDimension => Top.basisArguments i h = Start.basis i h \by {
+      base: trans!{R.Real} _ _ _ (Delta.self i) (sym!{R.Real} _ _ (Start.basisDiagonal i)),
+      equality: sym!{{Fin.Fin beforeDimension}} _ _ same
+    })
+    (\fun (apart: Logic.Not (j = i)) => trans!{R.Real} _ _ _
+      (Delta.different i j (\fun (same: i = j) => apart (sym!{{Fin.Fin beforeDimension}} _ _ same)))
+      (sym!{R.Real} _ _ (Paths.basisOff i j apart)));
+\definition basis[i: Fin.Fin beforeDimension]: Top.basisArguments i = Start.basis i :=
+  \axiom:funext(Top.basisArguments i, Start.basis i, basisPoint i);
+\definition columnVector[i: Fin.Fin beforeDimension]:
+  Orientation.reverse.apply (Top.basisArguments i) = Top.basisArguments (permutation.forward i) :=
+  eq_reason_in!{Start.Vector _
+    "=" _ "by" { congr!{Start.Vector Start.Vector} Orientation.reverse.apply _ _ (basis i) }
+    "=" _ "by" { \axiom:funext(Orientation.reverse.apply (Start.basis i), Start.basis (permutation.forward i), column i) }
+    "=" _ "by" { sym!{Start.Vector} _ _ (basis (permutation.forward i)) }
+  };
+\definition determinant[word: Permutation.Word][represents: Permutation.Represents permutation word]: Rule.sign word = Orientation.scalar :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { sym!{R.Real} _ _ (R.Algebra[].mulOneRight (Rule.sign word)) }
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul (Rule.sign word)) _ _ (sym!{R.Real} _ _ Top.normalized) }
+    "=" _ "by" { sym!{R.Real} _ _ (Rule.transformation permutation word Top.volume Top.basisArguments represents) }
+    "=" _ "by" { congr!{Top.Arguments R.Real} Top.volume _ _
+      (\axiom:funext((\fun (i: Fin.Fin beforeDimension) => Top.basisArguments (permutation.forward i)),
+        Top.transformed Orientation.reverse Top.basisArguments, \fun (i: Fin.Fin beforeDimension) =>
+          sym!{Start.Vector} _ _ (columnVector i))) }
+    "=" _ "by" { Orientation.reversedSign }
+  };
+\structure Realization: \Set := {
+  family: Paths.Path,
+  starts: \forall (x: Start.Vector) -> (family.at Interval.start).linear.forward.apply x = orthogonal.linear.forward.apply x,
+  onAxis: \forall (x: Start.Vector) -> (family.at Interval.end).linear.forward.apply x reference = R.mul Orientation.scalar (x reference),
+  fixes: \forall (x: Start.Vector)(i: Fin.Fin beforeDimension) -> Logic.Not (i = reference) -> (family.at Interval.end).linear.forward.apply x i = x i,
+};
+\module Represented(word: Permutation.Word, agrees: Permutation.Represents permutation word) {
+  \import Realize.For[word := word] \as From;
+  \definition build[witness: From.Realization]: Realization := Realization {
+    family := witness.family,
+    starts := \fun (x: Start.Vector) =>
+      \axiom:funext((witness.family.at Interval.start).linear.forward.apply x, orthogonal.linear.forward.apply x,
+        \fun (i: Fin.Fin beforeDimension) => eq_reason_in!{R.Real _
+          "=" _ "by" { witness.starts x i }
+          "=" _ "by" { congr!{{Fin.Fin beforeDimension -> Fin.Fin beforeDimension} R.Real}
+            (\fun (f: Fin.Fin beforeDimension -> Fin.Fin beforeDimension) => x (f i)) _ _ agrees }
+          "=" _ "by" { sym!{R.Real} _ _ (coordinate x i) }
+        }),
+    onAxis := \fun (x: Start.Vector) => trans!{R.Real} _ _ _ (From.visible witness x)
+      (congr!{R.Real R.Real} (\fun (s: R.Real) => R.mul s (x reference)) _ _ (determinant word agrees)),
+    fixes := witness.fixes,
+  };
+  \definition exists: \exists Realization := \block {
+    \takefrom witness: From.Realization \by Realize.exists word \then
+    \return \exact(build witness, Realization)
+  };
+}
+\definition exists: \exists Realization := \block {
+  \takefrom word: \Cast[Permutation.Word] ({ w: Permutation.Word \where Permutation.Represents permutation w })
+    \by Fin.PermutationDecomposition[].decomposition beforeDimension permutation \then
+  \let agrees: Permutation.Represents permutation word :=
+    \bysub(Permutation.Word, { w: Permutation.Word \where Permutation.Represents permutation w }, word) \then
+  \return Represented[word := word, agrees := agrees].exists
+};
+\module At(witness: Realization);

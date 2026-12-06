@@ -1,0 +1,57 @@
+\import Tests.On[U := U] \as Local;
+\import Tests.TestOperations[] \as TestOperations;
+\import \parent.\parent.\parent.FourierInput[] \as Inputs;
+\import \parent.\parent.\parent.Quantization[] \as Quantization;
+\import Quantization.Left[] \as LeftQuantization;
+\import Kernels.DistributionAction[] \as Distributions;
+\import \parent.Symbol[a := a, cutoff := cutoff] \as FourierSymbol;
+\import Complex.Prop[] \as ComplexLaws;
+
+\structure ComplexDistribution: \Set := {
+  realPart: Local.Distribution,
+  imaginaryPart: Local.Distribution,
+};
+\definition value[f: Inputs.ComplexTest][x: Point]: Complex.Complex := Complex.make (f.realPart x) (f.imaginaryPart x);
+\definition zero: Inputs.ComplexTest := Inputs.ComplexTest { realPart := Local.zero, imaginaryPart := Local.zero };
+\definition plus[f, g: Inputs.ComplexTest]: Inputs.ComplexTest := Inputs.ComplexTest {
+  realPart := Local.add f.realPart g.realPart,
+  imaginaryPart := Local.add f.imaginaryPart g.imaginaryPart,
+};
+\definition sum: \forall (k: N.Nat^) -> (Fin.Fin k -> Inputs.ComplexTest) -> Inputs.ComplexTest :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> Inputs.ComplexTest) -> Inputs.ComplexTest \with {
+    | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest) => zero
+    | succ: \fun (k: N.Nat^)(previous: (Fin.Fin k -> Inputs.ComplexTest) -> Inputs.ComplexTest)(f: Fin.Fin (N.Nat^::succ k) -> Inputs.ComplexTest) => plus (f (Fin.zero k)) (previous (\fun (j: Fin.Fin k) => f (Fin.succ k j)))
+  };
+\definition sumValue: \forall (k: N.Nat^)(f: Fin.Fin k -> Inputs.ComplexTest)(x: Point) ->
+  value (sum k f) x = Quantization.complexSum k (\fun (j: Fin.Fin k) => value (f j) x) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Inputs.ComplexTest)(x: Point) ->
+    value (sum k f) x = Quantization.complexSum k (\fun (j: Fin.Fin k) => value (f j) x) \with {
+      | zero: \fun (f: Fin.Fin N.Nat^::zero -> Inputs.ComplexTest)(x: Point) => \refl(C.zero)
+      | succ: \fun (k: N.Nat^)
+        (previous: \forall (g: Fin.Fin k -> Inputs.ComplexTest)(y: Point) ->
+          value (sum k g) y = Quantization.complexSum k (\fun (j: Fin.Fin k) => value (g j) y))
+        (f: Fin.Fin (N.Nat^::succ k) -> Inputs.ComplexTest)(x: Point) =>
+        congr!{Complex.Complex Complex.Complex} (C.add (value (f (Fin.zero k)) x)) _ _
+          (previous (\fun (j: Fin.Fin k) => f (Fin.succ k j)) x)
+    };
+\definition combine[rr, ii, ri, ir: Local.Test]: Inputs.ComplexTest := Inputs.ComplexTest {
+  realPart := Local.add rr (Local.scale (Real.neg Real.one) ii),
+  imaginaryPart := Local.add ri ir,
+};
+\definition testChannel[f: Inputs.ComplexTest][r: Row][c: Column]: Inputs.ComplexTest :=
+  combine (Kernels.operator (FourierSymbol.realKernel r c) f.realPart)
+    (Kernels.operator (FourierSymbol.imaginaryKernel r c) f.imaginaryPart)
+    (Kernels.operator (FourierSymbol.imaginaryKernel r c) f.realPart)
+    (Kernels.operator (FourierSymbol.realKernel r c) f.imaginaryPart);
+\definition distributionChannel[T: ComplexDistribution][r: Row][c: Column]: Inputs.ComplexTest :=
+  combine (Distributions.operator (FourierSymbol.realKernel r c) T.realPart)
+    (Distributions.operator (FourierSymbol.imaginaryKernel r c) T.imaginaryPart)
+    (Distributions.operator (FourierSymbol.imaginaryKernel r c) T.realPart)
+    (Distributions.operator (FourierSymbol.realKernel r c) T.imaginaryPart);
+\definition onTests[u: Column -> Inputs.ComplexTest][r: Row]: Inputs.ComplexTest :=
+  sum columns (\fun (c: Column) => testChannel (u c) r c);
+\definition onDistributions[T: Column -> ComplexDistribution][r: Row]: Inputs.ComplexTest :=
+  sum columns (\fun (c: Column) => distributionChannel (T c) r c);
+\module OnTests(u: Column -> Inputs.ComplexTest, x: Position);
+\module Regular;
+\module Support;

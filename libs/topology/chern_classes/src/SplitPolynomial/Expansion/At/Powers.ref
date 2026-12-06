@@ -1,0 +1,92 @@
+\definition power: \forall (n: N.Nat^) -> Even.Carrier n :=
+  \induction (n: N.Nat^) \return Even.Carrier n \with {
+    | zero: Even.one
+    | succ: \fun (n: N.Nat^)(previous: Even.Carrier n) => multiplyByLine n previous u
+  };
+\definition Index[n: N.Nat^]: \Set := Fin.Fin (N.Nat^::succ n);
+\definition exponent[n: N.Nat^][i: Index n]: N.Nat^ := Fin.value (N.Nat^::succ n) i;
+\definition order[n: N.Nat^][i: Index n]: N.Nat^ := Nat.sub n (exponent n i);
+\definition degree[n: N.Nat^][i: Index n]: Nat.add (order n i) (exponent n i) = n :=
+  trans!{N.Nat^} _ _ _ (Natural.addComm (order n i) (exponent n i))
+    (Natural.addSubOfLe (exponent n i) n
+      (Natural.leOfSuccSucc (exponent n i) n
+        (Natural.succLeOfLt (N.Nat^::succ n) (exponent n i) (Fin.bound (N.Nat^::succ n) i))));
+\definition term[n: N.Nat^][c: Coefficients n][i: Index n]: Even.Carrier n :=
+  Grade.cast Even.Carrier (Nat.add (order n i) (exponent n i)) n (degree n i)
+    (Even.multiply (order n i) (exponent n i) (coefficient n (exponent n i) c) (power (exponent n i)));
+\definition firstTerm[n: N.Nat^][c: Coefficients n]: term n c (Fin.zero n) = coefficient n N.Nat^::zero c :=
+  trans!{{Even.Carrier n}} _ _ _
+    (Grade.castRefl Even.Carrier n (Even.multiply n N.Nat^::zero (coefficient n N.Nat^::zero c) Even.one))
+    (Even.rightUnit n (coefficient n N.Nat^::zero c));
+\module Tail(n: N.Nat^, c: Coefficients (N.Nat^::succ n), i: Index n) {
+  \definition p: N.Nat^ := order n i;
+  \definition q: N.Nat^ := exponent n i;
+  \definition k: N.Nat^ := N.Nat^::succ (Nat.add p q);
+  \definition a: Even.Carrier p := coefficient n q (tail n c);
+  \definition pq: Even.Carrier (Nat.add p q) := Even.multiply p q a (power q);
+  \definition move: Even.Carrier k -> Even.Carrier (N.Nat^::succ n) :=
+    Grade.cast Even.Carrier k (N.Nat^::succ n) (congr!{N.Nat^ N.Nat^} N.Nat^::succ _ _ (degree n i));
+  \definition assoc:
+    multiplyByLine (Nat.add p q) pq u = Even.multiply p (N.Nat^::succ q) a (power (N.Nat^::succ q)) :=
+    trans!{{Even.Carrier k}} _ _ _
+      (Even.Associative[p := p, q := q, r := Degrees.one].law a (power q) u)
+      (Grade.castRefl Even.Carrier k (Even.multiply p (N.Nat^::succ q) a (power (N.Nat^::succ q))));
+  \definition law: term (N.Nat^::succ n) c (Fin.succ (N.Nat^::succ n) i) = multiplyByLine n (term n (tail n c) i) u :=
+    sym!{{Even.Carrier (N.Nat^::succ n)}} _ _
+      (eq_reason_in!{{Even.Carrier (N.Nat^::succ n)} _
+        "=" _ "by" { Even.castLeft (Nat.add p q) Degrees.one pq u n (degree n i) }
+        "=" _ "by" { congr!{{Even.Carrier k} {Even.Carrier (N.Nat^::succ n)}} move _ _ assoc }
+      });
+}
+\module Sum(n: N.Nat^) {
+  \import Modules.Sums[I := Index n].Vector[V := Even.Carrier n, space := H.moduleSpace (Degrees.double n)] \as Values;
+  \definition total[c: Coefficients n]: Even.Carrier n := Values.sum (Fin.elements (N.Nat^::succ n)) (term n c);
+}
+\module Step(n: N.Nat^, c: Coefficients (N.Nat^::succ n)) {
+  \definition d: N.Nat^ := N.Nat^::succ n;
+  \import Modules.Sums[I := Index n].Vector[V := Even.Carrier n, space := H.moduleSpace (Degrees.double n)] \as Values;
+  \import Modules.Sums[I := Index d].Vector[V := Even.Carrier d, space := H.moduleSpace (Degrees.double d)] \as Higher;
+  \definition lifted: Index n -> Index d := Fin.succ d;
+  \definition sumMapped: \forall (xs: Lists.List[Index n]) ->
+    Higher.sum (Lists.map (Index n) (Index d) lifted xs) (term d c) =
+      multiplyByLine n (Values.sum xs (term n (tail n c))) u :=
+    \induction (xs: Lists.List[Index n]) \return
+      Higher.sum (Lists.map (Index n) (Index d) lifted xs) (term d c) =
+        multiplyByLine n (Values.sum xs (term n (tail n c))) u \with {
+      | nil: sym!{{Even.Carrier d}} _ _ (Even.At[p := n, q := Degrees.one].leftZero u)
+      | cons: \fun (i: Index n)(xs: Lists.List[Index n])(known: _) => eq_reason_in!{{Even.Carrier d} _
+        "=" _ "by" { congr!{{Even.Carrier d} {Even.Carrier d} {Even.Carrier d}} (Even.add d) _ _ _ _
+          (\parent.Tail[n := n, c := c, i := i].law) known }
+        "=" _ "by" { sym!{{Even.Carrier d}} _ _
+          (Even.At[p := n, q := Degrees.one].leftAdd (term n (tail n c) i) (Values.sum xs (term n (tail n c))) u) }
+        }
+    };
+  \definition law: \parent.Sum[n := d].total c =
+    Even.add d (head n c) (multiplyByLine n (\parent.Sum[n := n].total (tail n c)) u) :=
+    congr!{{Even.Carrier d} {Even.Carrier d} {Even.Carrier d}} (Even.add d) _ _ _ _
+      (firstTerm d c) (sumMapped (Fin.elements d));
+}
+\definition sumEvaluation: \forall (n: N.Nat^)(c: Coefficients n) -> Sum[n := n].total c = evaluate n c :=
+  \induction (n: N.Nat^) \return \forall (c: Coefficients n) -> Sum[n := n].total c = evaluate n c \with {
+    | zero: \fun (c: Coefficients N.Nat^::zero) => trans!{{Even.Carrier N.Nat^::zero}} _ _ _
+      (\parent.\parent.InDegree[n := N.Nat^::zero].zeroRight (term N.Nat^::zero c (Fin.zero N.Nat^::zero))) (firstTerm N.Nat^::zero c)
+    | succ: \fun (n: N.Nat^)(previous: _)(c: Coefficients (N.Nat^::succ n)) => trans!{{Even.Carrier (N.Nat^::succ n)}} _ _ _
+      (Step[n := n, c := c].law)
+      (congr!{{Even.Carrier n} {Even.Carrier (N.Nat^::succ n)}}
+        (\fun (x: Even.Carrier n) => Even.add (N.Nat^::succ n) (head n c) (multiplyByLine n x u))
+        _ _ (previous (tail n c)))
+  };
+\definition inPowers[p: Polynomial]: Value :=
+  Value { degree := p.degree, value := Sum[n := p.degree].total p.coefficients };
+\definition inPowersEvaluation[p: Polynomial]: inPowers p = evaluation p :=
+  congr!{{Even.Carrier p.degree} Value}
+    (\fun (value: Even.Carrier p.degree) => Value { degree := p.degree, value := value })
+    _ _ (sumEvaluation p.degree p.coefficients);
+\definition expandInPowers[roots: Lists.List[LineClass]]: inPowers (elementary roots) = product roots :=
+  trans!{Value} _ _ _ (inPowersEvaluation (elementary roots)) (expansion roots);
+\import \parent.\parent.Signs[] \as Signs;
+\definition signedExpansion[roots: Lists.List[LineClass]]:
+  inPowers (Signs.signed (elementary roots)) = product (Signs.negated roots) :=
+  trans!{Value} _ _ _
+    (congr!{Polynomial Value} inPowers _ _ (Signs.factors roots))
+    (expandInPowers (Signs.negated roots));

@@ -1,0 +1,63 @@
+\import \parent.\parent.OverlapFrame[i := i, j := j] \as Frame;
+\import \root.Complex[n := n, r := r].MatrixEnergy[] \as Matrices;
+\import \root.Complex[n := n, r := r].CompactBounds[U := Forward.domain, K := Left.coordinateSupport,
+  compact := Left.coordinateCompact, within := Source.within] \as Bounds;
+\import Bounds.Ratio[first := sourceDensity, second := transportedDensity, positive := sourcePositive] \as DensityBounds;
+\import Matrices.SmoothOn[U := Forward.domain, A := Frame.forward, smooth := Frame.forwardSmooth]
+  .OnCompact[K := Left.coordinateSupport, compact := Left.coordinateCompact, within := Source.within] \as FrameBounds;
+\import R.Estimates[] \as Estimates;
+\import Integral.Absolute[] \as IntegralOrder;
+\import Integral.Scaling[] \as Scaling;
+
+\definition pointwise[s: Left.Section][c,d: R.Real][densityBound: DensityBounds.RatioBound[c]][frameBound: FrameBounds.Bound[d]]
+  [x: Open.Carrier Forward.domain][member: PointSets.Member Left.coordinateSupport x]:
+    RealOrder.Le (\parent.Pullback[s := s].integrand x) (R.mul (R.mul c d) (LeftEnergy.integrand s x)) := \block {
+  \let u: R.Real := Matrices.vectorSquared (coordinate s i (Forward.leftCoordinate x)) \then
+  \let v: R.Real := Matrices.vectorSquared (coordinate s j (Forward.apply x)) \then
+  \let frameEstimate: RealOrder.Le v (R.mul d u) :=
+    RealOrder.leReplaceLeft _ _ _ (congr!{{Vectors.Vector} {R.Real}} Matrices.vectorSquared _ _ (Frame.forwardAction s x))
+      (frameBound.estimate x member (coordinate s i (Forward.leftCoordinate x))) \then
+  \let densityEstimate: RealOrder.Le (transportedDensity x) (R.mul c (sourceDensity x)) := densityBound.estimate x member \then
+  \return RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (\parent.Pullback[s := s].inside x))
+    (eq_reason_in!{R.Real { R.mul (R.mul c (sourceDensity x)) (R.mul d u) }
+      "=" { R.mul (R.mul c d) (R.mul (sourceDensity x) u) } "by" { RealAlgebra.mulFour c (sourceDensity x) d u }
+      "=" _ "by" { congr!{R.Real R.Real} (R.mul (R.mul c d)) _ _
+        (sym!{R.Real} _ _ (LeftEnergy.onChart s (Forward.leftCoordinate x))) }
+    })
+    (RealOrder.leTrans _ (R.mul (R.mul c (sourceDensity x)) v) _
+      (RealOrder.leReplace _ _ _ _ (Laws.fieldMulComm v (transportedDensity x)) (Laws.fieldMulComm v (R.mul c (sourceDensity x)))
+        (Estimates.mulMonotone v _ _ (Matrices.vectorNonnegative (coordinate s j (Forward.apply x))) densityEstimate))
+      (Estimates.mulMonotone (R.mul c (sourceDensity x)) _ _
+        (Order.leOfLt _ _ (Product.mulPositive c (sourceDensity x) densityBound.positive (sourcePositive x))) frameEstimate))
+};
+\definition integrandEstimate[s: Left.Section][c,d: R.Real][densityBound: DensityBounds.RatioBound[c]][frameBound: FrameBounds.Bound[d]]
+  [x: Point]: RealOrder.Le (\parent.Pullback[s := s].integrand x) (R.mul (R.mul c d) (LeftEnergy.integrand s x)) :=
+  Logic.orElim (PointSets.Member Left.coordinateSupport x) (Logic.Not (PointSets.Member Left.coordinateSupport x))
+    (RealOrder.Le (\parent.Pullback[s := s].integrand x) (R.mul (R.mul c d) (LeftEnergy.integrand s x)))
+    (Classical.excludedMiddle (PointSets.Member Left.coordinateSupport x))
+    (\fun (member: PointSets.Member Left.coordinateSupport x) =>
+      pointwise s c d densityBound frameBound (\into[Point](x, Forward.domain.points) \by { Source.within x member }) member)
+    (\fun (absent: _) => RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (\parent.Pullback[s := s].outside x absent))
+      (sym!{R.Real} _ _ (trans!{R.Real} _ _ _
+        (congr!{R.Real R.Real} (R.mul (R.mul c d)) _ _ (LeftEnergy.outside s x absent)) (Laws.fieldMulZeroRight (R.mul c d))))
+      (RealOrder.leRefl R.zero));
+\definition integralEstimate[s: Left.Section][c,d: R.Real][densityBound: DensityBounds.RatioBound[c]][frameBound: FrameBounds.Bound[d]]:
+  RealOrder.Le (RightEnergy.energy s) (R.mul (R.mul c d) (LeftEnergy.energy s)) :=
+  RealOrder.leReplace _ _ _ _ (\parent.Pullback[s := s].integral)
+    (Scaling.integralScalar (R.mul c d) (LeftEnergy.integrand s))
+    (IntegralOrder.integralMono (\parent.Pullback[s := s].integrand)
+      (Scaling.scalarRepresentative (R.mul c d) (LeftEnergy.integrand s)) (integrandEstimate s c d densityBound frameBound));
+\structure Bound[c: R.Real]: \Prop := {
+  positive: RealOrder.Lt R.zero c,
+  estimate: \forall (s: Left.Section) -> RealOrder.Le (RightEnergy.energy s) (R.mul c (LeftEnergy.energy s)),
+};
+\definition existsBound: \exists (c: R.Real \where Bound[c]) := \block {
+  \takefrom a: \Cast[R.Real] ({ a: R.Real \where DensityBounds.RatioBound[a] }) \by DensityBounds.existsBound \then
+  \takefrom b: \Cast[R.Real] ({ b: R.Real \where FrameBounds.Bound[b] }) \by FrameBounds.existsBound \then
+  \let densityBound: DensityBounds.RatioBound[a] := \bysub(R.Real, { a: R.Real \where DensityBounds.RatioBound[a] }, a) \then
+  \let frameBound: FrameBounds.Bound[b] := \bysub(R.Real, { b: R.Real \where FrameBounds.Bound[b] }, b) \then
+  \return Logic.existsIntro[R.Real, { c: R.Real \where Bound[c] }] (R.mul a b) (Bound[R.mul a b] {
+    positive := Product.mulPositive a b densityBound.positive frameBound.positive,
+    estimate := \fun (s: Left.Section) => integralEstimate s a b densityBound frameBound,
+  })
+};

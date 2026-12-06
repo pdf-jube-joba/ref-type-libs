@@ -1,0 +1,155 @@
+\import std.Logic[].Proposition[] \as Logic;
+\import std.Alg[].Field[] \as Fields;
+\import linear_algebra.Commutative[K := Numbers.Complex, scalarRing := Fields.fieldAsCommutativeRing Numbers.Complex Numbers.Algebra[].field] \as Linear;
+\import H.Over[K := Numbers.Complex, field := Numbers.Algebra[].field, scalar := H.Complex[].scalar,
+  topological := H.Complex[].topological].At[n := Other.ambient] \as NewAmbient;
+\import grassmannians.Complex[n := Other.ambient, k := one].Model[] \as TargetLines;
+\import \root.Projectors[K := Numbers.Complex, field := Numbers.Algebra[].field, scalar := H.Complex[].scalar,
+  scalarBundle := vector_bundles.Bundles[].Complex[].scalar, n := Other.ambient] \as TargetGeometry;
+\import vector_bundles.Bundles[].Over[K := Numbers.Complex, field := Numbers.Algebra[].field, conjugation := H.Complex[].scalar,
+  scalar := vector_bundles.Bundles[].Complex[].scalar] \as Bundles;
+\import bundle_complements.Complements[].Over[K := Numbers.Complex, field := Numbers.Algebra[].field, conjugation := H.Complex[].scalar,
+  scalar := vector_bundles.Bundles[].Complex[].scalar] \as Complements;
+\import Complements.Projection[X := Space, n := ambient, baseSpace := topology, P := Tautological.projectors,
+  regular := Tautological.regular] \as SourceTautology;
+\import Complements.Projection[X := X, n := ambient, baseSpace := base, P := First.projection, regular := First.regular] \as SourceBundle;
+\import Complements.Projection[X := X, n := Other.ambient, baseSpace := base, P := Second.projection, regular := Second.regular] \as TargetBundle;
+\import Bundles.Isomorphisms[X := X, F := SourceBundle.Fiber, G := TargetBundle.Fiber,
+  source := SourceBundle.bundle, target := TargetBundle.bundle] \as OriginalIso;
+\definition inverseLaws: OriginalIso.Laws[iso] := \bysub(OriginalIso.Data, OriginalIso.Isomorphism, iso);
+
+\import Bundles.Family[X := Space, F := Line] \as SourceLine;
+\definition lineVector[v: Ambient.Vector]: Ambient.Vector := v;
+\definition inSource[p: Space][v: Line p]: (First.projection (projection p)).map.apply v = lineVector v :=
+  \block {
+    \let fixed: (Tautological.projectors p).map.apply v = lineVector v :=
+      \bysub(Ambient.Vector, SourceTautology.Image p, v) \then
+    \return trans!{Ambient.Vector} _ _ _
+      (congr!{Ambient.Vector Ambient.Vector} (First.projection (projection p)).map.apply _ _ (sym!{Ambient.Vector} _ _ fixed))
+      (trans!{Ambient.Vector} _ _ _ (Bundle.incidence p v) fixed)
+  };
+\import Bundles.Morphisms[X := Space, Y := X, F := Line, G := SourceBundle.Fiber, source := lineBundle,
+  target := SourceBundle.bundle, f := projection] \as LineMaps;
+\definition inclusion: LineMaps.Data := LineMaps.Data {
+  fiber := \fun (p: Space) => Linear.Linear[V := Line p, W := SourceBundle.Fiber (projection p),
+    source := lineBundle.space p, target := SourceBundle.bundle.space (projection p)].Map {
+    apply := \fun (v: Line p) => \into[Ambient.Vector](v, SourceBundle.Fiber (projection p)) \by { inSource p v },
+    preservesAdd := \fun (v, w: Line p) => \refl((lineBundle.space p).add v w),
+    preservesScale := \fun (a: Numbers.Complex)(v: Line p) => \refl((lineBundle.space p).smul a v)
+  }
+};
+\definition lineProjectionContinuous: _ := topology.Composition[A := SourceLine.Point, B := Space, C := X].composeContinuous
+  SourceTautology.topology topology base SourceLine.projection projection SourceTautology.projectionContinuous continuous;
+\definition inclusionMap: LineMaps.Map := \into[LineMaps.Data](inclusion, LineMaps.Map) \by {
+  SourceBundle.Universal[Y := SourceLine.Point, source := SourceTautology.topology]
+    .continuous (LineMaps.total inclusion) lineProjectionContinuous SourceTautology.vectorContinuous
+};
+\import LineMaps.Composition[Z := X, H := TargetBundle.Fiber, range := TargetBundle.bundle, g := \fun (x: X) => x] \as Move;
+\import Bundles.Morphisms[X := Space, Y := X, F := Line, G := TargetBundle.Fiber, source := lineBundle,
+  target := TargetBundle.bundle, f := projection] \as Composite;
+\import Bundles.Family[X := X, F := TargetBundle.Fiber] \as Range;
+\definition intoTarget: Composite.Map := Move.compose inclusionMap iso.forward;
+
+\definition targetVector[v: NewAmbient.Vector]: NewAmbient.Vector := v;
+\definition targetFiber[p: Space]: \Set := NewAmbient.Vector;
+\import Bundles.Trivial[X := Space, n := Other.ambient, baseSpace := topology] \as Trivial;
+\import Bundles.Morphisms[X := Space, Y := Space, F := Line, G := targetFiber, source := lineBundle, target := Trivial.bundle,
+  f := \fun (p: Space) => p] \as ImageMaps;
+\definition imageData: ImageMaps.Data := ImageMaps.Data {
+  fiber := \fun (p: Space) => Linear.Linear[V := TargetBundle.Fiber (projection p), W := targetFiber p,
+    source := TargetBundle.bundle.space (projection p), target := Trivial.bundle.space p]
+    .Composition[U := Line p, domain := lineBundle.space p]
+    .compose (TargetBundle.At[x := projection p].include) (intoTarget.fiber p)
+};
+\definition imageVectorContinuous: _ :=
+  topology.Composition[A := SourceLine.Point, B := Range.Point, C := NewAmbient.Vector].composeContinuous
+    SourceTautology.topology TargetBundle.topology (Theory.coordinateTopology Other.ambient)
+    (Composite.total intoTarget) (\fun (z: Range.Point) => z.vector)
+    (Composite.continuous intoTarget) TargetBundle.vectorContinuous;
+\definition imageMap: ImageMaps.Map := \into[ImageMaps.Data](imageData, ImageMaps.Map) \by {
+  Complements.TrivialMaps[X := Space, n := Other.ambient, baseSpace := topology]
+    .Into[Y := SourceLine.Point, source := SourceTautology.topology].continuous SourceLine.projection
+    (\fun (z: SourceLine.Point) => targetVector ((imageData.fiber z.base).apply z.vector))
+    SourceTautology.projectionContinuous imageVectorContinuous
+};
+\definition sourceEqual[p: Space][v, w: Line p][same: lineVector v = lineVector w]: (v \of Line p) = w :=
+  \idelim v = w \with u: Line p => (v \of Line p) = u \by { base: \refl(v), equality: same };
+\definition targetEqual[x: X][v, w: TargetBundle.Fiber x][same: targetVector v = targetVector w]:
+  (v \of TargetBundle.Fiber x) = w :=
+  \idelim v = w \with u: TargetBundle.Fiber x => (v \of TargetBundle.Fiber x) = u \by { base: \refl(v), equality: same };
+\definition imageInjective[p: Space][v, w: Line p][same: (imageMap.fiber p).apply v = (imageMap.fiber p).apply w]: v = w :=
+  sourceEqual p v w (trans!{Ambient.Vector} _ _ _
+    (sym!{Ambient.Vector} _ _ (inverseLaws.leftInverse (projection p) ((inclusionMap.fiber p).apply v)))
+    (trans!{Ambient.Vector} _ _ _
+      (congr!{{TargetBundle.Fiber (projection p)} Ambient.Vector}
+        (\fun (z: TargetBundle.Fiber (projection p)) => lineVector ((iso.backward.fiber (projection p)).apply z)) _ _
+        (targetEqual (projection p) _ _ same))
+      (inverseLaws.leftInverse (projection p) ((inclusionMap.fiber p).apply w))));
+\import Complements.For[X := Space, F := Line, bundle := lineBundle] \as Embeddings;
+\definition embedding: Embeddings.Embedding := Embeddings.Embedding {
+  dimension := Other.ambient, map := imageMap, injective := imageInjective
+};
+\import Theory.For[X := Space, F := Line, bundle := lineBundle].AtRank[k := one].WithEmbedding[embedding := embedding] \as Image;
+\import Theory.ProjectionFrames[X := Space, baseSpace := topology, n := ambient, k := one,
+  P := Tautological.projectors, regular := Tautological.regular] \as Frames;
+\definition rankOne: _ := Image.rank (Frames.frames (\fun (p: Space) => LineModel.rank (classifier p)));
+\import TargetLines.Family[Y := Space, source := topology, P := Image.projection, regularP := Image.regular, rankP := rankOne] \as Encoded;
+\definition imageLine: Space -> TargetLines.Carrier := Encoded.map;
+\definition regularLine: _ := Encoded.continuous;
+\definition underlying[p: Space]: (TargetLines.projection (imageLine p)).map = (Image.projection p).map :=
+  \refl((Image.projection p).map);
+
+\module RangeAt(p: Space) {
+  \import Embeddings.FromEmbedding[embedding := embedding].Image[].At[x := p] \as Point;
+  \definition image[v: NewAmbient.Vector]: \Set :=
+    \Cast[Line p] ({ w: Line p \where (imageMap.fiber p).apply w = v });
+  \definition inRange[v: NewAmbient.Vector]: (Image.projection p).map.apply v = v -> \exists image v :=
+    (Point.conditions.range v).ltr;
+  \definition contained: \forall (v: NewAmbient.Vector) ->
+    (Second.projection (projection p)).map.apply ((Image.projection p).map.apply v) = (Image.projection p).map.apply v :=
+    \fun (v: NewAmbient.Vector) => \block {
+      \takefrom w: image ((Image.projection p).map.apply v)
+        \by inRange ((Image.projection p).map.apply v) ((Image.projection p).idempotent v) \then
+      \let equation: (imageMap.fiber p).apply w = (Image.projection p).map.apply v :=
+        \bysub(Line p, { t: Line p \where (imageMap.fiber p).apply t = (Image.projection p).map.apply v }, w) \then
+      \return \idelim (imageMap.fiber p).apply w = (Image.projection p).map.apply v \with t: NewAmbient.Vector =>
+        (Second.projection (projection p)).map.apply t = t
+        \by { base: \bysub(NewAmbient.Vector, TargetBundle.Image (projection p), (intoTarget.fiber p).apply w), equality: equation }
+    };
+}
+\definition incident[p: Space]: TargetGeometry.included (Target.projectors (projection p)) (TargetLines.projection (imageLine p)) :=
+  \idelim (Image.projection p).map = (TargetLines.projection (imageLine p)).map \with t: NewAmbient.Map =>
+    \forall (v: NewAmbient.Vector) -> (Second.projection (projection p)).map.apply (t.apply v) = t.apply v
+    \by { base: RangeAt[p := p].contained, equality: sym!{NewAmbient.Map} _ _ (underlying p) };
+\import \root.Incidence[X := X, F := TargetLines.Carrier, base := base, fiber := TargetLines.topology,
+  condition := \fun (x: X)(q: TargetLines.Carrier) => TargetGeometry.included (Target.projectors x) (TargetLines.projection q)]
+  .Maps[Y := Space, source := topology] \as Points;
+\definition map: Space -> Target.Space := Points.lift projection imageLine incident;
+\definition regularMap: _ := Points.continuous projection imageLine incident continuous regularLine;
+\definition square[p: Space]: Target.projection (map p) = projection p := \refl(projection p);
+
+\import \parent.\parent.\parent.LineComparison[X := Space, base := topology, targetAmbientDimension := targetAmbientDimension,
+  p := classifier, q := imageLine, regularP := classifierContinuous, regularQ := regularLine] \as Comparison;
+\definition tautologicalIsomorphism: Comparison.Isomorphism := Image.comparison;
+\import \parent.\parent.Classes[] \as OldPowers;
+\import Target.Classes[] \as NewPowers;
+\import std.Arithmetic[].Int[] \as I;
+\import std.Arithmetic[].IntAlgebra[].Ring[] \as Integers;
+\import singular_products.Cochains[A := Space, source := topology, R := I.Int^, ring := Integers.commutativeRing] \as OldProduct;
+\import OldProduct.Cohomology[] \as OldCohomology;
+\import singular_products.Cochains[A := Target.Space, source := Target.topology, R := I.Int^, ring := Integers.commutativeRing].Cohomology[] \as NewCohomology;
+\import projective_cohomology.Complex[dimension := targetAmbientDimension].CanonicalLine[].Integral[].Canonical[] \as NewCanonical;
+\import projective_cohomology.Degrees[] \as Degrees;
+\import OldCohomology.Pullback[B := Target.Space, target := Target.topology] \as Pull;
+\import singular_cohomology.Maps[A := Space, B := Target.Space, source := topology, target := Target.topology]
+  .Composition[C := TargetLines.Carrier, final := TargetLines.topology].Coefficients[M := OldProduct.integerCoefficients] \as Compose;
+\definition powers[k: N.Nat^]: OldPowers.power k = Pull.apply (OldPowers.grading k) map regularMap (NewPowers.power k) :=
+  trans!{{OldCohomology.Group (OldPowers.grading k)}} _ _ _
+    (Comparison.Along[iso := tautologicalIsomorphism].powers k)
+    (Compose.onCohomology map regularMap Target.classifier Target.classifierContinuous (OldPowers.grading k) (NewCanonical.power k));
+\definition generator: OldPowers.generator = Pull.apply Degrees.two map regularMap NewPowers.generator :=
+  trans!{{OldCohomology.Group Degrees.two}} _ _ _
+    (sym!{{OldCohomology.Group Degrees.two}} _ _ OldPowers.PowerLaws[].first)
+    (trans!{{OldCohomology.Group Degrees.two}} _ _ _ (powers one)
+      (congr!{{NewCohomology.Group Degrees.two} {OldCohomology.Group Degrees.two}}
+        (Pull.apply Degrees.two map regularMap) _ _ NewPowers.PowerLaws[].first));

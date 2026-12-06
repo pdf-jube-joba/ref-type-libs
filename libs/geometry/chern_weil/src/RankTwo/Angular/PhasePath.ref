@@ -1,0 +1,79 @@
+\import calculus.Real[].OneDimension[] \as Line;
+\import calculus.Real[].Multivariable[n := one] \as Model;
+\import Model.Open[] \as Time;
+\import Line.On[U := Time.whole] \as Lift;
+\import Time.Smooth[].Algebra[U := Time.whole] \as Functions;
+\import Time.Smooth[].Derivative[] \as Derivatives;
+\import Time.Analysis[].Properties[] \as Uniqueness;
+\import calculus.Real[].Derivative[].Def[] \as RealDerivative;
+\import fourier_schwartz.Phase[].Global[] \as Phase;
+\import Phase.Smooth[] \as PhaseSmooth;
+\import \root.RankTwo[n := one].Angular[].On[U := Time.whole] \as Local;
+\import euclidean_forms.Euclidean[n := one].On[U := Time.whole] \as Forms;
+\import Forms.At[k := one] \as Forms1;
+\import Spaces.Coordinates[I := Fin.Fin one] \as Vectors;
+\import Spaces.Multilinear[V := Vectors.Vector, space := Vectors.space] \as Arguments;
+
+\definition sample[t: R.Real]: Time.Carrier Time.whole :=
+  \into[Model.Point]((\fun (j: Line.Index) => t), Time.whole.points) \by { \refl(\fun (j: Line.Index) => t) };
+\definition realPart[t: R.Real]: R.Real := PhaseSmooth.realFunction (sample t);
+\definition imaginaryPart[t: R.Real]: R.Real := PhaseSmooth.imaginaryFunction (sample t);
+\definition u: Functions.Function :=
+  \into[Time.ScalarFunction Time.whole](PhaseSmooth.realFunction, Functions.Predicate) \by { PhaseSmooth.realSmooth };
+\definition v: Functions.Function :=
+  \into[Time.ScalarFunction Time.whole](PhaseSmooth.imaginaryFunction, Functions.Predicate) \by { PhaseSmooth.imaginarySmooth };
+\definition unit[x: Time.Carrier Time.whole]: Local.normSquared u v x = R.one := Phase.normSquared (x Line.index);
+\definition nonzero[x: Time.Carrier Time.whole]: Logic.Not (Local.normSquared u v x = R.zero) :=
+  \fun (vanishes: _) => R.Inverse[].positiveNonzero R.one Constants.onePositive
+    (trans!{R.Real} _ _ _ (sym!{R.Real} _ _ (unit x)) vanishes);
+\import Local.Cartesian[u := u, v := v, nonzero := nonzero] \as Angular;
+\definition forward: Arguments.Arguments one := \fun (i: Fin.Fin one)(j: Line.Index) => R.one;
+\definition derivativeOnForward: \forall (f: Functions.Function)(x: Time.Carrier Time.whole) ->
+    Local.df f x forward = Derivatives.partial Time.whole f Line.index x :=
+  \fun (f: Functions.Function)(x: Time.Carrier Time.whole) =>
+    eq_reason_in!{R.Real _
+      "=" _ "by" { Forms.FunctionDifferential[].law f x forward }
+      "=" _ "by" { Spaces.addZeroRight (R.mul (Derivatives.partial Time.whole f Line.index x) R.one) }
+      "=" _ "by" { Spaces.mulOneRight (Derivatives.partial Time.whole f Line.index x) }
+    };
+\definition derivativeAt: \forall (f: R.Real -> R.Real)(regular: Functions.Function)(x: Time.Carrier Time.whole)(d: R.Real) ->
+    Lift.lift f = regular -> RealDerivative.HasDerivativeAt f (x Line.index) d -> Local.df regular x forward = d :=
+  \fun (f: R.Real -> R.Real)(regular: Functions.Function)(x: Time.Carrier Time.whole)(d: R.Real)
+    (same: Lift.lift f = regular)(derivative: RealDerivative.HasDerivativeAt f (x Line.index) d) =>
+    trans!{R.Real} _ _ _ (derivativeOnForward regular x)
+      (Uniqueness.partialUnique Time.whole regular Line.index x _ d (Derivatives.partialLaw Time.whole regular Line.index x)
+        (\idelim Lift.lift f = regular
+          \with g: Time.ScalarFunction Time.whole => Time.Analysis[].HasPartialDerivativeAt Time.whole g Line.index x d
+          \by { base: Lift.partialAt f x d derivative Line.index, equality: same }));
+\definition realSpeed[x: Time.Carrier Time.whole]: Local.df u x forward = R.neg (v x) :=
+  derivativeAt realPart u x (R.neg (v x)) (\refl(u)) (Phase.derivative (x Line.index)).real;
+\definition imaginarySpeed[x: Time.Carrier Time.whole]: Local.df v x forward = u x :=
+  derivativeAt imaginaryPart v x (u x) (\refl(v)) (Phase.derivative (x Line.index)).imaginary;
+\definition angularNumerator[x: Time.Carrier Time.whole]: Angular.numerator x forward = R.one :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{R.Real R.Real R.Real} R.add _ _ _ _
+      (congr!{R.Real R.Real} (R.mul (u x)) _ _ (imaginarySpeed x))
+      (congr!{R.Real R.Real} R.neg _ _ (congr!{R.Real R.Real} (R.mul (v x)) _ _ (realSpeed x))) }
+    "=" _ "by" { congr!{R.Real R.Real} (R.add (R.mul (u x) (u x))) _ _
+      (trans!{R.Real} _ _ _ (Signs.negativeProductRight (v x) (R.neg (v x)))
+        (congr!{R.Real R.Real} (R.mul (v x)) _ _ (Signs.doubleNegative (v x)))) }
+    "=" _ "by" { unit x }
+  };
+\definition angularDensity[x: Time.Carrier Time.whole]: Angular.angle x forward = R.one :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul (Angular.inverse x)) _ _ (angularNumerator x) }
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul (Angular.inverse x)) _ _ (sym!{R.Real} _ _ (unit x)) }
+    "=" _ "by" { R.Algebra[].field.inverse (Local.normSquared u v x) (nonzero x) }
+  };
+\definition form: Forms.Form one := Angular.corrected Forms1.zero;
+\definition density[t: R.Real]: R.Real := form (sample t) forward;
+\definition densityLaw[t: R.Real]: density t = Normalization.coefficient :=
+  eq_reason_in!{R.Real _
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul Normalization.coefficient) _ _
+      (congr!{R.Real R.Real R.Real} R.add _ _ _ _ (angularDensity (sample t)) Signs.negativeZero) }
+    "=" _ "by" { congr!{R.Real R.Real} (R.mul Normalization.coefficient) _ _ (Spaces.addZeroRight R.one) }
+    "=" _ "by" { Spaces.mulOneRight Normalization.coefficient }
+  };
+
+\import integration.Real[] \as Integration;
+\module Interval(bounds: Integration.Interval);

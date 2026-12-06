@@ -1,0 +1,61 @@
+\import std.Logic[].Classical[] \as Classical;
+\import Open.Restriction[] \as Restriction;
+\import functional_analysis.Support[A := Model.Point] \as Support;
+\import dedekind_reals.DedekindReal[] \as R;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import Forms.At[k := k] \as Degree;
+\import real.Analysis[].Algebra[] \as Algebra;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field]
+  \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin n] \as Vectors;
+\import Spaces.Multilinear[V := Model.Point, space := Vectors.space] \as Multilinear;
+\import Multilinear.Alternating[] \as Alternating;
+\import Alternating.At[k := k] \as Fiber;
+\definition scalar: Smooth.SmoothFunction U :=
+  \into[Open.ScalarFunction U](Restriction.function U weight.value, Smooth.SmoothFunction U) \by {
+    Restriction.localSmooth U Open.whole
+      (\fun (x: Model.Point)(_: Sets.Member U.points x) => \refl(x))
+      (Restriction.function Open.whole weight.value) (\bysub(Model.Point -> Real.Real, { f: Model.Point -> Real.Real \where EuclideanSmooth.IsSmooth f }, weight.value))
+  };
+\definition local: Forms.Form k := Degree.multiply scalar omega;
+\definition carrier: \Pow Model.Point := EuclideanSmooth.support weight.value;
+\definition closed: Sets.IsClosedIn Euclidean.topology carrier :=
+  Support.supportClosed Euclidean.topology weight.value;
+\definition vanishesAmbient[x: Open.Carrier U][away: Logic.Not (Sets.Member carrier x)]: local x = Degree.zero x :=
+  Fiber.ext (local x) (Degree.zero x) (\fun (v: Multilinear.Arguments k) =>
+    trans!{Real.Real} _ _ _
+      (congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul z (omega x v)) _ _
+        (Support.zeroOutsideSupport Euclidean.topology weight.value x away))
+      (Laws.fieldMulZeroLeft (omega x v)));
+\import \parent.\parent.Extend[ omega := local, K := carrier, closed := closed, within := weight.supportWithin,
+  vanishes := vanishesAmbient] \as Extension;
+\definition agrees[a: Model.Carrier C U]: Extension.extension (Whole.point a) = omega a :=
+  trans!{{Alternating.Form k}} _ _ _ (Extension.inside a)
+    (Fiber.ext (local a) (omega a)
+      (\fun (v: Multilinear.Arguments k) =>
+        Logic.orElim (Sets.Member K a) (Logic.Not (Sets.Member K a)) (local a v = omega a v)
+          (Classical.excludedMiddle (Sets.Member K a))
+          (\fun (inside: Sets.Member K a) => trans!{Real.Real} _ _ _
+            (congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul z (omega a v)) _ _ (weight.oneOn a inside))
+            (Laws.fieldMulOneLeft (omega a v)))
+          (\fun (outside: Logic.Not (Sets.Member K a)) =>
+            \block {
+              \let zero: omega a v = Real.zero := congr!{{Alternating.Form k} Real.Real} (\fun (z: Alternating.Form k) => z v) _ _ (vanishes a outside) \then
+              \return trans!{Real.Real} _ _ _
+                (congr!{Real.Real Real.Real} (Real.mul (weight.value a)) _ _ zero)
+                (trans!{Real.Real} _ _ _ (Laws.fieldMulZeroRight (weight.value a)) (sym!{Real.Real} _ _ zero))
+            })));
+\definition wholeContains[x: Model.Point][_: Sets.Member U.points x]: Sets.Member Open.whole.points x := \refl(x);
+\import Local.Restriction[U := U, V := Open.whole] \as Restrict;
+\definition restricted: Forms.Form k := Restrict.apply k wholeContains Extension.extension;
+\definition derivativeAgrees[a: Model.Carrier C U]:
+    WholeD.apply Extension.extension (Whole.point a) = LocalD.apply omega a :=
+  trans!{{Alternating.Form (N.Nat^::succ k)}} _ _ _
+    (congr!{{Forms.Form (N.Nat^::succ k)} {Alternating.Form (N.Nat^::succ k)}}
+      (\fun (f: Forms.Form (N.Nat^::succ k)) => f a) _ _
+      (sym!{{Forms.Form (N.Nat^::succ k)}} _ _ (Restrict.Differential[k := k].law wholeContains Extension.extension)))
+    (\parent.\parent.Germ[omega := restricted, eta := omega, a := a, same := agrees].law);
+\definition data: Data := Data {
+  value := Extension.extension, carrier := carrier, compact := weight.supportCompact, within := weight.supportWithin,
+  agrees := agrees, derivativeAgrees := derivativeAgrees, vanishes := Extension.zeroAway,
+};

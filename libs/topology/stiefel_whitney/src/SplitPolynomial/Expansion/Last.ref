@@ -1,0 +1,68 @@
+\definition final[n: N.Nat^]: Fin.Fin (N.Nat^::succ n) :=
+  \into[N.Nat^](n, Fin.Fin (N.Nat^::succ n)) \by { Natural.ltOfSuccLe (N.Nat^::succ n) n (Natural.leRefl (N.Nat^::succ n)) };
+\definition initial[n: N.Nat^]: Lists.List[Fin.Fin (N.Nat^::succ n)] :=
+  Lists.map (Fin.Fin n) (Fin.Fin (N.Nat^::succ n)) (Fin.widen n) (Fin.elements n);
+\definition singleton[n: N.Nat^]: Lists.List[Fin.Fin (N.Nat^::succ n)] :=
+  Lists.List[Fin.Fin (N.Nat^::succ n)]::cons (final n) Lists.List[Fin.Fin (N.Nat^::succ n)]::nil;
+\module Lift(n: N.Nat^) {
+  \definition s: N.Nat^ := N.Nat^::succ n;
+  \definition t: N.Nat^ := N.Nat^::succ s;
+  \import Lists.Mapping[A := Fin.Fin s, B := Fin.Fin t].Prop[] \as Mapping;
+  \import Lists.Mapping[A := Fin.Fin n, B := Fin.Fin s].Composition[C := Fin.Fin t].Prop[] \as Composition;
+  \definition lift: Lists.List[Fin.Fin s] -> Lists.List[Fin.Fin t] := Lists.map (Fin.Fin s) (Fin.Fin t) (Fin.succ s);
+  \definition widen: Lists.List[Fin.Fin s] -> Lists.List[Fin.Fin t] := Lists.map (Fin.Fin s) (Fin.Fin t) (Fin.widen s);
+  \definition prefix: Lists.List[Fin.Fin t] := widen (Lists.map (Fin.Fin n) (Fin.Fin s) (Fin.succ n) (Fin.elements n));
+  \definition commute: lift (initial n) = prefix :=
+    trans!{{Lists.List[Fin.Fin t]}} _ _ _ (Composition.mapCompose (Fin.widen n) (Fin.succ s) (Fin.elements n))
+      (sym!{{Lists.List[Fin.Fin t]}} _ _ (Composition.mapCompose (Fin.succ n) (Fin.widen s) (Fin.elements n)));
+  \definition law[previous: Fin.elements s = Lists.append (Fin.Fin s) (initial n) (singleton n)]:
+    Fin.elements t = Lists.append (Fin.Fin t) (initial s) (singleton s) :=
+    congr!{{Lists.List[Fin.Fin t]} {Lists.List[Fin.Fin t]}} (Lists.List[Fin.Fin t]::cons (Fin.zero s)) _ _
+      (eq_reason_in!{{Lists.List[Fin.Fin t]} _
+        "=" _ "by" { congr!{{Lists.List[Fin.Fin s]} {Lists.List[Fin.Fin t]}} lift _ _ previous }
+        "=" _ "by" { Mapping.mapAppend (Fin.succ s) (initial n) (singleton n) }
+        "=" _ "by" { congr!{{Lists.List[Fin.Fin t]} {Lists.List[Fin.Fin t]}}
+          (\fun (xs: Lists.List[Fin.Fin t]) => Lists.append (Fin.Fin t) xs (singleton s)) _ _ commute }
+      });
+}
+\definition enumeration: \forall (n: N.Nat^) ->
+  Fin.elements (N.Nat^::succ n) = Lists.append (Fin.Fin (N.Nat^::succ n)) (initial n) (singleton n) :=
+  \induction (n: N.Nat^) \return Fin.elements (N.Nat^::succ n) = Lists.append (Fin.Fin (N.Nat^::succ n)) (initial n) (singleton n) \with {
+    | zero: \refl(singleton N.Nat^::zero)
+    | succ: \fun (n: N.Nat^)(previous: Fin.elements (N.Nat^::succ n) = Lists.append (Fin.Fin (N.Nat^::succ n)) (initial n) (singleton n)) =>
+      Lift[n := n].law previous
+  };
+\module At(n: N.Nat^) {
+  \definition V: \Set := Graded.Carrier n;
+  \definition I: \Set := Fin.Fin (N.Nat^::succ n);
+  \import Modules.Sums[I := I].Vector[V := V, space := H.moduleSpace n] \as All;
+  \import Modules.Sums[I := Fin.Fin n].Vector[V := V, space := H.moduleSpace n] \as Lower;
+  \import Modules.Laws[V := V, space := H.moduleSpace n] \as Laws;
+  \import algebra.Group[].Of[Carrier := V, group := Laws.additive] \as Group;
+  \definition split: \forall (xs: Lists.List[I])(f: I -> V) ->
+    All.sum (Lists.append I xs (singleton n)) f = Group.add (All.sum xs f) (f (final n)) :=
+    \induction (xs: Lists.List[I]) \return \forall (f: I -> V) ->
+      All.sum (Lists.append I xs (singleton n)) f = Group.add (All.sum xs f) (f (final n)) \with {
+      | nil: \fun (f: I -> V) => Group.comm (f (final n)) Group.zero
+      | cons: \fun (i: I)(xs: Lists.List[I])(previous: _)(f: I -> V) =>
+        trans!{V} _ _ _
+          (congr!{V V} (Group.add (f i)) _ _ (previous f))
+          (sym!{V} _ _ (Group.assoc (f i) (All.sum xs f) (f (final n))))
+    };
+  \definition sumMapped: \forall (xs: Lists.List[Fin.Fin n])(f: I -> V) ->
+    All.sum (Lists.map (Fin.Fin n) I (Fin.widen n) xs) f = Lower.sum xs (\fun (i: Fin.Fin n) => f (Fin.widen n i)) :=
+    \induction (xs: Lists.List[Fin.Fin n]) \return \forall (f: I -> V) ->
+      All.sum (Lists.map (Fin.Fin n) I (Fin.widen n) xs) f = Lower.sum xs (\fun (i: Fin.Fin n) => f (Fin.widen n i)) \with {
+      | nil: \fun (f: I -> V) => \refl(Group.zero)
+      | cons: \fun (i: Fin.Fin n)(xs: Lists.List[Fin.Fin n])(previous: _)(f: I -> V) =>
+        congr!{V V} (Group.add (f (Fin.widen n i))) _ _ (previous f)
+    };
+  \definition law[f: I -> V]:
+    All.sum (Fin.elements (N.Nat^::succ n)) f =
+      Group.add (Lower.sum (Fin.elements n) (\fun (i: Fin.Fin n) => f (Fin.widen n i))) (f (final n)) :=
+    eq_reason_in!{V _
+      "=" _ "by" { congr!{{Lists.List[I]} V} (\fun (xs: Lists.List[I]) => All.sum xs f) _ _ (enumeration n) }
+      "=" _ "by" { split (initial n) f }
+      "=" _ "by" { congr!{V V} (\fun (x: V) => Group.add x (f (final n))) _ _ (sumMapped (Fin.elements n) f) }
+    };
+}

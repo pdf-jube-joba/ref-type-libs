@@ -1,0 +1,57 @@
+\import \parent.\parent.ScalarRegular[] \as Scalar;
+\import \parent.Expressions[] \as Expressions;
+\definition distribution[f: Inputs.ComplexTest]: Distribution :=
+  Distribution { realPart := Scalar.distribution f.realPart, imaginaryPart := Scalar.distribution f.imaginaryPart };
+\definition zeroValue: zero = distribution testZero := ext zero (distribution testZero) Scalar.zero Scalar.zero;
+\definition addValue[f, g: Inputs.ComplexTest]: add (distribution f) (distribution g) = distribution (testAdd f g) :=
+  ext (add (distribution f) (distribution g)) (distribution (testAdd f g))
+    (Scalar.add f.realPart g.realPart) (Scalar.add f.imaginaryPart g.imaginaryPart);
+\definition scaleValue[c: Real.Real][f: Inputs.ComplexTest]: scale c (distribution f) = distribution (testScale c f) :=
+  ext (scale c (distribution f)) (distribution (testScale c f))
+    (Scalar.scale c f.realPart) (Scalar.scale c f.imaginaryPart);
+\definition rotateValue[f: Inputs.ComplexTest]: rotate (distribution f) = distribution (testRotate f) :=
+  ext (rotate (distribution f)) (distribution (testRotate f))
+    (Scalar.scale (Real.neg Real.one) f.imaginaryPart) (\refl(Scalar.distribution f.realPart));
+\definition partialValue[i: Coordinate][f: Inputs.ComplexTest]: partial i (distribution f) = distribution (Inputs.partial f i) :=
+  ext (partial i (distribution f)) (distribution (Inputs.partial f i))
+    (Scalar.partial f.realPart i) (Scalar.partial f.imaginaryPart i);
+\definition differentialValue[i: Coordinate][f: Inputs.ComplexTest]: differential i (distribution f) = distribution (testDifferential i f) :=
+  eq_reason_in!{Distribution _
+    "=" _ "by" { congr!{Distribution Distribution} (\fun (T: Distribution) => rotate (scale (Real.neg Real.one) T)) _ _ (partialValue i f) }
+    "=" _ "by" { congr!{Distribution Distribution} rotate _ _ (scaleValue (Real.neg Real.one) (Inputs.partial f i)) }
+    "=" _ "by" { rotateValue (testScale (Real.neg Real.one) (Inputs.partial f i)) }
+  };
+\definition realMultiplyValue[g: LocalFunctions.Function][f: Inputs.ComplexTest]:
+  realMultiply g (distribution f) = distribution (testRealMultiply g f) :=
+  ext (realMultiply g (distribution f)) (distribution (testRealMultiply g f))
+    (Scalar.product g f.realPart) (Scalar.product g f.imaginaryPart);
+\definition rotateMultiply[g: LocalFunctions.Function][f: Inputs.ComplexTest]:
+  testRotate (testRealMultiply g f) = testRealMultiply g (testRotate f) :=
+  testEquality (testRotate (testRealMultiply g f)) (testRealMultiply g (testRotate f))
+    (sym!{TestsOn.Test} _ _ (\parent.\parent.Product[g := g].homogeneous (Real.neg Real.one) f.imaginaryPart))
+    (\refl(multiply g f.realPart));
+\definition rotatedMultiplyValue[g: LocalFunctions.Function][f: Inputs.ComplexTest]:
+  rotate (realMultiply g (distribution f)) = distribution (testRealMultiply g (testRotate f)) :=
+  eq_reason_in!{Distribution _
+    "=" _ "by" { congr!{Distribution Distribution} rotate _ _ (realMultiplyValue g f) }
+    "=" _ "by" { rotateValue (testRealMultiply g f) }
+    "=" _ "by" { congr!{Inputs.ComplexTest Distribution} distribution _ _ (rotateMultiply g f) }
+  };
+\definition multiplyValue[g: Local.Function][f: Inputs.ComplexTest]:
+  complexMultiply g (distribution f) = distribution (testComplexMultiply g f) :=
+  trans!{Distribution} _ _ _
+    (congr!{Distribution Distribution Distribution} add _ _ _ _
+      (realMultiplyValue g.realPart f) (rotatedMultiplyValue g.imaginaryPart f))
+    (addValue (testRealMultiply g.realPart f) (testRealMultiply g.imaginaryPart (testRotate f)));
+\definition polynomialValue[f: Inputs.ComplexTest]: \forall (p: P.Expression) ->
+  Expressions.apply (distribution f) p = distribution (Expressions.testApply f p) :=
+  \induction (p: P.Expression) \return Expressions.apply (distribution f) p = distribution (Expressions.testApply f p) \with {
+    | constant: \fun (c: Real.Real) => scaleValue c f
+    | add: \fun (p: P.Expression)(left: _)(q: P.Expression)(right: _) => trans!{Distribution} _ _ _
+      (congr!{Distribution Distribution Distribution} add _ _ _ _ left right)
+      (addValue (Expressions.testApply f p) (Expressions.testApply f q))
+    | scale: \fun (c: Real.Real)(p: P.Expression)(previous: _) => trans!{Distribution} _ _ _
+      (congr!{Distribution Distribution} (scale c) _ _ previous) (scaleValue c (Expressions.testApply f p))
+    | coordinate: \fun (i: Coordinate)(p: P.Expression)(previous: _) => trans!{Distribution} _ _ _
+      (congr!{Distribution Distribution} (differential i) _ _ previous) (differentialValue i (Expressions.testApply f p))
+  };

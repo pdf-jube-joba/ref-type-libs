@@ -1,0 +1,110 @@
+\import calculus.Blocks[n := n, m := One.dimension] \as Blocks;
+\import Spaces.CoordinateSum[n := n, m := One.dimension] \as Algebra;
+\import Fin.Sum[m := n, n := One.dimension] \as Indices;
+\import Indices.Tuples[A := R.Real] \as Tuples;
+\import Spaces.Linear[V := TangentCoordinates.Vector, W := TangentCoordinates.Vector,
+  source := TangentCoordinates.space, target := TangentCoordinates.space] \as Linear;
+\definition differentials[u: Point]: Linear.Map := Linear.Map {
+  apply := \fun (v: TangentCoordinates.Vector) => Blocks.join ((baseDifferential u).apply v) ((timeDifferential u).apply v),
+  preservesAdd := \fun (v, w: TangentCoordinates.Vector) => trans!{{TangentCoordinates.Vector}} _ _ _
+    (congr!{{BaseCoordinates.Vector} {Line.Vector} {TangentCoordinates.Vector}} Blocks.join _ _ _ _
+      ((baseDifferential u).preservesAdd v w) ((timeDifferential u).preservesAdd v w))
+    (Algebra.addition ((baseDifferential u).apply v) ((baseDifferential u).apply w)
+      ((timeDifferential u).apply v) ((timeDifferential u).apply w)),
+  preservesScale := \fun (a: R.Real)(v: TangentCoordinates.Vector) => trans!{{TangentCoordinates.Vector}} _ _ _
+    (congr!{{BaseCoordinates.Vector} {Line.Vector} {TangentCoordinates.Vector}} Blocks.join _ _ _ _
+      ((baseDifferential u).preservesScale a v) ((timeDifferential u).preservesScale a v))
+    (Algebra.scalar a ((baseDifferential u).apply v) ((timeDifferential u).apply v)),
+};
+\definition smoothByIndex[v: TangentCoordinates.Vector]: \forall (i: Indices.Index) ->
+  Smooth.SmoothOn domain (\fun (u: Point) => (differentials u).apply v (Indices.inflate i)) :=
+  \induction (i: Indices.Index) \return Smooth.SmoothOn domain (\fun (u: Point) => (differentials u).apply v (Indices.inflate i)) \with {
+    | inl: \fun (j: Fin.Fin n) =>
+      \idelim (\fun (u: Point) => (baseDifferential u).apply v j) =
+        (\fun (u: Point) => (differentials u).apply v (Indices.left j)) \with f: (Point -> R.Real) => Smooth.SmoothOn domain f \by {
+          base: BaseJacobians.evaluate domain baseDifferential baseRegular v j,
+          equality: \axiom:funext((\fun (u: Point) => (baseDifferential u).apply v j), (\fun (u: Point) => (differentials u).apply v (Indices.left j)),
+            \fun (u: Point) => sym!{{R.Real}} _ _ (Tuples.atLeft ((baseDifferential u).apply v) ((timeDifferential u).apply v) j))
+        }
+    | inr: \fun (j: One.Index) =>
+      \idelim (\fun (u: Point) => (timeDifferential u).apply v j) =
+        (\fun (u: Point) => (differentials u).apply v (Indices.right j)) \with f: (Point -> R.Real) => Smooth.SmoothOn domain f \by {
+          base: TimeJacobians.evaluate domain timeDifferential timeRegular v j,
+          equality: \axiom:funext((\fun (u: Point) => (timeDifferential u).apply v j), (\fun (u: Point) => (differentials u).apply v (Indices.right j)),
+            \fun (u: Point) => sym!{{R.Real}} _ _ (Tuples.atRight ((baseDifferential u).apply v) ((timeDifferential u).apply v) j))
+        }
+  };
+\import calculus.MatrixFamily[d := Geometry.dimension, p := Geometry.dimension, q := Geometry.dimension] \as Square;
+\definition regular: Square.Regular domain differentials := \fun (i, j: Fin.Fin Geometry.dimension) =>
+  \idelim Indices.inflate (Indices.split i) = i \with h: Fin.Fin Geometry.dimension =>
+    Smooth.SmoothOn domain (\fun (u: Point) => (differentials u).apply (TangentCoordinates.basis j) h) \by {
+    base: smoothByIndex (TangentCoordinates.basis j) (Indices.split i), equality: Indices.inflateSplit i
+  };
+\import matrix_invariants.Real[].At[n := Geometry.dimension] \as Matrix;
+\import matrix_invariants.Ring[K := R.Real, scalars := std.Alg[].Field[].fieldAsCommutativeRing R.Real R.Algebra[].field].At[n := Geometry.dimension] \as Entries;
+\import Entries.Representation[] \as Representation;
+\import Entries.Operations[] \as Operations;
+\import matrix_invariants.Field[K := R.Real, field := R.Algebra[].field].At[n := Geometry.dimension] \as Inversion;
+\import matrix_invariants.Topological[K := R.Real, ring := topological_algebra.Real[].topologicalRing].At[n := Geometry.dimension].Families[X := Point] \as Families;
+\import Matrix.Smooth[d := Geometry.dimension] \as EntrySmooth;
+\import LocalOpen.Topology[].Of[U := domain] \as Topology;
+\import Topology.Continuity[] \as Continuous;
+\import Smooth.Properties[] \as SmoothProperties;
+\definition entries[u: Point]: Entries.Matrix := Representation.entries (differentials u);
+\definition entriesContinuous: Families.Regular Topology.topology entries :=
+  \fun (i, j: Fin.Fin Geometry.dimension) => Continuous.topological _ (SmoothProperties.continuous domain _
+    (\idelim (\fun (u: Point) => (differentials u).apply (TangentCoordinates.basis j) i) = (\fun (u: Point) => entries u i j)
+    \with f: (Point -> R.Real) => Smooth.SmoothOn domain f \by {
+      base: regular i j,
+      equality: \axiom:funext((\fun (u: Point) => (differentials u).apply (TangentCoordinates.basis j) i), (\fun (u: Point) => entries u i j),
+        \fun (u: Point) => congr!{{TangentCoordinates.Vector} {R.Real}} (\fun (v: TangentCoordinates.Vector) => (differentials u).apply v i)
+          _ _ (EntrySmooth.basisComparison j))
+    }));
+\import topology.Topology[Carrier := Point] \as LocalTopology;
+\import topology.Topology[Carrier := TangentCoordinates.Vector].Subspace[S := domain.points].Open[] \as Subspace;
+\import topology.Topology[Carrier := R.Real] \as ScalarTopology;
+\definition regularPoints: \Pow Point := { u: Point \where Inversion.Nonzero (entries u) };
+\definition open: LocalTopology.IsOpenIn Topology.topology regularPoints :=
+  (Families.determinantContinuous Topology.topology entries entriesContinuous)
+    (ScalarTopology.Complement (ScalarTopology.Singleton R.zero))
+    (metric_spaces.MetricSpace[Carrier := R.Real].Topology[].singletonClosed metric_spaces.RealMetric[].metric R.zero);
+\import topological_algebra.Euclidean[].Dimension[n := Geometry.dimension].Topology[] \as EuclideanTopology;
+\definition neighborhood: LocalOpen.OpenSet := LocalOpen.Topology[].ofOpen (Subspace.image regularPoints)
+  (Subspace.imageOpen EuclideanTopology.topology (LocalOpen.Topology[].open domain) regularPoints open);
+\definition included: LocalOpen.Included neighborhood domain := Subspace.imageIncluded regularPoints;
+\definition intro[u: Point][nonzero: Inversion.Nonzero (entries u)]: \In[TangentCoordinates.Vector] neighborhood.points u :=
+  Subspace.imageMember regularPoints u nonzero;
+\definition original[u: LocalOpen.Carrier neighborhood]: Point := LocalOpen.inclusion neighborhood domain included u;
+\definition nonzero[u: LocalOpen.Carrier neighborhood]: Inversion.Nonzero (entries (original u)) :=
+  Subspace.imageElim regularPoints u (Inversion.Nonzero (entries (original u)))
+    (\fun (v: Point)(inside: Inversion.Nonzero (entries v))(same: v = u) =>
+      \idelim v = original u \with w: Point => Inversion.Nonzero (entries w) \by { base: inside, equality: same })
+    (\bysub(TangentCoordinates.Vector, neighborhood.points, u));
+\definition invertible[u: LocalOpen.Carrier neighborhood]: Inversion.Nonsingular :=
+  \into[Entries.Matrix](entries (original u), Inversion.Nonsingular) \by { nonzero u };
+\definition certificate[u: LocalOpen.Carrier neighborhood]: Operations.Inverse (entries (original u)) := Inversion.inverse (invertible u);
+\import inverse_implicit.Euclidean[n := Geometry.dimension] \as Calculus;
+\definition inverse[u: LocalOpen.Carrier neighborhood]: Linear.Map :=
+  Calculus.LinearInverse[d := differentials (original u)].inverse (certificate u);
+\definition left[u: LocalOpen.Carrier neighborhood]: \forall (v: TangentCoordinates.Vector) ->
+  (inverse u).apply ((differentials (original u)).apply v) = v :=
+  Calculus.LinearInverse[d := differentials (original u)].left (certificate u);
+\definition right[u: LocalOpen.Carrier neighborhood]: \forall (v: TangentCoordinates.Vector) ->
+  (differentials (original u)).apply ((inverse u).apply v) = v :=
+  Calculus.LinearInverse[d := differentials (original u)].right (certificate u);
+\definition inverseRegular: Square.Regular neighborhood inverse :=
+  calculus.InverseFamily[d := Geometry.dimension, r := Geometry.dimension].regular neighborhood
+    (\fun (u: LocalOpen.Carrier neighborhood) => differentials (original u)) inverse left right
+    (Square.restrict neighborhood domain included differentials regular);
+
+\import Spaces.Isomorphism[V := TangentCoordinates.Vector, W := TangentCoordinates.Vector,
+  source := TangentCoordinates.space, target := TangentCoordinates.space] \as Iso;
+\definition fromIsomorphism[u: Point][i: Iso.Isomorphism][same: i.forward = differentials u]:
+  \In[TangentCoordinates.Vector] neighborhood.points u :=
+  intro u (\idelim i.forward = differentials u \with f: Linear.Map => Inversion.Nonzero (Representation.entries f) \by {
+    base: Inversion.nonzeroOfInverse (Representation.entries i.forward)
+      (\into[Entries.Matrix](Representation.entries i.backward, Operations.Inverse (Representation.entries i.forward)) \by {
+        Representation.inverseCertificate i.forward i.backward i.leftInverse i.rightInverse
+      }),
+    equality: same
+  });

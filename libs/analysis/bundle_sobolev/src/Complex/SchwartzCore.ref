@@ -1,0 +1,95 @@
+\import fourier_schwartz.Euclidean[n := n] \as Jets;
+\import Jets.Complex[] \as Schwartz;
+\import fourier_l2.Euclidean[n := n] \as Fourier;
+\import Fourier.Embedding[] \as Embedding;
+\import Fourier.Density[] \as Density;
+\import L2.Vector[] \as Vector;
+\import L2.Geometry[] \as Geometry;
+\import std.Alg[].Ring[] \as Ring;
+\import std.Alg[].Alg[] \as Group;
+\import std.Alg[].Monoid[] \as Monoid;
+\import Spaces.Laws[V := C.Complex, space := Spaces.scalarSpace] \as Scalars;
+
+\definition Function: \Set := Schwartz.Function;
+\definition eta: \forall (f: Function) -> Schwartz.Function::# f.real f.imaginary = f :=
+  \induction (f: Function) \return Schwartz.Function::# f.real f.imaginary = f \with {
+    | # : \fun (a,b: Jets.Schwartz) => \refl(Schwartz.Function::# a b)
+  };
+\definition realExt[f,g: Jets.Schwartz]: (\forall (x: Point) -> Jets.value f x = Jets.value g x) -> f = g :=
+  \fun (same: _) => \axiom:funext(f, g, (\fun (x: Open.Carrier Open.whole) => same x));
+\definition ext[f,g: Function]: (\forall (x: Point) -> Schwartz.value f x = Schwartz.value g x) -> f = g :=
+  \fun (same: _) => eq_reason_in!{Function _
+    "=" _ "by" { sym!{Function} _ _ (eta f) }
+    "=" _ "by" { congr!{Jets.Schwartz Jets.Schwartz Function} (Schwartz.Function::#) _ _ _ _
+      (realExt f.real g.real (\fun (x: Point) => congr!{C.Complex R.Real} C.re _ _ (same x)))
+      (realExt f.imaginary g.imaginary (\fun (x: Point) => congr!{C.Complex R.Real} C.im _ _ (same x))) }
+    "=" _ "by" { eta g }
+  };
+\definition addAt[f,g: Function][x: Point]:
+  Schwartz.value (Schwartz.add f g) x = Op.add (Schwartz.value f x) (Schwartz.value g x) :=
+  Schwartz.jetAdd f g Jets.Directions::nil x;
+\definition scaleAt[c: C.Complex][f: Function][x: Point]:
+  Schwartz.value (Schwartz.scale c f) x = Op.mul c (Schwartz.value f x) :=
+  Schwartz.jetScale c f Jets.Directions::nil x;
+\definition negative[f: Function]: Function := Schwartz.scale (Op.neg Op.one) f;
+\definition negativeAt[f: Function][x: Point]: Schwartz.value (negative f) x = Op.neg (Schwartz.value f x) :=
+  trans!{C.Complex} _ _ _ (scaleAt (Op.neg Op.one) f x) (Scalars.minusOneScale (Schwartz.value f x));
+\definition zeroAt[x: Point]: Schwartz.value Schwartz.zero x = Op.zero := Schwartz.zeroJet Jets.Directions::nil x;
+\definition groupData: Group.GroupData[Function] := Group.GroupData[Function]::# Schwartz.zero Schwartz.add negative;
+\definition group: Group.GroupLaws[Function, groupData] := Group.GroupLaws[Function, groupData] {
+  monoid := Monoid.MonoidLaws[Function, Monoid.MonoidData[Function]::# Schwartz.zero Schwartz.add] {
+    leftIdentity := \fun (f: Function) => ext _ _ (\fun (x: Point) => trans!{C.Complex} _ _ _
+      (congr!{C.Complex C.Complex} (\fun (z: C.Complex) => Op.add z (Schwartz.value f x)) _ _ (zeroAt x))
+      (ComplexLaws.addZeroLeft (Schwartz.value f x))),
+    rightIdentity := \fun (f: Function) => ext _ _ (\fun (x: Point) => trans!{C.Complex} _ _ _
+      (congr!{C.Complex C.Complex} (Op.add (Schwartz.value f x)) _ _ (zeroAt x))
+      (ComplexLaws.addZeroRight (Schwartz.value f x))),
+    associative := \fun (f,g,h: Function) => ext _ _ (\fun (x: Point) =>
+      ComplexLaws.addAssoc (Schwartz.value f x) (Schwartz.value g x) (Schwartz.value h x)),
+  },
+  leftInverse := \fun (f: Function) => ext _ _ (\fun (x: Point) => eq_reason_in!{C.Complex _
+    "=" _ "by" { congr!{C.Complex C.Complex} (\fun (z: C.Complex) => Op.add z (Schwartz.value f x)) _ _ (negativeAt f x) }
+    "=" _ "by" { ComplexLaws.addNegLeft (Schwartz.value f x) }
+    "=" _ "by" { sym!{C.Complex} _ _ (zeroAt x) }
+  }),
+  rightInverse := \fun (f: Function) => ext _ _ (\fun (x: Point) => eq_reason_in!{C.Complex _
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.add (Schwartz.value f x)) _ _ (negativeAt f x) }
+    "=" _ "by" { ComplexLaws.addNegRight (Schwartz.value f x) }
+    "=" _ "by" { sym!{C.Complex} _ _ (zeroAt x) }
+  }),
+};
+\definition space: Spaces.VectorSpace Function := Ring.RingModule[C.Complex, Function, Spaces.ring] {
+  zero := Schwartz.zero, add := Schwartz.add, neg := negative, smul := Schwartz.scale,
+  additive := Group.CommutativeGroupLaws[Function, Group.CommutativeGroupData[Function]::# groupData] {
+    group := group,
+    commutative := \fun (f,g: Function) => ext _ _ (\fun (x: Point) => ComplexLaws.addComm (Schwartz.value f x) (Schwartz.value g x)),
+  },
+  scalarOne := \fun (f: Function) => ext _ _ (\fun (x: Point) =>
+    trans!{C.Complex} _ _ _ (scaleAt Op.one f x) (ComplexLaws.mulOneLeft (Schwartz.value f x))),
+  scalarAssoc := \fun (a,b: C.Complex)(f: Function) => ext _ _ (\fun (x: Point) => eq_reason_in!{C.Complex _
+    "=" _ "by" { scaleAt (Op.mul a b) f x }
+    "=" _ "by" { ComplexLaws.mulAssoc a b (Schwartz.value f x) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.mul a) _ _ (sym!{C.Complex} _ _ (scaleAt b f x)) }
+    "=" _ "by" { sym!{C.Complex} _ _ (scaleAt a (Schwartz.scale b f) x) }
+  }),
+  scalarAdd := \fun (a,b: C.Complex)(f: Function) => ext _ _ (\fun (x: Point) => eq_reason_in!{C.Complex _
+    "=" _ "by" { scaleAt (Op.add a b) f x }
+    "=" _ "by" { ComplexLaws.mulAddRight a b (Schwartz.value f x) }
+    "=" _ "by" { congr!{C.Complex C.Complex C.Complex} Op.add _ _ _ _
+      (sym!{C.Complex} _ _ (scaleAt a f x)) (sym!{C.Complex} _ _ (scaleAt b f x)) }
+  }),
+  vectorAdd := \fun (a: C.Complex)(f,g: Function) => ext _ _ (\fun (x: Point) => eq_reason_in!{C.Complex _
+    "=" _ "by" { scaleAt a (Schwartz.add f g) x }
+    "=" _ "by" { ComplexLaws.mulAddLeft a (Schwartz.value f x) (Schwartz.value g x) }
+    "=" _ "by" { congr!{C.Complex C.Complex C.Complex} Op.add _ _ _ _
+      (sym!{C.Complex} _ _ (scaleAt a f x)) (sym!{C.Complex} _ _ (scaleAt a g x)) }
+  }),
+};
+\import Spaces.Linear[V := Function, W := L2.Space, source := space, target := Vector.space] \as FromSchwartz;
+\import \parent.CompletionExtension[X := Function, V := L2.Space, W := L2.Space,
+  smoothSpace := space, sourceSpace := Vector.space, targetSpace := Vector.space,
+  sourceNorm := Geometry.norm, targetNorm := Geometry.norm] \as Model;
+\definition embedding: FromSchwartz.Map := FromSchwartz.Map {
+  apply := Embedding.value, preservesAdd := Embedding.add, preservesScale := Embedding.scale,
+};
+\definition dense[x: L2.Space]: \exists Model.Approximants embedding x := Density.sequenceExists x;

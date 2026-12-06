@@ -1,0 +1,84 @@
+\import Fourier.CoordinateMultiplication[] \as CoordinateProduct;
+\import Decay.Envelope[] \as Envelope;
+\import I.Scaling[] \as Scaling;
+\definition absOne: Absolute.abs C.one = Real.one :=
+  trans!{Real.Real} _ _ _ (Scalars.realAxisAbs Real.one) (Product.absOfNonnegative Real.one Laws.oneNonnegative);
+\definition absStep[i: Coordinate][xi: Point]: Absolute.abs (factorStep i xi) = Product.abs (xi i) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { SeparatedBounds.absoluteScale (xi i) C.i }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Product.abs (xi i))) _ _
+      (trans!{Real.Real} _ _ _ (Scalars.imaginaryAxisAbs Real.one) (Product.absOfNonnegative Real.one Laws.oneNonnegative)) }
+    "=" _ "by" { Algebra.mulOneRight (Product.abs (xi i)) }
+  };
+\definition factorBound[xi: Point]: \forall (d: Directions) -> R.Le (Absolute.abs (factor xi d)) (Fourier.weight (Tests.order d) xi) :=
+  \induction (d: Directions) \return R.Le (Absolute.abs (factor xi d)) (Fourier.weight (Tests.order d) xi) \with {
+    | nil: R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ absOne) (R.leRefl Real.one)
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) =>
+      R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Absolute.multiplicative (factorStep i xi) (factor xi tail)))
+        (R.leTrans _ _ _
+          (Estimates.mulMonotone _ _ _ (Absolute.nonnegative (factorStep i xi)) previous)
+          (R.leReplace _ _ _ _ (Laws.fieldMulComm _ _) (Laws.fieldMulComm _ _)
+            (Estimates.mulMonotone (Fourier.weight (Tests.order tail) xi) _ _ (Fourier.weightNonnegative (Tests.order tail) xi)
+              (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (absStep i xi)) (CoordinateProduct.coordinateBound xi i)))))
+  };
+\definition modulus[p: Profile][x: Position][z: Point][xi: Point]:
+  Absolute.abs (integrand p x z r c xi) = Absolute.abs (C.mul (factor xi p.moments) (entry p.symbol x xi r c)) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Complex.Complex Real.Real} Absolute.abs _ _ (integrandValue p x z r c xi) }
+    "=" _ "by" { Absolute.multiplicative (C.mul (factor xi p.moments) (entry p.symbol x xi r c)) (PhaseKernel.value xi (Coordinates.negPoint z)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Absolute.abs (C.mul (factor xi p.moments) (entry p.symbol x xi r c)))) _ _
+      (PhaseKernel.modulus xi (Coordinates.negPoint z)) }
+    "=" _ "by" { Algebra.mulOneRight _ }
+  };
+\definition Weighted[p: Profile][q: N.Nat^][b: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (z, xi: Point) ->
+    R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (integrand p x z r c xi))) b;
+\definition weighted[p: Profile][q: N.Nat^]: \exists (b: Tests.Nonnegative \where Weighted p q b) := \block {
+  \let k: N.Nat^ := Tests.order p.moments \then
+  \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Bounds.Envelope p.symbol K (Nat.add k q) Directions::nil Directions::nil r c b })
+    \by Bounds.estimate p.symbol K compact (Nat.add k q) Directions::nil Directions::nil r c \then
+  \let bound: Bounds.Envelope p.symbol K (Nat.add k q) Directions::nil Directions::nil r c b :=
+    \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where Bounds.Envelope p.symbol K (Nat.add k q) Directions::nil Directions::nil r c b }, b) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where Weighted p q b }] b
+    (\fun (x: Position)(inside: _)(z, xi: Point) =>
+      R.leTrans _ _ _
+        (R.leReplace _ _ _ _
+          (congr!{Real.Real Real.Real} (Real.mul (Fourier.weight q xi)) _ _ (sym!{Real.Real} _ _ (modulus p x z xi)))
+          (Laws.fieldMulOneLeft _)
+          (Products.productBound k q xi (factor xi p.moments) (entry p.symbol x xi r c) Real.one
+            (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft (Fourier.weight k xi))) (factorBound xi p.moments))))
+        (bound x inside (Whole.point xi)))
+};
+\definition envelope[b: Tests.Nonnegative]: I.Representatives := Scaling.scalarRepresentative b Envelope.value;
+\definition absComponent[z: Complex.Complex]: \forall (part: Spatial.Component) ->
+  R.Le (Product.abs (Spatial.project part z)) (Absolute.abs z) :=
+  \induction (part: Spatial.Component) \return R.Le (Product.abs (Spatial.project part z)) (Absolute.abs z) \with {
+    | real: Scalars.realAbsolute z
+    | imaginary: Scalars.imaginaryAbsolute z
+  };
+\definition componentBound[p: Profile][b: Tests.Nonnegative][x: Position][z: Point][part: Spatial.Component]:
+  Weighted p Decay.degree b -> \In[Point] K x ->
+  \forall (xi: Point) -> R.Le (Product.abs (componentValue p x z r c part xi)) (envelope b xi) :=
+  \fun (bound: _)(member: _) => \block {
+    \let g: I.Representatives := componentValue p x z r c part \then
+    \let data: Decay.Data := Decay.Data {
+      function := g, coefficient := b,
+      measurable := (I.integralLaw g).integrable.left,
+      bound := \fun (xi: Point) => R.leTrans _ _ _
+        (Estimates.mulMonotone _ _ _ (Fourier.weightNonnegative Decay.degree xi)
+          (R.leReplaceLeft _ _ _ (congr!{Real.Real Real.Real} Product.abs _ _
+            (sym!{Real.Real} _ _ (Spatial.representativeValue (integrand p x z r c) xi part)))
+            (absComponent (integrand p x z r c xi) part)))
+        (bound x member z xi),
+    } \then
+    \return \fun (xi: Point) => Decay.Integrable[data := data].dominated xi
+  };
+\definition Dominates[p: Profile][g: I.Representatives]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (z: Point)(part: Spatial.Component)(xi: Point) ->
+    R.Le (Product.abs (componentValue p x z r c part xi)) (g xi);
+\definition dominated[p: Profile]: \exists (g: I.Representatives \where Dominates p g) := \block {
+  \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Weighted p Decay.degree b }) \by weighted p Decay.degree \then
+  \return Logic.existsIntro[I.Representatives, { g: I.Representatives \where Dominates p g }] (envelope b)
+    (\fun (x: Position)(member: _)(z: Point)(part: Spatial.Component) => componentBound p b x z part
+      (\bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where Weighted p Decay.degree b }, b)) member)
+};

@@ -1,0 +1,82 @@
+\definition baseScale: Log.Positive := \into[Real.Real](Real.one, Log.Positive) \by { Product.onePositive };
+\definition fixedBound[d: Directions]: Tests.Nonnegative := \parent.\parent.Rescaled[q := baseScale].fixedBound d;
+\definition raw[s: Real.Real][a: Symbol s][dx,dxi: Directions]:
+  bounded s (\fun (q: Log.Positive) => a) dx dxi := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate s a K dx dxi r c b }) \by estimates s a K compact dx dxi r c \then
+  \let bound: JetEstimate s a K dx dxi r c B := \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate s a K dx dxi r c b }, B) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where controlled s (\fun (q: Log.Positive) => a) dx dxi b }] B
+    (\fun (q: Log.Positive)(large: _) => bound)
+};
+\definition base[s: Real.Real][a: Symbol s][d: Directions]: bounded (decrease s d) (family a d) Directions::nil Directions::nil :=
+  \block {
+    \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate s a K Directions::nil Directions::nil r c b })
+      \by estimates s a K compact Directions::nil Directions::nil r c \then
+    \let bound: JetEstimate s a K Directions::nil Directions::nil r c B :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate s a K Directions::nil Directions::nil r c b }, B) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where controlled (decrease s d) (family a d) Directions::nil Directions::nil b }]
+      (Nonnegative.product B (fixedBound d)) (\fun (q: Log.Positive)(large: _) => \parent.AtScale[q := q, large := large].product s a d B bound)
+  };
+\definition commuteStep[s: Real.Real][e: Directions]:
+  decrease (Real.sub s Real.one) e = Real.sub (decrease s e) Real.one := interchange s Real.one (degree e);
+\definition orderLeft[s: Real.Real][e,tail: Directions][i: Coordinate]:
+  decrease (decrease s (Directions::cons i e)) tail = decrease (decrease s e) (Directions::cons i tail) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (t: Real.Real) => decrease t tail) _ _ (decreaseStep s i e) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (t: Real.Real) => decrease t tail) _ _ (commuteStep s e) }
+    "=" _ "by" { sym!{Real.Real} _ _ (decreaseStep (decrease s e) i tail) }
+  };
+\definition orderRight[s: Real.Real][e,tail: Directions][i: Coordinate]:
+  decrease (decrease (Real.sub s Real.one) e) tail = decrease (decrease s e) (Directions::cons i tail) :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => decrease t tail) _ _ (commuteStep s e))
+    (sym!{Real.Real} _ _ (decreaseStep (decrease s e) i tail));
+\definition frequencyJet[q: Log.Positive][a: Amplitude][d,tail: Directions][i: Coordinate]:
+  jet domain (plus (family a (Directions::cons i d)) (family (frequency domain a i) d) q) Directions::nil tail =
+    jet domain (family a d q) Directions::nil (Directions::cons i tail) :=
+  trans!{Amplitude} _ _ _
+    (congr!{Amplitude Amplitude} (\fun (h: Amplitude) => jet domain h Directions::nil tail) _ _
+      (sym!{Amplitude} _ _ (Cutoff.frequencyLaw (cutoffJet q d) a i)))
+    (jetFrequency domain (family a d q) i Directions::nil tail);
+\definition frequencyBounds: \forall (dxi: Directions)(s: Real.Real)(a: Symbol s)(d: Directions) ->
+  bounded (decrease s d) (family a d) Directions::nil dxi :=
+  \induction (dxi: Directions) \return \forall (s: Real.Real)(a: Symbol s)(d: Directions) ->
+    bounded (decrease s d) (family a d) Directions::nil dxi \with {
+    | nil: base
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: _)(s: Real.Real)(a: Symbol s)(d: Directions) => \block {
+        \let left: Scales := family a (Directions::cons i d) \then
+        \let right: Scales := family (frequency domain a i) d \then
+        \let t: Real.Real := Real.sub (decrease s d) Real.one \then
+        \let eqOrder: decrease t tail = decrease (decrease s d) (Directions::cons i tail) :=
+          sym!{Real.Real} _ _ (decreaseStep (decrease s d) i tail) \then
+        \let leftBound: bounded t left Directions::nil tail :=
+          changed (decrease s (Directions::cons i d)) t left left Directions::nil Directions::nil tail tail
+            (\fun (q: Log.Positive) => \refl(jet domain (left q) Directions::nil tail))
+            (trans!{Real.Real} _ _ _ (orderLeft s d tail i) (sym!{Real.Real} _ _ eqOrder)) (prior s a (Directions::cons i d)) \then
+        \let rightBound: bounded t right Directions::nil tail :=
+          changed (decrease (Real.sub s Real.one) d) t right right Directions::nil Directions::nil tail tail
+            (\fun (q: Log.Positive) => \refl(jet domain (right q) Directions::nil tail))
+            (trans!{Real.Real} _ _ _ (orderRight s d tail i) (sym!{Real.Real} _ _ eqOrder)) (prior (Real.sub s Real.one) (partialXi s a i) d) \then
+        \return changed t (decrease s d) (plus left right) (family a d) Directions::nil Directions::nil tail (Directions::cons i tail)
+          (\fun (q: Log.Positive) => frequencyJet q a d tail i) eqOrder (add t left right Directions::nil tail leftBound rightBound)
+      }
+  };
+\definition spatialJet[q: Log.Positive][a: Amplitude][d,dx,dxi: Directions][i: Coordinate]:
+  jet domain (family (spatial domain a i) d q) dx dxi = jet domain (family a d q) (Directions::cons i dx) dxi :=
+  trans!{Amplitude} _ _ _
+    (congr!{Amplitude Amplitude} (\fun (h: Amplitude) => jet domain h dx dxi) _ _
+      (sym!{Amplitude} _ _ (Cutoff.spatialLaw (cutoffJet q d) a i)))
+    (jetSpatial domain (family a d q) i dx dxi);
+\definition mixedBounds[dxi: Directions]: \forall (dx: Directions)(s: Real.Real)(a: Symbol s)(d: Directions) ->
+  bounded (decrease s d) (family a d) dx dxi :=
+  \induction (dx: Directions) \return \forall (s: Real.Real)(a: Symbol s)(d: Directions) ->
+    bounded (decrease s d) (family a d) dx dxi \with {
+    | nil: frequencyBounds dxi
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: _)(s: Real.Real)(a: Symbol s)(d: Directions) =>
+        changed (decrease s d) (decrease s d) (family (spatial domain a i) d) (family a d) tail (Directions::cons i tail) dxi dxi
+          (\fun (q: Log.Positive) => spatialJet q a d tail dxi i) (\refl(decrease (decrease s d) dxi))
+          (prior s (partialX s a i) d)
+  };
+\definition estimate[s: Real.Real][a: Symbol s][dx,dxi: Directions]: bounded s (family a Directions::nil) dx dxi :=
+  changed (decrease s Directions::nil) s (family a Directions::nil) (family a Directions::nil) dx dx dxi dxi
+    (\fun (q: Log.Positive) => \refl(jet domain (family a Directions::nil q) dx dxi))
+    (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => decrease t dxi) _ _ (decreaseZero s))
+    (mixedBounds dxi dx s a Directions::nil);

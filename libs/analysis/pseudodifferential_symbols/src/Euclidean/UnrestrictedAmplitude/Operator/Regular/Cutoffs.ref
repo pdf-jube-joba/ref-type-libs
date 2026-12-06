@@ -1,0 +1,78 @@
+\import WholeDomain.FourierCutoff[f := frequency Coordinates.origin, eta := Coordinates.origin, cutoff := cutoff, pointwise := pointwise] \as CutoffLaw;
+\import CutoffLaw.Error[] \as Error;
+\import Real.Sequence[].Operations[] \as Sequences;
+\import Real.Distance[] \as Distance;
+\definition truncated[k: N.Nat^][x: Point]: Complex.Complex := C.scale normalizer
+  (Complex.make (I.integral (Integral.product (CI.realPart (frequency x)) (cutoff k)))
+    (I.integral (Integral.product (CI.imaginaryPart (frequency x)) (cutoff k))));
+\definition raw: Frequency.Component -> Point -> I.Representatives :=
+  \fun (p: Frequency.Component)(x: Point) => channel p (frequency x);
+\definition rawValue[x,xi: Point]: \forall (p: Frequency.Component) ->
+  raw p x xi = Frequency.project p (frequency x xi) :=
+  channelValue (frequency x) xi;
+\definition original[x: Point]: \forall (p: Frequency.Component) -> component p x = Real.mul normalizer (I.integral (raw p x)) :=
+  \induction (p: Frequency.Component) \return component p x = Real.mul normalizer (I.integral (raw p x)) \with {
+    | real: \refl(component Frequency.Component::real x)
+    | imaginary: \refl(component Frequency.Component::imaginary x)
+  };
+\definition cut[k: N.Nat^][x: Point]: \forall (p: Frequency.Component) ->
+  Frequency.project p (truncated k x) = Real.mul normalizer (I.integral (Integral.product (raw p x) (cutoff k))) :=
+  \induction (p: Frequency.Component) \return
+    Frequency.project p (truncated k x) = Real.mul normalizer (I.integral (Integral.product (raw p x) (cutoff k))) \with {
+      | real: \refl(Frequency.project Frequency.Component::real (truncated k x))
+      | imaginary: \refl(Frequency.project Frequency.Component::imaginary (truncated k x))
+    };
+\definition distance[k: N.Nat^][x: Point][p: Frequency.Component]:
+  Real.distance (Frequency.project p (truncated k x)) (component p x) =
+  Real.mul (Product.abs normalizer) (Product.abs (Real.sub (I.integral (raw p x)) (I.integral (Integral.product (raw p x) (cutoff k))))) := \block {
+  \let a: Real.Real := component p x \then
+  \let b: Real.Real := Frequency.project p (truncated k x) \then
+  \let g: I.Representatives := raw p x \then
+  \let s: Real.Real := I.integral g \then
+  \let t: Real.Real := I.integral (Integral.product g (cutoff k)) \then
+  \return eq_reason_in!{Real.Real _
+    "=" { Product.abs (Real.sub a b) } "by" { trans!{Real.Real} _ _ _ (Distance.distanceSymmetric b a)
+      (trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Estimates.distanceDifference a b)) (Distance.distanceSymmetric (Real.sub a b) Real.zero)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _
+      (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ (original x p) (cut k x p)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _ (sym!{Real.Real} _ _ (Algebra.mulSub normalizer s t)) }
+    "=" _ "by" { Product.absProduct normalizer (Real.sub s t) }
+  }
+};
+\definition rate[h: I.Representatives][k: N.Nat^]: Real.Real :=
+  Real.mul (Product.abs normalizer) (I.integral (Error.mass h k));
+\definition rateConverges[h: I.Representatives]: Sequence.Converges (rate h) Real.zero :=
+  \idelim Real.mul (Product.abs normalizer) Real.zero = Real.zero \with v: Real.Real => Sequence.Converges (rate h) v \by {
+    base: Sequences.scaleConverges (Product.abs normalizer) (\fun (k: N.Nat^) => I.integral (Error.mass h k)) Real.zero (Error.vanishes h),
+    equality: Laws.fieldMulZeroRight (Product.abs normalizer)
+  };
+\definition uniformBound[H: \Pow Point][h: I.Representatives][dominates: Envelope H h]
+  [k: N.Nat^][p: Frequency.Component][x: Point]:
+  Sets.Member H x -> R.Le (Real.distance (Frequency.project p (truncated k x)) (component p x)) (rate h k) :=
+  \fun (inH: _) => R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (distance k x p))
+    (Estimates.mulMonotone (Product.abs normalizer) _ _ (Product.absNonnegative normalizer)
+      (Error.integralBound (raw p x) h k (\fun (xi: Point) =>
+        R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (rawValue x xi p))) (dominates p x inH xi))));
+\structure Uniform[H: \Pow Point, rho: N.Nat^ -> Real.Real]: \Prop := {
+  error: \forall (k: N.Nat^)(p: Frequency.Component)(x: Point) -> Sets.Member H x ->
+    R.Le (Real.distance (Frequency.project p (truncated k x)) (component p x)) (rho k),
+  converges: Sequence.Converges rho Real.zero,
+};
+\definition uniform[H: \Pow Point][compactH: Sets.IsCompactIn Ambient.topology H]:
+  \exists (rho: N.Nat^ -> Real.Real \where Uniform[H, rho]) := \block {
+  \takefrom h: \Cast[I.Representatives] ({ h: I.Representatives \where Envelope H h }) \by \parent.CompactEnvelope[H := H, compactH := compactH].exists \then
+  \let dominates: Envelope H h := \bysub(I.Representatives, { h: I.Representatives \where Envelope H h }, h) \then
+  \return Logic.existsIntro[(N.Nat^ -> Real.Real), { rho: N.Nat^ -> Real.Real \where Uniform[H, rho] }] (rate h)
+    (Uniform[H, rate h] { error := uniformBound H h dominates, converges := rateConverges h })
+};
+\definition converges[p: Frequency.Component][x: Point]: Sequence.Converges (\fun (k: N.Nat^) => Frequency.project p (truncated k x)) (component p x) :=
+  \idelim Real.mul normalizer (I.integral (raw p x)) = component p x \with v: Real.Real =>
+    Sequence.Converges (\fun (k: N.Nat^) => Frequency.project p (truncated k x)) v \by {
+      base: Sequences.congruent
+        (\fun (k: N.Nat^) => Real.mul normalizer (I.integral (Integral.product (raw p x) (cutoff k))))
+        (\fun (k: N.Nat^) => Frequency.project p (truncated k x)) (Real.mul normalizer (I.integral (raw p x)))
+        (\fun (k: N.Nat^) => sym!{Real.Real} _ _ (cut k x p))
+        (Sequences.scaleConverges normalizer (\fun (k: N.Nat^) => I.integral (Integral.product (raw p x) (cutoff k)))
+          (I.integral (raw p x)) (CutoffLaw.convergence (raw p x))),
+      equality: sym!{Real.Real} _ _ (original x p)
+    };

@@ -1,0 +1,48 @@
+\import \parent.FrequencyExpression[] \as Frequency;
+\import \parent.Coefficient[] \as Coefficients;
+\definition termOrder[t: Term]: Real.Real := Frequency.degree t.polynomial;
+\definition termSymbol[t: Term]: Symbol (termOrder t) :=
+  \into[Amplitude](Products.multiply (Frequency.symbol t.polynomial) (Coefficients.symbol t.coefficient), Symbol (termOrder t)) \by {
+    \idelim Real.add (termOrder t) Real.zero = termOrder t \with s: Real.Real =>
+      HasOrder s (Products.multiply (Frequency.symbol t.polynomial) (Coefficients.symbol t.coefficient)) \by {
+        base: Products.order (termOrder t) Real.zero (Frequency.symbol t.polynomial) (Coefficients.symbol t.coefficient),
+        equality: Laws.addZeroRight (termOrder t)
+      }
+  };
+\definition termValue[t: Term][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (termSymbol t) (ProductDomain.joinPoint x xi) r c =
+    C.scale (Fourier.value (P.function t.polynomial) xi) (Local.value (t.coefficient r c) x) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Products.pointwise (Frequency.symbol t.polynomial) (Coefficients.symbol t.coefficient) (ProductDomain.joinPoint x xi) r c }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex Complex.Complex} C.mul _ _ _ _
+      (Frequency.pointwise x xi r c t.polynomial) (Coefficients.pointwise t.coefficient x xi r c) }
+    "=" _ "by" { Scalars.realProduct (Fourier.value (P.function t.polynomial) xi) (Local.value (t.coefficient r c) x) }
+  };
+\definition order: \forall (k: N.Nat^) -> (Fin.Fin k -> Term) -> Real.Real :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> Term) -> Real.Real \with {
+    | zero: \fun (terms: _) => Real.zero
+    | succ: \fun (k: N.Nat^)(prior: _)(terms: Fin.Fin (N.Nat^::succ k) -> Term) =>
+      Distance.max (termOrder (terms (Fin.zero k))) (prior (\fun (j: Fin.Fin k) => terms (Fin.succ k j)))
+  };
+\definition symbol: \forall (k: N.Nat^)(terms: Fin.Fin k -> Term) -> Symbol (order k terms) :=
+  \induction (k: N.Nat^) \return \forall (terms: Fin.Fin k -> Term) -> Symbol (order k terms) \with {
+    | zero: \fun (terms: _) => Examples.zeroSymbol Real.zero
+    | succ: \fun (k: N.Nat^)(prior: _)(terms: Fin.Fin (N.Nat^::succ k) -> Term) => \block {
+      \let tail: Fin.Fin k -> Term := \fun (j: Fin.Fin k) => terms (Fin.succ k j) \then
+      \return SymbolOps.sumMax (termOrder (terms (Fin.zero k))) (order k tail) (termSymbol (terms (Fin.zero k))) (prior tail)
+    }
+  };
+\definition represented[x: Position][xi: FrequencyPoint][r: Row][c: Column]: \forall (k: N.Nat^)(terms: Fin.Fin k -> Term) ->
+  value domain (symbol k terms) (ProductDomain.joinPoint x xi) r c = symbolValue k terms x r c xi :=
+  \induction (k: N.Nat^) \return \forall (terms: Fin.Fin k -> Term) ->
+    value domain (symbol k terms) (ProductDomain.joinPoint x xi) r c = symbolValue k terms x r c xi \with {
+      | zero: \fun (terms: _) => Examples.constantValue Examples.zeroMatrix (ProductDomain.joinPoint x xi) r c
+      | succ: \fun (k: N.Nat^)(prior: _)(terms: Fin.Fin (N.Nat^::succ k) -> Term) => \block {
+        \let tail: Fin.Fin k -> Term := \fun (j: Fin.Fin k) => terms (Fin.succ k j) \then
+        \return trans!{Complex.Complex} _ _ _
+          (addValue (termSymbol (terms (Fin.zero k))) (symbol k tail) (ProductDomain.joinPoint x xi) r c)
+          (congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _
+            (termValue (terms (Fin.zero k)) x xi r c) (prior tail))
+      }
+    };
+\module Agreement(k: N.Nat^, terms: Fin.Fin k -> Term);

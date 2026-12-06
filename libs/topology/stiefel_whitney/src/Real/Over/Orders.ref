@@ -1,0 +1,94 @@
+\import std.Data[].Bool[] \as Bool;
+\import std.Logic[].Proposition[] \as Logic;
+\definition Positive[k: N.Nat^]: \Set := Cohomology.Group (N.Nat^::succ k);
+\definition Decision[k: N.Nat^]: Bool.Bool^ := Nat.ltb rank (N.Nat^::succ k);
+\definition Certificates[k: N.Nat^][b: Bool.Bool^]: \Pow Bool.Bool^ :=
+  { token: Bool.Bool^ \where Decision k = b };
+\definition Evidence[k: N.Nat^][b: Bool.Bool^]: \Set := \Cast[Bool.Bool^] (Certificates k b);
+\definition comparison[k: N.Nat^][b: Bool.Bool^][evidence: Evidence k b]: Decision k = b :=
+  \bysub(Bool.Bool^, Certificates k b, evidence);
+\definition reflexive[k: N.Nat^]: Evidence k (Decision k) :=
+  \into[Bool.Bool^](Decision k, Certificates k (Decision k)) \by { \refl(Decision k) };
+\definition choose[k: N.Nat^]: \forall (b: Bool.Bool^) -> Evidence k b -> Positive k :=
+  \induction (b: Bool.Bool^) \return Evidence k b -> Positive k \with {
+    | false: \fun (evidence: Evidence k Bool.Bool^::false) =>
+      \parent.InDegree[k := k, bounded := NatLaws.leOfLtbFalse rank (N.Nat^::succ k) (comparison k Bool.Bool^::false evidence)].class
+    | true: \fun (evidence: Evidence k Bool.Bool^::true) =>
+      (Cohomology.moduleSpace (N.Nat^::succ k)).zero
+  };
+\definition positive[k: N.Nat^]: Positive k := choose k (Decision k) (reflexive k);
+\definition class: \forall (n: N.Nat^) -> Cohomology.Group n :=
+  \induction (n: N.Nat^) \return Cohomology.Group n \with {
+    | zero: zeroClass
+    | succ: \fun (k: N.Nat^)(previous: Cohomology.Group k) => positive k
+  };
+\definition atZero: class N.Nat^::zero = zeroClass := \refl(zeroClass);
+\definition insideDecision[k: N.Nat^][bounded: NatLaws.Le (N.Nat^::succ k) rank]: Decision k = Bool.Bool^::false :=
+  (\induction (b: Bool.Bool^) \return Decision k = b -> b = Bool.Bool^::false \with {
+    | false: \fun (same: Decision k = Bool.Bool^::false) => \refl(Bool.Bool^::false)
+    | true: \fun (same: Decision k = Bool.Bool^::true) => Logic.falseElim _
+      (NatLaws.ltIrrefl rank (NatLaws.ltLeTrans rank (N.Nat^::succ k) rank same bounded))
+  }) (Decision k) (\refl(Decision k));
+\definition inRange[k: N.Nat^][bounded: NatLaws.Le (N.Nat^::succ k) rank]:
+  class (N.Nat^::succ k) = \parent.InDegree[k := k, bounded := bounded].class :=
+  (\idelim Bool.Bool^::false = Decision k \with b: Bool.Bool^ =>
+    \forall (evidence: Evidence k b) -> choose k b evidence = \parent.InDegree[k := k, bounded := bounded].class
+    \by {
+      base: \fun (evidence: Evidence k Bool.Bool^::false) => \refl(\parent.InDegree[k := k, bounded := bounded].class),
+      equality: sym!{Bool.Bool^} _ _ (insideDecision k bounded)
+    }) (reflexive k);
+\definition aboveRank: \forall (n: N.Nat^) -> NatLaws.Lt rank n -> class n = (Cohomology.moduleSpace n).zero :=
+  \induction (n: N.Nat^) \return NatLaws.Lt rank n -> class n = (Cohomology.moduleSpace n).zero \with {
+    | zero: \fun (higher: NatLaws.Lt rank N.Nat^::zero) => Logic.falseElim _ (Fin.zeroImpossible rank higher)
+    | succ: \fun (k: N.Nat^)(previous: _)(higher: NatLaws.Lt rank (N.Nat^::succ k)) =>
+      (\idelim Bool.Bool^::true = Decision k \with b: Bool.Bool^ =>
+        \forall (evidence: Evidence k b) -> choose k b evidence = (Cohomology.moduleSpace (N.Nat^::succ k)).zero
+        \by {
+          base: \fun (evidence: Evidence k Bool.Bool^::true) => \refl((Cohomology.moduleSpace (N.Nat^::succ k)).zero),
+          equality: sym!{Bool.Bool^} _ _ higher
+        }) (reflexive k)
+  };
+\module At(i: Index) {
+  \definition j: N.Nat^ := exponent i;
+  \definition lower: NatLaws.Le (N.Nat^::succ j) rank := NatLaws.succLeOfLt rank j (Fin.bound rank i);
+  \definition k: N.Nat^ := Nat.sub rank (N.Nat^::succ j);
+  \definition p: N.Nat^ := N.Nat^::succ k;
+  \definition split: Nat.add j p = rank :=
+    eq_reason_in!{N.Nat^ _
+      "=" _ "by" { NatLaws.addSuccRight j k }
+      "=" _ "by" { sym!{N.Nat^} _ _ (NatLaws.addSuccLeft j k) }
+      "=" _ "by" { NatLaws.addSubOfLe (N.Nat^::succ j) rank lower }
+    };
+  \definition bounded: NatLaws.Le p rank :=
+    \idelim Nat.add j p = rank \with n: N.Nat^ => NatLaws.Le p n
+      \by { base: NatLaws.leAddLeft j p, equality: split };
+  \definition complement: order i = p :=
+    trans!{N.Nat^} _ _ _
+      (congr!{N.Nat^ N.Nat^} (\fun (n: N.Nat^) => Nat.sub n j) _ _
+        (sym!{N.Nat^} _ _
+          (trans!{N.Nat^} _ _ _ (NatLaws.addComm p j) split)))
+      (NatLaws.subAddCancel j p);
+  \import \parent.\parent.InDegree[k := k, bounded := bounded] \as InRange;
+  \definition sameIndex: InRange.index = i :=
+    trans!{N.Nat^} _ _ _
+      (congr!{N.Nat^ N.Nat^} (\fun (n: N.Nat^) => Nat.sub n p) _ _ (sym!{N.Nat^} _ _ split))
+      (NatLaws.subAddCancel p j);
+  \import Eq.Transport[A := N.Nat^] \as Cast;
+  \definition regrade: Cast.cast Cohomology.Group (order i) p complement (classes i) = InRange.class :=
+    (\idelim InRange.index = i \with target: Index =>
+      \forall (equal: order target = p) ->
+        Cast.cast Cohomology.Group (order target) p equal (classes target) = InRange.class
+      \by { base: \fun (equal: order InRange.index = p) => \refl(InRange.class), equality: sameIndex }
+    ) complement;
+  \definition law: class (order i) = classes i :=
+    eq_reason_in!{{Class i} _
+      "=" _ "by" { sym!{{Class i}} _ _
+        (Cast.pointNatural Cohomology.Group class p (order i) (sym!{N.Nat^} _ _ complement)) }
+      "=" _ "by" { congr!{{Cohomology.Group p} {Class i}}
+        (Cast.cast Cohomology.Group p (order i) (sym!{N.Nat^} _ _ complement)) _ _ (inRange k bounded) }
+      "=" _ "by" { congr!{{Cohomology.Group p} {Class i}}
+        (Cast.cast Cohomology.Group p (order i) (sym!{N.Nat^} _ _ complement)) _ _
+        (sym!{{Cohomology.Group p}} _ _ regrade) }
+      "=" _ "by" { Cast.castInverse Cohomology.Group (order i) p complement (classes i) }
+    };
+}

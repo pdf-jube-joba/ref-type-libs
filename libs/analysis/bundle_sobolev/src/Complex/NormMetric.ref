@@ -1,0 +1,82 @@
+\import complex_hilbert.Space[V := V, space := space] \as Space;
+\import functional_analysis.Normed[V := V, space := Space.realSpace] \as Normed;
+\import functional_analysis.Metric[Carrier := V] \as Sequences;
+\import metric_spaces.MetricSpace[Carrier := V] \as Metrics;
+\import Spaces.Laws[V := V, space := space] \as Linear;
+\import R.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Product;
+\import N.Basic[].Prop[] \as Nat;
+\definition metric: Metrics.Metric := Normed.metric norm.realNorm;
+\definition addBound[a,b,x,y: V]:
+  RealOrder.Le (metric.distance (space.add a b) (space.add x y)) (R.add (metric.distance a x) (metric.distance b y)) :=
+  RealOrder.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (congr!{V R.Real} norm.realNorm.norm _ _ (Normed.addSub a b x y)))
+    (norm.realNorm.triangle (Normed.sub a x) (Normed.sub b y));
+\definition scaleDistance[c: C.Complex][x,y: V]:
+  metric.distance (space.smul c x) (space.smul c y) = R.mul (C.Absolute[].abs c) (metric.distance x y) :=
+  trans!{R.Real} _ _ _
+    (congr!{V R.Real} norm.realNorm.norm _ _ (sym!{V} _ _ (trans!{V} _ _ _
+      (space.vectorAdd c x (space.neg y))
+      (congr!{V V} (space.add (space.smul c x)) _ _ (Linear.scaleNegative c y)))))
+    (norm.homogeneous c (Normed.sub x y));
+\definition addNear[a,b,x,y: V][epsilon: R.Real]:
+  RealOrder.Lt (metric.distance a x) (R.mul R.half epsilon) -> RealOrder.Lt (metric.distance b y) (R.mul R.half epsilon) ->
+  RealOrder.Lt (metric.distance (space.add a b) (space.add x y)) epsilon :=
+  \fun (left: _)(right: _) => RealOrder.leLtTrans _ _ _ (addBound a b x y)
+    (RealOrder.ltReplaceRight _ _ _ (Estimates.halfTwice epsilon) (Estimates.addLt _ _ _ _ left right));
+\definition coefficient[c: C.Complex]: R.Real := R.add (C.Absolute[].abs c) R.one;
+\definition coefficientPositive[c: C.Complex]: RealOrder.Lt R.zero (coefficient c) :=
+  RealOrder.ltLeTrans _ _ _ Product.onePositive (R.Distance[].leAddRightOfNonnegative _ R.one (C.Absolute[].nonnegative c));
+\definition scaleNear[c: C.Complex][x,y: V][epsilon: R.Real][positive: RealOrder.Lt R.zero epsilon]:
+  RealOrder.Lt (metric.distance x y) (Product.radius (coefficient c) epsilon) ->
+  RealOrder.Lt (metric.distance (space.smul c x) (space.smul c y)) epsilon :=
+  \fun (near: _) => RealOrder.ltReplaceLeft _ _ _ (sym!{R.Real} _ _ (scaleDistance c x y))
+    (RealOrder.leLtTrans _ (R.mul (coefficient c) (metric.distance x y)) _
+      (RealOrder.leReplace _ _ _ _ (Laws.fieldMulComm _ _) (Laws.fieldMulComm _ _)
+        (Estimates.mulMonotone (metric.distance x y) _ _ (metric.nonnegative x y)
+          (RealAlgebra.leAddRight (C.Absolute[].abs c) R.one Laws.oneNonnegative)))
+      (Order.ltTrans _ _ _
+        (Product.mulStrict (coefficient c) _ _ (coefficientPositive c) near)
+        (Product.radiusSmall (coefficient c) epsilon (coefficientPositive c) positive)));
+\definition addConverges[s,t: N.Nat^ -> V][x,y: V]: Sequences.Converges metric s x -> Sequences.Converges metric t y ->
+  Sequences.Converges metric (\fun (k: N.Nat^) => space.add (s k) (t k)) (space.add x y) :=
+  \fun (left: _)(right: _)(epsilon: R.Real)(positive: _) => \block {
+    \let h: R.Real := R.mul R.half epsilon \then
+    \let hp: RealOrder.Lt R.zero h := Estimates.halfOfPositive epsilon positive \then
+    \takefrom i: \Cast[N.Nat^] ({ i: N.Nat^ \where Sequences.LimitControl metric s x h i }) \by left h hp \then
+    \takefrom j: \Cast[N.Nat^] ({ j: N.Nat^ \where Sequences.LimitControl metric t y h j }) \by right h hp \then
+    \let first: Sequences.LimitControl metric s x h i := \bysub(N.Nat^, { i: N.Nat^ \where Sequences.LimitControl metric s x h i }, i) \then
+    \let second: Sequences.LimitControl metric t y h j := \bysub(N.Nat^, { j: N.Nat^ \where Sequences.LimitControl metric t y h j }, j) \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Sequences.LimitControl metric
+      (\fun (k: N.Nat^) => space.add (s k) (t k)) (space.add x y) epsilon k }] (N.Order[].Prop[].commonBound i j)
+      (\fun (k: N.Nat^)(later: _) => addNear (s k) (t k) x y epsilon
+        (first k (Nat.leTrans _ _ _ (N.Order[].Prop[].leftLeCommonBound i j) later))
+        (second k (Nat.leTrans _ _ _ (N.Order[].Prop[].rightLeCommonBound i j) later)))
+  };
+\definition scaleConverges[c: C.Complex][s: N.Nat^ -> V][x: V]: Sequences.Converges metric s x ->
+  Sequences.Converges metric (\fun (k: N.Nat^) => space.smul c (s k)) (space.smul c x) :=
+  \fun (limit: _)(epsilon: R.Real)(positive: _) => \block {
+    \let q: R.Real := Product.radius (coefficient c) epsilon \then
+    \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Sequences.LimitControl metric s x q k })
+      \by limit q (Product.radiusPositive (coefficient c) epsilon (coefficientPositive c) positive) \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Sequences.LimitControl metric
+      (\fun (j: N.Nat^) => space.smul c (s j)) (space.smul c x) epsilon k }] k
+      (\fun (j: N.Nat^)(later: _) => scaleNear c (s j) x epsilon positive
+        ((\bysub(N.Nat^, { k: N.Nat^ \where Sequences.LimitControl metric s x q k }, k)) j later))
+  };
+
+\definition pointwise[s,t: N.Nat^ -> V][x: V]: (\forall (k: N.Nat^) -> s k = t k) ->
+  Sequences.Converges metric s x -> Sequences.Converges metric t x :=
+  \fun (same: _)(limit: _) => \idelim s = t \with u: (N.Nat^ -> V) => Sequences.Converges metric u x \by {
+    base: limit, equality: \axiom:funext(s,t,same)
+  };
+\definition distanceConverges[s: N.Nat^ -> V][x,a: V]: Sequences.Converges metric s x ->
+  R.Sequence[].Converges (\fun (k: N.Nat^) => metric.distance (s k) a) (metric.distance x a) :=
+  \fun (limit: _) => Normed.normConverges norm.realNorm (\fun (k: N.Nat^) => Normed.sub (s k) a) (Normed.sub x a)
+    (\fun (epsilon: R.Real)(positive: _) => \block {
+      \takefrom k: \Cast[N.Nat^] ({ k: N.Nat^ \where Sequences.LimitControl metric s x epsilon k }) \by limit epsilon positive \then
+      \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where Sequences.LimitControl metric
+        (\fun (j: N.Nat^) => Normed.sub (s j) a) (Normed.sub x a) epsilon k }] k
+        (\fun (j: N.Nat^)(later: _) =>
+          RealOrder.ltReplaceLeft _ _ _ (sym!{R.Real} _ _ (Normed.translateDistance norm.realNorm (s j) x (space.neg a)))
+            ((\bysub(N.Nat^, { k: N.Nat^ \where Sequences.LimitControl metric s x epsilon k }, k)) j later))
+    });

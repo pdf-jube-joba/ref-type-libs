@@ -1,0 +1,117 @@
+\import topological_constructions.Product[A := Time.Point, B := Converted.manifold.Point] \as TimeFirst;
+\import topological_constructions.Product[A := Converted.manifold.Point, B := Time.Point] \as BaseFirst;
+\import topology.Topology[Carrier := TimeFirst.CarrierSet] \as SwappedSpace;
+\definition swappedSpace: SwappedSpace.Topology := TimeFirst.topology Time.manifold.space Converted.manifold.space;
+\definition swap[q: TimeFirst.CarrierSet]: Parameters.Point :=
+  Pair.pair Converted.manifold.Point Time.Point (Pair.second Time.Point Converted.manifold.Point q) (Pair.first Time.Point Converted.manifold.Point q);
+\definition swapContinuous: topology.Continuity[A := TimeFirst.CarrierSet, B := Parameters.Point].Continuous swappedSpace Parameters.topology swap :=
+  BaseFirst.Universal[X := TimeFirst.CarrierSet].pairContinuous swappedSpace Converted.manifold.space Time.manifold.space
+    (Pair.second Time.Point Converted.manifold.Point) (Pair.first Time.Point Converted.manifold.Point)
+    (TimeFirst.Maps[].secondContinuous Time.manifold.space Converted.manifold.space)
+    (TimeFirst.Maps[].firstContinuous Time.manifold.space Converted.manifold.space);
+\definition swapInjective[x,y: TimeFirst.CarrierSet][same: swap x = swap y]: x = y :=
+  Pair.Prop[A := Time.Point, B := Converted.manifold.Point].ext x y
+    (congr!{{Parameters.Point} {Time.Point}} Parameters.second _ _ same)
+    (congr!{{Parameters.Point} {Converted.manifold.Point}} Parameters.first _ _ same);
+\definition value[q: TimeFirst.CarrierSet]: Level.Point := level (swap q);
+\definition continuous: topology.Continuity[A := TimeFirst.CarrierSet, B := Level.Point].Continuous swappedSpace Level.topology value :=
+  topology.Composition[A := TimeFirst.CarrierSet, B := Parameters.Point, C := Level.Point].composeContinuous
+    swappedSpace Parameters.topology Level.topology swap level swapContinuous CoordinateMap.map.continuous;
+\import manifold_gluing.CompactStrip[T := Time.Point, B := Converted.manifold.Point, X := Level.Point].On[
+  parameterSpace := Time.manifold.space, baseSpace := Converted.manifold.space, targetSpace := Level.topology, zero := Time.zero, f := value] \as Strip;
+\definition initial[b,c: Converted.manifold.Point][same: value (Pair.pair Time.Point Converted.manifold.Point Time.zero b) =
+  value (Pair.pair Time.Point Converted.manifold.Point Time.zero c)]: b = c :=
+  congr!{{Level.Point} {Converted.manifold.Point}} Level.first _ _ same;
+\definition adapt[b: Converted.manifold.Point][p: Patch[b]]: Strip.Patch := Strip.Patch {
+  domain := { q: TimeFirst.CarrierSet \where SourceSpace.Member p.domain (swap q) },
+  open := swapContinuous p.domain p.open,
+  injective := \fun (x,y: TimeFirst.CarrierSet)(hx: _)(hy: _)(same: _) => swapInjective x y
+    (p.injective (swap x) (swap y) hx hy same),
+};
+\definition local: Strip.Local := \block {
+  \fun (b: Converted.manifold.Point) \then
+  \takefrom p: Patch[b] \by \parent.At[b := b].local zeroOfSection \then
+  \return Logic.existsIntro[Strip.Patch, { p: Strip.Patch \where SwappedSpace.Member p.domain (Pair.pair Time.Point Converted.manifold.Point Time.zero b) }]
+    (adapt b p) p.contains
+};
+\import topology.Compactness[A := Base.manifold.Point, B := Converted.manifold.Point] \as CompactImage;
+\import topology.Homeomorphism[A := Base.manifold.Point, B := Converted.manifold.Point] \as BaseComparison;
+\definition compact: CornerSpace.IsCompact Converted.manifold.space :=
+  CompactImage.surjectiveImage Base.manifold.space Converted.manifold.space Converted.forward
+    (BaseComparison.laws _ _ Converted.comparison).forwardContinuous
+    (\fun (b: Converted.manifold.Point) => Logic.existsIntro[Base.manifold.Point, { x: Base.manifold.Point \where Converted.forward x = b }]
+      (Converted.backward b) (\refl(b))) r.closed.compact;
+\definition existsUniform: \exists Strip.Uniform :=
+  Strip.existsUniform continuous Level.manifold.hausdorff compact initial local;
+\structure Width: \Set := {
+  radius: R.Real,
+  positive: Reals.Lt R.zero radius,
+  bounded: Reals.Le radius R.one,
+  injective: \forall (x,y: Parameters.Point) -> Reals.Lt (Time.value (Parameters.second x)) radius ->
+    Reals.Lt (Time.value (Parameters.second y)) radius -> level x = level y -> x = y,
+};
+\module From(u: Strip.Uniform) {
+  \import manifold_gluing.CollarWidth[].In[W := u.neighborhood, open := u.open, contains := u.contains] \as Radii;
+  \definition reassemble[z: Parameters.Point]: swap (Pair.pair Time.Point Converted.manifold.Point (Parameters.second z) (Parameters.first z)) = z :=
+    Pair.Prop[A := Converted.manifold.Point, B := Time.Point].eta z;
+  \definition injective[w: Radii.Width][x,y: Parameters.Point][hx: Reals.Lt (Time.value (Parameters.second x)) w.radius]
+    [hy: Reals.Lt (Time.value (Parameters.second y)) w.radius][same: level x = level y]: x = y :=
+    eq_reason_in!{{Parameters.Point} _
+      "=" _ "by" { sym!{{Parameters.Point}} _ _ (reassemble x) }
+      "=" _ "by" { congr!{{TimeFirst.CarrierSet} {Parameters.Point}} swap _ _
+        (u.injective (Parameters.second x) (Parameters.second y) (Parameters.first x) (Parameters.first y)
+          (w.within (Parameters.second x) hx) (w.within (Parameters.second y) hy)
+          (eq_reason_in!{{Level.Point} _
+            "=" _ "by" { congr!{{Parameters.Point} {Level.Point}} level _ _ (reassemble x) }
+            "=" _ "by" { same }
+            "=" _ "by" { congr!{{Parameters.Point} {Level.Point}} level _ _ (sym!{{Parameters.Point}} _ _ (reassemble y)) }
+          })) }
+      "=" y "by" { reassemble y }
+    };
+  \definition at[w: Radii.Width]: Width := Width { radius := w.radius, positive := w.positive, bounded := w.bounded, injective := injective w };
+  \definition exists: \exists Width := \block {
+    \takefrom w: Radii.Width \by Radii.exists \then
+    \return \exact(at w, Width)
+  };
+}
+\definition exists: \exists Width := \block {
+  \takefrom u: Strip.Uniform \by existsUniform \then
+  \return From[u := u].exists
+};
+
+\structure Result: \Set := {
+  input: Width,
+  radius: R.Real,
+  positive: Reals.Lt R.zero radius,
+  bounded: Reals.Le radius R.one,
+  existsAt: \forall (b: Converted.manifold.Point)(t: Time.Point) -> Reals.Lt (Time.value t) radius ->
+    \exists (z: Parameters.Point \where Logic.And[Reals.Lt (Time.value (Parameters.second z)) input.radius, level z = requested b t]),
+};
+\definition BandPoint[a: R.Real]: \Set := \parent.Band[radius := a].Point;
+\definition BandInverse[a: R.Real]: \Set := \parent.Band[radius := a].InverseMap;
+\structure SmoothResult: \Set := {
+  window: Result,
+  map: BandInverse window.radius,
+  exact: \forall (q: BandPoint window.radius) -> level (map.apply q) = requested (Parameters.first q) (Parameters.second q),
+  inside: \forall (q: BandPoint window.radius) -> Reals.Lt (Time.value (Parameters.second (map.apply q))) window.input.radius,
+};
+\module Window(w: Width);
+\definition productWindow: \exists Result := \block {
+  \takefrom w: Width \by exists \then
+  \return Window[w := w].exists
+};
+\module Chart(window: Result);
+
+\definition smoothWindow: \exists SmoothResult := \block {
+  \takefrom w: Width \by exists \then
+  \return Window[w := w].smoothWindow
+};
+
+\module Family(germ: SmoothResult);
+
+\import boundary_manifolds.Interval[] \as ScheduleInterval;
+\import boundary_manifolds.Product[n := One.dimension, m := One.dimension].Of[M := ScheduleInterval.manifold, N := Time.manifold] \as ScheduleDomain;
+\definition scheduleDimension: Nat.Nat^ := Nat.Basic[].Def[].add One.dimension One.dimension;
+\definition ScheduleMap: \Set := boundary_manifolds.SmoothMap[n := scheduleDimension, m := One.dimension].Between[M := ScheduleDomain.manifold, N := Time.manifold].Map;
+\definition NoLater[f: ScheduleMap]: \Prop := \forall (q: ScheduleDomain.Point) -> Reals.Le (Time.value (f.apply q)) (Time.value (ScheduleDomain.second q));
+\module Retimed(germ: SmoothResult, schedule: ScheduleMap, noLater: NoLater schedule);

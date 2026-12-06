@@ -1,0 +1,62 @@
+\module SliceAt(x: BaseRegion.Carrier) {
+  \import change_of_variables.Interval[interval := interval x].Lebesgue[f := section x] \as Integral;
+  \definition insideValue[t: Real.Real][lo: R.Le Real.zero t][hi: R.Le t (upper x)]: section x t = joint x t :=
+    trans!{Real.Real} _ _ _ (agrees x t lo hi) (sym!{Real.Real} _ _ (inside x t lo hi));
+  \import Slices.Masked[interval := interval x, h := section x, f := joint x, inside := insideValue, outside := outside x] \as Mask;
+  \definition representative: LineIntegral.Representatives := Integral.representative;
+  \definition values: \forall (t: Real.Real) -> representative t = joint x t := Mask.values;
+}
+\definition sectionIntegral[x: BaseRegion.Carrier]: Real.Real := LineIntegral.integral SliceAt[x := x].representative;
+\definition OuterLaw: \Prop := \forall (x: BaseRegion.Carrier) -> sectionIntegral x = outer x;
+\import BaseRegion.Of[f := outer] \as Outer;
+\definition iteratedIntegral: Real.Real := Outer.integral;
+\module With(certificate: Fubini.AEFubini[Transfer.product], law: OuterLaw) {
+  \definition matches[x: Base.Point][outside: Logic.Not (BaseSets.Member certificate.exception x)]:
+      certificate.outer x = Outer.representative x :=
+    trans!{Real.Real} _ _ _ (certificate.outerValues x)
+      (Logic.orElim (BaseSets.Member Triangle.points x) (Logic.Not (BaseSets.Member Triangle.points x))
+        (LineIntegral.integral (certificate.sections x) = Outer.representative x)
+        (Classical.excludedMiddle (BaseSets.Member Triangle.points x))
+        (\fun (member: BaseSets.Member Triangle.points x) => \block {
+          \let p: BaseRegion.Carrier := \into[Base.Point](x, Triangle.points) \by { member } \then
+          \return eq_reason_in!{Real.Real _
+            "=" {sectionIntegral p} "by" {
+              LineEquality.integralPointwise (certificate.sections x) \parent.SliceAt[x := p].representative
+                (\fun (t: Real.Real) => trans!{Real.Real} _ _ _ (certificate.sectionValues x outside t)
+                  (sym!{Real.Real} _ _ (\parent.SliceAt[x := p].values t))) }
+            "=" {outer p} "by" { law p }
+            "=" _ "by" { sym!{Real.Real} _ _ (Outer.inside p) }
+          }
+        })
+        (\fun (absent: Logic.Not (BaseSets.Member Triangle.points x)) => eq_reason_in!{Real.Real _
+          "=" {LineIntegral.integral Zero.representative} "by" {
+            LineEquality.integralPointwise (certificate.sections x) Zero.representative
+              (\fun (t: Real.Real) => trans!{Real.Real} _ _ _ (certificate.sectionValues x outside t) (outsideBase x t absent)) }
+          "=" {Real.zero} "by" { Zero.integralZero }
+          "=" _ "by" { sym!{Real.Real} _ _ (Outer.outside x absent) }
+        }));
+  \definition exceptionNull: Measure.Null BaseMeasure.measure certificate.exception :=
+    Logic.existsIntro[\Pow Base.Point, { Z: \Pow Base.Point \where Measure.NullCover[BaseMeasure.measure, certificate.exception, Z] }]
+      certificate.exception (Measure.NullCover[BaseMeasure.measure, certificate.exception, certificate.exception] {
+        measurable := (Null.nullSetLaw certificate.exception).measurable,
+        measure := (Null.nullSetLaw certificate.exception).zeroMeasure,
+        included := \fun (x: Base.Point)(member: BaseSets.Member certificate.exception x) => member,
+      });
+  \definition almost: Measure.AlmostEqual BaseMeasure.measure certificate.outer Outer.representative :=
+    AE.nullSubset ({ x: Base.Point \where Logic.Not (certificate.outer x = Outer.representative x) }) certificate.exception
+      (\fun (x: Base.Point)(different: Logic.Not (certificate.outer x = Outer.representative x)) =>
+        R.Order[].byContradiction (BaseSets.Member certificate.exception x)
+          (\fun (outside: Logic.Not (BaseSets.Member certificate.exception x)) => different (matches x outside)))
+      exceptionNull;
+  \definition theorem: integral = iteratedIntegral :=
+    eq_reason_in!{Real.Real _
+      "=" _ "by" { Transfer.theorem }
+      "=" _ "by" { certificate.exchange }
+      "=" _ "by" { Null.integralAlmost certificate.outer Outer.representative almost }
+    };
+}
+\definition law[outerLaw: OuterLaw]: integral = iteratedIntegral :=
+  \block {
+    \takefrom certificate: Fubini.AEFubini[Transfer.product] \by Fubini.fubini Transfer.product \then
+    \return With[certificate := certificate, law := outerLaw].theorem
+  };

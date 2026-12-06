@@ -1,0 +1,82 @@
+\definition U: Open.OpenSet := (chart i).image;
+\definition Position: \Set := Open.Carrier U;
+\import smooth_bundles.ComplexCalculus[n := n].On[U := U] \as Calculus;
+\import RealFiber.On[U := U] \as Coordinates;
+\import smooth_partitions.Euclidean[n := n] \as Smooth;
+\import Open.Smooth[].Algebra[U := U] \as RealFunctions;
+\import pseudodifferential_symbols.Euclidean[n := n, rows := N.Nat^::succ N.Nat^::zero, columns := N.Nat^::succ N.Nat^::zero]
+  .On[U := U].Quantization[].Left[].Polynomial[].LocalComplex[] \as Functions;
+\definition SmoothFunction: \Set := Functions.Function;
+\definition evaluate[f: SmoothFunction][y: Position]: Complex.Complex := Functions.value f y;
+\definition point[y: Position]: Charts.LocalPoint (chart i) := Charts.point (chart i) y;
+\definition frame[y: Position]: SmoothBundle.FrameAt (point y) := (bundle.atlas.local i).frame (point y);
+\definition coefficient[s: NativeSections.Data][y: Position]: Fiber := (frame y).forward.apply (s.value (point y));
+\definition realCoefficient[s: NativeSections.Data][y: Position][a: Fin.Fin RealFiber.rank]:
+  RealFiber.encode (coefficient s y) a = RealCoordinates.coefficient s i a y :=
+  \refl(RealCoordinates.coefficient s i a y);
+\definition sourceRegular[s: Section]: Coordinates.Smooth (coefficient s) :=
+  \fun (a: Index) => \block {
+    \let v: Position -> RealFiber.RealVector := \fun (y: Position)(b: Fin.Fin RealFiber.rank) => RealCoordinates.coefficient s i b y \then
+    \return Calculus.equalSmooth (\fun (y: Position) => RealFiber.decode (v y) a) (\fun (y: Position) => coefficient s y a)
+      (\fun (y: Position) => congr!{Fiber Complex.Complex} (\fun (w: Fiber) => w a) _ _ (RealFiber.decodeEncode (coefficient s y)))
+      (Coordinates.decodeSmooth v (\fun (b: Fin.Fin RealFiber.rank) => RealCoordinates.smooth s i b) a)
+  };
+\definition smooth[f: Functions.Function]: Calculus.Smooth (\fun (y: Position) => Functions.value f y) :=
+  Calculus.SmoothLaws[\fun (y: Position) => Functions.value f y] {
+    real := Smooth.smoothCongruent U f.realPart (\fun (y: Position) => Complex.re (Functions.value f y))
+      (\fun (y: Position) => sym!{Real.Real} _ _ (ComplexLaws.reMake (f.realPart y) (f.imaginaryPart y)))
+      (\bysub(Open.ScalarFunction U, RealFunctions.Predicate, f.realPart)),
+    imaginary := Smooth.smoothCongruent U f.imaginaryPart (\fun (y: Position) => Complex.im (Functions.value f y))
+      (\fun (y: Position) => sym!{Real.Real} _ _ (ComplexLaws.imMake (f.realPart y) (f.imaginaryPart y)))
+      (\bysub(Open.ScalarFunction U, RealFunctions.Predicate, f.imaginaryPart)),
+  };
+\definition local[s: Section][a: Index]: Functions.Function := Functions.Function {
+  realPart := \into[Open.ScalarFunction U]((\fun (y: Position) => Complex.re (coefficient s y a)), RealFunctions.Predicate) \by { (sourceRegular s a).real },
+  imaginaryPart := \into[Open.ScalarFunction U]((\fun (y: Position) => Complex.im (coefficient s y a)), RealFunctions.Predicate) \by { (sourceRegular s a).imaginary },
+};
+\definition Regular[s: NativeSections.Data]: \Prop := Coordinates.Smooth (coefficient s);
+\definition realRegular[s: NativeSections.Data][regular: Regular s][b: Fin.Fin RealFiber.rank]:
+  Open.Smooth[].SmoothOn U (\fun (y: Position) => RealCoordinates.coefficient s i b y) :=
+  Smooth.smoothCongruent U
+    (\fun (y: Position) => RealFiber.encode (coefficient s y) b) (\fun (y: Position) => RealCoordinates.coefficient s i b y)
+    (\fun (y: Position) => realCoefficient s y b) (Coordinates.encodeSmooth (coefficient s) regular b);
+\definition sumRegular[s,t: Section]:
+  Regular (data (\fun (x: M.Point) => (space x).add (s.value x) (t.value x))) :=
+  \fun (a: Index) => Calculus.equalSmooth
+    (\fun (y: Position) => C.add (coefficient s y a) (coefficient t y a))
+    (\fun (y: Position) => (frame y).forward.apply ((space (point y)).add (s.value (point y)) (t.value (point y))) a)
+    (\fun (y: Position) => sym!{Complex.Complex} _ _
+      (congr!{Fiber Complex.Complex} (\fun (v: Fiber) => v a) _ _ ((frame y).forward.preservesAdd (s.value (point y)) (t.value (point y)))))
+    (Calculus.plus (\fun (y: Position) => coefficient s y a) (\fun (y: Position) => coefficient t y a) (sourceRegular s a) (sourceRegular t a));
+\definition scaleRegular[c: Complex.Complex][s: Section]:
+  Regular (data (\fun (x: M.Point) => (space x).smul c (s.value x))) :=
+  \fun (a: Index) => Calculus.equalSmooth
+    (\fun (y: Position) => C.mul c (coefficient s y a))
+    (\fun (y: Position) => (frame y).forward.apply ((space (point y)).smul c (s.value (point y))) a)
+    (\fun (y: Position) => sym!{Complex.Complex} _ _
+      (congr!{Fiber Complex.Complex} (\fun (v: Fiber) => v a) _ _ ((frame y).forward.preservesScale c (s.value (point y)))))
+    (Calculus.times (\fun (y: Position) => c) (\fun (y: Position) => coefficient s y a) (Calculus.constant c) (sourceRegular s a));
+
+\definition localValue[s: Section][a: Index][y: Position]:
+  Functions.value (local s a) y = coefficient s y a := ComplexLaws.eta (coefficient s y a);
+\definition coordinateValue[s: Section][x: Charts.LocalPoint (chart i)][a: Index]:
+  Functions.value (local s a) (Charts.coordinate (chart i) x) = ((bundle.atlas.local i).frame x).forward.apply (s.value x) a :=
+  trans!{Complex.Complex} _ _ _ (localValue s a (Charts.coordinate (chart i) x))
+    (congr!{{Charts.LocalPoint (chart i)} Complex.Complex}
+      (\fun (w: Charts.LocalPoint (chart i)) => ((bundle.atlas.local i).frame w).forward.apply (s.value w) a) _ _
+      (Charts.Of[chart := chart i].pointCoordinate x));
+\definition fiberValue[s,t: Section][same: \forall (b: Index) -> local s b = local t b]
+  [x: Charts.LocalPoint (chart i)]: s.value x = t.value x := \block {
+  \let map: SmoothBundle.FrameAt x := (bundle.atlas.local i).frame x \then
+  \let y: Position := Charts.coordinate (chart i) x \then
+  \return eq_reason_in!{{F x} _
+    "=" _ "by" { sym!{{F x}} _ _ (map.leftInverse (s.value x)) }
+    "=" _ "by" { congr!{Fiber {F x}} map.backward.apply _ _
+      (\axiom:funext(map.forward.apply (s.value x), map.forward.apply (t.value x), \fun (a: Index) => eq_reason_in!{Complex.Complex _
+        "=" _ "by" { sym!{Complex.Complex} _ _ (coordinateValue s x a) }
+        "=" _ "by" { congr!{Functions.Function Complex.Complex} (\fun (f: Functions.Function) => Functions.value f y) _ _ (same a) }
+        "=" _ "by" { coordinateValue t x a }
+      })) }
+    "=" _ "by" { map.leftInverse (t.value x) }
+  }
+};

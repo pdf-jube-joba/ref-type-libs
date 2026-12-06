@@ -1,0 +1,69 @@
+\import std.Set[].Extension[A := Point, B := C.Complex, domain := U.points] \as ZeroExtension;
+\import std.Set[].Quotient[A := L2.Representatives, Equivalent := L2.Equivalent] \as Quotient;
+\import \root.Complex[n := n, r := r].L2Pointwise[] \as Pointwise;
+\import fourier_l2.Euclidean[n := n].Density[] \as Density;
+\import fourier_l2.Euclidean[n := n].Sequences[] \as Limits;
+\import distributions.Euclidean[n := n] \as Distribution;
+\import functional_analysis.Support[A := Point] \as EuclideanSupport;
+\import PointSets.Finite[] \as FiniteSets;
+\import PointSets.Compactness[] \as Compact;
+\import Measure.Sigma[] \as Sigma;
+\import Measure.AlmostEverywhere[mu := Euclidean.measure] \as AE;
+\definition local[x: Open.Carrier U]: C.Complex := Op.mul (symbol x) (f (pulled x));
+\definition raw: Point -> C.Complex := ZeroExtension.extend local Op.zero;
+\definition inside[x: Open.Carrier U]: raw x = local x := ZeroExtension.inside local Op.zero x;
+\definition outside[x: Point][absent: Logic.Not (PointSets.Member U.points x)]: raw x = Op.zero :=
+  ZeroExtension.outside local Op.zero x absent;
+\definition support: \Pow Point := FiniteSets.Join (ScalarSupport.support a) (ScalarSupport.support b);
+\definition compact: PointSets.IsCompactIn Ambient.topology support :=
+  Compact.joinCompact Ambient.topology (ScalarSupport.support a) (ScalarSupport.support b)
+    (Euclidean.smoothCompactLaws a).compact (Euclidean.smoothCompactLaws b).compact;
+\definition within[x: Point][member: PointSets.Member support x]: PointSets.Member U.points x :=
+  Logic.orElim (PointSets.Member (ScalarSupport.support a) x) (PointSets.Member (ScalarSupport.support b) x)
+    (PointSets.Member U.points x) member (Distribution.testWithin U a x) (Distribution.testWithin U b x);
+\import \parent.\parent.\parent.CompactNull[K := support, compact := compact, within := within] \as NullPullback;
+\definition zeroSymbol[x: Open.Carrier U][absent: Logic.Not (PointSets.Member support x)]: symbol x = Op.zero :=
+  ComplexLaws.ext (symbol x) Op.zero
+    (EuclideanSupport.zeroOutsideSupport Ambient.topology a x (\fun (m: _) =>
+      absent (Logic.Or[PointSets.Member (ScalarSupport.support a) x, PointSets.Member (ScalarSupport.support b) x]::left m)))
+    (EuclideanSupport.zeroOutsideSupport Ambient.topology b x (\fun (m: _) =>
+      absent (Logic.Or[PointSets.Member (ScalarSupport.support a) x, PointSets.Member (ScalarSupport.support b) x]::right m)));
+\definition smoothInput[s: Density.Sequence][k: N.Nat^]: L2.Representatives := Embedding.representative (s k);
+\definition smoothOutput[s: Density.Sequence][k: N.Nat^]: L2.Representatives := Embedding.representative (Weighted.value (s k));
+\definition outputOnCore[h: Core.Function]: value (Embedding.value h) = Embedding.value (Weighted.value h) :=
+  onCore h;
+\module Agreement(g: L2.Representatives, represents: L2.ofFunction g = value (L2.ofFunction f), s: Density.Sequence,
+  converges: Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => Embedding.value (s k)) (L2.ofFunction f));
+\definition agrees[g: L2.Representatives][represents: L2.ofFunction g = value (L2.ofFunction f)]:
+  Measure.Null Euclidean.measure ({ x: Point \where Logic.Not (raw x = g x) }) := \block {
+  \takefrom s: \Cast[Density.Sequence] ({ s: Density.Sequence \where Sequences.Converges Geometry.metric
+    (\fun (k: N.Nat^) => Embedding.value (s k)) (L2.ofFunction f) }) \by Density.sequenceExists (L2.ofFunction f) \then
+  \let limit: Sequences.Converges Geometry.metric (\fun (k: N.Nat^) => Embedding.value (s k)) (L2.ofFunction f) :=
+    \bysub(Density.Sequence, { s: Density.Sequence \where Sequences.Converges Geometry.metric
+      (\fun (k: N.Nat^) => Embedding.value (s k)) (L2.ofFunction f) }, s) \then
+  \return Agreement[g := g, represents := represents, s := s, converges := limit].agrees
+};
+\definition Output: \Set := Quotient.Representative (value (L2.ofFunction f));
+\definition outputClass[g: Output]: L2.ofFunction g = value (L2.ofFunction f) :=
+  sym!{L2.Space} (value (L2.ofFunction f)) (L2.ofFunction g) (Quotient.represents (value (L2.ofFunction f)) g);
+\definition hasMoment: L2.HasMoment raw := \block {
+  \takefrom g: Output \by Quotient.classProperty (value (L2.ofFunction f)) \then
+  \return Pointwise.Realization[raw := raw, g := g, equal := agrees g (outputClass g)].hasMoment
+};
+\definition representative: L2.Representatives := \into[Point -> C.Complex](raw, L2.Representatives) \by { hasMoment };
+\definition classFor[g: L2.Representatives][known: L2.ofFunction g = value (L2.ofFunction f)]:
+  L2.ofFunction representative = L2.ofFunction g := \block {
+  \let h: L2.Representatives := Pointwise.Realization[raw := raw, g := g, equal := agrees g known].representative \then
+  \return trans!{L2.Space} (L2.ofFunction representative) (L2.ofFunction h) (L2.ofFunction g)
+    (L2.classPointwise representative h (\fun (x: Point) => \refl(raw x)))
+    Pointwise.Realization[raw := raw, g := g, equal := agrees g known].class
+};
+\definition onClass: L2.ofFunction representative = value (L2.ofFunction f) := \block {
+  \takefrom g: Output \by Quotient.classProperty (value (L2.ofFunction f)) \then
+  \return trans!{L2.Space} (L2.ofFunction representative) (L2.ofFunction g) (value (L2.ofFunction f))
+    (classFor g (outputClass g)) (outputClass g)
+};
+\definition normBound: RealOrder.Le (L2.normValue (L2.ofFunction representative))
+  (R.mul factor (L2.normValue (L2.ofFunction f))) :=
+  RealOrder.leReplaceLeft _ _ _ (sym!{R.Real} _ _ (congr!{L2.Space R.Real} L2.normValue _ _ onClass))
+    (Extension.Linear[].normBound (L2.ofFunction f));

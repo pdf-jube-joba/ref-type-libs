@@ -1,0 +1,123 @@
+\import algebraic_topology.Interval[] \as Interval;
+\import Barycentric.Barycentre[n := n] \as Centre;
+\import Barycentric.Convex[n := n] \as Convex;
+\import algebraic_topology.Cylinder[A := Standard.CarrierSet] \as Cylinder;
+\import topological_constructions.Product[A := Interval.Carrier, B := Standard.CarrierSet].Universal[X := Interval.Carrier] \as Pair;
+\import topology.Maps[A := Interval.Carrier, B := Standard.CarrierSet] \as Constants;
+\import topology.Maps[A := Interval.Carrier, B := Interval.Carrier].Identity[] \as Identity;
+\import topology.Topology[Carrier := Interval.Carrier] \as TimeSets;
+\import TimeSets.Closure[] \as TimeClosure;
+\import Real.Estimates[] \as Estimates;
+\import Estimates.Product[] \as Product;
+\import \root.Region[n := n].On[K := points, compact := compact] \as Region;
+\import topology.Continuity[A := Interval.Carrier, B := E.Point].Corestriction[S := points] \as Into;
+\import topology.Composition[A := Interval.Carrier, B := Cylinder.Carrier, C := Standard.CarrierSet] \as Contract;
+\import topology.Composition[A := Interval.Carrier, B := Standard.CarrierSet, C := E.Point] \as Project;
+\import topology.Composition[A := Interval.Carrier, B := Region.Carrier, C := Real.Real] \as Scalar;
+\definition times: \Pow Interval.Carrier := { t: Interval.Carrier \where R.Lt Real.zero t };
+\import metric_spaces.RealMetric[] \as Metric;
+\import metric_spaces.MetricSpace[Carrier := Real.Real].Subspace[S := Line.ClosedInterval Real.zero Real.one] \as TimeMetric;
+\import metric_spaces.MetricSpace[Carrier := Interval.Carrier] \as Balls;
+\definition smallRadius[r: Real.Real]: Real.Real := Differences.min (Real.mul Real.half r) Real.one;
+\definition smallPositive[r: Real.Real][h: R.Lt Real.zero r]: R.Lt Real.zero (smallRadius r) :=
+  Product.minPositive _ _ (Estimates.halfOfPositive r h) Product.onePositive;
+\definition smaller[r: Real.Real][h: R.Lt Real.zero r]: R.Lt (smallRadius r) r :=
+  R.leLtTrans (smallRadius r) (Real.mul Real.half r) r (Differences.minLeft _ _)
+    (R.ltReplaceRight (Real.mul Real.half r) _ r (Estimates.halfTwice r)
+      (R.ltReplaceLeft (Real.add Real.zero (Real.mul Real.half r)) (Real.mul Real.half r) _
+        (Laws.addZeroLeft _)
+        (Laws.ltAddRight Real.zero (Real.mul Real.half r) (Real.mul Real.half r) (Estimates.halfOfPositive r h))));
+\definition shortTime[r: Real.Real][h: R.Lt Real.zero r]: Interval.Carrier :=
+  \into[Real.Real](smallRadius r, Line.ClosedInterval Real.zero Real.one) \by {
+    Logic.And[_, _]::# (Order.leOfLt _ _ (smallPositive r h)) (Differences.minRight _ _)
+  };
+\definition shortDistance[r: Real.Real][h: R.Lt Real.zero r]:
+    R.Lt ((TimeMetric.restrict Metric.metric).distance Interval.start (shortTime r h)) r :=
+  Differences.distanceLtOfInterval Real.zero (shortTime r h) r
+    (R.ltLeTrans (Real.sub Real.zero r) Real.zero (shortTime r h)
+      (Differences.addLtToSub Real.zero r Real.zero
+        (R.ltReplaceRight Real.zero r (Real.add Real.zero r) (sym!{Real.Real} _ _ (Laws.addZeroLeft r)) h))
+      (Interval.bounds (shortTime r h)).left)
+    (R.ltReplaceRight (shortTime r h) r (Real.add Real.zero r)
+      (sym!{Real.Real} _ _ (Laws.addZeroLeft r)) (smaller r h));
+\definition startInClosure: TimeSets.Member (TimeClosure.closure Interval.topology times) Interval.start :=
+  \fun (near: TimeSets.Member (TimeSets.Union (TimeClosure.Avoiding Interval.topology times)) Interval.start) =>
+    TimeSets.unionMemberElim (TimeClosure.Avoiding Interval.topology times) Interval.start Logic.False
+      (\fun (U: \Pow Interval.Carrier)(h: TimeSets.FamilyMember (TimeClosure.Avoiding Interval.topology times) U)
+          (inU: TimeSets.Member U Interval.start) =>
+        \block {
+          \takefrom r: \Cast[Real.Real] (Balls.NeighborhoodRadius (TimeMetric.restrict Metric.metric) U Interval.start)
+            \by (TimeMetric.subspaceOpen Metric.metric U h.left) Interval.start inU \then
+          \let ball: Logic.And[R.Lt Real.zero r, TimeSets.Subset (Balls.Ball (TimeMetric.restrict Metric.metric) Interval.start r) U] :=
+            \bysub(Real.Real, Balls.NeighborhoodRadius (TimeMetric.restrict Metric.metric) U Interval.start, r) \then
+          \let t: Interval.Carrier := shortTime r ball.left \then
+          \let close: TimeSets.Member (Balls.Ball (TimeMetric.restrict Metric.metric) Interval.start r) t :=
+            shortDistance r ball.left \then
+          \return h.right t (ball.right t close) (smallPositive r ball.left)
+        }) near;
+\definition barycentric[x: Region.Carrier]: Standard.CarrierSet :=
+  lift x (inequalities x (\bysub(E.Point, points, x))).left (inequalities x (\bysub(E.Point, points, x))).right;
+\definition path[x: Region.Carrier][t: Interval.Carrier]: Region.Carrier :=
+  \into[E.Point](project (Convex.blend t (barycentric x) Centre.point), points) \by {
+    Maps.imageMember project Source.Whole (Convex.blend t (barycentric x) Centre.point) (\refl(Convex.blend t (barycentric x) Centre.point))
+  };
+\definition pathContinuous[x: Region.Carrier]:
+    topology.Continuity[A := Interval.Carrier, B := Region.Carrier].Continuous Interval.topology Region.topology (path x) :=
+  Into.corestrictContinuous Interval.topology Topology.topology (path x)
+    (Project.composeContinuous Interval.topology Standard.topology Topology.topology
+      (\fun (t: Interval.Carrier) => Convex.blend t (barycentric x) Centre.point) project
+      (Contract.composeContinuous Interval.topology (Cylinder.topology Standard.topology) Standard.topology
+        (\fun (t: Interval.Carrier) => Cylinder.at t (barycentric x)) (Convex.family Centre.point)
+        (Pair.pairContinuous Interval.topology Interval.topology Standard.topology
+          (\fun (t: Interval.Carrier) => t) (\fun (_: Interval.Carrier) => barycentric x)
+          (Identity.continuous Interval.topology) (Constants.constantContinuous Interval.topology Standard.topology (barycentric x)))
+        (Convex.continuous Centre.point)) continuous);
+\import boundary_manifolds.Refinement[A := E.Point] \as Refine;
+\definition atStart[x: Region.Carrier]: path x Interval.start = x :=
+  Refine.equality points (path x Interval.start) x
+    (trans!{E.Point} _ _ _ (congr!{{Standard.CarrierSet} E.Point} project _ _ (Convex.atStart (barycentric x) Centre.point))
+      (projectLift x (inequalities x (\bysub(E.Point, points, x))).left (inequalities x (\bysub(E.Point, points, x))).right));
+\definition atPositive[x: Region.Carrier][t: Interval.Carrier][h: TimeSets.Member times t]:
+    Sets.Member strict (path x t) :=
+  projectPositive (Convex.blend t (barycentric x) Centre.point) (\fun (i: Fin.Fin (N.Nat^::succ n)) =>
+    \block {
+      \let a: Real.Real := Real.mul (Interval.reverse t) (barycentric x i) \then
+      \let b: Real.Real := Real.mul t (Centre.point i) \then
+      \let positive: R.Lt Real.zero b := Product.mulPositive t (Centre.point i) h Centre.positive \then
+      \return R.ltLeTrans Real.zero b (Real.add a b) positive
+        (R.leReplaceLeft (Real.add Real.zero b) b (Real.add a b) (Laws.addZeroLeft b)
+          (Laws.addMonotoneRight Real.zero a b (Laws.fieldMulNonnegative (Interval.reverse t) (barycentric x i)
+            (Interval.bounds (Interval.reverse t)).left ((Barycentric.barycentric n (barycentric x)).nonnegative i))))
+    });
+\import metric_spaces.RealFunctions[A := Interval.Carrier] \as Functions;
+\import topology.Continuity[A := Interval.Carrier, B := Real.Real] \as Continuous;
+\import metric_spaces.MetricSpace[Carrier := Real.Real].Topology[] \as RealTopology;
+\import topology.Topology[Carrier := Real.Real] \as RealSets;
+\module Compare(f,g: Region.Coefficient, agrees: \forall (x: Region.Carrier) -> Sets.Member strict x -> f x = g x) {
+  \module At(x: Region.Carrier) {
+    \definition along[t: Interval.Carrier]: Real.Real := Real.sub (f (path x t)) (g (path x t));
+    \definition continuous: Functions.Continuous Interval.topology along :=
+      Functions.subContinuous Interval.topology (\fun (t: Interval.Carrier) => f (path x t)) (\fun (t: Interval.Carrier) => g (path x t))
+        (Scalar.composeContinuous Interval.topology Region.topology Line.topology (path x) f (pathContinuous x)
+          (\bysub(Region.Carrier -> Real.Real, Region.Coefficient, f)))
+        (Scalar.composeContinuous Interval.topology Region.topology Line.topology (path x) g (pathContinuous x)
+          (\bysub(Region.Carrier -> Real.Real, Region.Coefficient, g)));
+    \definition equalizer: \Pow Interval.Carrier := Continuous.Preimage along (RealSets.Singleton Real.zero);
+    \definition closed: TimeSets.IsClosedIn Interval.topology equalizer :=
+      Continuous.closedPreimage Interval.topology Line.topology along continuous (RealSets.Singleton Real.zero) (RealTopology.singletonClosed Metric.metric Real.zero);
+    \definition extends: TimeSets.Subset times equalizer :=
+      \fun (t: Interval.Carrier)(h: TimeSets.Member times t) =>
+        trans!{Real.Real} _ _ _
+          (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.sub a (g (path x t))) _ _ (agrees (path x t) (atPositive x t h)))
+          (Laws.subSelf (g (path x t)));
+    \definition law: f x = g x :=
+      Differences.subZeroEq (f x) (g x)
+        (trans!{Real.Real} _ _ _
+          (congr!{Region.Carrier Real.Real} (\fun (q: Region.Carrier) => Real.sub (f q) (g q)) _ _ (sym!{Region.Carrier} _ _ (atStart x)))
+          (TimeClosure.least Interval.topology times equalizer closed extends Interval.start startInClosure));
+  }
+  \definition pointwise[x: Region.Carrier]: f x = g x := At[x := x].law;
+  \definition law: Region.Of[f := f].integral = Region.Of[f := g].integral :=
+    congr!{Region.Coefficient Real.Real} (\fun (h: Region.Coefficient) => Region.Of[f := h].integral)
+      _ _ (\axiom:funext(f, g, pointwise));
+}

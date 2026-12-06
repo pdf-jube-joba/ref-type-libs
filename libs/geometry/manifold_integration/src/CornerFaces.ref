@@ -1,0 +1,80 @@
+\import std.Data[].Nat[] \as N;
+\import std.Data[].FinSet[] \as Fin;
+\import std.Logic[].Proposition[] \as Logic;
+\import std.Logic[].Classical[] \as Classical;
+\use std.Logic[].Equality[].congr;
+\use std.Logic[].Equality[].sym;
+\use std.Logic[].Equality[].trans;
+\use std.Logic[].Equality[].eq_reason_in;
+\import real.Analysis[] \as Real;
+\import Real.Algebra[] \as Algebra;
+\import Real.FiniteSums[] \as Sums;
+\import Real.Estimates[].Product[] \as Estimates;
+\import dedekind_reals.DedekindReal[] \as R;
+\import R.Arithmetic[].Prop[] \as Laws;
+\import R.Order[] \as Order;
+\import boundary_manifolds.Model[n := n] \as Model;
+\import calculus.Vector[n := n, m := n] \as Differentials;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin n] \as Vectors;
+\import Vectors.Kronecker[] \as Kronecker;
+\import Spaces.FiniteCoordinates[n := n] \as Basis;
+\definition Axis: \Set := Fin.Fin n;
+\definition Point: \Set := Model.Point;
+\definition Map: \Set := Differentials.LinearMap;
+\definition Coefficient[L: Map][i,j: Axis]: Real.Real := L.apply (Basis.vectors j) i;
+\import Spaces.Linear[V := Point, W := Real.Real, source := Vectors.space, target := Spaces.scalarSpace] \as Rows;
+\import Spaces.Finite[V := Point, I := Axis, space := Vectors.space] \as BasisSums;
+\import Spaces.Sums[I := Axis] \as Entries;
+\import Entries.Prop[] \as EntryLaws;
+\import Entries.Vector[V := Point, space := Vectors.space].Mapping[W := Real.Real, target := Spaces.scalarSpace] \as Mapping;
+\import Spaces.FiniteCoordinateEnumeration[] \as Enumeration;
+\definition row[L: Map][i: Axis]: Rows.Map := Rows.Map {
+  apply := \fun (v: Point) => L.apply v i,
+  preservesAdd := \fun (v,w: Point) => congr!{Point Real.Real} (\fun (z: Point) => z i) _ _ (L.preservesAdd v w),
+  preservesScale := \fun (a: Real.Real)(v: Point) => congr!{Point Real.Real} (\fun (z: Point) => z i) _ _ (L.preservesScale a v),
+};
+\definition sumLaw[L: Map][i: Axis][v: Point]:
+    L.apply v i = Sums.sum n (\fun (j: Axis) => Real.mul (v j) (Coefficient L i j)) :=
+  eq_reason_in!{Real.Real _
+    "=" {(row L i).apply (BasisSums.synthesize Basis.basis v)} "by" {
+      congr!{Point Real.Real} (row L i).apply _ _ (sym!{Point} _ _ (Basis.reconstruction v)) }
+    "=" {Entries.sum (Fin.elements n) (\fun (j: Axis) => (row L i).apply (Vectors.scale (v j) (Basis.vectors j)))} "by" {
+      Mapping.law (row L i) (Fin.elements n) (\fun (j: Axis) => Vectors.scale (v j) (Basis.vectors j)) }
+    "=" {Entries.sum (Fin.elements n) (\fun (j: Axis) => Real.mul (v j) (Coefficient L i j))} "by" {
+      EntryLaws.congruent (Fin.elements n) _ _ (\fun (j: Axis) => (row L i).preservesScale (v j) (Basis.vectors j)) }
+    "=" _ "by" { Enumeration.sumLaw n (\fun (j: Axis) => Real.mul (v j) (Coefficient L i j)) }
+  };
+\definition nonnegativeBasis[i,j: Axis]: R.Le Real.zero (Basis.vectors i j) :=
+  Logic.orElim (i = j) (Logic.Not (i = j)) (R.Le Real.zero (Basis.vectors i j))
+    (Classical.excludedMiddle (i = j))
+    (\fun (same: i = j) => R.leReplaceRight _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Axis Real.Real} (Basis.vectors i) _ _ (sym!{Axis} _ _ same)) (Kronecker.self i))) Laws.oneNonnegative)
+    (\fun (different: Logic.Not (i = j)) =>
+      R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Kronecker.different i j different)) (R.leRefl Real.zero));
+\definition Active[C: Model.Constraints][a: Point]: \Set :=
+  \Cast[Axis] ({ i: Axis \where Model.Active C a i });
+\definition active[C: Model.Constraints][a: Point][i: Active C a]: Model.Active C a i :=
+  \bysub(Axis, { j: Axis \where Model.Active C a j }, i);
+\definition positiveBasis[C: Model.Constraints][a: Point][i: Axis]: Model.Cone C a (Basis.vectors i) :=
+  \fun (j: Axis)(_: Model.Active C a j) => nonnegativeBasis i j;
+\definition negativeBasis[C: Model.Constraints][a: Point][i: Axis][outside: Logic.Not (Model.Active C a i)]:
+    Model.Cone C a (Vectors.space.neg (Basis.vectors i)) :=
+  \fun (j: Axis)(on: Model.Active C a j) =>
+    R.leReplaceRight _ _ _ (sym!{Real.Real} _ _
+      (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} Real.neg _ _
+        (Kronecker.different i j (\fun (same: i = j) => outside
+          (\idelim j = i \with k: Axis => Model.Active C a k \by { base: on, equality: sym!{Axis} _ _ same })))) Laws.negZero))
+      (R.leRefl Real.zero);
+\definition Preserves[C,D: Model.Constraints][a,b: Point][L: Map]: \Prop :=
+  \forall (v: Point) -> Model.Cone C a v -> Model.Cone D b (L.apply v);
+\module Forward(C,D: Model.Constraints, a,b: Point, L: Map, preserves: Preserves C D a b L);
+\module Between(C,D: Model.Constraints, a,b: Point, f,g: Map,
+  left: \forall (v: Point) -> g.apply (f.apply v) = v,
+  right: \forall (v: Point) -> f.apply (g.apply v) = v,
+  forward: Preserves C D a b f, backward: Preserves D C b a g);
+\module Multiply(C,D,E: Model.Constraints, a,b,c: Point, f,g: Map,
+  first: Preserves C D a b f, second: Preserves D E b c g);
+\import boundary_manifolds.Dimension[n := n] \as Models;
+\module On(M: Models.Manifold);

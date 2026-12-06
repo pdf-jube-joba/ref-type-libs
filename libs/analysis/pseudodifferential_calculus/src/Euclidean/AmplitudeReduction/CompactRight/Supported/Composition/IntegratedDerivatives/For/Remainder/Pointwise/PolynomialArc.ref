@@ -1,0 +1,83 @@
+\import \parent.\parent.\parent.\parent.\parent.FrozenTaylor[] \as Taylor;
+\import std.Data[].FinSet[].Sum[m := n, n := n] \as Indices;
+\import Indices.Tuples[A := Real.Real] \as Tuples;
+\import A13Whole.Quantization[].SpatialIntegrand[m := k] \as Spatial;
+\import A13Whole.Smoothing[].InverseKernel[] \as FrequencyGeometry;
+\import calculus.Real[].Derivative[].Def[] \as Derivative;
+\import calculus.Real[].Multivariable[n := Blocks.dimension].Open[] \as JointOpen;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as JointCoords;
+\definition joint[p1: Position]: JointOpen.Carrier A13Whole.domain :=
+  ProductDomain.joinPoint p1.output (Whole.point p1.frequency);
+\definition selected[i: Coordinate]: Axis -> A13.JointCoordinate :=
+  \induction (kind: Axis) \return A13.JointCoordinate \with {
+    | spatial: Indices.left i
+    | frequency: Indices.right i
+  };
+\definition centerLaw[p1: Position]: \forall (kind: Axis) -> joint p1 (selected i kind) = coordinate i p1 kind :=
+  \induction (kind: Axis) \return joint p1 (selected i kind) = coordinate i p1 kind \with {
+    | spatial: Tuples.atLeft p1.output p1.frequency i
+    | frequency: Tuples.atRight p1.output p1.frequency i
+  };
+\definition replaceLaw[p1: Position][s: Real.Real]: \forall (kind: Axis) ->
+  JointCoords.replace (joint p1) (selected i kind) s = joint (replace i p1 s kind) :=
+  \induction (kind: Axis) \return JointCoords.replace (joint p1) (selected i kind) s = joint (replace i p1 s kind) \with {
+    | spatial: Spatial.JoinReplace[x := p1.output, xi := p1.frequency, i := i, t := s].equal
+    | frequency: FrequencyGeometry.ReplaceRight[x := p1.output, xi := p1.frequency, i := i, t := s].equal
+  };
+\definition step: \forall (kind: Axis) -> Taylor.partial (selected i kind) a = leftStep i kind :=
+  \induction (kind: Axis) \return Taylor.partial (selected i kind) a = leftStep i kind \with {
+    | spatial: \refl(A13.spatial A13Whole.domain a i)
+    | frequency: \refl(A13.frequency A13Whole.domain a i)
+  };
+\definition frozen[a0: A13Whole.Amplitude][p1: Position]: Complex.Complex :=
+  Complex.make
+    (\parent.\parent.\parent.\parent.\parent.DirectionalTaylor[x := p1.output, xi := p1.frequency, eta := eta, part := Frequency.Component::real]
+      .For[a0 := a0].polynomial cut Real.one)
+    (\parent.\parent.\parent.\parent.\parent.DirectionalTaylor[x := p1.output, xi := p1.frequency, eta := eta, part := Frequency.Component::imaginary]
+      .For[a0 := a0].polynomial cut Real.one);
+\definition polynomial[a0: A13Whole.Amplitude][p1: JointOpen.Carrier A13Whole.domain]: Complex.Complex :=
+  Complex.make (Taylor.polynomial eta cut a0 p1 Frequency.Component::real)
+    (Taylor.polynomial eta cut a0 p1 Frequency.Component::imaginary);
+\definition identity[a0: A13Whole.Amplitude][p1: Position]: frozen a0 p1 = polynomial a0 (joint p1) :=
+  ComplexLaws.ext _ _
+    (Taylor.Compare[x := p1.output, xi := p1.frequency, eta := eta, part := Frequency.Component::real].polynomialLaw a0 cut)
+    (Taylor.Compare[x := p1.output, xi := p1.frequency, eta := eta, part := Frequency.Component::imaginary].polynomialLaw a0 cut);
+\definition p0: Position := point t;
+\definition arg: JointOpen.Carrier A13Whole.domain := joint p0;
+\definition j: A13.JointCoordinate := selected i direction;
+\import Taylor.Curve[eta := eta, p := arg, j := j] \as Curve;
+\definition actual[s: Real.Real]: Complex.Complex := frozen a (replace i p0 s direction);
+\definition source[s: Real.Real]: Complex.Complex := polynomial a (Curve.point s);
+\definition compared[s: Real.Real]: source s = actual s :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{A13.JointPoint Complex.Complex} (\fun (w: A13.JointPoint) => polynomial a (Taylor.domainPoint w))
+      _ _ (replaceLaw p0 s direction))
+    (sym!{Complex.Complex} _ _ (identity a (replace i p0 s direction)));
+\definition target: Complex.Complex := frozen (leftStep i direction) p0;
+\definition targetLaw: polynomial (Taylor.partial j a) arg = target :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{A13Whole.Amplitude Complex.Complex} (\fun (a0: A13Whole.Amplitude) => polynomial a0 arg)
+      _ _ (step direction)) (sym!{Complex.Complex} _ _ (identity (leftStep i direction) p0));
+\definition differentiates: Calculus.HasDerivativeAt source (arg j) (polynomial (Taylor.partial j a) arg) :=
+  Calculus.DerivativeLaws[source, arg j, polynomial (Taylor.partial j a) arg] {
+    real := Curve.derivativePolynomial cut a Frequency.Component::real,
+    imaginary := Curve.derivativePolynomial cut a Frequency.Component::imaginary,
+  };
+\definition centered: Calculus.HasDerivativeAt source (coordinate i p0 direction) target :=
+  \idelim arg j = coordinate i p0 direction \with v: Real.Real => Calculus.HasDerivativeAt source v target \by {
+    base: \idelim _ = _ \with output: Complex.Complex => Calculus.HasDerivativeAt source (arg j) output \by {
+      base: differentiates, equality: targetLaw
+    },
+    equality: centerLaw p0 direction
+  };
+\definition transfer[part: Complex.Complex -> Real.Real]
+  [law: Derivative.HasDerivativeAt (\fun (s: Real.Real) => part (source s)) (coordinate i p0 direction) (part target)]:
+  Derivative.HasDerivativeAt (\fun (s: Real.Real) => part (actual s)) (coordinate i p0 direction) (part target) :=
+  DerivativeOperations.localDerivative (\fun (s: Real.Real) => part (source s)) (\fun (s: Real.Real) => part (actual s))
+    (coordinate i p0 direction) (part target) Real.one Product.onePositive
+    (\fun (s: Real.Real)(near: _) => congr!{Complex.Complex Real.Real} part _ _ (compared s)) law;
+\definition law: Calculus.HasDerivativeAt actual (coordinate i p0 direction) target :=
+  Calculus.DerivativeLaws[actual, coordinate i p0 direction, target] {
+    real := transfer Complex.re centered.real,
+    imaginary := transfer Complex.im centered.imaginary,
+  };

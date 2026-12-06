@@ -1,0 +1,83 @@
+\import \parent.Basis[] \as Basis;
+\import std.Logic[].Classical[] \as Classical;
+\definition coefficient[q,k: N.Nat^]: Real.Real := f (Natural.add q k) Real.zero;
+\definition polynomial[q: N.Nat^]: N.Nat^ -> Function :=
+  \induction (n: N.Nat^) \return Function \with {
+    | zero: \fun (t: Real.Real) => Real.zero
+    | succ: \fun (k: N.Nat^)(prior: Function)(t: Real.Real) =>
+      Real.add (prior t) (Real.mul (coefficient q k) (Basis.basis k t))
+  };
+\definition derivativeTarget[q: N.Nat^]: N.Nat^ -> Function :=
+  \induction (n: N.Nat^) \return Function \with {
+    | zero: \fun (t: Real.Real) => Real.zero
+    | succ: \fun (k: N.Nat^)(prior: Function) => polynomial (N.Nat^::succ q) k
+  };
+\definition shiftedCoefficient[q,k: N.Nat^]: coefficient q (N.Nat^::succ k) = coefficient (N.Nat^::succ q) k :=
+  congr!{N.Nat^ Real.Real} (\fun (n: N.Nat^) => f n Real.zero) _ _ (sym!{N.Nat^} _ _ (Nat.addSuccLeft q k));
+\definition targetStep[q: N.Nat^]: \forall (k: N.Nat^)(t: Real.Real) ->
+  Real.add (derivativeTarget q k t) (Real.mul (coefficient q k) (Basis.formalDerivative k t)) =
+  derivativeTarget q (N.Nat^::succ k) t :=
+  \induction (k: N.Nat^) \return \forall (t: Real.Real) ->
+    Real.add (derivativeTarget q k t) (Real.mul (coefficient q k) (Basis.formalDerivative k t)) =
+    derivativeTarget q (N.Nat^::succ k) t \with {
+      | zero: \fun (t: Real.Real) => trans!{Real.Real} _ _ _ (RealLaws.addZeroLeft _)
+        (RealLaws.fieldMulZeroRight (coefficient q N.Nat^::zero))
+      | succ: \fun (k: N.Nat^)(prior: _)(t: Real.Real) =>
+        congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.add (polynomial (N.Nat^::succ q) k t) (Real.mul a (Basis.basis k t)))
+          _ _ (shiftedCoefficient q k)
+    };
+\definition differential[q: N.Nat^]: \forall (n: N.Nat^)(t: Real.Real) ->
+  Derivative.HasDerivativeAt (polynomial q n) t (derivativeTarget q n t) :=
+  \induction (n: N.Nat^) \return \forall (t: Real.Real) ->
+    Derivative.HasDerivativeAt (polynomial q n) t (derivativeTarget q n t) \with {
+      | zero: \fun (t: Real.Real) => Basic.constantDerivative Real.zero t
+      | succ: \fun (k: N.Nat^)(prior: _)(t: Real.Real) =>
+        \idelim Real.add (derivativeTarget q k t) (Real.mul (coefficient q k) (Basis.formalDerivative k t)) =
+          derivativeTarget q (N.Nat^::succ k) t \with u: Real.Real =>
+          Derivative.HasDerivativeAt (polynomial q (N.Nat^::succ k)) t u \by {
+            base: Derivatives.addDerivative (polynomial q k) (\fun (s: Real.Real) => Real.mul (coefficient q k) (Basis.basis k s))
+              t (derivativeTarget q k t) (Real.mul (coefficient q k) (Basis.formalDerivative k t)) (prior t)
+              (Derivatives.scaleDerivative (coefficient q k) (Basis.basis k) t (Basis.formalDerivative k t) (Basis.derivative k t)),
+            equality: targetStep q k t
+          }
+    };
+\definition atCenter[q: N.Nat^]: \forall (k: N.Nat^) -> polynomial q (N.Nat^::succ k) Real.zero = f q Real.zero :=
+  \induction (k: N.Nat^) \return polynomial q (N.Nat^::succ k) Real.zero = f q Real.zero \with {
+    | zero: trans!{Real.Real} _ _ _ (RealLaws.addZeroLeft _) (Algebra.mulOneRight (f q Real.zero))
+    | succ: \fun (k: N.Nat^)(prior: _) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ prior
+        (congr!{Real.Real Real.Real} (Real.mul (coefficient q (N.Nat^::succ k))) _ _ (Basis.zeroHigher k)) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (f q Real.zero)) _ _ (RealLaws.fieldMulZeroRight (coefficient q (N.Nat^::succ k))) }
+      "=" _ "by" { RealLaws.addZeroRight (f q Real.zero) }
+    }
+  };
+\definition residual[q,n: N.Nat^][t: Real.Real]: Real.Real := Real.sub (f q t) (polynomial q n t);
+\definition residualAtCenter[q,n: N.Nat^]: residual q (N.Nat^::succ n) Real.zero = Real.zero :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (Real.sub (f q Real.zero)) _ _ (atCenter q n)) (RealLaws.subSelf (f q Real.zero));
+\definition residualDerivative[q,n: N.Nat^][t: Real.Real]:
+  Derivative.HasDerivativeAt (residual q (N.Nat^::succ n)) t (residual (N.Nat^::succ q) n t) :=
+  Derivatives.subDerivative (f q) (polynomial q (N.Nat^::succ n)) t (f (N.Nat^::succ q) t) (polynomial (N.Nat^::succ q) n t)
+    (derivatives q t) (differential q (N.Nat^::succ n) t);
+\definition Bounded[q: N.Nat^][C: Tests.Nonnegative]: \Prop := \forall (t: Real.Real) ->
+  R.Le Real.zero t -> R.Le t Real.one -> R.Le (Product.abs (f q t)) C;
+\definition InductionLaw[n: N.Nat^]: \Prop := \forall (q: N.Nat^)(C: Tests.Nonnegative) ->
+  Bounded (Natural.add q n) C -> \forall (t: Real.Real) -> R.Le Real.zero t -> R.Le t Real.one -> R.Le (Product.abs (residual q n t)) C;
+\definition EstimateOnUnit[f0: Function][C: Tests.Nonnegative]: \Prop :=
+  \forall (t: Real.Real) -> R.Le Real.zero t -> R.Le t Real.one -> R.Le (Product.abs (f0 t)) C;
+\module Increment(n,q: N.Nat^);
+\definition sourceBound[n,q: N.Nat^][C: Tests.Nonnegative]
+  [bound: Bounded (Natural.add q (N.Nat^::succ n)) C]: Bounded (Natural.add (N.Nat^::succ q) n) C :=
+  \idelim Natural.add q (N.Nat^::succ n) = Natural.add (N.Nat^::succ q) n \with i: N.Nat^ => Bounded i C \by {
+    base: bound, equality: sym!{N.Nat^} _ _ (Nat.addSuccLeft q n)
+  };
+\definition step[n: N.Nat^][prior: InductionLaw n]: InductionLaw (N.Nat^::succ n) :=
+  \fun (q: N.Nat^)(C: Tests.Nonnegative)(bound: Bounded (Natural.add q (N.Nat^::succ n)) C) =>
+    Increment[n := n, q := q].estimate C (prior (N.Nat^::succ q) C (sourceBound n q C bound));
+\definition estimate: \forall (n: N.Nat^) -> InductionLaw n :=
+  \induction (n: N.Nat^) \return InductionLaw n \with {
+    | zero: \fun (q: N.Nat^)(C: Tests.Nonnegative)(bound: _)(t: Real.Real)(positive: _)(small: _) =>
+      R.leReplaceLeft _ _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (sym!{Real.Real} _ _ (RealLaws.subZeroRight (f q t))))
+        (bound t positive small)
+    | succ: \fun (n: N.Nat^)(prior: _) => step n prior
+  };

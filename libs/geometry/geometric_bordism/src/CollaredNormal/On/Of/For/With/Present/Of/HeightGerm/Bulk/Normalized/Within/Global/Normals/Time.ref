@@ -1,0 +1,74 @@
+\import dedekind_reals.DedekindReal[] \as Scalars;
+\import metric_spaces.RealLine[] \as Line;
+\import topology.Topology[Carrier := R.Real].Subspace[S := Line.ClosedInterval (R.neg R.one) R.one] \as Closed;
+\import Closed.Properties[] \as ClosedProperties;
+\import boundary_manifolds.Disk[n := Nat.Nat^::zero] \as Disk;
+\import calculus.Real[].Multivariable[n := One.dimension].Open[] \as TimeOpen;
+\import TimeOpen.Topology[].Of[U := TimeOpen.whole] \as Whole;
+\import topological_algebra.Euclidean[].Dimension[n := One.dimension].Topology[] \as Euclidean;
+\import topological_algebra.Euclidean[].Dimension[n := One.dimension].Norm[] \as Norm;
+\import topological_algebra.Euclidean[].Dimension[n := One.dimension].Def[] \as Coordinates;
+
+\definition Point: \Set := Interval.manifold.Point;
+\import topology.Topology[Carrier := Point] \as Space;
+\import metric_spaces.MetricSpace[Carrier := Point] \as MetricSpace;
+\import MetricSpace.Topology[] \as MetricTopology;
+\import metric_spaces.MetricSpace[Carrier := IntervalVectors.Vector].Subspace[S := TimeOpen.whole.points] \as AmbientRestriction;
+\definition region: \Pow (TimeOpen.Carrier TimeOpen.whole) := { t: TimeOpen.Carrier TimeOpen.whole \where Scalars.Le R.zero (Disk.defining t) };
+\import metric_spaces.MetricSpace[Carrier := TimeOpen.Carrier TimeOpen.whole].Subspace[S := region] \as DiskRestriction;
+\import topology.Topology[Carrier := TimeOpen.Carrier TimeOpen.whole] \as WholeSpace;
+\import WholeSpace.Subspace[S := region] \as DiskSpace;
+\definition metric: MetricSpace.Metric := DiskRestriction.restrict (AmbientRestriction.restrict Norm.metric);
+\definition agrees: MetricTopology.topology metric = Interval.manifold.space :=
+  trans!{{Space.Topology}} _ _ _ (DiskRestriction.topology (AmbientRestriction.restrict Norm.metric))
+    (congr!{{WholeSpace.Topology} {Space.Topology}} DiskSpace.topology _ _ (AmbientRestriction.topology Norm.metric));
+\definition raw[t: Closed.CarrierSet]: IntervalVectors.Vector := \fun (i: One.Index) => t;
+\import topological_algebra.Coordinates[K := R.Real, I := One.Index].Universal[A := Closed.CarrierSet] \as CoordinateContinuity;
+\import topology.Continuity[A := Closed.CarrierSet, B := R.Real].Corestriction[S := Line.ClosedInterval (R.neg R.one) R.one] \as Inclusion;
+\definition rawContinuous: topology.Continuity[A := Closed.CarrierSet, B := IntervalVectors.Vector].Continuous
+  (Closed.topology Line.topology) Euclidean.topology raw :=
+  \fun (V: \Pow IntervalVectors.Vector)(open: _) =>
+    CoordinateContinuity.continuous (Closed.topology Line.topology) Line.topology raw
+      (\fun (i: One.Index) => Inclusion.inclusionContinuous Line.topology) V (Euclidean.metricOpen V open);
+\import topology.Continuity[A := Closed.CarrierSet, B := IntervalVectors.Vector].Corestriction[S := TimeOpen.whole.points] \as IntoWhole;
+\import topology.Continuity[A := Closed.CarrierSet, B := TimeOpen.Carrier TimeOpen.whole].Corestriction[S := region] \as IntoDisk;
+\definition point[t: Closed.CarrierSet]: Point :=
+  Interval.point t (\bysub(R.Real, Line.ClosedInterval (R.neg R.one) R.one, t));
+\definition continuous: topology.Continuity[A := Closed.CarrierSet, B := Point].Continuous
+  (Closed.topology Line.topology) Interval.manifold.space point :=
+  IntoDisk.corestrictContinuous (Closed.topology Line.topology) Whole.topology point
+    (IntoWhole.corestrictContinuous (Closed.topology Line.topology) Euclidean.topology
+      (\fun (t: Closed.CarrierSet) => Interval.coordinate t) rawContinuous);
+\definition value[t: Point]: R.Real := t One.index;
+\definition sameCoordinates[t: Point]: (Interval.coordinate (value t) \of IntervalVectors.Vector) = (t \of IntervalVectors.Vector) :=
+  \axiom:funext(Interval.coordinate (value t), t, \fun (i: One.Index) => congr!{{One.Index} {R.Real}} t _ _ (sym!{{One.Index}} _ _ (Fin.singletonValue i)));
+\definition diskBound[t: Point]: Scalars.Le R.zero (Disk.defining (Interval.coordinate (value t))) :=
+  \idelim (t \of IntervalVectors.Vector) = (Interval.coordinate (value t) \of IntervalVectors.Vector) \with u: IntervalVectors.Vector =>
+    Scalars.Le R.zero (Disk.defining (\into[IntervalVectors.Vector](u, TimeOpen.whole.points) \by { \refl(u) })) \by {
+      base: \bysub(TimeOpen.Carrier TimeOpen.whole, region, t),
+      equality: sym!{{IntervalVectors.Vector}} _ _ (sameCoordinates t)
+    };
+\definition lift[t: Point]: Closed.CarrierSet :=
+  \into[R.Real](value t, Line.ClosedInterval (R.neg R.one) R.one) \by { Interval.toBounds (value t) (diskBound t) };
+\definition onto[t: Point]: \exists (r: Closed.CarrierSet \where point r = t) :=
+  Logic.existsIntro[Closed.CarrierSet, { r: Closed.CarrierSet \where point r = t }] (lift t)
+    (Interval.equalCoordinate (point (lift t)) t (\refl(value t)));
+\definition compact: Space.IsCompact Interval.manifold.space :=
+  topology.Compactness[A := Closed.CarrierSet, B := Point].surjectiveImage (Closed.topology Line.topology) Interval.manifold.space point continuous onto
+    (ClosedProperties.compact Line.topology (Line.CompactIntervals[].intervalCompact (R.neg R.one) R.one));
+\definition compactMetric: Space.IsCompact (MetricTopology.topology metric) :=
+  \idelim Interval.manifold.space = MetricTopology.topology metric \with T: Space.Topology => Space.IsCompact T
+    \by { base: compact, equality: sym!{{Space.Topology}} _ _ agrees };
+\definition coordinateDistance[s,t: Point]: metric.distance s t = R.distance (value s) (value t) :=
+  Scalars.leAntisym _ _
+    (Norm.finiteUpper One.dimension (Coordinates.subPoint s t) (R.distance (value s) (value t))
+      (R.Distance[].distanceNonnegative (value s) (value t))
+      (\fun (i: One.Index) => Scalars.leReplaceLeft _ _ _
+        (sym!{{R.Real}} _ _
+          (trans!{{R.Real}} _ _ _ (Norm.distanceDifference (s i) (t i))
+            (congr!{{One.Index} {R.Real}} (\fun (j: One.Index) => R.distance (s j) (t j)) _ _ (Fin.singletonValue i))))
+        (Scalars.leRefl (R.distance (value s) (value t)))))
+    (Norm.coordinateDistance s t One.index);
+
+\definition bounds[t: Point]: Interval.Bounds (value t) :=
+  \bysub(R.Real, Line.ClosedInterval (R.neg R.one) R.one, lift t);

@@ -1,0 +1,80 @@
+\import Nat.Basic[].Prop[] \as RankLaws;
+\import manifolds.Dimension[n := n].Chart[M := M.Point, space := M.space] \as Charts;
+\import calculus.Real[].Multivariable[n := n].Open[] \as Open;
+\import Spaces.CoordinateSum[n := rank, m := p] \as SourceBlocks;
+\import Spaces.CoordinateSum[n := ambientDimension, m := k] \as OutputBlocks;
+\import linear_algebra.Euclidean[n := SourceBlocks.dimension] \as Coordinates;
+\import linear_algebra.Euclidean[n := OutputBlocks.dimension] \as Raw;
+\definition sameRank: OutputBlocks.dimension = SourceBlocks.dimension := RankLaws.addSwap k p n;
+\import Raw.Reindex[m := SourceBlocks.dimension, same := sameRank] \as Reindex;
+\import Spaces.Isomorphism[V := Raw.Vector, W := Coordinates.Vector, source := Raw.space, target := Coordinates.space] \as Encode;
+\import linear_algebra.Euclidean[n := p] \as Normals;
+\import Spaces.Eigen[V := Values.Vector, space := Values.space] \as StableIdentity;
+\import Spaces.Eigen[V := Ambient.Vector, space := Ambient.space] \as AmbientIdentity;
+\import Spaces.Eigen[V := Euclidean.Vector, space := Euclidean.space] \as TrivialIdentity;
+\definition identity: Spaces.Isomorphism[V := Values.Vector, W := Values.Vector, source := Values.space, target := Values.space].Isomorphism :=
+  Spaces.Isomorphism[V := Values.Vector, W := Values.Vector, source := Values.space, target := Values.space].Isomorphism {
+    forward := StableIdentity.identity, backward := StableIdentity.identity,
+    leftInverse := \fun (v: Values.Vector) => \refl(v), rightInverse := \fun (v: Values.Vector) => \refl(v),
+  };
+\definition ambientIdentity: OutputBlocks.LeftIso Ambient.Vector Ambient.space := Spaces.Isomorphism[V := Ambient.Vector, W := Ambient.Vector, source := Ambient.space, target := Ambient.space].Isomorphism {
+  forward := AmbientIdentity.identity, backward := AmbientIdentity.identity,
+  leftInverse := \fun (v: Ambient.Vector) => \refl(v), rightInverse := \fun (v: Ambient.Vector) => \refl(v),
+};
+\definition trivialIdentity: OutputBlocks.RightIso Euclidean.Vector Euclidean.space := Spaces.Isomorphism[V := Euclidean.Vector, W := Euclidean.Vector, source := Euclidean.space, target := Euclidean.space].Isomorphism {
+  forward := TrivialIdentity.identity, backward := TrivialIdentity.identity,
+  leftInverse := \fun (v: Euclidean.Vector) => \refl(v), rightInverse := \fun (v: Euclidean.Vector) => \refl(v),
+};
+\import OutputBlocks.Of[V := Ambient.Vector, W := Euclidean.Vector, firstSpace := Ambient.space, secondSpace := Euclidean.space,
+  first := ambientIdentity, second := trivialIdentity] \as OutputPacking;
+\definition outputFrame: Spaces.Isomorphism[V := Output, W := Coordinates.Vector, source := Product.space, target := Coordinates.space].Isomorphism :=
+  Encode.Composition[U := Output, domain := Product.space].compose Reindex.isomorphism OutputPacking.isomorphism;
+\import tangent_bundles.FrameBundle[n := n, r := rank].Over[M := M].Family[
+  F := \fun (x: M.Point) => Values.Vector, space := \fun (x: M.Point) => Values.space] \as Trivial;
+\definition local[patch: Normal.Local]: Trivial.Local := Trivial.Local {
+  chart := patch.chart, frame := \fun (x: Charts.LocalPoint patch.chart) => identity,
+};
+\definition data: Trivial.Data[Normal.Local] := Trivial.Data[Normal.Local] { local := local, covers := Normal.covers };
+\import Trivial.Using[I := Normal.Local, data := data] \as Atlas;
+\definition changes: Atlas.Changes := \fun (a,b: Normal.Local)(i,j: Fin.Fin rank) =>
+  Open.Smooth[].Operations[].constantSmooth Charts.Transition[left := a.chart, right := b.chart].domain (Values.basis j i);
+\definition normalFrame[patch: Normal.Local][x: Charts.LocalPoint patch.chart]:
+  Spaces.Isomorphism[V := Normal.Fiber x, W := Normals.Vector, source := Normal.fiberSpace x, target := Normals.space].Isomorphism :=
+  Normal.LocalFrame[local := patch].At[x := x].isomorphism;
+\import Atlas.Sum[s := p, G := Normal.Fiber, otherSpace := Normal.fiberSpace, otherFrame := normalFrame] \as DirectSum;
+\import DirectSum.Build[firstChanges := changes, secondChanges := Normal.changes] \as SourceConstruction;
+\import tangent_bundles.FrameBundle[n := n, r := SourceBlocks.dimension].Over[M := M].Family[F := Fiber, space := fiberSpace] \as SourceFamily;
+\import SourceFamily.Using[I := Normal.Local, data := DirectSum.sumData] \as SourceAtlas;
+\definition forwards[x: M.Point]: Spaces.Linear[V := Fiber x, W := Output, source := fiberSpace x, target := Product.space].Map := (frame x).forward;
+\definition backwards[x: M.Point]: Spaces.Linear[V := Output, W := Fiber x, source := Product.space, target := fiberSpace x].Map := (frame x).backward;
+\import SourceAtlas.Morphism[s := SourceBlocks.dimension, G := \fun (x: M.Point) => Output,
+  otherSpace := \fun (x: M.Point) => Product.space,
+  otherFrame := \fun (patch: Normal.Local)(x: Charts.LocalPoint patch.chart) => outputFrame, field := forwards] \as Morphism;
+\import tangent_bundles.FrameBundle[n := n, r := SourceBlocks.dimension].Over[M := M].Family[
+  F := \fun (x: M.Point) => Output, space := \fun (x: M.Point) => Product.space] \as TargetFamily;
+\import TargetFamily.Using[I := Normal.Local, data := Morphism.otherData] \as TargetAtlas;
+\import Morphism.Reverse[backward := backwards] \as Backward;
+\module Transition(a,b: Normal.Local);
+\definition targetChanges: TargetAtlas.Changes := \fun (a,b: Normal.Local)(i,j: Fin.Fin SourceBlocks.dimension) =>
+  Transition[a := a, b := b].regular i j;
+\module In(patch: Normal.Local);
+\definition regular: Morphism.Regular := \fun (patch: Normal.Local) => In[patch := patch].regular;
+\definition left: Backward.Left := \fun (x: M.Point)(v: Fiber x) => (frame x).leftInverse v;
+\definition right: Backward.Right := \fun (x: M.Point)(v: Output) => (frame x).rightInverse v;
+\definition inverseRegular: Backward.Regular := \fun (patch: Normal.Local) =>
+  calculus.InverseFamily[d := n, r := SourceBlocks.dimension].regular patch.chart.image
+    (Morphism.matrix patch) (Backward.matrix patch) (Backward.left left patch) (Backward.right right patch) (regular patch);
+\import Morphism.Build[firstChanges := SourceConstruction.changes, secondChanges := targetChanges, regular := regular] \as Build;
+\import Build.Inverse[backward := backwards, inverseRegular := inverseRegular, left := left, right := right] \as Inverse;
+\definition dimension: Nat.Nat^ := calculus.Blocks[n := n, m := SourceBlocks.dimension].dimension;
+\import manifolds.Dimension[n := dimension].Smooth[] \as Models;
+\definition source: Models.Manifold := Build.sourceManifold;
+\definition target: Models.Manifold := Build.targetManifold;
+\definition trivialization: manifolds.Diffeomorphism[n := dimension, m := dimension].Between[M := source, N := target].Diffeomorphism :=
+  Inverse.diffeomorphism;
+\definition forwardAt[x: M.Point][v: Fiber x]:
+  trivialization.forward.apply (SourceFamily.include x v) = TargetFamily.include x ((frame x).forward.apply v) :=
+  \refl(TargetFamily.include x ((frame x).forward.apply v));
+\definition backwardAt[x: M.Point][v: Output]:
+  trivialization.backward.apply (TargetFamily.include x v) = SourceFamily.include x ((frame x).backward.apply v) :=
+  \refl(SourceFamily.include x ((frame x).backward.apply v));

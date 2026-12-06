@@ -1,0 +1,52 @@
+\module Step(s,t: Time.Point, x: W.Point, near: Scalars.Lt (R.distance (Time.value s) (Time.value t)) delta);
+
+\import R.Algebra[] \as Arithmetic;
+\import R.Geometric[q := R.half] \as Halves;
+\definition length[s,t: Time.Point]: R.Real := R.sub (Time.value t) (Time.value s);
+\definition orderedDistance[s,t: Time.Point][ordered: Scalars.Le (Time.value s) (Time.value t)]:
+  R.distance (Time.value s) (Time.value t) = length s t :=
+  eq_reason_in!{{R.Real} _
+    "=" _ "by" { Distance.distanceSymmetric (Time.value s) (Time.value t) }
+    "=" _ "by" { sym!{{R.Real}} _ _ (Norm.distanceDifference (Time.value t) (Time.value s)) }
+    "=" _ "by" { Distance.distanceSymmetric (length s t) R.zero }
+    "=" _ "by" { Absolute.absOfNonnegative (length s t) (Distance.subNonnegative _ _ ordered) }
+  };
+\module Middle(s,t: Time.Point, ordered: Scalars.Le (Time.value s) (Time.value t));
+\module Fibers(s,t: Time.Point, x: W.Point);
+\module Composite(s,m,t: Time.Point, x: W.Point);
+\structure Segment: \Set := {
+  left: Time.Point,
+  right: Time.Point,
+  ordered: Scalars.Le (Time.value left) (Time.value right),
+};
+\definition fine[depth: Nat.Nat^]: \Pow Segment :=
+  { segment: Segment \where Scalars.Lt (R.mul (length segment.left segment.right) (Halves.value depth)) delta };
+\definition Fine[depth: Nat.Nat^]: \Set := \Cast[Segment] (fine depth);
+\definition small[depth: Nat.Nat^][segment: Fine depth]:
+  Scalars.Lt (R.mul (length segment.left segment.right) (Halves.value depth)) delta :=
+  \bysub(Segment, fine depth, segment);
+\module Bisect(s,t: Time.Point, ordered: Scalars.Le (Time.value s) (Time.value t));
+\definition refined: \forall (depth: Nat.Nat^)(segment: Fine depth)(x: W.Point) ->
+  Fibers[s := segment.left, t := segment.right, x := x].Result :=
+  \induction (depth: Nat.Nat^) \return \forall (segment: Fine depth)(x: W.Point) ->
+    Fibers[s := segment.left, t := segment.right, x := x].Result \with {
+    | zero: \fun (segment: Fine Nat.Nat^::zero)(x: W.Point) =>
+      Fibers[s := segment.left, t := segment.right, x := x].fromStep
+        (Scalars.ltReplaceLeft _ _ _
+          (trans!{{R.Real}} _ _ _ (Arithmetic.mulOneRight (length segment.left segment.right))
+            (sym!{{R.Real}} _ _ (orderedDistance segment.left segment.right segment.ordered))) (small Nat.Nat^::zero segment))
+    | succ: \fun (depth: Nat.Nat^)(previous: _)(segment: Fine (Nat.Nat^::succ depth))(x: W.Point) =>
+      Bisect[s := segment.left, t := segment.right, ordered := segment.ordered].compose depth previous
+        (small (Nat.Nat^::succ depth) segment) x
+  };
+\definition halfSmall: Scalars.Lt R.half R.one :=
+  Scalars.ltReplaceLeft _ _ _ (Arithmetic.mulOneRight R.half) limitSmall;
+\definition between[s,t: Time.Point][ordered: Scalars.Le (Time.value s) (Time.value t)]:
+  \exists (depth: Nat.Nat^ \where Scalars.Lt (R.mul (length s t) (Halves.value depth)) delta) :=
+  Halves.scaledEventual Estimates.halfNonnegative halfSmall (length s t) delta (Distance.subNonnegative _ _ ordered) control.positive;
+\definition endpoints: \exists (depth: Nat.Nat^ \where Scalars.Lt (R.mul (length Interval.left Interval.right) (Halves.value depth)) delta) :=
+  between Interval.left Interval.right Interval.endpointOrder;
+\definition atEndpoints[depth: Nat.Nat^][small: Scalars.Lt (R.mul (length Interval.left Interval.right) (Halves.value depth)) delta]
+  [x: W.Point]: Fibers[s := Interval.left, t := Interval.right, x := x].Result :=
+  refined depth (\into[Segment](Segment { left := Interval.left, right := Interval.right, ordered := Interval.endpointOrder },
+    fine depth) \by { small }) x;

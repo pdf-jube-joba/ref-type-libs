@@ -1,0 +1,67 @@
+\import \parent.Smooth[] \as Smooth;
+\import std.Logic[].Classical[] \as Classical;
+\definition spatialSupport: \Pow Point := Bumps.support f;
+\definition frequencySupport: \Pow Point := Bumps.support chi;
+\definition spatialCompact: Sets.IsCompactIn Ambient.topology spatialSupport := (L.smoothCompactLaws f).compact;
+\definition frequencyCompact: Sets.IsCompactIn Ambient.topology frequencySupport := (L.smoothCompactLaws chi).compact;
+\import \parent.Window[S := spatialSupport, T := frequencySupport, compactS := spatialCompact, compactT := frequencyCompact] \as Window;
+\definition outsideSpatial[x, xi: Point]: Logic.Not (Sets.Member spatialSupport x) -> density x xi = C.zero :=
+  \fun (off: _) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Real.Real Complex.Complex}
+      (\fun (v: Real.Real) => C.mul (C.scale v (symbolAt x xi)) (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi))) _ _
+      (Support.zeroOutsideSupport Ambient.topology cut x (\fun (member: _) => off (Decay.cutoffTestSupport f y x member))) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+      (\fun (v: Complex.Complex) => C.mul v (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi))) _ _
+      (ComplexLaws.ext _ _ (Laws.fieldMulZeroLeft _) (Laws.fieldMulZeroLeft _)) }
+    "=" _ "by" { ComplexLaws.mulZeroLeft (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi)) }
+  };
+\definition outsideFrequency[x, xi: Point]: Logic.Not (Sets.Member frequencySupport xi) -> density x xi = C.zero :=
+  \fun (off: _) => \block {
+    \let s: Complex.Complex := value WholeDomain.domain a (GlobalProduct.joinPoint (Whole.point x) (Whole.point xi)) r c \then
+    \let zeroSymbol: symbolAt x xi = C.zero := eq_reason_in!{Complex.Complex _
+      "=" _ "by" { rawValue x xi r c }
+      "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (v: Real.Real) => C.scale v s) _ _
+        (Support.zeroOutsideSupport Ambient.topology chi xi off) }
+      "=" _ "by" { ComplexLaws.ext _ _ (Laws.fieldMulZeroLeft _) (Laws.fieldMulZeroLeft _) }
+    } \then
+    \return eq_reason_in!{Complex.Complex _
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+        (\fun (v: Complex.Complex) => C.mul (C.scale (cut x) v) (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi))) _ _ zeroSymbol }
+      "=" _ "by" { congr!{Complex.Complex Complex.Complex}
+        (\fun (v: Complex.Complex) => C.mul v (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi))) _ _
+        (ComplexLaws.scaleZero (cut x)) }
+      "=" _ "by" { ComplexLaws.mulZeroLeft (Kernel.value (Coordinates.subPoint x y) (Coordinates.negPoint xi)) }
+    }
+  };
+\definition outside[p: JointPoint]: Logic.Not (JointSets.Member Window.points p) -> actual (lifted p) = C.zero :=
+  \fun (off: _) => trans!{Complex.Complex} _ _ _ (actualValue p)
+    (Logic.orElim _ _ _ (Classical.excludedMiddle (Sets.Member spatialSupport (Blocks.left p)))
+      (\fun (left: _) => outsideFrequency (Blocks.left p) (Blocks.right p)
+        (\fun (right: _) => off (Logic.And[_, _]::# left right)))
+      (\fun (left: _) => outsideSpatial (Blocks.left p) (Blocks.right p) left));
+\definition componentValue[p: JointPoint]: \forall (part: Spatial.Component) ->
+  component p part = Spatial.project part (actual (lifted p)) :=
+  \induction (part: Spatial.Component) \return component p part = Spatial.project part (actual (lifted p)) \with {
+    | real: \refl(realPart p)
+    | imaginary: \refl(imaginaryPart p)
+  };
+\definition zeroComponent: \forall (part: Spatial.Component) -> Spatial.project part C.zero = Real.zero :=
+  \induction (part: Spatial.Component) \return Spatial.project part C.zero = Real.zero \with {
+    | real: \refl(Real.zero)
+    | imaginary: \refl(Real.zero)
+  };
+\definition fits[part: Spatial.Component]:
+  JointSets.Subset (JointBumps.support (\fun (p: JointPoint) => component p part)) Window.points :=
+  JointSupport.supportWithinClosed JointAmbient.topology (\fun (p: JointPoint) => component p part) Window.points Window.closed
+    (\fun (p: JointPoint)(off: _) => trans!{Real.Real} _ _ _ (componentValue p part)
+      (trans!{Real.Real} _ _ _
+        (congr!{Complex.Complex Real.Real} (Spatial.project part) _ _ (outside p off))
+        (zeroComponent part)));
+\definition test[part: Spatial.Component]: JointTests.Test :=
+  \into[JointL.Function]((\fun (p: JointPoint) => component p part), JointTests.Test) \by {
+    JointL.SmoothCompactLaws[(\fun (p: JointPoint) => component p part)] {
+      smooth := Smooth.smooth part,
+      compact := JointSupport.compactSupportWithin JointAmbient.topology (\fun (p: JointPoint) => component p part)
+        Window.points Window.compact (fits part),
+    }
+  };

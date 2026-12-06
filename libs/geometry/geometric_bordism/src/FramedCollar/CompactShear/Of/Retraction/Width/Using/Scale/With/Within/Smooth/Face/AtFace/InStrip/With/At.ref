@@ -1,0 +1,70 @@
+\import Models.Chart[M := Product.Point, space := Product.topology] \as ProductCharts;
+\import Models.Chart[M := source.Point, space := source.space] \as WindowCharts;
+\definition patch: Region.Patch := Region.Patch { source := oldChart, representative := representative };
+\import Region.For[patch := patch] \as Adapted;
+\definition targetChart: ProductCharts.Chart := Charted.chart;
+\definition sourcePoint: source.Point := atFace;
+\definition targetPoint: Product.Point := f.apply sourcePoint;
+\definition sourceInside: WindowCharts.Contains Adapted.chart sourcePoint :=
+  Logic.And[_, _]::# (\bysub(B.Point, c.domain, OrdinaryBase.point c x)) (\refl(Time.zero));
+\definition targetInside: ProductCharts.Contains targetChart targetPoint :=
+  \idelim Displacement.center facePoint = targetPoint \with q: Product.Point => ProductCharts.Contains targetChart q \by {
+    base: sourceInside, equality: sym!{{Product.Point}} _ _ (trans!{{Product.Point}} _ _ _ (values sourcePoint) (fixesZero facePoint))
+  };
+\definition sourceMember: \In[WindowCharts.Chart] source.atlas.charts Adapted.chart :=
+  Logic.existsIntro[Region.Patch, { q: Region.Patch \where Adapted.chart = Region.chart q }] patch (\refl(Adapted.chart));
+\import boundary_manifolds.Tangent[n := dimension].On[M := source].At[x := sourcePoint] \as Source;
+\import boundary_manifolds.Tangent[n := dimension].On[M := Product.manifold].At[x := targetPoint] \as Target;
+\definition left: Source.Chart := \into[WindowCharts.Chart](Adapted.chart, Source.Chart) \by {
+  Source.ChartLaws[Adapted.chart] { member := sourceMember, contains := sourceInside }
+};
+\definition right: Target.Chart := \into[ProductCharts.Chart](targetChart, Target.Chart) \by {
+  Target.ChartLaws[targetChart] { member := Charted.member, contains := targetInside }
+};
+\import boundary_manifolds.Differential[n := dimension, m := dimension].Between[M := source, N := Product.manifold].At[
+  f := f, x := sourcePoint] \as D;
+\import D.InCharts[left := left, right := right] \as Coordinates;
+\import boundary_manifolds.SmoothMap[n := dimension, m := dimension].Between[M := source, N := Product.manifold] \as ActualMaps;
+\import ActualMaps.At[
+  function := ActualMaps.apply f, left := left, right := right, x := sourcePoint, contains := Source.contains left] \as Local;
+\definition equalCenter: (Local.source \of Vectors.Vector) = (center \of Vectors.Vector) :=
+  congr!{{BaseVectors.Vector} {Vectors.Vector}} (\fun (v: BaseVectors.Vector) => Blocks.join v Time.zero) _ _
+    (OrdinaryBase.Of[chart := c].coordinatePoint x);
+\definition intersection: Open.OpenSet := Open.intersection Adapted.image domain;
+\definition leftIncluded: Open.Included intersection Adapted.image := Open.intersectionLeft Adapted.image domain;
+\definition rightIncluded: Open.Included intersection domain := Open.intersectionRight Adapted.image domain;
+\definition atCenter: \In[Vectors.Vector] intersection.points Local.source := Logic.And[_, _]::#
+  (\bysub(Vectors.Vector, Adapted.image.points, Local.source))
+  (\idelim (center \of Vectors.Vector) = (Local.source \of Vectors.Vector) \with z: Vectors.Vector => \In[Vectors.Vector] domain.points z \by {
+    base: inside, equality: sym!{{Vectors.Vector}} _ _ equalCenter
+  });
+\import Calculus.Restriction[U := intersection, V := domain, W := Open.whole] \as Restrict;
+\definition localModel: Calculus.Map intersection Open.whole := Restrict.input rightIncluded model;
+\module Input(u: Model.Carrier Adapted.chart.constraints intersection);
+\definition extension: Local.Extension := Local.Extension {
+  neighborhood := intersection, included := leftIncluded, contains := atCenter, map := localModel,
+  inside := \fun (u: Model.Carrier Adapted.chart.constraints intersection) => Input[u := u].insideTarget,
+  agrees := \fun (u: Model.Carrier Adapted.chart.constraints intersection) => Input[u := u].formula,
+};
+\definition localCenter: Open.Carrier intersection := \into[Vectors.Vector](Local.source, intersection.points) \by { atCenter };
+\definition centerInDomain: Open.inclusion intersection domain rightIncluded localCenter = center :=
+  boundary_manifolds.Refinement[A := Vectors.Vector].equality domain.points
+    (Open.inclusion intersection domain rightIncluded localCenter) center equalCenter;
+\definition jacobian: Coordinates.jacobian = derivative :=
+  eq_reason_in!{{calculus.Vector[n := dimension, m := dimension].LinearMap} _
+    "=" _ "by" { Local.ofExtension Coordinates.smooth extension }
+    "=" _ "by" { Restrict.differential rightIncluded model localCenter }
+    "=" _ "by" { congr!{{Open.Carrier domain} {calculus.Vector[n := dimension, m := dimension].LinearMap}}
+      (\fun (z: Open.Carrier domain) => Calculus.Differential[U := domain, V := Open.whole, f := model, a := z].value) _ _ centerInDomain }
+  };
+\definition verticalVelocity[v: BaseVectors.Vector][along: Ambient.speedValue = At.embeddingDerivative.apply v]:
+  Target.Coordinate[chart := right].decode (D.value.apply (Source.Coordinate[chart := left].encode vertical)) = Blocks.join v Height.speedValue :=
+  eq_reason_in!{{Vectors.Vector} _
+    "=" _ "by" { D.coordinates left right (Source.Coordinate[chart := left].encode vertical) }
+    "=" { Coordinates.jacobian.apply vertical } "by" {
+      congr!{{Vectors.Vector} {Vectors.Vector}} Coordinates.jacobian.apply _ _ (Source.Coordinate[chart := left].decodeEncode vertical) }
+    "=" { derivative.apply vertical } "by" {
+      congr!{{calculus.Vector[n := dimension, m := dimension].LinearMap} {Vectors.Vector}}
+        (\fun (L: calculus.Vector[n := dimension, m := dimension].LinearMap) => L.apply vertical) _ _ jacobian }
+    "=" _ "by" { exactVelocity v along }
+  };

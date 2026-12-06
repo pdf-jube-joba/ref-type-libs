@@ -1,0 +1,51 @@
+\import Open.Analysis[] \as Analysis;
+\import Open.Restriction[] \as Restriction;
+\import Open.Smooth[].Derivative[] \as Derivative;
+\import Derivative.Linear[U := U] \as Partial;
+\import Open.Smooth[].Algebra[U := U] \as Functions;
+\definition input[y: Open.Carrier V]: Position := Open.inclusion V U included y;
+\definition Same[u,v: Vector]: \Prop := \forall (y: Open.Carrier V)(b: Index) ->
+  Local.value (u b) (input y) = Local.value (v b) (input y);
+\definition scalar[f,g: Functions.Function][i: Coordinate][y: Open.Carrier V]:
+  (\forall (z: Open.Carrier V) -> f (input z) = g (input z)) ->
+  Partial.apply i f (input y) = Partial.apply i g (input y) :=
+  \fun (same: _) => Analysis.Properties[].partialUnique U f i (input y)
+    (Partial.apply i f (input y)) (Partial.apply i g (input y))
+    (Derivative.partialLaw U f i (input y))
+    (Analysis.Local[].partial U V included f (Open.restrict V U included g) i y (Partial.apply i g (input y)) same
+      (Restriction.localPartial V U included g (Partial.apply i g) i (Derivative.partialLaw U g i) y));
+\definition differentiated[u,v: Vector][i: Coordinate][same: Same u v]: Same (differential i u) (differential i v) :=
+  \fun (y: Open.Carrier V)(b: Index) => eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Smooth.differentialValue i (u b) (input y) }
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.mul (C.neg C.i)) _ _
+      (ComplexLaws.ext _ _
+        (scalar (u b).realPart (v b).realPart i y (\fun (z: Open.Carrier V) =>
+          congr!{Complex.Complex Real.Real} Complex.re _ _ (same z b)))
+        (scalar (u b).imaginaryPart (v b).imaginaryPart i y (\fun (z: Open.Carrier V) =>
+          congr!{Complex.Complex Real.Real} Complex.im _ _ (same z b)))) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Smooth.differentialValue i (v b) (input y)) }
+  };
+\definition word[u,v: Vector][same: Same u v]: \forall (w: Word) -> Same (differentiateWord w u) (differentiateWord w v) :=
+  \induction (w: Word) \return Same (differentiateWord w u) (differentiateWord w v) \with {
+    | nil: same
+    | cons: \fun (i: Coordinate)(tail: Word)(prior: _) =>
+      differentiated (differentiateWord tail u) (differentiateWord tail v) i prior
+  };
+\definition term[u,v: Vector][same: Same u v][t: Term][y: Open.Carrier V][a: Index]:
+  Local.value (termAction t u a) (input y) = Local.value (termAction t v a) (input y) :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { Matrices.value t.matrix (differentiateWord t.word u) (input y) a }
+    "=" _ "by" { Sums.congruent r
+      (\fun (b: Index) => C.mul (Local.value (t.matrix a b) (input y)) (Local.value (differentiateWord t.word u b) (input y)))
+      (\fun (b: Index) => C.mul (Local.value (t.matrix a b) (input y)) (Local.value (differentiateWord t.word v b) (input y)))
+      (\fun (b: Index) => congr!{Complex.Complex Complex.Complex} (C.mul (Local.value (t.matrix a b) (input y))) _ _
+        (word u v same t.word y b)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Matrices.value t.matrix (differentiateWord t.word v) (input y) a) }
+  };
+\definition applied[u,v: Vector][same: Same u v][y: Open.Carrier V][a: Index]: \forall (p: Expansion) ->
+  Local.value (action u p a) (input y) = Local.value (action v p a) (input y) :=
+  \induction (p: Expansion) \return Local.value (action u p a) (input y) = Local.value (action v p a) (input y) \with {
+    | nil: \refl(C.zero)
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) =>
+      congr!{Complex.Complex Complex.Complex Complex.Complex} C.add _ _ _ _ (term u v same t y a) prior
+  };

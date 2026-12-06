@@ -1,0 +1,83 @@
+\import JointOpen.Projection[U := domain] \as Projection;
+\import std.Data[].Bool[] \as Bool;
+\import N.Basic[].Prop[] \as NatLaws;
+\import Fin.Sum[m := n, n := n].Tuples[A := Real.Real] \as Tuples;
+\import lp_spaces.Euclidean[n := n].CompactBounds[] \as Bounds;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Geometry;
+
+\definition symbolFunction: Amplitude := \fun (r: Row)(c: Column) => Entry[domain] {
+  realPart := Projection.function (Indices.left j),
+  imaginaryPart := Functions.constant Real.zero,
+};
+\definition coordinateValue[x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain symbolFunction (ProductDomain.joinPoint x xi) r c = C.ofReal (x j) :=
+  congr!{Real.Real Complex.Complex} C.ofReal _ _ (Tuples.atLeft x xi j);
+\definition derivativeMatrix[i: JointCoordinate]: Matrix :=
+  \fun (r: Row)(c: Column) => C.ofReal (Projection.kronecker (Indices.left j) i);
+\definition partialCoordinate[i: JointCoordinate]:
+  partial domain symbolFunction i = constant (derivativeMatrix i) :=
+  ext domain (partial domain symbolFunction i) (constant (derivativeMatrix i))
+    (\fun (r: Row)(c: Column) => congr!{{Functions.Function} {Functions.Function} {Entry[domain]}}
+      (Entry[domain]::#) _ _ _ _ (Projection.partial (Indices.left j) i) (Linear.constant i Real.zero));
+\definition frequencyZero[i: Coordinate]: frequency domain symbolFunction i = zero :=
+  trans!{Amplitude} _ _ _ (partialCoordinate (Indices.right i))
+    (congr!{Real.Real Amplitude} (\fun (t: Real.Real) => constant (\fun (r: Row)(c: Column) => C.ofReal t)) _ _
+      (congr!{{Bool.Bool^} Real.Real} (\fun (b: Bool.Bool^) => Bool.ite Real.Real b Real.one Real.zero) _ _
+        (NatLaws.eqbFalseOfNe (Fin.value Blocks.dimension (Indices.left j)) (Fin.value Blocks.dimension (Indices.right i))
+          (Indices.different j i))));
+\definition absoluteBound[K: \Pow Point][compact: CompactIn K]:
+  \exists ( b: Tests.Nonnegative \where \forall (x: Position) -> \In[Point] K x -> R.Le (Product.abs (x j)) b ) := \block {
+  \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where \forall (x: Point) -> \In[Point] K x ->
+    R.Le (Coordinates.pointDistance Coordinates.origin x) b }) \by Bounds.radiusBound K compact.left \then
+  \let radius: \forall (x: Point) -> \In[Point] K x -> R.Le (Coordinates.pointDistance Coordinates.origin x) b :=
+    \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where \forall (x: Point) -> \In[Point] K x ->
+      R.Le (Coordinates.pointDistance Coordinates.origin x) b }, b) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where \forall (x: Position) -> \In[Point] K x -> R.Le (Product.abs (x j)) b }] b
+    (\fun (x: Position)(member: _) => R.leTrans _ _ _ (Geometry.coordinateDistance Coordinates.origin x j) (radius x member))
+};
+\definition baseEstimate[K: \Pow Point][compact: CompactIn K][r: Row][c: Column]:
+  \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero symbolFunction K Directions::nil Directions::nil r c b ) := \block {
+  \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where \forall (x: Position) -> \In[Point] K x -> R.Le (Product.abs (x j)) b })
+    \by absoluteBound K compact \then
+  \let bound: \forall (x: Position) -> \In[Point] K x -> R.Le (Product.abs (x j)) b :=
+    \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where \forall (x: Position) -> \In[Point] K x -> R.Le (Product.abs (x j)) b }, b) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate Real.zero symbolFunction K Directions::nil Directions::nil r c b }] b
+    (\fun (x: Position)(member: _)(xi: FrequencyPoint) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Complex.Complex Real.Real} Absolute.abs _ _ (coordinateValue x xi r c)) (Scalars.realAxisAbs (x j))))
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul b) _ _
+          (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (\fun (m: Real.Real) => weight m xi)
+            _ _ (decreaseZero Real.zero)) (weightZero xi))) (Algebra.mulOneRight b)))
+      (bound x member))
+};
+\definition spatialEstimate[K: \Pow Point][compact: CompactIn K][r: Row][c: Column]:
+  \forall (d: Directions) -> \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero symbolFunction K d Directions::nil r c b ) :=
+  \induction (d: Directions) \return \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero symbolFunction K d Directions::nil r c b ) \with {
+    | nil: baseEstimate K compact r c
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) =>
+      \idelim jet domain (constant (derivativeMatrix (Indices.left i))) tail Directions::nil =
+        jet domain symbolFunction (Directions::cons i tail) Directions::nil
+        \with f: Amplitude => \exists ( b: Tests.Nonnegative \where \forall (x: Position) -> \In[Point] K x ->
+          \forall (xi: FrequencyPoint) -> R.Le (Absolute.abs (value domain f (ProductDomain.joinPoint x xi) r c))
+            (Real.mul b (weight (decrease Real.zero Directions::nil) xi)) ) \by {
+          base: constantBound (derivativeMatrix (Indices.left i)) K r c tail Directions::nil,
+          equality: trans!{Amplitude} _ _ _
+            (congr!{Amplitude Amplitude} (\fun (f: Amplitude) => jet domain f tail Directions::nil) _ _
+              (sym!{Amplitude} _ _ (partialCoordinate (Indices.left i))))
+            (jetSpatial domain symbolFunction i tail Directions::nil)
+        }
+  };
+\definition symbol: Symbol Real.zero := \into[Amplitude](symbolFunction, Symbol Real.zero) \by {
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) =>
+    (\induction (d: Directions) \return \exists ( b: Tests.Nonnegative \where JetEstimate Real.zero symbolFunction K dx d r c b ) \with {
+      | nil: spatialEstimate K compact r c dx
+      | cons: \fun (i: Coordinate)(tail: Directions)(previous: _) =>
+        zeroBound Real.zero K symbolFunction dx (Directions::cons i tail) r c
+          (trans!{Amplitude} _ _ _ (sym!{Amplitude} _ _ (jetFrequency domain symbolFunction i dx tail))
+            (trans!{Amplitude} _ _ _
+              (congr!{Amplitude Amplitude} (\fun (f: Amplitude) => jet domain f dx tail) _ _ (frequencyZero i))
+              (jetZero dx tail)))
+    }) dxi
+};

@@ -1,0 +1,49 @@
+\import dedekind_reals.DedekindReal[] \as R;
+\import Real.Distance[] \as Distance;
+\import Polynomial.Certified[].FrequencyExpression[] \as Frequency;
+\import \parent.NormalForm[] \as Normal;
+\definition degree[a: Term]: Real.Real := Frequency.degree a.frequency;
+\definition order: Expansion -> Real.Real :=
+  \induction (a: Expansion) \return Real.Real \with {
+    | nil: Real.zero
+    | cons: \fun (a: Term)(tail: Expansion)(prior: Real.Real) => Distance.max (degree a) prior
+  };
+\definition nonnegative: \forall (a: Expansion) -> R.Le Real.zero (order a) :=
+  \induction (a: Expansion) \return R.Le Real.zero (order a) \with {
+    | nil: R.leRefl Real.zero
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => R.leTrans _ _ _ prior (Distance.maxRight (degree t) (order tail))
+  };
+\definition append[left,right: Expansion][M: Real.Real]:
+  R.Le (order left) M -> R.Le (order right) M -> R.Le (order (Lists.append Term left right)) M :=
+  (\induction (a: Expansion) \return R.Le (order a) M -> R.Le (order right) M -> R.Le (order (Lists.append Term a right)) M \with {
+    | nil: \fun (first: _)(second: _) => second
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _)(first: _)(second: _) =>
+      Distance.maxLeast (degree t) (order (Lists.append Term tail right)) M
+        (R.leTrans _ _ _ (Distance.maxLeft (degree t) (order tail)) first)
+        (prior (R.leTrans _ _ _ (Distance.maxRight (degree t) (order tail)) first) second)
+  }) left;
+\definition coefficient[g: Local.Function]: \forall (a: Expansion) ->
+  order (Normal.multiplyCoefficient g a) = order a :=
+  \induction (a: Expansion) \return order (Normal.multiplyCoefficient g a) = order a \with {
+    | nil: \refl(Real.zero)
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) =>
+      congr!{Real.Real Real.Real} (Distance.max (degree t)) _ _ prior
+  };
+\definition scaled[c: Real.Real][a: Expansion]: order (Normal.scale c a) = order a :=
+  coefficient (\parent.Functions[].constant (C.ofReal c)) a;
+\module Differentiated(i: Coordinate, t: Term, tail: Expansion);
+\definition differentiated[i: Coordinate]: \forall (a: Expansion) ->
+  R.Le (order (Normal.differentiate i a)) (Real.add Real.one (order a)) :=
+  \induction (a: Expansion) \return R.Le (order (Normal.differentiate i a)) (Real.add Real.one (order a)) \with {
+    | nil: Distance.leAddRightOfNonnegative Real.one Real.zero RealLaws.oneNonnegative
+    | cons: \fun (t: Term)(tail: Expansion)(prior: _) => Differentiated[i := i, t := t, tail := tail].law prior
+  };
+\module Applied(a: Expansion);
+\definition term[t: Term][right: Expansion]:
+  R.Le (order (Normal.composeTerm t right)) (Real.add (degree t) (order right)) :=
+  R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (coefficient t.coefficient (Normal.applyPolynomial right t.frequency)))
+    (Applied[a := right].law t.frequency);
+\module Composed(right: Expansion);
+\definition composition[left,right: Expansion]:
+  R.Le (order (Normal.compose right left)) (Real.add (order left) (order right)) :=
+  Composed[right := right].law left;

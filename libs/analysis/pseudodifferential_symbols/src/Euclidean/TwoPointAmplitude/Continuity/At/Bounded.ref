@@ -1,0 +1,80 @@
+\import JI.Scaling[] \as Scaling;
+\import std.Logic[].Classical[] \as Classical;
+\import Complex.Prop[] \as ComplexLaws;
+\definition coefficient: Tests.Nonnegative := Nonnegative.product (Nonnegative.sum A B) D;
+\definition bound: JI.Representatives := Scaling.scalarRepresentative coefficient Mass.indicator;
+\definition field[xi: Point][z: JointPoint]: Complex.Complex := Complex.make (f xi z) (g xi z);
+\definition modulus[xi: Point][z: JointPoint]: Absolute.abs (density xi z) = Absolute.abs (field xi z) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { Absolute.multiplicative (field xi z) (Kernel.value z (Spectrum.diagonal xi)) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (Absolute.abs (field xi z))) _ _ (Kernel.modulus z (Spectrum.diagonal xi)) }
+    "=" _ "by" { Algebra.mulOneRight _ }
+  };
+\definition projectionBound[v: Complex.Complex]: \forall (p: Frequency.Component) ->
+  R.Le (Product.abs (Frequency.project p v)) (Absolute.abs v) :=
+  \induction (p: Frequency.Component) \return R.Le (Product.abs (Frequency.project p v)) (Absolute.abs v) \with {
+    | real: Scalars.realAbsolute v
+    | imaginary: Scalars.imaginaryAbsolute v
+  };
+\definition rawBound[xi: Point][z: JointPoint][within: Sets.Member V.points xi]: R.Le (Product.abs (family p xi z)) coefficient :=
+  R.leTrans _ _ _
+    (R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (congr!{Real.Real Real.Real} Product.abs _ _ (componentValue (density xi) z p))) (modulus xi z)
+      (projectionBound (density xi z) p))
+    (R.leTrans _ _ _ (Scalars.absComponents (field xi z))
+      (R.leTrans _ _ _
+        (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Algebra.mulAddRight A B (growth xi)))
+          (Estimates.addLe _ _ _ _
+            (real xi JointTests.Directions::nil (Nat.leRefl N.Nat^::zero) z)
+            (imaginary xi JointTests.Directions::nil (Nat.leRefl N.Nat^::zero) z)))
+        (Estimates.mulMonotone (Real.add A B) _ _ (Exponents.baseNonnegative (Nonnegative.sum A B)) (frequency xi within))));
+\definition outsideDensity[xi: Point][z: JointPoint][off: Logic.Not (JointSets.Member K z)]: density xi z = C.zero :=
+  trans!{Complex.Complex} _ _ _
+    (congr!{Complex.Complex Complex.Complex} (\fun (v: Complex.Complex) => C.mul v (Kernel.value z (Spectrum.diagonal xi))) _ _
+      (ComplexLaws.ext _ _
+        (JointSupport.zeroOutsideSupport JointAmbient.topology (f xi) z (\fun (member: _) => off (laws.realSupport xi z member)))
+        (JointSupport.zeroOutsideSupport JointAmbient.topology (g xi) z (\fun (member: _) => off (laws.imaginarySupport xi z member)))))
+    (ComplexLaws.mulZeroLeft (Kernel.value z (Spectrum.diagonal xi)));
+\definition zeroComponent: \forall (p: Frequency.Component) -> Frequency.project p C.zero = Real.zero :=
+  \induction (p: Frequency.Component) \return Frequency.project p C.zero = Real.zero \with {
+    | real: \refl(Real.zero)
+    | imaginary: \refl(Real.zero)
+  };
+\definition dominated[xi: Point][z: JointPoint][within: Sets.Member V.points xi]:
+  R.Le (Product.abs (family p xi z)) (bound z) :=
+  Logic.orElim _ _ _ (Classical.excludedMiddle (JointSets.Member K z))
+    (\fun (inside: _) => R.leReplaceRight _ _ _ (sym!{Real.Real} _ _
+      (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul coefficient) _ _ (Mass.inside z inside))
+        (Algebra.mulOneRight coefficient))) (rawBound xi z within))
+    (\fun (off: _) => R.leReplace _ _ _ _
+      (sym!{Real.Real} _ _ (eq_reason_in!{Real.Real { Product.abs (family p xi z) }
+        "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _ (componentValue (density xi) z p) }
+        "=" _ "by" { congr!{Complex.Complex Real.Real} (\fun (v: Complex.Complex) => Product.abs (Frequency.project p v)) _ _
+          (outsideDensity xi z off) }
+        "=" _ "by" { congr!{Real.Real Real.Real} Product.abs _ _ (zeroComponent p) }
+        "=" _ "by" { Distance.distanceSelf Real.zero }
+      }))
+      (sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (Real.mul coefficient) _ _ (Mass.outside z off))
+        (Laws.fieldMulZeroRight coefficient))) (R.leRefl Real.zero));
+\module AtPoint(z: JointPoint);
+\definition data: Parametric.Data := Parametric.Data {
+  function := family p, target := family p x, at := x, allowed := Sets.Whole, radius := V.radius, bound := bound,
+  dominated := \fun (xi: Point)(member: _)(near: _)(z: JointPoint) => dominated xi z (V.contains xi near),
+  pointwise := \fun (z: JointPoint) => AtPoint[z := z].pointwise,
+};
+\definition continuous[epsilon: Real.Real][positive: R.Lt Real.zero epsilon]:
+  \exists (d: Real.Real \where Analysis.ContinuityControl[Open.whole, value p, x, epsilon, d]) := \block {
+    \takefrom delta: \Cast[Real.Real] ({ d: Real.Real \where Parametric.Control[
+      (\fun (xi: Point) => JI.integral (family p xi)), x, Sets.Whole, JI.integral (family p x), epsilon, d] })
+      \by Parametric.continuous data epsilon positive \then
+    \let control: Parametric.Control[(\fun (xi: Point) => JI.integral (family p xi)), x, Sets.Whole, JI.integral (family p x), epsilon, delta] :=
+      \bysub(Real.Real, { d: Real.Real \where Parametric.Control[(\fun (xi: Point) => JI.integral (family p xi)),
+        x, Sets.Whole, JI.integral (family p x), epsilon, d] }, delta) \then
+    \return Logic.existsIntro[Real.Real, { d: Real.Real \where Analysis.ContinuityControl[Open.whole, value p, x, epsilon, d] }] delta
+      (Analysis.ContinuityControl[Open.whole, value p, x, epsilon, delta] {
+        positive := control.positive,
+        estimate := \fun (xi: Open.Carrier Open.whole)(near: _) => control.estimate xi (\refl(xi)) near,
+      })
+  };

@@ -1,0 +1,115 @@
+\import OriginalBase.Sobolev[k := k] \as Native;
+\import CommonBase.Sobolev[k := k] \as Lifted;
+\import Native.ToL2[] \as NativeLow;
+\import Lifted.ToL2[] \as LiftedLow;
+\import OriginalBase.LocalModel[] \as NativeCoordinates;
+\import CommonBase.LocalModel[] \as LiftedCoordinates;
+\import \root.Complex[n := n, r := r].EuclideanOrder[k := k] \as LocalOrder;
+
+\definition sameCoordinates[x: Native.Point][y: Lifted.Point]
+  [same: \forall (i: Original.Index)(a: Fin.Fin r) ->
+    NativeCoordinates.coordinate (NativeLow.value x) i a = LiftedCoordinates.coordinate (LiftedLow.value y) i a]:
+  Native.coordinateTuple x = Lifted.coordinateTuple y :=
+  Native.coordinateExt _ _ (\fun (i: Original.Index)(a: Fin.Fin r) =>
+    LocalOrder.physicalInjective (Native.coordinate x i a) (Lifted.coordinate y i a) (same i a));
+\definition toCover[x: Native.Point][s: Original.SectionsL2][same: OriginalRecognition.Realizes x s]:
+  Lifted.Admissible (Native.coordinateTuple x) := \block {
+  \let t: Selected.SectionsL2 := inUnion s \then
+  \takefrom y: \Cast[Lifted.Point] ({ y: Lifted.Point \where SelectedRecognition.Realizes y t })
+    \by SelectedRecognition.realizes t (toUnion s (OriginalRecognition.hasPartials x s same)) \then
+  \let there: SelectedRecognition.Realizes y t := \bysub(Lifted.Point, { z: Lifted.Point \where SelectedRecognition.Realizes z t }, y) \then
+  \let equal: Native.coordinateTuple x = Lifted.coordinateTuple y :=
+    sameCoordinates x y (\fun (i: Original.Index)(a: Fin.Fin r) => trans!{L2.Space} _ _ _
+      (congr!{{OriginalBase.Point} L2.Space} (\fun (z: OriginalBase.Point) => NativeCoordinates.coordinate z i a) _ _ same)
+      (sym!{L2.Space} _ _ (congr!{{CommonBase.Point} L2.Space}
+        (\fun (z: CommonBase.Point) => LiftedCoordinates.coordinate z i a) _ _ there))) \then
+  \return \idelim Lifted.coordinateTuple y = Native.coordinateTuple x
+    \with v: Lifted.CoordinateTuple => Lifted.Admissible v \by {
+      base: Lifted.admissible y, equality: sym!{{Lifted.CoordinateTuple}} _ _ equal
+    }
+};
+\definition fromCover[y: Lifted.Point][t: Selected.SectionsL2][same: SelectedRecognition.Realizes y t]:
+  Native.Admissible (Lifted.coordinateTuple y) := \block {
+  \let s: Original.SectionsL2 := inOriginal t \then
+  \takefrom x: \Cast[Native.Point] ({ x: Native.Point \where OriginalRecognition.Realizes x s })
+    \by OriginalRecognition.realizes s (toOriginal t (SelectedRecognition.hasPartials y t same)) \then
+  \let there: OriginalRecognition.Realizes x s := \bysub(Native.Point, { z: Native.Point \where OriginalRecognition.Realizes z s }, x) \then
+  \let equal: Native.coordinateTuple x = Lifted.coordinateTuple y :=
+    sameCoordinates x y (\fun (i: Original.Index)(a: Fin.Fin r) => trans!{L2.Space} _ _ _
+      (congr!{{OriginalBase.Point} L2.Space} (\fun (z: OriginalBase.Point) => NativeCoordinates.coordinate z i a) _ _ there)
+      (sym!{L2.Space} _ _ (congr!{{CommonBase.Point} L2.Space}
+        (\fun (z: CommonBase.Point) => LiftedCoordinates.coordinate z i a) _ _ same))) \then
+  \return \idelim Native.coordinateTuple x = Lifted.coordinateTuple y
+    \with v: Native.CoordinateTuple => Native.Admissible v \by { base: Native.admissible x, equality: equal }
+};
+\definition nativeWitness[x: Native.Point]: Lifted.Admissible (Native.coordinateTuple x) := \block {
+  \takefrom s: \Cast[Original.SectionsL2] ({ s: Original.SectionsL2 \where Original.toCompletion s = NativeLow.value x })
+    \by Original.realizes (NativeLow.value x) \then
+  \return toCover x s (sym!{{OriginalBase.Point}} _ _
+    (\bysub(Original.SectionsL2, { t: Original.SectionsL2 \where Original.toCompletion t = NativeLow.value x }, s)))
+};
+\definition liftedWitness[y: Lifted.Point]: Native.Admissible (Lifted.coordinateTuple y) := \block {
+  \takefrom t: \Cast[Selected.SectionsL2] ({ t: Selected.SectionsL2 \where Selected.toCompletion t = LiftedLow.value y })
+    \by Selected.realizes (LiftedLow.value y) \then
+  \return fromCover y t (sym!{{CommonBase.Point}} _ _
+    (\bysub(Selected.SectionsL2, { s: Selected.SectionsL2 \where Selected.toCompletion s = LiftedLow.value y }, t)))
+};
+\definition lift[x: Native.Point]: Lifted.Point := Lifted.fromTuple (Native.coordinateTuple x) (nativeWitness x);
+\definition drop[y: Lifted.Point]: Native.Point := Native.fromTuple (Lifted.coordinateTuple y) (liftedWitness y);
+\definition leftInverse[x: Native.Point]: drop (lift x) = x :=
+  Native.tupleExt _ _ (\refl(Native.coordinateTuple x));
+\definition rightInverse[y: Lifted.Point]: lift (drop y) = y :=
+  Lifted.tupleExt _ _ (\refl(Lifted.coordinateTuple y));
+
+\import Spaces.Linear[V := Native.Point, W := Lifted.Point, source := Native.vectorSpace, target := Lifted.vectorSpace] \as Lift;
+\import Spaces.Linear[V := Lifted.Point, W := Native.Point, source := Lifted.vectorSpace, target := Native.vectorSpace] \as Drop;
+\definition up: Lift.Map := Lift.Map {
+  apply := lift,
+  preservesAdd := \fun (x,y: Native.Point) => Lifted.tupleExt _ _
+    (\refl(Lifted.coordinateTuple (Lifted.vectorSpace.add (lift x) (lift y)))),
+  preservesScale := \fun (c: C.Complex)(x: Native.Point) => Lifted.tupleExt _ _
+    (\refl(Lifted.coordinateTuple (Lifted.vectorSpace.smul c (lift x)))),
+};
+\definition down: Drop.Map := Drop.Map {
+  apply := drop,
+  preservesAdd := \fun (x,y: Lifted.Point) => Native.tupleExt _ _
+    (\refl(Native.coordinateTuple (Native.vectorSpace.add (drop x) (drop y)))),
+  preservesScale := \fun (c: C.Complex)(x: Lifted.Point) => Native.tupleExt _ _
+    (\refl(Native.coordinateTuple (Native.vectorSpace.smul c (drop x)))),
+};
+\definition liftNorm[x: Native.Point]: Lifted.norm.realNorm.norm (lift x) = Native.norm.realNorm.norm x :=
+  \refl(Native.norm.realNorm.norm x);
+\definition dropNorm[y: Lifted.Point]: Native.norm.realNorm.norm (drop y) = Lifted.norm.realNorm.norm y :=
+  \refl(Lifted.norm.realNorm.norm y);
+
+\definition liftRealizes[x: Native.Point][s: Original.SectionsL2][same: OriginalRecognition.Realizes x s]:
+  SelectedRecognition.Realizes (lift x) (inUnion s) :=
+  \axiom:funext((LiftedLow.value (lift x) \of (Original.Index -> Fin.Fin r -> L2.Space)),
+    (Selected.toCompletion (inUnion s) \of (Original.Index -> Fin.Fin r -> L2.Space)),
+    \fun (i: Original.Index) => congr!{{OriginalBase.Point} {Fin.Fin r -> L2.Space}}
+      (\fun (v: OriginalBase.Point)(a: Fin.Fin r) => NativeCoordinates.coordinate v i a) _ _ same);
+\definition dropRealizes[y: Lifted.Point][s: Selected.SectionsL2][same: SelectedRecognition.Realizes y s]:
+  OriginalRecognition.Realizes (drop y) (inOriginal s) :=
+  \axiom:funext((NativeLow.value (drop y) \of (Original.Index -> Fin.Fin r -> L2.Space)),
+    (Original.toCompletion (inOriginal s) \of (Original.Index -> Fin.Fin r -> L2.Space)),
+    \fun (i: Original.Index) => congr!{{CommonBase.Point} {Fin.Fin r -> L2.Space}}
+      (\fun (v: CommonBase.Point)(a: Fin.Fin r) => LiftedCoordinates.coordinate v i a) _ _ same);
+
+\import complex_hilbert.Space[V := Native.Point, space := Native.vectorSpace].Operators[
+  W := Lifted.Point, target := Lifted.vectorSpace, norm := Native.norm, targetNorm := Lifted.norm] \as LiftOps;
+\import complex_hilbert.Space[V := Lifted.Point, space := Lifted.vectorSpace].Operators[
+  W := Native.Point, target := Native.vectorSpace, norm := Lifted.norm, targetNorm := Native.norm] \as DropOps;
+\definition boundedUp: LiftOps.Map := \into[Lift.Map](up, LiftOps.Map) \by {
+  Logic.existsIntro[R.Real, { c: R.Real \where LiftOps.Bound[up,c] }] R.one (LiftOps.Bound[up,R.one] {
+    nonnegative := Laws.oneNonnegative,
+    estimate := \fun (x: Native.Point) => RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (liftNorm x))
+      (sym!{R.Real} _ _ (Laws.fieldMulOneLeft (Native.norm.realNorm.norm x))) (RealOrder.leRefl _),
+  })
+};
+\definition boundedDown: DropOps.Map := \into[Drop.Map](down, DropOps.Map) \by {
+  Logic.existsIntro[R.Real, { c: R.Real \where DropOps.Bound[down,c] }] R.one (DropOps.Bound[down,R.one] {
+    nonnegative := Laws.oneNonnegative,
+    estimate := \fun (x: Lifted.Point) => RealOrder.leReplace _ _ _ _ (sym!{R.Real} _ _ (dropNorm x))
+      (sym!{R.Real} _ _ (Laws.fieldMulOneLeft (Lifted.norm.realNorm.norm x))) (RealOrder.leRefl _),
+  })
+};

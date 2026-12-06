@@ -1,0 +1,107 @@
+\import Spaces.Linear[V := Source, W := A, source := Exchange.fiberSpace, target := ambientSpace] \as AmbientMap;
+\import Spaces.Linear[V := Source, W := Q, source := Exchange.fiberSpace, target := outputSpace] \as FrameMap;
+\definition toAmbient: AmbientMap.Map := AmbientMap.Map {
+  apply := \fun (v: Source) => ambient.forward.apply (AmbientInput.make (Exchange.second v) (Fixed.first (Exchange.keep v))),
+  preservesAdd := \fun (u,v: Source) => ambient.forward.preservesAdd _ _,
+  preservesScale := \fun (t: R.Real)(v: Source) => ambient.forward.preservesScale t _,
+};
+\definition toFrame: FrameMap.Map := FrameMap.Map {
+  apply := \fun (v: Source) => frame.forward.apply (FrameInput.make (Exchange.first v) (Fixed.second (Exchange.keep v))),
+  preservesAdd := \fun (u,v: Source) => frame.forward.preservesAdd _ _,
+  preservesScale := \fun (t: R.Real)(v: Source) => frame.forward.preservesScale t _,
+};
+\definition forward: Spaces.Linear[V := Source, W := Target, source := Exchange.fiberSpace, target := Output.space].Map :=
+  Output.Universal[U := Source, domain := Exchange.fiberSpace].pair toAmbient toFrame;
+\import Spaces.Linear[V := Target, W := Source, source := Output.space, target := Exchange.fiberSpace] \as Backward;
+\definition decoded[a: AmbientInput.Carrier][q: FrameInput.Carrier]: Source :=
+  input (FrameInput.first q) (AmbientInput.first a) (AmbientInput.second a) (FrameInput.second q);
+\definition backward: Backward.Map := Backward.Map {
+  apply := \fun (v: Target) => decoded (ambient.backward.apply (Output.first v)) (frame.backward.apply (Output.second v)),
+  preservesAdd := \fun (u,v: Target) => congr!{{AmbientInput.Carrier} {FrameInput.Carrier} Source} decoded _ _ _ _
+    (ambient.backward.preservesAdd (Output.first u) (Output.first v)) (frame.backward.preservesAdd (Output.second u) (Output.second v)),
+  preservesScale := \fun (t: R.Real)(v: Target) => congr!{{AmbientInput.Carrier} {FrameInput.Carrier} Source} decoded _ _ _ _
+    (ambient.backward.preservesScale t (Output.first v)) (frame.backward.preservesScale t (Output.second v)),
+};
+\import std.Data[].Pair[].Prop[A := V, B := V] \as MovingPairs;
+\import std.Data[].Pair[].Prop[A := B, B := C] \as FixedPairs;
+\import Spaces.DirectSum[V := V, W := V, left := moving, right := moving] \as Moving;
+\import std.Data[].Pair[].Prop[A := Moving.Carrier, B := Fixed.Carrier] \as SourcePairs;
+\import std.Data[].Pair[].Prop[A := A, B := Q] \as OutputPairs;
+\definition recover[v: Source]: input (Exchange.first v) (Exchange.second v) (Fixed.first (Exchange.keep v)) (Fixed.second (Exchange.keep v)) = v :=
+  SourcePairs.ext (input (Exchange.first v) (Exchange.second v) (Fixed.first (Exchange.keep v)) (Fixed.second (Exchange.keep v))) v
+    (MovingPairs.eta (std.Data[].Pair[].first Moving.Carrier Fixed.Carrier v)) (FixedPairs.eta (Exchange.keep v));
+\definition left[v: Source]: backward.apply (forward.apply v) = v :=
+  trans!{Source} _ _ _
+    (congr!{{AmbientInput.Carrier} {FrameInput.Carrier} Source} decoded _ _ _ _
+      (ambient.leftInverse (AmbientInput.make (Exchange.second v) (Fixed.first (Exchange.keep v))))
+      (frame.leftInverse (FrameInput.make (Exchange.first v) (Fixed.second (Exchange.keep v)))))
+    (recover v);
+\definition right[v: Target]: forward.apply (backward.apply v) = v :=
+  eq_reason_in!{Target _
+    "=" _
+      "by" { OutputPairs.pairCong _ _ _ _
+        (congr!{{AmbientInput.Carrier} A} ambient.forward.apply _ _
+          (std.Data[].Pair[].Prop[A := V, B := B].eta (ambient.backward.apply (Output.first v))))
+        (congr!{{FrameInput.Carrier} Q} frame.forward.apply _ _
+          (std.Data[].Pair[].Prop[A := V, B := C].eta (frame.backward.apply (Output.second v)))) }
+    "=" v "by" { OutputPairs.ext (output (ambient.forward.apply (ambient.backward.apply (Output.first v)))
+        (frame.forward.apply (frame.backward.apply (Output.second v)))) v
+      (ambient.rightInverse (Output.first v)) (frame.rightInverse (Output.second v)) }
+  };
+\definition stabilized: Isos.Isomorphism := Isos.Isomorphism { forward := forward, backward := backward, leftInverse := left, rightInverse := right };
+\definition path[t: R.Real]: Isos.Isomorphism :=
+  Isos.Composition[U := Source, domain := Exchange.fiberSpace].compose stabilized (Exchange.path t);
+\definition atZero[v: Source]: (path R.zero).forward.apply v = stabilized.forward.apply v :=
+  congr!{Source Target} stabilized.forward.apply _ _ (Exchange.atZero v);
+\definition atOne[v,u: V][b: B][c: C]:
+  (path R.one).forward.apply (input v u b c) =
+    output (ambient.forward.apply (AmbientInput.make (moving.neg v) b)) (frame.forward.apply (FrameInput.make u c)) :=
+  congr!{Source Target} stabilized.forward.apply _ _ (Exchange.atOne (input v u b c));
+
+\import Spaces.Blocks[V := V, W := B, left := moving, right := baseBlock] \as AmbientBlocks;
+\import Spaces.Linear[V := AmbientInput.Carrier, W := V, source := AmbientInput.space, target := moving] \as Project;
+\import Spaces.Linear[V := AmbientInput.Carrier, W := AmbientInput.Carrier, source := AmbientInput.space, target := AmbientInput.space] \as SplitMaps;
+\definition splitSign: SplitMaps.Map := AmbientInput.Universal[U := AmbientInput.Carrier, domain := AmbientInput.space].pair
+  (Project.Operations[].negative AmbientBlocks.first) AmbientBlocks.second;
+\import std.Alg[].Ring[] \as Rings;
+\import algebra.Group[].Of[Carrier := V, group := Rings.ringModuleAsCommutativeGroup R.Real V Spaces.ring moving] \as Group;
+\import Spaces.Laws[V := V, space := moving] \as MovingLaws;
+\import std.Data[].Pair[].Prop[A := V, B := B] \as AmbientPairs;
+\definition signOn[u: AmbientInput.Carrier]:
+  splitSign.apply u = AmbientInput.make (moving.neg (AmbientInput.first u)) (AmbientInput.second u) :=
+  AmbientPairs.pairCong _ _ _ _ (MovingLaws.minusOneScale (AmbientInput.first u)) (\refl(AmbientInput.second u));
+\definition signTwice[u: AmbientInput.Carrier]: splitSign.apply (splitSign.apply u) = u :=
+  eq_reason_in!{{AmbientInput.Carrier} _
+    "=" _ "by" { congr!{{AmbientInput.Carrier} {AmbientInput.Carrier}} splitSign.apply _ _ (signOn u) }
+    "=" _ "by" { signOn (AmbientInput.make (moving.neg (AmbientInput.first u)) (AmbientInput.second u)) }
+    "=" u "by" { AmbientPairs.ext (AmbientInput.make (moving.neg (moving.neg (AmbientInput.first u))) (AmbientInput.second u)) u
+      (Group.negNeg (AmbientInput.first u)) (\refl(AmbientInput.second u)) }
+  };
+\import Spaces.Isomorphism[V := AmbientInput.Carrier, W := AmbientInput.Carrier, source := AmbientInput.space, target := AmbientInput.space] \as SplitAutos;
+\definition splitReflection: SplitAutos.Isomorphism := SplitAutos.Isomorphism {
+  forward := splitSign, backward := splitSign, leftInverse := signTwice, rightInverse := signTwice,
+};
+\import Spaces.Isomorphism[V := A, W := AmbientInput.Carrier, source := ambientSpace, target := AmbientInput.space] \as IntoSplit;
+\definition ambientReflection: Spaces.Isomorphism[V := A, W := A, source := ambientSpace, target := ambientSpace].Isomorphism :=
+  AmbientIsos.Composition[U := A, domain := ambientSpace].compose ambient
+    (SplitAutos.Composition[U := A, domain := ambientSpace].compose splitReflection (AmbientIsos.inverse ambient));
+\definition reflects[v: V][b: B]:
+  ambientReflection.forward.apply (ambient.forward.apply (AmbientInput.make v b)) =
+    ambient.forward.apply (AmbientInput.make (moving.neg v) b) :=
+  trans!{A} _ _ _
+    (congr!{{AmbientInput.Carrier} A} (\fun (u: AmbientInput.Carrier) => ambient.forward.apply (splitSign.apply u)) _ _
+      (ambient.leftInverse (AmbientInput.make v b)))
+    (congr!{{AmbientInput.Carrier} A} ambient.forward.apply _ _ (signOn (AmbientInput.make v b)));
+\definition correction: Spaces.Isomorphism[V := Target, W := Target, source := Output.space, target := Output.space].Isomorphism :=
+  Spaces.Blocks[V := A, W := Q, left := ambientSpace, right := outputSpace].stabilize ambientReflection;
+\definition corrects[v: V][b: B][q: Q]:
+  correction.forward.apply (output (ambient.forward.apply (AmbientInput.make v b)) q) =
+    output (ambient.forward.apply (AmbientInput.make (moving.neg v) b)) q :=
+  congr!{A Target} (\fun (a: A) => output a q) _ _ (reflects v b);
+
+\definition forwardInStableCoordinates[t: R.Real][u: Source]:
+  stabilized.backward.apply ((path t).forward.apply u) = (Exchange.path t).forward.apply u :=
+  stabilized.leftInverse ((Exchange.path t).forward.apply u);
+\definition backwardInStableCoordinates[t: R.Real][u: Source]:
+  (path t).backward.apply (stabilized.forward.apply u) = (Exchange.path t).backward.apply u :=
+  congr!{Source Source} (Exchange.path t).backward.apply _ _ (stabilized.leftInverse u);

@@ -1,0 +1,82 @@
+\use std.Logic[].Equality[].eq_reason_in;
+\import std.Logic[].Classical[] \as Classical;
+\use std.Logic[].Equality[].trans;
+\use std.Logic[].Equality[].sym;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import functional_analysis.Measure[A := Model.Point].Integral[mu := Lebesgue.measure] \as Integral;
+\import lp_spaces.On[A := Model.Point, mu := Lebesgue.measure].One[].Norm[] \as Equality;
+\definition patch: \Pow Model.Point :=
+  { x: Model.Point \where Logic.And[Sets.Member U.points x, Model.Nonnegative C x] };
+\definition Point: \Set := \Cast[Model.Point] patch;
+\definition coordinate[x: Point]: Open.Carrier U :=
+  \into[Model.Point](x, U.points) \by { (\bysub(Model.Point, patch, x)).left };
+\definition coefficient[omega: Form][x: Point]: Real.Real := Top.coefficient omega (coordinate x);
+\import std.Set[].Extension[A := Model.Point, B := Real.Real, domain := patch] \as Extend;
+\definition zeroExtended[omega: Form][x: Model.Point]: Real.Real := Extend.extend (coefficient omega) Real.zero x;
+\structure Support[omega: Form]: \Set := {
+  points: \Pow Model.Point,
+  compact: Sets.IsCompactIn Euclidean.topology points,
+  within: Sets.Subset points patch,
+  vanishes: \forall (x: Point) -> Logic.Not (Sets.Member points x) -> coefficient omega x = Real.zero,
+};
+\module From(omega: Form, support: Support[omega]) {
+  \import \root.Region[n := n].On[K := support.points, compact := support.compact] \as Region;
+  \definition included[x: Model.Point][h: Sets.Member support.points x]: Sets.Member U.points x := (support.within x h).left;
+  \definition nonnegative[x: Model.Point][h: Sets.Member support.points x]: Model.Nonnegative C x := (support.within x h).right;
+  \import \parent.\parent.Within[K := support.points, compact := support.compact, included := included,
+    nonnegative := nonnegative] \as Local;
+  \import Region.Of[f := Local.coefficient omega] \as Restricted;
+  \definition matches[x: Model.Point]: Restricted.representative x = zeroExtended omega x :=
+    Logic.orElim (Sets.Member support.points x) (Logic.Not (Sets.Member support.points x))
+      (Restricted.representative x = zeroExtended omega x) (Classical.excludedMiddle (Sets.Member support.points x))
+      (\fun (member: Sets.Member support.points x) => \block {
+        \let a: Region.Carrier := \into[Model.Point](x, support.points) \by { member } \then
+        \let b: Point := \into[Model.Point](x, patch) \by { support.within x member } \then
+        \return trans!{Real.Real} _ _ _ (Restricted.inside a)
+          (sym!{Real.Real} _ _ (Extend.inside (coefficient omega) Real.zero b))
+      })
+      (\fun (outside: Logic.Not (Sets.Member support.points x)) =>
+        trans!{Real.Real} _ _ _ (Restricted.outside x outside)
+          (sym!{Real.Real} _ _ (Logic.orElim (Sets.Member patch x) (Logic.Not (Sets.Member patch x))
+            (zeroExtended omega x = Real.zero) (Classical.excludedMiddle (Sets.Member patch x))
+            (\fun (inside: Sets.Member patch x) => \block {
+              \let a: Point := \into[Model.Point](x, patch) \by { inside } \then
+              \return trans!{Real.Real} _ _ _ (Extend.inside (coefficient omega) Real.zero a) (support.vanishes a outside)
+            })
+            (\fun (away: Logic.Not (Sets.Member patch x)) => Extend.outside (coefficient omega) Real.zero x away))));
+  \definition representative: Integral.Representatives :=
+    \into[Model.Point -> Real.Real](zeroExtended omega, Integral.Representatives) \by {
+      \idelim (Restricted.representative \of (Model.Point -> Real.Real)) = zeroExtended omega
+        \with h: (Model.Point -> Real.Real) => Integral.Integrable h \by {
+          base: (Integral.integralLaw Restricted.representative).integrable,
+          equality: \axiom:funext((Restricted.representative \of (Model.Point -> Real.Real)), zeroExtended omega, matches)
+        }
+    };
+  \definition integral: Real.Real := Integral.integral representative;
+  \definition recovers: integral = Local.integral omega :=
+    Equality.integralPointwise representative Restricted.representative
+      (\fun (x: Model.Point) => sym!{Real.Real} _ _ (matches x));
+}
+\definition independent[omega: Form][a,b: Support[omega]]:
+    From[omega := omega, support := a].integral = From[omega := omega, support := b].integral :=
+  Equality.integralPointwise From[omega := omega, support := a].representative From[omega := omega, support := b].representative
+    (\fun (x: Model.Point) => \refl(zeroExtended omega x));
+\definition sameForm[omega,eta: Form][a: Support[omega]][b: Support[eta]]
+    [agree: \forall (x: Point) -> coefficient omega x = coefficient eta x]:
+    From[omega := omega, support := a].integral = From[omega := eta, support := b].integral :=
+  Equality.integralPointwise From[omega := omega, support := a].representative From[omega := eta, support := b].representative
+    (\fun (x: Model.Point) =>
+      Logic.orElim (Sets.Member patch x) (Logic.Not (Sets.Member patch x)) (zeroExtended omega x = zeroExtended eta x)
+        (Classical.excludedMiddle (Sets.Member patch x))
+        (\fun (member: Sets.Member patch x) => \block {
+          \let z: Point := \into[Model.Point](x, patch) \by { member } \then
+          \return trans!{Real.Real} _ _ _ (Extend.inside (coefficient omega) Real.zero z)
+            (trans!{Real.Real} _ _ _ (agree z) (sym!{Real.Real} _ _ (Extend.inside (coefficient eta) Real.zero z)))
+        })
+        (\fun (outside: Logic.Not (Sets.Member patch x)) =>
+          trans!{Real.Real} _ _ _ (Extend.outside (coefficient omega) Real.zero x outside)
+            (sym!{Real.Real} _ _ (Extend.outside (coefficient eta) Real.zero x outside))));
+\import dedekind_reals.DedekindReal[] \as R;
+\module Mask(scale: Real.Real, positive: R.Lt Real.zero scale);
+\module SmoothApproximation(omega: Form, support: Support[omega], scale: Real.Real, positive: R.Lt Real.zero scale);
+\module Limit(omega: Form, support: Support[omega]);

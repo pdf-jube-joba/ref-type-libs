@@ -1,0 +1,81 @@
+\use Logic.either;
+\definition Covered[t: Barycentric.Carrier two]: \Prop :=
+  \exists (i: Faces.Face \where \exists (j: Fin.Fin two \where ordered i j t));
+\definition witness[t: Barycentric.Carrier two][i: Faces.Face][j: Fin.Fin two]
+    [lo: R.Le (t i) (t (middle i j))][hi: R.Le (t (middle i j)) (t (high i j))]: Covered t :=
+  Logic.existsIntro[Faces.Face, { i: Faces.Face \where \exists (j: Fin.Fin two \where ordered i j t) }] i
+    (Logic.existsIntro[Fin.Fin two, { j: Fin.Fin two \where ordered i j t }] j (Logic.And[_, _]::# lo hi));
+\definition sort[t: Barycentric.Carrier two]: Covered t :=
+  either!{{Order.leTotal (t zero) (t one)} {Covered t}
+    {\fun (xy: R.Le (t zero) (t one)) =>
+      either!{{Order.leTotal (t one) (t last)} {Covered t}
+        {\fun (yz: R.Le (t one) (t last)) => witness t zero first xy yz}
+        {\fun (zy: R.Le (t last) (t one)) =>
+          either!{{Order.leTotal (t zero) (t last)} {Covered t}
+            {\fun (xz: R.Le (t zero) (t last)) => witness t zero second xz zy}
+            {\fun (zx: R.Le (t last) (t zero)) => witness t last first zx xy}
+          }}
+      }}
+    {\fun (yx: R.Le (t one) (t zero)) =>
+      either!{{Order.leTotal (t zero) (t last)} {Covered t}
+        {\fun (xz: R.Le (t zero) (t last)) => witness t one first yx xz}
+        {\fun (zx: R.Le (t last) (t zero)) =>
+          either!{{Order.leTotal (t one) (t last)} {Covered t}
+            {\fun (yz: R.Le (t one) (t last)) => witness t one second yz zx}
+            {\fun (zy: R.Le (t last) (t one)) => witness t last second zy yx}
+          }}
+      }}
+  };
+\definition minimum[t: Barycentric.Carrier two][i: Faces.Face][j: Fin.Fin two][orderedHere: ordered i j t][k: Faces.Face]:
+    R.Le (t i) (t k) :=
+  orderedCases i j (\fun (l: Faces.Face) => R.Le (t i) (t l))
+    (R.leRefl (t i)) orderedHere.left (R.leTrans _ _ _ orderedHere.left orderedHere.right) k;
+\definition NotTied[t: Barycentric.Carrier two]: \Prop :=
+  \forall (i,j: Faces.Face) -> t i = t j -> i = j;
+\definition distinctSides[i: Faces.Face]: Logic.Not (middle i first = middle i second) :=
+  \parent.\parent.Neighborhood[U := Open.whole, within := withinTriangle].indices
+    (\fun (k: Faces.Face) => Logic.Not (middle k first = middle k second))
+    (\fun (same: one = last) => N.Basic[].Prop[].zeroNeSucc N.Nat^::zero
+      (N.Basic[].Prop[].succInjective _ _ (congr!{{Faces.Face} N.Nat^} (Fin.value three) _ _ same)))
+    (\fun (same: zero = last) => N.Basic[].Prop[].zeroNeSucc One.dimension (congr!{{Faces.Face} N.Nat^} (Fin.value three) _ _ same))
+    (\fun (same: zero = one) => N.Basic[].Prop[].zeroNeSucc N.Nat^::zero (congr!{{Faces.Face} N.Nat^} (Fin.value three) _ _ same))
+    i;
+\definition bothSides[t: Barycentric.Carrier two][unique: NotTied t][i: Faces.Face]:
+    ordered i first t -> ordered i second t -> Logic.False :=
+  \fun (a: ordered i first t)(b: ordered i second t) => distinctSides i
+    (unique (middle i first) (middle i second)
+      (R.leAntisym _ _ a.right b.right));
+\definition sideUnique[t: Barycentric.Carrier two][unique: NotTied t][i: Faces.Face][j,k: Fin.Fin two]:
+    ordered i j t -> ordered i k t -> j = k :=
+  twoCases (\fun (q: Fin.Fin two) => \forall (r: Fin.Fin two) -> ordered i q t -> ordered i r t -> q = r)
+    (twoCases (\fun (r: Fin.Fin two) => ordered i first t -> ordered i r t -> first = r)
+      (\fun (_: ordered i first t)(_: ordered i first t) => \refl(first))
+      (\fun (a: ordered i first t)(b: ordered i second t) => Logic.falseElim (first = second) (bothSides t unique i a b)))
+    (twoCases (\fun (r: Fin.Fin two) => ordered i second t -> ordered i r t -> second = r)
+      (\fun (a: ordered i second t)(b: ordered i first t) => Logic.falseElim (second = first) (bothSides t unique i b a))
+      (\fun (_: ordered i second t)(_: ordered i second t) => \refl(second))) j k;
+\definition unique[t: Barycentric.Carrier two][withoutTies: NotTied t][i,k: Faces.Face][j,l: Fin.Fin two]
+    [firstOrder: ordered i j t][secondOrder: ordered k l t]: Logic.And[i = k, j = l] :=
+  \block {
+    \let same: i = k := withoutTies i k
+      (R.leAntisym _ _ (minimum t i j firstOrder k) (minimum t k l secondOrder i)) \then
+    \let atSameFace: ordered i l t :=
+      \idelim k = i \with q: Faces.Face => ordered q l t \by { base: secondOrder, equality: sym!{{Faces.Face}} _ _ same } \then
+    \return Logic.And[_, _]::# same (sideUnique t withoutTies i j l firstOrder atSameFace)
+  };
+\definition ambientCover[x: E.Point][inside: Sets.Member Triangle.points x]:
+    \exists (i: Faces.Face \where \exists (j: Fin.Fin two \where Sets.Member \parent.Piece[i := i, j := j].image x)) :=
+  \block {
+    \let b: Logic.And[Triangle.Nonnegative x, R.Le (Sums.sum two x) Real.one] := Triangle.inequalities x inside \then
+    \let t: Barycentric.Carrier two := Triangle.lift x b.left b.right \then
+    \takefrom i: \Cast[Faces.Face] ({ i: Faces.Face \where \exists (j: Fin.Fin two \where ordered i j t) }) \by sort t \then
+    \takefrom j: \Cast[Fin.Fin two] ({ j: Fin.Fin two \where ordered i j t })
+      \by \bysub(Faces.Face, { i: Faces.Face \where \exists (j: Fin.Fin two \where ordered i j t) }, i) \then
+    \let order: ordered i j t := \bysub(Fin.Fin two, { j: Fin.Fin two \where ordered i j t }, j) \then
+    \return Logic.existsIntro[Faces.Face, { i: Faces.Face \where \exists (j: Fin.Fin two \where Sets.Member \parent.Piece[i := i, j := j].image x) }] i
+      (Logic.existsIntro[Fin.Fin two, { j: Fin.Fin two \where Sets.Member \parent.Piece[i := i, j := j].image x }] j
+        (Logic.existsIntro[Barycentric.Carrier two, { t: Barycentric.Carrier two \where Triangle.project (point i j t) = x }]
+          (\parent.Piece[i := i, j := j].inverse t order) (trans!{E.Point} _ _ _
+            (congr!{{Barycentric.Carrier two} E.Point} Triangle.project _ _ (\parent.Piece[i := i, j := j].onto t order))
+            (Triangle.projectLift x b.left b.right))))
+  };

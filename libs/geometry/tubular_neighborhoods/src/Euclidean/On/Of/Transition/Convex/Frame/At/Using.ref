@@ -1,0 +1,101 @@
+\import \parent.\parent.Transport[] \as Transport;
+\import \parent.\parent.\parent.Joint[] \as Joint;
+\import \parent.\parent.\parent.ParameterTopology[] \as Coordinates;
+\import algebraic_topology.Cylinder[A := Normal.Point] \as Domain;
+\import algebraic_topology.Cylinder[A := E.Vector] \as Codomain;
+\import topology.Topology[Carrier := Domain.Carrier] \as Source;
+\import topology.Topology[Carrier := Codomain.Carrier] \as Target;
+\import Source.Subspace[S := Transport.domain] \as ChartSpace;
+\import topology.Topology[Carrier := Transport.Point] \as ChartTopology;
+\import topology.Topology[Carrier := ParamVector.Vector] \as Vectors;
+\definition localDomain: \Pow Transport.Point := { q: Transport.Point \where Vectors.Member solution.neighborhood.points (Transport.pack q) };
+\definition localOpen: ChartTopology.IsOpenIn Transport.source localDomain :=
+  Transport.packContinuous solution.neighborhood.points (ParamOpen.Topology[].open solution.neighborhood);
+\definition domain: \Pow Domain.Carrier := ChartSpace.Open[].image localDomain;
+\definition open: Source.IsOpenIn Joint.source domain := ChartSpace.Open[].imageOpen Joint.source Transport.open localDomain localOpen;
+\definition unpack[q: \Cast[Domain.Carrier] domain]: Transport.Point :=
+  \into[Domain.Carrier](q,Transport.domain) \by { ChartSpace.Open[].imageIncluded localDomain q (\bysub(Domain.Carrier,domain,q)) };
+\definition inLocal[q: \Cast[Domain.Carrier] domain]: Vectors.Member solution.neighborhood.points (Transport.pack (unpack q)) :=
+  ChartSpace.Open[].imageElim localDomain q (Vectors.Member solution.neighborhood.points (Transport.pack (unpack q)))
+    (\fun (p: Transport.Point)(member: _)(same: (p \of Domain.Carrier) = (q \of Domain.Carrier)) =>
+      \idelim p = unpack q \with x: Transport.Point => Vectors.Member solution.neighborhood.points (Transport.pack x) \by {
+        base: member,
+        equality: boundary_manifolds.Refinement[A := Domain.Carrier].equality Transport.domain p (unpack q) same
+      }) (\bysub(Domain.Carrier,domain,q));
+\definition encode[q: \Cast[Domain.Carrier] domain]: ParamOpen.Carrier solution.neighborhood :=
+  \into[ParamVector.Vector](Transport.pack (unpack q),solution.neighborhood.points) \by { inLocal q };
+\definition window: ParamOpen.OpenSet := Parameters.product solution.parameters solution.values;
+\definition image: \Pow Codomain.Carrier := { y: Codomain.Carrier \where Vectors.Member window.points (Transport.packTarget y) };
+\definition imageOpen: Target.IsOpenIn Joint.target image := Transport.packTargetContinuous window.points (ParamOpen.Topology[].open window);
+\import Target.Subspace[S := image] \as Image;
+\definition TargetPoint: \Set := Image.CarrierSet;
+\definition imageTopology: topology.Topology[Carrier := TargetPoint].Topology := Image.topology Joint.target;
+\definition encodedTarget[y: TargetPoint]: ParamOpen.Carrier window :=
+  \into[ParamVector.Vector](Transport.packTarget y,window.points) \by { \bysub(Codomain.Carrier,image,y) };
+\definition targetContinuous: topology.Continuity[A := TargetPoint,B := ParamOpen.Carrier window].Continuous imageTopology
+  (ParamOpen.Topology[].Of[U := window].topology) encodedTarget :=
+  topology.Continuity[A := TargetPoint,B := ParamVector.Vector].Corestriction[S := window.points].corestrictContinuous imageTopology
+    Coordinates.topology encodedTarget (topology.Continuity[A := Codomain.Carrier,B := ParamVector.Vector].Restriction[S := image].restrictContinuous
+      Joint.target Coordinates.topology Transport.packTarget Transport.packTargetContinuous);
+\import calculus.Maps[n := ParameterInverse.dimension,m := ParameterInverse.dimension] \as SquareMaps;
+\definition graph[y: TargetPoint]: ParamOpen.Carrier P.domain :=
+  SquareMaps.apply window P.domain solution.graph (encodedTarget y);
+\definition graphContinuous: topology.Continuity[A := TargetPoint,B := ParamOpen.Carrier P.domain].Continuous imageTopology
+  (ParamOpen.Topology[].Of[U := P.domain].topology) graph :=
+  topology.Composition[A := TargetPoint,B := ParamOpen.Carrier window,C := ParamOpen.Carrier P.domain].composeContinuous
+    imageTopology (ParamOpen.Topology[].Of[U := window].topology) (ParamOpen.Topology[].Of[U := P.domain].topology) encodedTarget
+    (SquareMaps.apply window P.domain solution.graph) targetContinuous (SquareMaps.Topology[U := window,V := P.domain].continuous solution.graph);
+\definition normalPoint[y: TargetPoint]: Normal.Point := framePoint (graph y);
+\definition backward[y: TargetPoint]: Domain.Carrier := Domain.at (Codomain.time y) (normalPoint y);
+\definition normalContinuous: topology.Continuity[A := TargetPoint,B := Normal.Point].Continuous imageTopology Normal.topology normalPoint :=
+  \block {
+    \let coordinate: topology.Continuity[A := TargetPoint,B := Open.Carrier local].Continuous imageTopology
+      (TotalCharts.imageTopology local) (\fun (y: TargetPoint) => P.rightPoint (graph y)) :=
+      topology.Composition[A := TargetPoint,B := ParamOpen.Carrier P.domain,C := Open.Carrier local].composeContinuous imageTopology
+        (ParamOpen.Topology[].Of[U := P.domain].topology) (TotalCharts.imageTopology local) graph P.rightPoint graphContinuous
+        (ParamMaps.Topology[U := P.domain,V := local].continuous P.rightMap) \then
+    \let localPoint: topology.Continuity[A := TargetPoint,B := TotalCharts.LocalPoint Transport.chart].Continuous imageTopology
+      (TotalCharts.domainTopology Transport.chart.domain)
+      (\fun (y: TargetPoint) => TotalCharts.point Transport.chart (P.rightPoint (graph y))) :=
+      topology.Composition[A := TargetPoint,B := Open.Carrier local,C := TotalCharts.LocalPoint Transport.chart].composeContinuous
+        imageTopology (TotalCharts.imageTopology local) (TotalCharts.domainTopology Transport.chart.domain)
+        (\fun (y: TargetPoint) => P.rightPoint (graph y)) (TotalCharts.point Transport.chart) coordinate Transport.chartLaws.backwardContinuous \then
+    \return topology.Composition[A := TargetPoint,B := TotalCharts.LocalPoint Transport.chart,C := Normal.Point].composeContinuous imageTopology
+      (TotalCharts.domainTopology Transport.chart.domain) Normal.topology
+      (\fun (y: TargetPoint) => TotalCharts.point Transport.chart (P.rightPoint (graph y)))
+      (\fun (p: TotalCharts.LocalPoint Transport.chart) => p) localPoint
+      (topology.Continuity[A := Normal.Point,B := Normal.Point].Corestriction[S := Transport.chart.domain].inclusionContinuous Normal.topology)
+  };
+\definition timeContinuous: topology.Continuity[A := TargetPoint,B := Interval.Carrier].Continuous imageTopology Interval.topology
+  (\fun (y: TargetPoint) => Codomain.time y) :=
+  topology.Continuity[A := Codomain.Carrier,B := Interval.Carrier].Restriction[S := image].restrictContinuous
+    Joint.target Interval.topology Codomain.time (Codomain.timeContinuous Bundle.ambient.space);
+\definition backwardContinuous: topology.Continuity[A := TargetPoint,B := Domain.Carrier].Continuous imageTopology Joint.source backward :=
+  topological_constructions.Product[A := Interval.Carrier,B := Normal.Point].Universal[X := TargetPoint].pairContinuous
+    imageTopology Interval.topology Normal.topology (\fun (y: TargetPoint) => Codomain.time y) normalPoint timeContinuous normalContinuous;
+\module Equations;
+\definition patchResult: Joint.Patch := Joint.Patch {
+  domain := domain,open := open,image := image,imageOpen := imageOpen,backward := backward,backwardContinuous := backwardContinuous,
+  into := Equations[].into,readsInto := Equations[].readsInto,left := Equations[].left,right := Equations[].right
+};
+\definition center: Transport.Point := \into[Domain.Carrier](Domain.at t (framePoint z),Transport.domain) \by {
+  \bysub(Normal.Point,Transport.chart.domain,TotalCharts.point Transport.chart (P.rightPoint z))
+};
+\definition centerVector: Transport.vector center = (Center.z \of E.Vector) :=
+  trans!{{E.Vector}} _ _ _ (TotalCharts.Of[chart := Transport.chart].coordinatePoint (P.rightPoint z)) (coordinate Center.z);
+\definition centerCoordinate: Transport.pack center = (z \of ParamVector.Vector) :=
+  congr!{{E.Vector} {ParamVector.Vector}} (Coordinates.pack t) _ _ centerVector;
+\definition centerMember: Source.Member domain (Domain.at t (framePoint z)) :=
+  ChartSpace.Open[].imageMember localDomain center
+    (\idelim (z \of ParamVector.Vector) = Transport.pack center \with v: ParamVector.Vector => Vectors.Member solution.neighborhood.points v \by {
+      base: solution.contains,equality: sym!{{ParamVector.Vector}} _ _ centerCoordinate
+    });
+\definition zeroAgrees: framePoint z = zero Center.x :=
+  trans!{{Normal.Point}} _ _ _
+    (congr!{{Open.Carrier local} {Normal.Point}} (TotalCharts.point Transport.chart) _ _ (coordinate Center.z))
+    (tangent_bundles.FrameBundle[n := n,r := k].Over[M := M].Family[F := Normal.Fiber,space := Normal.fiberSpace]
+      .Using[I := Normal.Local,data := Normal.framesData].Build[changes := Normal.changes].Zero[].Local[i := patch].agrees u);
+\definition contains: Source.Member patchResult.domain (Domain.at t (zero Center.x)) :=
+  \idelim framePoint z = zero Center.x \with p: Normal.Point => Source.Member domain (Domain.at t p) \by {
+    base: centerMember,equality: zeroAgrees
+  };

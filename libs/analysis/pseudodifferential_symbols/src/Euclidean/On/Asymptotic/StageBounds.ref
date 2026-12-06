@@ -1,0 +1,66 @@
+\import std.Data[].List[] \as List;
+\import List.All[A := JetLabel] \as All;
+\import N.Order[].Prop[] \as NatOrder;
+\import N.Induction[] \as Induction;
+\definition coefficient[j: N.Nat^]: Tests.Nonnegative :=
+  \into[Real.Real](Natural.natural j, Tests.Nonnegative) \by { Exponents.naturalNonnegative j };
+\definition entry[d: JetLabel][j: N.Nat^]: \Prop :=
+  JetEstimate (order k) (terms k) K d.spatial d.frequency d.row d.column (coefficient j);
+\definition candidate[labels: List.List[JetLabel]][j: N.Nat^]: \Prop :=
+  All.Holds (\fun (d: JetLabel) => entry d j) labels;
+\definition weaken[d: JetLabel][A,B: Tests.Nonnegative]:
+  R.Le A B -> JetEstimate (order k) (terms k) K d.spatial d.frequency d.row d.column A ->
+  JetEstimate (order k) (terms k) K d.spatial d.frequency d.row d.column B :=
+  \fun (below: _)(bound: _)(x: Position)(member: \In[Point] K x)(xi: FrequencyPoint) => \block {
+    \let w: Real.Real := weight (decrease (order k) d.frequency) xi \then
+    \return R.leTrans _ _ _ (bound x member xi)
+      (R.leReplace _ _ _ _ (Laws.fieldMulComm w A) (Laws.fieldMulComm w B)
+        (Estimates.mulMonotone w A B (Order.leOfLt _ _ (weightPositive (decrease (order k) d.frequency) xi)) below))
+  };
+\definition naturalMonotone[j,l: N.Nat^]: NatLe.Le j l -> R.Le (Natural.natural j) (Natural.natural l) :=
+  \fun (le: _) => Logic.orElim _ _ _ (LogicClassical.excludedMiddle (j = l))
+    (\fun (equal: _) => R.leReplaceRight _ _ _ (congr!{N.Nat^ Real.Real} Natural.natural _ _ equal) (R.leRefl (Natural.natural j)))
+    (\fun (different: _) => Order.leOfLt _ _ (Exponents.naturalStrict j l (NatLe.ltOfLeDifferent j l le different)));
+\definition grow[labels: List.List[JetLabel]][j,l: N.Nat^]:
+  NatLe.Le j l -> candidate labels j -> candidate labels l :=
+  \fun (le: _) => All.transform (\fun (d: JetLabel) => entry d j) (\fun (d: JetLabel) => entry d l) labels
+    (\fun (d: JetLabel) => weaken d (coefficient j) (coefficient l) (naturalMonotone j l le));
+\definition existsEntry[d: JetLabel]: \exists (j: N.Nat^ \where entry d j) := \block {
+  \takefrom B: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where JetEstimate (order k) (terms k) K d.spatial d.frequency d.row d.column b })
+    \by orderLaw K compact d.spatial d.frequency d.row d.column \then
+  \let bound: JetEstimate (order k) (terms k) K d.spatial d.frequency d.row d.column B :=
+    \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate (order k) (terms k) K d.spatial d.frequency d.row d.column b }, B) \then
+  \takefrom j: \Cast[N.Nat^] ({ l: N.Nat^ \where R.Lt B (Natural.natural l) }) \by Exponents.naturalAbove B \then
+  \let less: R.Lt B (Natural.natural j) := \bysub(N.Nat^, { l: N.Nat^ \where R.Lt B (Natural.natural l) }, j) \then
+  \return Logic.existsIntro[N.Nat^, { l: N.Nat^ \where entry d l }] j
+    (weaken d B (coefficient j) (Order.leOfLt _ _ less) bound)
+};
+\definition existsBound: \forall (labels: List.List[JetLabel]) -> \exists (j: N.Nat^ \where candidate labels j) :=
+  \induction (labels: List.List[JetLabel]) \return \exists (j: N.Nat^ \where candidate labels j) \with {
+    | nil: Logic.existsIntro[N.Nat^, { j: N.Nat^ \where candidate List.List[JetLabel]::nil j }] N.Nat^::zero Logic.True::intro
+    | cons: \fun (d: JetLabel)(rest: List.List[JetLabel])(prior: _) => \block {
+        \takefrom a: \Cast[N.Nat^] ({ j: N.Nat^ \where entry d j }) \by existsEntry d \then
+        \takefrom b: \Cast[N.Nat^] ({ j: N.Nat^ \where candidate rest j }) \by prior \then
+        \let j: N.Nat^ := NatOrder.commonBound a b \then
+        \return Logic.existsIntro[N.Nat^, { l: N.Nat^ \where candidate (List.List[JetLabel]::cons d rest) l }] j
+          (Logic.And[_, _]::#
+            (weaken d (coefficient a) (coefficient j) (naturalMonotone a j (NatOrder.leftLeCommonBound a b))
+              (\bysub(N.Nat^, { k: N.Nat^ \where entry d k }, a)))
+            (grow rest b j (NatOrder.rightLeCommonBound a b) (\bysub(N.Nat^, { k: N.Nat^ \where candidate rest k }, b))))
+      }
+  };
+\definition law[labels: List.List[JetLabel]][j: Induction.LeastValue (candidate labels)]:
+  Induction.LeastLaws[candidate labels, j] :=
+  \bysub(N.Nat^, { b: N.Nat^ \where Induction.LeastLaws[candidate labels, b] }, j);
+\definition unique[labels: List.List[JetLabel]][a,b: Induction.LeastValue (candidate labels)]: a = b :=
+  NatLe.leAntisym a b ((law labels a).least b (law labels b).member) ((law labels b).least a (law labels a).member);
+\definition selected[labels: List.List[JetLabel]]: Induction.LeastValue (candidate labels) :=
+  \choice Induction.LeastValue (candidate labels) \by {
+    existence: Induction.leastExists (candidate labels) (existsBound labels),
+    uniqueness: unique labels
+  };
+\definition controls[labels: List.List[JetLabel]]: candidate labels (selected labels) :=
+  (law labels (selected labels)).member;
+\definition stageRadius: Real.Real := radius k;
+\module Exterior(labels: List.List[JetLabel], epsilon: Log.Positive);
+\module Transition(labels: List.List[JetLabel], epsilon: Log.Positive);

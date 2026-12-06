@@ -1,0 +1,65 @@
+\import calculus.Maps[n := Blocks.dimension, m := n] \as Maps;
+\import Maps.Composition[U := domain, V := U, f := ProductDomain.leftMap] \as Pullback;
+\import JointOpen.Smooth[].Algebra[U := domain] \as JointFunctions;
+\import Derivative.Linear[U := domain] \as JointLinear;
+\import JointOpen.Analysis[] \as JointAnalysis;
+\import Open.Analysis[] \as LocalAnalysis;
+\import LocalDerivative.Linear[U := U] \as LocalLinear;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Def[] \as JointCoordinates;
+\import Separated.Lift[pick := Indices.left, injective := Indices.leftInjective] \as BlocksLeft;
+\definition function[f: LocalFunctions.Function]: JointFunctions.Function := Pullback.function f;
+\module AlongSpatial(f: LocalFunctions.Function, i: Coordinate, p: JointOpen.Carrier domain);
+\module AlongFrequency(f: LocalFunctions.Function, i: Coordinate, p: JointOpen.Carrier domain);
+\definition own[f: LocalFunctions.Function][i: Coordinate]:
+  JointLinear.apply (Indices.left i) (function f) = function (LocalLinear.apply i f) :=
+  JointFunctions.ext (JointLinear.apply (Indices.left i) (function f)) (function (LocalLinear.apply i f))
+    (\fun (p: JointOpen.Carrier domain) => AlongSpatial[f := f, i := i, p := p].law);
+\definition other[f: LocalFunctions.Function][i: Coordinate]:
+  JointLinear.apply (Indices.right i) (function f) = JointFunctions.origin :=
+  JointFunctions.ext (JointLinear.apply (Indices.right i) (function f)) JointFunctions.origin
+    (\fun (p: JointOpen.Carrier domain) => AlongFrequency[f := f, i := i, p := p].law);
+\definition Matrix: \Set := Row -> Column -> Local.Function;
+\definition amplitude[A: Matrix]: Amplitude := \fun (r: Row)(c: Column) =>
+  Entry[domain] { realPart := function (A r c).realPart, imaginaryPart := function (A r c).imaginaryPart };
+\definition pointwise[A: Matrix][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (amplitude A) (ProductDomain.joinPoint x xi) r c = Local.value (A r c) x := \block {
+    \let projected: ProductDomain.leftPoint (ProductDomain.joinPoint x xi) = x := Blocks.leftJoin x xi \then
+    \return congr!{Position Complex.Complex} (Local.value (A r c)) (ProductDomain.leftPoint (ProductDomain.joinPoint x xi)) x projected
+  };
+\definition derivative[A: Matrix][i: Coordinate]: Matrix := \fun (r: Row)(c: Column) => Local.partial i (A r c);
+\definition spatialLaw[A: Matrix][i: Coordinate]: spatial domain (amplitude A) i = amplitude (derivative A i) :=
+  ext domain (spatial domain (amplitude A) i) (amplitude (derivative A i)) (\fun (r: Row)(c: Column) =>
+    congr!{{JointFunctions.Function} {JointFunctions.Function} {Entry[domain]}} (Entry[domain]::#) _ _ _ _
+      (own (A r c).realPart i) (own (A r c).imaginaryPart i));
+\definition frequencyLaw[A: Matrix][i: Coordinate]: frequency domain (amplitude A) i = Examples.zero :=
+  ext domain (frequency domain (amplitude A) i) Examples.zero (\fun (r: Row)(c: Column) =>
+    congr!{{JointFunctions.Function} {JointFunctions.Function} {Entry[domain]}} (Entry[domain]::#) _ _ _ _
+      (other (A r c).realPart i) (other (A r c).imaginaryPart i));
+\definition localJet[A: Matrix]: Directions -> Matrix :=
+  \induction (d: Directions) \return Matrix \with {
+    | nil: A
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: Matrix) => derivative prior i
+  };
+\definition spatialJets[A: Matrix]: \forall (d: Directions) ->
+  iterate domain Indices.left (amplitude A) d = amplitude (localJet A d) :=
+  \induction (d: Directions) \return iterate domain Indices.left (amplitude A) d = amplitude (localJet A d) \with {
+    | nil: \refl(amplitude A)
+    | cons: \fun (i: Coordinate)(tail: Directions)(prior: _) => trans!{Amplitude} _ _ _
+      (congr!{Amplitude Amplitude} (\fun (a: Amplitude) => spatial domain a i) _ _ prior)
+      (spatialLaw (localJet A tail) i)
+  };
+\module OnCompact(K: \Pow Point, compact: CompactIn K, r: Row, c: Column);
+\definition order[A: Matrix]: HasOrder Real.zero (amplitude A) :=
+  \fun (K: \Pow Point)(compact: CompactIn K)(dx: Directions)(dxi: Directions)(r: Row)(c: Column) =>
+    (\induction (d: Directions) \return \exists (B: Tests.Nonnegative \where JetEstimate Real.zero (amplitude A) K dx d r c B) \with {
+      | nil: OnCompact[K := K, compact := compact, r := r, c := c].estimate A dx
+      | cons: \fun (i: Coordinate)(tail: Directions)(prior: _) =>
+        Examples.zeroBound Real.zero K (amplitude A) dx (Directions::cons i tail) r c
+          (eq_reason_in!{Amplitude _
+            "=" _ "by" { sym!{Amplitude} _ _ (jetFrequency domain (amplitude A) i dx tail) }
+            "=" _ "by" { congr!{Amplitude Amplitude} (\fun (b: Amplitude) => jet domain b dx tail) _ _ (frequencyLaw A i) }
+            "=" _ "by" { Examples.jetZero dx tail }
+          })
+    }) dxi;
+\definition symbol[A: Matrix]: Symbol Real.zero :=
+  \into[Amplitude](amplitude A, Symbol Real.zero) \by { order A };

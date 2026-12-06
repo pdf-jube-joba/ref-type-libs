@@ -1,0 +1,88 @@
+\definition Uniform[a: Amplitude][b: Tests.Nonnegative]: \Prop :=
+  \forall (x: Position) -> \In[Point] K x -> \forall (xi: FrequencyPoint) ->
+    R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs (value domain a (ProductDomain.joinPoint x xi) r c))) b;
+\definition Bounded[a: Amplitude]: \Prop := \exists (b: Tests.Nonnegative \where Uniform a b);
+\definition realLift[g: Fourier.Schwartz]: Schwartz.Function :=
+  Schwartz.Function { real := g, imaginary := ScalarSchwartz.zero };
+\definition scalarBound[m: Real.Real][a: Symbol m][g: Fourier.Schwartz]: Bounded (multiply g a) := \block {
+  \let G: Schwartz.Function := realLift g \then
+  \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where SchwartzBounds.WeightedProduct a G q K Directions::nil Directions::nil r c b })
+    \by SchwartzBounds.estimate m a G q K compact Directions::nil Directions::nil r c \then
+  \let prior: SchwartzBounds.WeightedProduct a G q K Directions::nil Directions::nil r c b :=
+    \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where SchwartzBounds.WeightedProduct a G q K Directions::nil Directions::nil r c b }, b) \then
+  \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where Uniform (multiply g a) b }] b
+    (\fun (x: Position)(inside: \In[Point] K x)(xi: FrequencyPoint) => \block {
+      \let z: Complex.Complex := value domain a (ProductDomain.joinPoint x xi) r c \then
+      \let same: C.mul z (Schwartz.value G xi) = value domain (multiply g a) (ProductDomain.joinPoint x xi) r c :=
+        eq_reason_in!{Complex.Complex _
+          "=" _ "by" { ComplexLaws.mulComm z (Schwartz.value G xi) }
+          "=" _ "by" { Scalars.realProduct (Fourier.value g xi) z }
+          "=" _ "by" { sym!{Complex.Complex} _ _ (pointwise g a x xi r c) }
+        } \then
+      \return R.leReplaceLeft _ _ _ (congr!{Complex.Complex Real.Real}
+        (\fun (t: Complex.Complex) => Real.mul (Fourier.weight q xi) (Absolute.abs t)) _ _ same) (prior x inside xi)
+    })
+};
+\definition addBounds[a, b: Amplitude]: Bounded a -> Bounded b -> Bounded (MatrixOps.add a b) :=
+  \fun (left: Bounded a)(right: Bounded b) => \block {
+    \takefrom ca: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Uniform a B }) \by left \then
+    \takefrom cb: \Cast[Tests.Nonnegative] ({ B: Tests.Nonnegative \where Uniform b B }) \by right \then
+    \let sum: Tests.Nonnegative := \into[Real.Real](Real.add ca cb, Tests.Nonnegative) \by {
+      Laws.addNonnegative ca cb (Exponents.baseNonnegative ca) (Exponents.baseNonnegative cb)
+    } \then
+    \return Logic.existsIntro[Tests.Nonnegative, { B: Tests.Nonnegative \where Uniform (MatrixOps.add a b) B }] sum
+      (\fun (x: Position)(inside: \In[Point] K x)(xi: FrequencyPoint) => \block {
+        \let p: JointOpen.Carrier domain := ProductDomain.joinPoint x xi \then
+        \let ua: Complex.Complex := value domain a p r c \then
+        \let ub: Complex.Complex := value domain b p r c \then
+        \let w: Real.Real := Fourier.weight q xi \then
+        \return R.leTrans _ _ _
+          (Estimates.mulMonotone w _ _ (Fourier.weightNonnegative q xi) (Absolute.triangle ua ub))
+          (R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Laws.fieldMulAdd w (Absolute.abs ua) (Absolute.abs ub)))
+            (Estimates.addLe _ _ _ _
+              ((\bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where Uniform a B }, ca)) x inside xi)
+              ((\bysub(Tests.Nonnegative, { B: Tests.Nonnegative \where Uniform b B }, cb)) x inside xi)))
+      })
+  };
+\definition frequencyBounds: \forall (dxi: Directions)(m: Real.Real)(a: Symbol m)(g: Fourier.Schwartz) ->
+  Bounded (jet domain (multiply g a) Directions::nil dxi) :=
+  \induction (dxi: Directions) \return \forall (m: Real.Real)(a: Symbol m)(g: Fourier.Schwartz) ->
+    Bounded (jet domain (multiply g a) Directions::nil dxi) \with {
+    | nil: scalarBound
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _)(m: Real.Real)(a: Symbol m)(g: Fourier.Schwartz) => \block {
+      \let left: Amplitude := multiply (ScalarSchwartz.partial g i) a \then
+      \let right: Amplitude := multiply g (frequency domain a i) \then
+      \let same: MatrixOps.add (jet domain left Directions::nil tail) (jet domain right Directions::nil tail) =
+        jet domain (multiply g a) Directions::nil (Directions::cons i tail) :=
+        eq_reason_in!{Amplitude _
+          "=" _ "by" { sym!{Amplitude} _ _ (MatrixOps.jetAdd left right Directions::nil tail) }
+          "=" _ "by" { congr!{Amplitude Amplitude} (\fun (v: Amplitude) => jet domain v Directions::nil tail)
+            _ _ (sym!{Amplitude} _ _ (frequencyLaw g a i)) }
+          "=" _ "by" { jetFrequency domain (multiply g a) i Directions::nil tail }
+        } \then
+      \return \idelim MatrixOps.add (jet domain left Directions::nil tail) (jet domain right Directions::nil tail) =
+        jet domain (multiply g a) Directions::nil (Directions::cons i tail) \with v: Amplitude => Bounded v \by {
+        base: addBounds (jet domain left Directions::nil tail) (jet domain right Directions::nil tail)
+          (previous m a (ScalarSchwartz.partial g i))
+          (previous (Real.sub m Real.one) (partialXi m a i) g),
+        equality: same
+      }
+    }
+  };
+\definition mixedBounds[dxi: Directions]: \forall (dx: Directions)(m: Real.Real)(a: Symbol m)(g: Fourier.Schwartz) ->
+  Bounded (jet domain (multiply g a) dx dxi) :=
+  \induction (dx: Directions) \return \forall (m: Real.Real)(a: Symbol m)(g: Fourier.Schwartz) ->
+    Bounded (jet domain (multiply g a) dx dxi) \with {
+    | nil: frequencyBounds dxi
+    | cons: \fun (i: Coordinate)(tail: Directions)(previous: _)(m: Real.Real)(a: Symbol m)(g: Fourier.Schwartz) => \block {
+      \let same: jet domain (multiply g (spatial domain a i)) tail dxi = jet domain (multiply g a) (Directions::cons i tail) dxi :=
+        trans!{Amplitude} _ _ _
+          (congr!{Amplitude Amplitude} (\fun (v: Amplitude) => jet domain v tail dxi) _ _ (sym!{Amplitude} _ _ (spatialLaw g a i)))
+          (jetSpatial domain (multiply g a) i tail dxi) \then
+      \return \idelim jet domain (multiply g (spatial domain a i)) tail dxi =
+        jet domain (multiply g a) (Directions::cons i tail) dxi \with v: Amplitude => Bounded v \by {
+        base: previous m (partialX m a i) g,
+        equality: same
+      }
+    }
+  };

@@ -1,0 +1,54 @@
+\import std.Data[].List[] \as Lists;
+\use Logic.either;
+\structure Term: \Set := {
+  part: \Pow A,
+  open: Top.IsOpenIn source part,
+  degree: N.Nat^,
+  value: H.Group degree,
+  vanishes: \parent.On[part := part].vanishes degree value,
+};
+\module Together(a, b: Term) {
+  \import \parent.\parent.Join[first := a.part, second := b.part] \as Join;
+  \import Join.Open[leftOpen := a.open, rightOpen := b.open] \as Open;
+  \import H.Cup[p := a.degree, q := b.degree] \as Cup;
+  \definition result: Term := Term {
+    part := Join.union, open := Open.openUnion, degree := Nat.add a.degree b.degree,
+    value := Cup.apply a.value b.value,
+    vanishes := Open.At[p := a.degree, q := b.degree].supported a.value b.value a.vanishes b.vanishes,
+  };
+  \definition left[x: A][inside: \In[A] a.part x]: \In[A] result.part x := Join.left x inside;
+  \definition right[x: A][inside: \In[A] b.part x]: \In[A] result.part x := Join.right x inside;
+}
+\definition combine[a, b: Term]: Term := Together[a := a, b := b].result;
+\definition product[first: Term][rest: Lists.List[Term]]: Term := Lists.foldl Term Term combine first rest;
+\definition coversAt[terms: Lists.List[Term]][x: A]: \Prop :=
+  (\induction (terms: Lists.List[Term]) \return (A -> \Prop) \with {
+    | nil: \fun (y: A) => Logic.False
+    | cons: \fun (head: Term)(tail: Lists.List[Term])(previous: A -> \Prop)(y: A) =>
+        Logic.Or[\In[A] head.part y, previous y]
+  }) terms x;
+\definition contains: \forall (rest: Lists.List[Term])(first: Term)(x: A) ->
+  Logic.Or[\In[A] first.part x, coversAt rest x] -> \In[A] (product first rest).part x :=
+  \induction (rest: Lists.List[Term]) \return \forall (first: Term)(x: A) ->
+    Logic.Or[\In[A] first.part x, coversAt rest x] -> \In[A] (product first rest).part x \with {
+    | nil: \fun (first: Term)(x: A)(inside: Logic.Or[\In[A] first.part x, Logic.False]) =>
+        either!{inside {\In[A] first.part x}
+          {\fun (firstIn: \In[A] first.part x) => firstIn}
+          {\fun (impossible: Logic.False) => Logic.falseElim _ impossible}}
+    | cons: \fun (head: Term)(tail: Lists.List[Term])(step: _)(first: Term)(x: A)(inside: _) =>
+        step (combine first head) x (either!{inside {Logic.Or[\In[A] (combine first head).part x, coversAt tail x]}
+          {\fun (firstIn: \In[A] first.part x) =>
+            Logic.Or[_, _]::left (Together[a := first, b := head].left x firstIn)}
+          {\fun (restIn: Logic.Or[\In[A] head.part x, coversAt tail x]) =>
+            either!{restIn {Logic.Or[\In[A] (combine first head).part x, coversAt tail x]}
+              {\fun (headIn: \In[A] head.part x) =>
+                Logic.Or[_, _]::left (Together[a := first, b := head].right x headIn)}
+              {\fun (tailIn: coversAt tail x) => Logic.Or[_, _]::right tailIn}}}})
+  };
+\module Product(first: Term, rest: Lists.List[Term]) {
+  \definition result: Term := product first rest;
+  \import \parent.\parent.On[part := result.part].At[n := result.degree] \as Supported;
+  \definition vanishes[covered: \forall (x: A) -> coversAt (Lists.List[Term]::cons first rest) x]:
+    result.value = (H.moduleSpace result.degree).zero :=
+    Supported.wholeZero result.value (\fun (x: A) => contains rest first x (covered x)) result.vanishes;
+}

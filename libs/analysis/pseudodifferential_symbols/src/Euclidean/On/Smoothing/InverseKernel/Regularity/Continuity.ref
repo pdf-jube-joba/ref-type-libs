@@ -1,0 +1,55 @@
+\import Profiles.Uniform[K := K.points, compact := K.compact, r := r, c := c] \as Bounds;
+\import \parent.Neighborhood[a := a, K := K] \as Neighborhood;
+\definition EachBound[b: Coefficients]: \Prop := \forall (j: JointCoordinate) -> Bounds.Dominates (differentiate p j) (b j);
+\definition count: Real.Real := Sums.sum Blocks.dimension (\fun (j: JointCoordinate) => Real.one);
+\definition slopeBound[b: Coefficients]: Real.Real := Real.mul count (total b);
+\definition slopeNonnegative[b: Coefficients]: R.Le Real.zero (slopeBound b) := Laws.fieldMulNonnegative _ _
+  (Sums.nonnegative Blocks.dimension (\fun (j: JointCoordinate) => Real.one) (\fun (j: JointCoordinate) => Laws.oneNonnegative)) (totalNonnegative b);
+\definition majorant[b: Coefficients]: Real.Real := Product.coefficient (slopeBound b) Real.zero;
+\definition positive[b: Coefficients]: R.Lt Real.zero (majorant b) := Product.coefficientPositive (slopeBound b) Real.zero;
+\definition increased[b: Coefficients]: R.Le (slopeBound b) (majorant b) :=
+  R.leReplaceLeft _ _ _ (Product.absOfNonnegative (slopeBound b) (slopeNonnegative b)) (Product.coefficientFirst (slopeBound b) Real.zero);
+\definition partialBound[b: Coefficients][given: EachBound b][q: JointOpen.Carrier domain][j: JointCoordinate]
+  [near: R.Lt (Geometry.metric.distance q a) K.radius]:
+  R.Le (Real.distance (function (differentiate p j) r c part q) Real.zero) (total b) := \block {
+  \let f: I.Representatives := Profiles.componentValue (differentiate p j) (ProductDomain.leftPoint q) (Blocks.right q) r c part \then
+  \return R.leReplaceLeft _ _ _ (Distance.distanceSymmetric Real.zero (I.integral f))
+    (R.leTrans _ _ _
+      (IntegralAbsolute.integralAbsBound f)
+      (R.leTrans _ _ _
+        (IntegralAbsolute.integralMono (IntegralAbsolute.representative f) (b j)
+          (given j (ProductDomain.leftPoint q) (Neighborhood.member q near) (Blocks.right q) part))
+        (R.leTrans _ _ _ (R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Product.absExpression (I.integral (b j))))
+          (Distance.maxRight (Real.neg (I.integral (b j))) (I.integral (b j))))
+          (Sums.coordinateUpper Blocks.dimension (\fun (i: JointCoordinate) => Product.abs (I.integral (b i)))
+            (\fun (i: JointCoordinate) => Product.absNonnegative (I.integral (b i))) j))))
+};
+\module Nearby(y: JointOpen.Carrier domain);
+\definition continuous: JointAnalysis.ContinuousAt domain (function p r c part) a :=
+  \fun (epsilon: Real.Real)(epsilonPositive: _) => \block {
+    \takefrom b: \Cast[Coefficients] ({ b: Coefficients \where EachBound b }) \by
+      Choice.exists Blocks.dimension (\fun (j: JointCoordinate)(g: I.Representatives) => Bounds.Dominates (differentiate p j) g)
+        (\fun (j: JointCoordinate) => Bounds.dominated (differentiate p j)) \then
+    \let given: EachBound b := \bysub(Coefficients, { b: Coefficients \where EachBound b }, b) \then
+    \let rho: Real.Real := Product.radius (majorant b) epsilon \then
+    \let delta: Real.Real := Distance.min K.radius rho \then
+    \return Logic.existsIntro[Real.Real, { d: Real.Real \where JointAnalysis.ContinuityControl[domain, function p r c part, a, epsilon, d] }]
+      delta (JointAnalysis.ContinuityControl[domain, function p r c part, a, epsilon, delta] {
+        positive := Product.minPositive K.radius rho Neighborhood.ball.positive (Product.radiusPositive (majorant b) epsilon (positive b) epsilonPositive),
+        estimate := \fun (y: JointOpen.Carrier domain)(near: _) => \block {
+          \let inside: R.Lt (Geometry.metric.distance y a) K.radius :=
+            R.ltLeTrans _ _ _ near (Distance.minLeft K.radius rho) \then
+          \let small: R.Lt (Geometry.metric.distance y a) rho :=
+            R.ltLeTrans _ _ _ near (Distance.minRight K.radius rho) \then
+          \return R.leLtTrans _ _ _
+            (R.leTrans _ _ _ (Nearby[y := y].estimate b given inside)
+              (R.leTrans _ _ _
+                (R.leReplace _ _ _ _
+                  (Laws.fieldMulComm (Geometry.metric.distance y a) (slopeBound b))
+                  (Laws.fieldMulComm (Geometry.metric.distance y a) (majorant b))
+                  (Estimates.mulMonotone (Geometry.metric.distance y a) _ _ (Geometry.metric.nonnegative y a) (increased b)))
+                (Estimates.mulMonotone (majorant b) _ _ (Order.leOfLt _ _ (positive b)) (Order.leOfLt _ _ small))))
+            (Product.radiusSmall (majorant b) epsilon (positive b) epsilonPositive)
+        },
+      })
+  };

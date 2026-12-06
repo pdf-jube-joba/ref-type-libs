@@ -1,0 +1,86 @@
+\import Smooth.Differential[] \as Differential;
+\import Smooth.Derivative[] \as Partials;
+\import Smooth.Sums[] \as Sums;
+\import Smooth.Operations[] \as SmoothOperations;
+\definition term[w: Cylinder.Point][f: Smooth.SmoothFunction domain][i: Fin.Fin dimension]:
+    CylinderOpen.ScalarFunction domain :=
+  \fun (q: CylinderOpen.Carrier domain) => Real.mul (Partials.partial domain f i q) (w i);
+\definition variation[w: Cylinder.Point][f: Smooth.SmoothFunction domain]: Smooth.SmoothFunction domain :=
+  \into[CylinderOpen.ScalarFunction domain](Sums.sum domain dimension (term w f), Smooth.SmoothFunction domain) \by {
+    Sums.smooth domain dimension (term w f) (\fun (i: Fin.Fin dimension) =>
+      SmoothOperations.mulSmooth domain (Partials.derivative domain f i) (\fun (_: CylinderOpen.Carrier domain) => w i)
+        (Partials.partialSmooth domain f i) (SmoothOperations.constantSmooth domain (w i)))
+  };
+\definition cross[v,w: Coordinates.Point]: CylinderOpen.ScalarFunction domain :=
+  \fun (q: CylinderOpen.Carrier domain) => Real.sub
+    (variation (spaceVector v) (temporal w) q) (variation (spaceVector w) (temporal v) q);
+\definition smoothCross[v,w: Coordinates.Point]: Smooth.SmoothFunction domain :=
+  \into[CylinderOpen.ScalarFunction domain](cross v w, Smooth.SmoothFunction domain) \by {
+    SmoothOperations.subSmooth domain (variation (spaceVector v) (temporal w)) (variation (spaceVector w) (temporal v))
+      (\bysub(CylinderOpen.ScalarFunction domain, Smooth.SmoothFunction domain, variation (spaceVector v) (temporal w)))
+      (\bysub(CylinderOpen.ScalarFunction domain, Smooth.SmoothFunction domain, variation (spaceVector w) (temporal v)))
+  };
+\definition alongCross[v,w: Coordinates.Point]: LineOpen.Smooth[].SmoothFunction Slice.domain := Compose.function (smoothCross v w);
+\definition integral[v,w: Coordinates.Point]: Real.Real :=
+  UnitContinuous.Of[f := Interval.Scalar[f := alongCross v w].continuous].value;
+\import calculus.Vector[n := One.dimension, m := dimension] \as SliceVectors;
+\import calculus.Maps[n := One.dimension, m := dimension] \as SliceMaps;
+\definition sliceDifferential[a: LineOpen.Carrier Slice.domain]: SliceVectors.LinearMap :=
+  SliceMaps.Differential[U := Slice.domain, V := domain, f := Slice.map, a := a].value;
+\module ChainAt(f: Smooth.SmoothFunction domain, a: LineOpen.Carrier Slice.domain) {
+  \import SliceVectors.Chain[U := Slice.domain, V := domain, f := Slice.map.apply, a := a, d := sliceDifferential a,
+    g := f, e := Differential.value domain f (Slice.map.apply a)] \as Composite;
+  \definition derivative: _ := Composite.differential;
+}
+\import calculus.Real[].Multivariable[n := One.dimension] \as LineModel;
+\import LineModel.Differential[].Def[] \as LineLinear;
+\import LineOpen.Smooth[].Differential[] \as LineDifferential;
+\import LineOpen.Smooth[].Derivative[] \as LinePartials;
+\import LineOpen.Analysis[] \as LineAnalysis;
+\definition lineDirection: Axis.Point := timeCoordinate Real.one;
+\definition sliceDirection[a: LineOpen.Carrier Slice.domain]:
+    (sliceDifferential a).apply lineDirection = timeVector :=
+  congr!{{SliceVectors.LinearMap} {Cylinder.Point}} (\fun (d: SliceVectors.LinearMap) => d.apply lineDirection) _ _ (Slice.At[a := a].law);
+\definition lineEvaluation[f: LineOpen.Smooth[].SmoothFunction Slice.domain][a: LineOpen.Carrier Slice.domain]:
+    (LineDifferential.value Slice.domain f a).apply lineDirection = LinePartials.partial Slice.domain f One.index a :=
+  trans!{Real.Real} _ _ _ (Laws.addZeroRight (Real.mul (LinePartials.partial Slice.domain f One.index a) Real.one))
+    (Algebra.mulOneRight (LinePartials.partial Slice.domain f One.index a));
+\definition chain[f: Smooth.SmoothFunction domain][a: LineOpen.Carrier Slice.domain]:
+    LinePartials.partial Slice.domain (Compose.function f) One.index a = variation timeVector f (Slice.map.apply a) :=
+  \block {
+    \let native: LineLinear.LinearMap := LineDifferential.value Slice.domain (Compose.function f) a \then
+    \let composite: LineLinear.LinearMap := ChainAt[f := f, a := a].derivative \then
+    \let same: native = composite :=
+      LineAnalysis.Differential[U := Slice.domain, f := Compose.function f, a := a, d := native].uniqueness composite
+        (LineDifferential.law Slice.domain (Compose.function f) a) (Compose.At[h := f, a := a].law) \then
+    \return eq_reason_in!{Real.Real _
+      "=" {native.apply lineDirection} "by" { sym!{Real.Real} _ _ (lineEvaluation (Compose.function f) a) }
+      "=" {composite.apply lineDirection} "by" { congr!{{LineLinear.LinearMap} Real.Real} (\fun (d: LineLinear.LinearMap) => d.apply lineDirection) _ _ same }
+      "=" _ "by" { congr!{{Cylinder.Point} Real.Real} (Differential.value domain f (Slice.map.apply a)).apply _ _ (sliceDirection a) }
+    }
+  };
+\definition atTime[isClosed: LocalD.apply omega = LocalThree.zero][v,w: Coordinates.Point][t: UnitContinuous.Point]:
+    alongCross v w (Interval.coordinate t) = LinePartials.partial Slice.domain (spaceForm v w) One.index (Interval.coordinate t) :=
+  sym!{Real.Real} _ _ (trans!{Real.Real} _ _ _
+    (chain (spatial v w) (Interval.coordinate t))
+    (\parent.\parent.ExteriorIdentity[q := pointAt x t].temporalDerivative isClosed v w));
+\import \root.TwoSimplex[].LineIntegrals[] \as LineIntegrals;
+\import change_of_variables.Euclidean[n := One.dimension].TopCoordinates[U := Slice.domain] \as Top;
+\definition law[isClosed: LocalD.apply omega = LocalThree.zero][v,w: Coordinates.Point]:
+    integral v w = omega x (small v w) :=
+  eq_reason_in!{Real.Real _
+    "=" {Interval.integral (LineD.apply (ScalarForms.apply (spaceForm v w)))} "by" {
+      LineIntegrals.extensional (Interval.Scalar[f := alongCross v w].continuous)
+        (Interval.Scalar[f := Top.coefficient (LineD.apply (ScalarForms.apply (spaceForm v w)))].continuous)
+        (\fun (t: Real.Real)(lo: R.Le Real.zero t)(hi: R.Le t Real.one) => \block {
+          \let s: UnitContinuous.Point := \into[Real.Real](t, RealLine.ClosedInterval Real.zero Real.one) \by { Logic.And[_, _]::# lo hi } \then
+          \return eq_reason_in!{Real.Real _
+            "=" _ "by" { Interval.Scalar[f := alongCross v w].agrees s }
+            "=" _ "by" { atTime isClosed v w s }
+            "=" _ "by" { sym!{Real.Real} _ _ (Interval.Exact[f := spaceForm v w].coefficient (Interval.coordinate s)) }
+            "=" _ "by" {
+              sym!{Real.Real} _ _ (Interval.Scalar[f := Top.coefficient (LineD.apply (ScalarForms.apply (spaceForm v w)))].agrees s) }
+          }
+        }) }
+    "=" _ "by" { endpointIntegral v w }
+  };

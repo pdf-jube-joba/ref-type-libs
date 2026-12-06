@@ -1,0 +1,61 @@
+\import I.Absolute[] \as Abs;
+\definition sample[p: Fubini.PairPoint]: Complex.Complex := C.scale (v (Fubini.first p)) (frequencyDensity (Fubini.first p) (Fubini.second p));
+\import InputSection.Separate[h := scalar Frequency.Component::real, spatial := spatial Frequency.Component::real, frequency := frequency Frequency.Component::real] \as RealPart;
+\import InputSection.Separate[h := scalar Frequency.Component::imaginary, spatial := spatial Frequency.Component::imaginary, frequency := frequency Frequency.Component::imaginary] \as Imaginary;
+\definition envelope: Fubini.realJoint := Fubini.product (Abs.representative probe) h;
+\definition scaledBound[x, xi: Point][p: Frequency.Component]:
+  R.Le (Product.abs (Real.mul (v x) (Frequency.project p (frequencyDensity x xi)))) (Real.mul (Product.abs (v x)) (h xi)) :=
+  R.leReplaceLeft _ _ _ (sym!{Real.Real} _ _ (Product.absProduct (v x) (Frequency.project p (frequencyDensity x xi))))
+    (Estimates.mulMonotone (Product.abs (v x)) _ _ (Product.absNonnegative (v x)) (bounded p x xi));
+\definition data: Fubini.Dominated := Fubini.Dominated {
+  function := sample, realMeasurable := RealPart.measurable, imaginaryMeasurable := Imaginary.measurable,
+  bound := envelope,
+  realBound := \fun (p: Fubini.PairPoint) => scaledBound (Fubini.first p) (Fubini.second p) Frequency.Component::real,
+  imaginaryBound := \fun (p: Fubini.PairPoint) => scaledBound (Fubini.first p) (Fubini.second p) Frequency.Component::imaginary,
+};
+\import Fubini.Bounded[data := data] \as Joint;
+\definition joint: Fubini.complexJoint := Joint.value;
+\definition rawBound[x: Point]: Logic.And[
+  R.Le (Product.abs (Complex.re (FourierIntegral.mass (frequencyDensity x)))) (I.integral h),
+  R.Le (Product.abs (Complex.im (FourierIntegral.mass (frequencyDensity x)))) (I.integral h)] :=
+  CI.componentBounds (frequencyDensity x) h (bounded Frequency.Component::real x) (bounded Frequency.Component::imaginary x);
+\definition rawMeasurable[p: Frequency.Component]: M.IsMeasurable Lebesgue.measure (Continuity.raw p) :=
+  lp_spaces.Euclidean[n := n].Compact[p := Exponents.one].continuousMeasurable (Continuity.raw p)
+    (InputSection.Topological[f := Continuity.raw p, analytic := Continuity.continuousRaw p].continuous);
+\definition integralBelowAbs: R.Le (I.integral h) (Product.abs (I.integral h)) :=
+  R.leReplaceRight _ _ _ (sym!{Real.Real} _ _ (Product.absExpression (I.integral h)))
+    (Real.Distance[].maxRight (Real.neg (I.integral h)) (I.integral h));
+\definition productBound[p: Frequency.Component][x: Point]: R.Le (Product.abs (Continuity.raw p x)) (Product.abs (I.integral h)) :=
+  (\induction (q: Frequency.Component) \return R.Le (Product.abs (Continuity.raw q x)) (Product.abs (I.integral h)) \with {
+    | real: R.leTrans _ _ _ (rawBound x).left integralBelowAbs
+    | imaginary: R.leTrans _ _ _ (rawBound x).right integralBelowAbs
+  }) p;
+\definition boundedProduct[p: Frequency.Component]: FourierIntegral.BoundedBy := FourierIntegral.BoundedBy {
+  function := Continuity.raw p, measurable := rawMeasurable p,
+  coefficient := \into[Real.Real](Product.abs (I.integral h), I.Scaling[].NonnegativeScalar) \by { Product.absNonnegative (I.integral h) },
+  bound := productBound p,
+};
+\definition outputPart[p: Frequency.Component]: I.Representatives := FourierIntegral.BoundedMultiply[f := probe, g := boundedProduct p].value;
+\definition output: FourierIntegral.Input :=
+  \into[CI.Function]((\fun (x: Point) => Complex.make (outputPart Frequency.Component::real x) (outputPart Frequency.Component::imaginary x)), FourierIntegral.Input) \by {
+    Logic.And[_, _]::# (I.integralLaw (outputPart Frequency.Component::real)).integrable (I.integralLaw (outputPart Frequency.Component::imaginary)).integrable
+  };
+\definition outputAt[x: Point]: output x = C.scale (v x) (FourierIntegral.mass (frequencyDensity x)) :=
+  \refl(output x);
+\module Exchange;
+\definition normalized: FourierIntegral.Input := CI.scalarRepresentative normalizer output;
+\definition normalizedAt[x: Point]: normalized x = pairedOutput x :=
+  eq_reason_in!{Complex.Complex _
+    "=" _ "by" { congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _ (outputAt x) }
+    "=" _ "by" { Scalars.scaleCompose normalizer (v x) (FourierIntegral.mass (frequencyDensity x)) }
+    "=" _ "by" { congr!{Real.Real Complex.Complex} (\fun (t: Real.Real) => C.scale t (FourierIntegral.mass (frequencyDensity x))) _ _ (Laws.fieldMulComm normalizer (v x)) }
+    "=" _ "by" { sym!{Complex.Complex} _ _ (Scalars.scaleCompose (v x) normalizer (FourierIntegral.mass (frequencyDensity x))) }
+  };
+\definition law: FourierIntegral.mass normalized = Pairing.value :=
+  trans!{Complex.Complex} _ _ _ (CI.integralScalar normalizer output)
+    (congr!{Complex.Complex Complex.Complex} (C.scale normalizer) _ _ (Exchange[].law));
+\definition agreement: \exists (g: FourierIntegral.Input \where Logic.And[
+  (\forall (x: Point) -> g x = pairedOutput x), FourierIntegral.mass g = Pairing.value]) :=
+  Logic.existsIntro[FourierIntegral.Input, { g: FourierIntegral.Input \where Logic.And[
+    (\forall (x: Point) -> g x = pairedOutput x), FourierIntegral.mass g = Pairing.value] }]
+    normalized (Logic.And[_, _]::# normalizedAt law);

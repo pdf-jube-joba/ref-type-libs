@@ -1,0 +1,57 @@
+\import topological_algebra.Euclidean[].Dimension[n := One.dimension].Topology[] \as Ambient;
+\import topology.Topology[Carrier := Real.Real] \as RealSets;
+\import RealLine.Rays[] \as Rays;
+\import Open.Topology[] \as Topology;
+\definition points: \Pow E.Point := { x: E.Point \where Logic.And[R.Lt Real.zero (Line.scalar x), R.Lt (Line.scalar x) Real.one] };
+\definition rayIntersection: RealSets.IsOpenIn RealLine.topology (RealLine.OpenInterval Real.zero Real.one) :=
+  (RealSets.topologyLaws RealLine.topology).intersectionOpen (Rays.Above Real.zero) (Rays.Below Real.one)
+    (Rays.aboveOpen Real.zero) (Rays.belowOpen Real.one);
+\definition opened: Sets.IsOpenIn Ambient.topology points :=
+  (Ambient.coordinateContinuous One.index) (RealLine.OpenInterval Real.zero Real.one) rayIntersection;
+\definition domain: Open.OpenSet := Topology.ofOpen points opened;
+\definition member[x: E.Point][inside: Sets.Member points x]: Sets.Member Projected.points x :=
+  fromBox x (Box.ofBounds x (Logic.And[_, _]::#
+    (R.Order[].leOfLt _ _ inside.left) (R.Order[].leOfLt _ _ inside.right)));
+\import functional_analysis.Measure[A := Real.Real] \as Measure;
+\import Measure.Sigma[] \as Sigma;
+\import Measure.AlmostEverywhere[mu := Line.measure] \as AE;
+\import Measure.Integral[mu := Line.measure] \as Integrals;
+\import Integrals.Null[] \as Null;
+\import Line.IntervalIntegral[interval := interval] \as Mask;
+\definition endpoints: \Pow Real.Real := Sigma.pairUnion (RealSets.Singleton Real.zero) (RealSets.Singleton Real.one);
+\definition singletonNull[a: Real.Real]: Measure.Null Line.measure (RealSets.Singleton a) :=
+  Logic.existsIntro[\Pow Real.Real, { Z: \Pow Real.Real \where Measure.NullCover[Line.measure, RealSets.Singleton a, Z] }]
+    (RealSets.Singleton a) (Measure.NullCover[Line.measure, RealSets.Singleton a, RealSets.Singleton a] {
+      measurable := Line.singletonMeasurable a, measure := Line.singletonNull a,
+      included := \fun (x: Real.Real)(same: _) => same,
+    });
+\definition endpointsNull: Measure.Null Line.measure endpoints :=
+  AE.nullUnion (RealSets.Singleton Real.zero) (RealSets.Singleton Real.one) (singletonNull Real.zero) (singletonNull Real.one);
+\import change_of_variables.Interval[interval := interval] \as Change;
+\module Compare(f, g: Continuous.Function, agrees: \forall (t: Real.Real) -> R.Lt Real.zero t -> R.Lt t Real.one -> f t = g t) {
+  \import Change.Lebesgue[f := f] \as Left;
+  \import Change.Lebesgue[f := g] \as Right;
+  \definition outside[t: Real.Real][away: Logic.Not (RealSets.Member endpoints t)]: Left.representative t = Right.representative t :=
+    Logic.orElim (Logic.And[R.Le Real.zero t, R.Le t Real.one]) (Logic.Not (Logic.And[R.Le Real.zero t, R.Le t Real.one]))
+      (Left.representative t = Right.representative t)
+      (Classical.excludedMiddle (Logic.And[R.Le Real.zero t, R.Le t Real.one]))
+      (\fun (inside: Logic.And[R.Le Real.zero t, R.Le t Real.one]) => congr!{Real.Real Real.Real} (Real.mul (Mask.representative t)) _ _
+        (agrees t
+          (R.Order[].ltOfLeNotEq _ _ inside.left (\fun (same: Real.zero = t) => away (Logic.Or[_, _]::left (sym!{Real.Real} _ _ same))))
+          (R.Order[].ltOfLeNotEq _ _ inside.right (\fun (same: t = Real.one) => away (Logic.Or[_, _]::right same)))))
+      (\fun (notIn: Logic.Not (Logic.And[R.Le Real.zero t, R.Le t Real.one])) => eq_reason_in!{Real.Real _
+        "=" {Real.mul Real.zero (f t)} "by" { congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (f t)) _ _ (Mask.pointwiseOutside t notIn) }
+        "=" {Real.zero} "by" { Laws.fieldMulZeroLeft (f t) }
+        "=" {Real.mul Real.zero (g t)} "by" { sym!{Real.Real} _ _ (Laws.fieldMulZeroLeft (g t)) }
+        "=" _ "by" {
+          congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (g t)) _ _ (sym!{Real.Real} _ _ (Mask.pointwiseOutside t notIn)) }
+      });
+  \definition almost: Measure.AlmostEqual Line.measure Left.representative Right.representative :=
+    AE.nullSubset ({ t: Real.Real \where Logic.Not (Left.representative t = Right.representative t) }) endpoints
+      (\fun (x: Real.Real)(different: Logic.Not (Left.representative x = Right.representative x)) =>
+        R.Order[].byContradiction (RealSets.Member endpoints x) (\fun (away: Logic.Not (RealSets.Member endpoints x)) => different (outside x away)))
+      endpointsNull;
+  \definition law: Continuous.Of[f := f].value = Continuous.Of[f := g].value :=
+    trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ Left.integral)
+      (trans!{Real.Real} _ _ _ (Null.integralAlmost Left.representative Right.representative almost) Right.integral);
+}

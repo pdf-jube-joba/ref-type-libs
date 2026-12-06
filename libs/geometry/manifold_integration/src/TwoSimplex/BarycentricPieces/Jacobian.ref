@@ -1,0 +1,228 @@
+\import \parent.PlaneDeterminant[] \as Plane;
+\import \parent.Coincidences[] \as Coincidences;
+\import linear_algebra.Commutative[K := Real.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing Real.Real Algebra.field] \as Spaces;
+\import Spaces.Coordinates[I := Fin.Fin two] \as Coordinates;
+\import Coordinates.Kronecker[] \as Delta;
+\import Spaces.FiniteCoordinates[n := two] \as Basis;
+\import Basis.Top[] \as Volume;
+\import Spaces.Linear[V := E.Point, W := E.Point, source := Coordinates.space, target := Coordinates.space] \as Linear;
+\import calculus.Vector[n := two, m := two] \as Vector;
+\import calculus.Maps[n := two, m := two] \as Maps;
+\import Smooth.Operations[] \as Operations;
+\import \parent.Piece[i := i, j := j] \as Geometry;
+\definition shift: E.Point := Triangle.project (vertices i j zero);
+\definition xColumn: E.Point := E.subPoint (Triangle.project (vertices i j one)) shift;
+\definition yColumn: E.Point := E.subPoint (Triangle.project (vertices i j last)) shift;
+\definition action[x: E.Point][k: Fin.Fin two]: Real.Real :=
+  Real.add (Real.mul (x first) (xColumn k)) (Real.mul (x second) (yColumn k));
+\definition linear: Linear.Map := Linear.Map {
+  apply := action,
+  preservesAdd := \fun (x,y: E.Point) => \axiom:funext(
+    action (Coordinates.plus x y), Coordinates.plus (action x) (action y),
+    \fun (k: Fin.Fin two) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (Algebra.mulAddRight (x first) (y first) (xColumn k))
+        (Algebra.mulAddRight (x second) (y second) (yColumn k)) }
+      "=" _ "by" { Algebra.addFour (Real.mul (x first) (xColumn k)) (Real.mul (y first) (xColumn k))
+        (Real.mul (x second) (yColumn k)) (Real.mul (y second) (yColumn k)) }
+    }),
+  preservesScale := \fun (a: Real.Real)(x: E.Point) => \axiom:funext(
+    action (Coordinates.scale a x), Coordinates.scale a (action x),
+    \fun (k: Fin.Fin two) => eq_reason_in!{Real.Real _
+      "=" _ "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (Laws.fieldMulAssoc a (x first) (xColumn k)) (Laws.fieldMulAssoc a (x second) (yColumn k)) }
+      "=" _ "by" { sym!{Real.Real} _ _ (Laws.fieldMulAdd a (Real.mul (x first) (xColumn k)) (Real.mul (x second) (yColumn k))) }
+    }),
+};
+\definition pointOf[x: Open.Carrier Open.whole]: Open.Carrier Open.whole :=
+  Whole.point (Vector.affine Open.whole shift linear x);
+\definition multiplyCoordinate[k: Fin.Fin two][c: Real.Real]:
+    Smooth.SmoothOn Open.whole (\fun (x: Open.Carrier Open.whole) => Real.mul (x k) c) :=
+  Operations.mulSmooth Open.whole (\fun (x: Open.Carrier Open.whole) => x k)
+    (\fun (_: Open.Carrier Open.whole) => c)
+    (Open.Examples[].projectionSmooth Open.whole k) (Operations.constantSmooth Open.whole c);
+\definition component[k: Fin.Fin two]: Smooth.SmoothOn Open.whole (\fun (x: Open.Carrier Open.whole) => pointOf x k) :=
+  Operations.addSmooth Open.whole (\fun (_: Open.Carrier Open.whole) => shift k)
+    (\fun (x: Open.Carrier Open.whole) => action x k) (Operations.constantSmooth Open.whole (shift k))
+    (Operations.addSmooth Open.whole (\fun (x: Open.Carrier Open.whole) => Real.mul (x first) (xColumn k))
+      (\fun (x: Open.Carrier Open.whole) => Real.mul (x second) (yColumn k))
+      (multiplyCoordinate first (xColumn k)) (multiplyCoordinate second (yColumn k)));
+\definition data: Maps.Data[Open.whole, Open.whole] := Maps.Data[Open.whole, Open.whole] { apply := pointOf };
+\definition map: Maps.Map Open.whole Open.whole := \into[Maps.Data[Open.whole, Open.whole]](data, Maps.Map Open.whole Open.whole) \by {
+  Maps.Laws[Open.whole, Open.whole, data] { smooth := component }
+};
+\definition differential[x: Open.Carrier Open.whole]: Maps.Differential[U := Open.whole, V := Open.whole, f := map, a := x].value = linear :=
+  Vector.Differential[U := Open.whole, f := pointOf, a := x,
+    d := Maps.Differential[U := Open.whole, V := Open.whole, f := map, a := x].value].uniqueness linear
+    (Maps.Differential[U := Open.whole, V := Open.whole, f := map, a := x].vectorLaw)
+    (Vector.affineDifferential Open.whole shift linear x);
+\definition affineValue[a,b,c,u,v: Real.Real]:
+    Real.add a (Real.add (Real.mul u (Real.sub b a)) (Real.mul v (Real.sub c a))) =
+      Real.add (Real.mul (Real.sub Real.one (Real.add u v)) a) (Real.add (Real.mul u b) (Real.mul v c)) :=
+  \block {
+    \let ua: Real.Real := Real.mul u a \then
+    \let va: Real.Real := Real.mul v a \then
+    \let ub: Real.Real := Real.mul u b \then
+    \let vc: Real.Real := Real.mul v c \then
+    \return eq_reason_in!{Real.Real _
+      "=" {Real.add a (Real.add (Real.sub ub ua) (Real.sub vc va))} "by" {
+        congr!{Real.Real Real.Real} (Real.add a) _ _
+          (congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _ (Algebra.mulSub u b a) (Algebra.mulSub v c a)) }
+      "=" {Real.add a (Real.sub (Real.add ub vc) (Real.add ua va))} "by" {
+        congr!{Real.Real Real.Real} (Real.add a) _ _ (sym!{Real.Real} _ _ (Algebra.subAdd ub vc ua va)) }
+      "=" {Real.add (Real.sub a (Real.add ua va)) (Real.add ub vc)} "by" { trans!{Real.Real} _ _ _ (Algebra.addSwap a (Real.add ub vc) (Real.neg (Real.add ua va)))
+        (Laws.addComm (Real.add ub vc) (Real.sub a (Real.add ua va))) }
+      "=" {Real.add (Real.sub a (Real.mul (Real.add u v) a)) (Real.add ub vc)} "by" {
+        congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.add (Real.sub a z) (Real.add ub vc)) _ _
+          (sym!{Real.Real} _ _ (Algebra.mulAddRight u v a)) }
+      "=" {Real.add (Real.sub (Real.mul Real.one a) (Real.mul (Real.add u v) a)) (Real.add ub vc)} "by" {
+        congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.add (Real.sub z (Real.mul (Real.add u v) a)) (Real.add ub vc)) _ _
+          (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft a)) }
+      "=" _ "by" {
+        congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.add z (Real.add ub vc)) _ _
+          (sym!{Real.Real} _ _ (Algebra.subMul Real.one (Real.add u v) a)) }
+    }
+  };
+\definition slack[t: Barycentric.Carrier two]: Real.sub Real.one (Real.add (t one) (t last)) = t zero :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.sub Real.one) _ _ (sym!{Real.Real} _ _ (sum (Triangle.project t))) }
+    "=" _ "by" { sym!{Real.Real} _ _ (Coincidences.weightZero t) }
+  };
+\definition extends[t: Barycentric.Carrier two]:
+    (map.apply (Whole.point (Triangle.project t)) \of E.Point) = Triangle.project (point i j t) :=
+  \axiom:funext((map.apply (Whole.point (Triangle.project t)) \of E.Point), Triangle.project (point i j t),
+    \fun (k: Fin.Fin two) => eq_reason_in!{Real.Real _
+      "=" _ "by" { affineValue (shift k) (Triangle.project (vertices i j one) k) (Triangle.project (vertices i j last) k) (t one) (t last) }
+      "=" _ "by" { congr!{Real.Real Real.Real} (\fun (u: Real.Real) =>
+        Real.add (Real.mul u (shift k))
+          (Real.add (Real.mul (t one) (Triangle.project (vertices i j one) k)) (Real.mul (t last) (Triangle.project (vertices i j last) k))))
+        _ _ (slack t) }
+      "=" _ "by" { sym!{Real.Real} _ _ (Geometry.expanded t (Fin.succ two k)) }
+    });
+\definition onFirst: linear.apply (Basis.vectors first) = xColumn :=
+  \axiom:funext(linear.apply (Basis.vectors first), xColumn, \fun (k: Fin.Fin two) => eq_reason_in!{Real.Real _
+    "=" {Real.add (Real.mul Real.one (xColumn k)) (Real.mul Real.zero (yColumn k))} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (xColumn k)) _ _ (Delta.self first))
+        (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (yColumn k)) _ _
+          (Delta.different first second Coincidences.different)) }
+    "=" {Real.add (xColumn k) Real.zero} "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+      (Laws.fieldMulOneLeft (xColumn k)) (Laws.fieldMulZeroLeft (yColumn k)) }
+    "=" _ "by" { Laws.addZeroRight (xColumn k) }
+  });
+\definition onSecond: linear.apply (Basis.vectors second) = yColumn :=
+  \axiom:funext(linear.apply (Basis.vectors second), yColumn, \fun (k: Fin.Fin two) => eq_reason_in!{Real.Real _
+    "=" {Real.add (Real.mul Real.zero (xColumn k)) (Real.mul Real.one (yColumn k))} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+        (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (xColumn k)) _ _
+          (Delta.different second first Coincidences.reverseDifferent))
+        (congr!{Real.Real Real.Real} (\fun (a: Real.Real) => Real.mul a (yColumn k)) _ _ (Delta.self second)) }
+    "=" {Real.add Real.zero (yColumn k)} "by" { congr!{Real.Real Real.Real Real.Real} Real.add _ _ _ _
+      (Laws.fieldMulZeroLeft (xColumn k)) (Laws.fieldMulOneLeft (yColumn k)) }
+    "=" _ "by" { Laws.addZeroLeft (yColumn k) }
+  });
+\definition determinantLaw: Volume.determinant linear = Plane.wedge xColumn yColumn :=
+  trans!{Real.Real} _ _ _
+    (Plane.evaluation (Volume.transformed linear Volume.basisArguments))
+    (congr!{E.Point E.Point Real.Real} Plane.wedge _ _ _ _ onFirst onSecond);
+\definition firstDifference[k: Faces.Face]: Real.Real := Real.sub (vertices i j one k) (vertices i j zero k);
+\definition secondDifference[k: Faces.Face]: Real.Real := Real.sub (vertices i j last k) (vertices i j zero k);
+\definition minor[a,b: Faces.Face]: Real.Real :=
+  Real.sub (Real.mul (firstDifference a) (secondDifference b)) (Real.mul (firstDifference b) (secondDifference a));
+\definition minorSwap[a,b: Faces.Face]: minor b a = Real.neg (minor a b) :=
+  sym!{Real.Real} _ _ (Algebra.negSub (Real.mul (firstDifference a) (secondDifference b)) (Real.mul (firstDifference b) (secondDifference a)));
+\definition minorLaw: Volume.determinant linear = minor one last := determinantLaw;
+\definition expandMinor[a,b: Faces.Face][ax,ay,bx,by: Real.Real]
+    [hax: firstDifference a = ax][hay: secondDifference a = ay]
+    [hbx: firstDifference b = bx][hby: secondDifference b = by]:
+    minor a b = Real.sub (Real.mul ax by) (Real.mul bx ay) :=
+  congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+    (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ hax hby)
+    (congr!{Real.Real Real.Real Real.Real} Real.mul _ _ _ _ hbx hay);
+\import \parent.VertexLaws[] \as CoordinatesLaw;
+\definition vertexData: VertexCoordinates[i,j] := CoordinatesLaw.coordinates i j;
+\definition zeroMinus[a: Real.Real]: Real.sub Real.zero a = Real.neg a := Laws.addZeroLeft (Real.neg a);
+\definition lowX: firstDifference i = Real.neg third :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+    vertexData.lowMidpoint vertexData.lowCentre) (zeroMinus third);
+\definition lowY: secondDifference i = Real.neg third :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+    vertexData.lowVertex vertexData.lowCentre) (zeroMinus third);
+\definition middleX: firstDifference (middle i j) = Real.sub half third :=
+  congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ vertexData.middleMidpoint vertexData.middleCentre;
+\definition middleY: secondDifference (middle i j) = Real.neg third :=
+  trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+    vertexData.middleVertex vertexData.middleCentre) (zeroMinus third);
+\definition highX: firstDifference (high i j) = Real.sub half third :=
+  congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ vertexData.highMidpoint vertexData.highCentre;
+\definition highY: secondDifference (high i j) = Real.sub Real.one third :=
+  congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _ vertexData.highVertex vertexData.highCentre;
+\definition cancelCommon[a,b,c: Real.Real]: Real.sub (Real.sub a c) (Real.sub b c) = Real.sub a b :=
+  trans!{Real.Real} _ _ _ (Algebra.subAdd a (Real.neg c) b (Real.neg c))
+    (trans!{Real.Real} _ _ _ (congr!{Real.Real Real.Real} (Real.add (Real.sub a b)) _ _ (Laws.subSelf (Real.neg c)))
+      (Laws.addZeroRight (Real.sub a b)));
+\definition oneMinusHalf: Real.sub Real.one half = half :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.sub x half) _ _ (sym!{Real.Real} _ _ Geometry.twiceHalf))
+    (Coincidences.subtractAfterAdd half half);
+\definition oneMinusThird: Real.sub Real.one third = Real.add third third :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (\fun (x: Real.Real) => Real.sub x third) _ _ (sym!{Real.Real} _ _ Geometry.tripleThird))
+    (Coincidences.subtractAfterAdd third (Real.add third third));
+\definition content: Real.Real := Real.mul third half;
+\definition difference: Real.sub half third = content :=
+  eq_reason_in!{Real.Real _
+    "=" {Real.sub half (Real.mul (Real.add third third) half)} "by" {
+      congr!{Real.Real Real.Real} (Real.sub half) _ _ (sym!{Real.Real} _ _ (Geometry.doubleLaw third)) }
+    "=" {Real.sub (Real.mul Real.one half) (Real.mul (Real.sub Real.one third) half)} "by" {
+      congr!{Real.Real Real.Real Real.Real} Real.sub _ _ _ _
+        (sym!{Real.Real} _ _ (Laws.fieldMulOneLeft half))
+        (congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul z half) _ _ (sym!{Real.Real} _ _ oneMinusThird)) }
+    "=" {Real.mul (Real.sub Real.one (Real.sub Real.one third)) half} "by" {
+      sym!{Real.Real} _ _ (Algebra.subMul Real.one (Real.sub Real.one third) half) }
+    "=" _ "by" { congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul z half) _ _ (Algebra.subSub Real.one third) }
+  };
+\definition commonProduct[a,b,c: Real.Real]:
+    Real.sub (Real.mul a b) (Real.mul c a) = Real.mul a (Real.sub b c) :=
+  trans!{Real.Real} _ _ _
+    (congr!{Real.Real Real.Real} (Real.sub (Real.mul a b)) _ _ (Laws.fieldMulComm c a))
+    (sym!{Real.Real} _ _ (Algebra.mulSub a b c));
+\definition middleHigh: minor (middle i j) (high i j) = content :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { expandMinor (middle i j) (high i j) (Real.sub half third) (Real.neg third)
+      (Real.sub half third) (Real.sub Real.one third) middleX middleY highX highY }
+    "=" {Real.mul (Real.sub half third) (Real.sub (Real.sub Real.one third) (Real.neg third))} "by" {
+      sym!{Real.Real} _ _ (Algebra.mulSub (Real.sub half third) (Real.sub Real.one third) (Real.neg third)) }
+    "=" {Real.mul (Real.sub half third) Real.one} "by" {
+      congr!{Real.Real Real.Real} (Real.mul (Real.sub half third)) _ _
+        (trans!{Real.Real} _ _ _ (Algebra.subNeg (Real.sub Real.one third) third) (Distance.subAddCancel Real.one third)) }
+    "=" {Real.sub half third} "by" { Algebra.mulOneRight (Real.sub half third) }
+    "=" _ "by" { difference }
+  };
+\definition lowHigh: minor i (high i j) = Real.neg content :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { expandMinor i (high i j) (Real.neg third) (Real.neg third) (Real.sub half third)
+      (Real.sub Real.one third) lowX lowY highX highY }
+    "=" {Real.mul (Real.neg third) (Real.sub (Real.sub Real.one third) (Real.sub half third))} "by" {
+      commonProduct (Real.neg third) (Real.sub Real.one third) (Real.sub half third) }
+    "=" {Real.mul (Real.neg third) half} "by" {
+      congr!{Real.Real Real.Real} (Real.mul (Real.neg third)) _ _
+        (trans!{Real.Real} _ _ _ (cancelCommon Real.one half third) oneMinusHalf) }
+    "=" _ "by" { Laws.fieldMulNegLeft third half }
+  };
+\definition lowMiddle: minor i (middle i j) = content :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { expandMinor i (middle i j) (Real.neg third) (Real.neg third) (Real.sub half third)
+      (Real.neg third) lowX lowY middleX middleY }
+    "=" {Real.mul (Real.neg third) (Real.sub (Real.neg third) (Real.sub half third))} "by" {
+      commonProduct (Real.neg third) (Real.neg third) (Real.sub half third) }
+    "=" {Real.mul (Real.neg third) (Real.sub (Real.sub Real.zero third) (Real.sub half third))} "by" {
+      congr!{Real.Real Real.Real} (\fun (z: Real.Real) => Real.mul (Real.neg third) (Real.sub z (Real.sub half third))) _ _
+        (sym!{Real.Real} _ _ (zeroMinus third)) }
+    "=" {Real.mul (Real.neg third) (Real.neg half)} "by" {
+      congr!{Real.Real Real.Real} (Real.mul (Real.neg third)) _ _
+        (trans!{Real.Real} _ _ _ (cancelCommon Real.zero half third) (zeroMinus half)) }
+    "=" {Real.neg (Real.mul third (Real.neg half))} "by" { Laws.fieldMulNegLeft third (Real.neg half) }
+    "=" {Real.neg (Real.neg content)} "by" { congr!{Real.Real Real.Real} Real.neg _ _ (Laws.fieldMulNegRight third half) }
+    "=" _ "by" { Laws.negInvolutive content }
+  };

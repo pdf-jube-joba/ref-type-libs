@@ -1,0 +1,101 @@
+\import \parent.\parent.Operations[] \as MatrixOps;
+\import \parent.\parent.FourierInput[] \as Inputs;
+\import \parent.\parent.SchwartzBounds[] \as SchwartzBounds;
+\import \parent.Separated[] \as Separated;
+\import Separated.Lift[pick := Indices.right, injective := Indices.rightInjective] \as Right;
+\import Fourier.Complex[] \as Schwartz;
+\import Fourier.Operations[] \as ScalarSchwartz;
+\import JointOpen.Smooth[].Algebra[U := domain] \as Functions;
+\import Derivative.Linear[U := domain] \as Differential;
+\import Open.Whole[] \as Whole;
+\import fourier_schwartz.Scalars[] \as Scalars;
+\import Complex.Prop[] \as ComplexLaws;
+\import lp_spaces.Powers[] \as Exponents;
+
+\definition multiply[g: Fourier.Function][a: Amplitude]: Amplitude :=
+  \fun (r: Row)(c: Column) => Entry[domain] {
+    realPart := Functions.product (Right.function g) (a r c).realPart,
+    imaginaryPart := Functions.product (Right.function g) (a r c).imaginaryPart,
+  };
+\definition pointwise[g: Fourier.Function][a: Amplitude][x: Position][xi: FrequencyPoint][r: Row][c: Column]:
+  value domain (multiply g a) (ProductDomain.joinPoint x xi) r c =
+    C.scale (Fourier.value g xi) (value domain a (ProductDomain.joinPoint x xi) r c) :=
+  congr!{Real.Real Complex.Complex} (\fun (t: Real.Real) => C.scale t (value domain a (ProductDomain.joinPoint x xi) r c))
+    _ _ (congr!{Point Real.Real} (Fourier.value g) _ _ (Blocks.rightJoin x xi));
+
+\definition spatialFactor[g: Fourier.Function][h: Functions.Function][i: Coordinate]:
+  Differential.apply (Indices.left i) (Functions.product (Right.function g) h) =
+    Functions.product (Right.function g) (Differential.apply (Indices.left i) h) :=
+  eq_reason_in!{Functions.Function _
+    "=" _ "by" { Differential.product (Indices.left i) (Right.function g) h }
+    "=" _ "by" { congr!{Functions.Function Functions.Function}
+      (\fun (v: Functions.Function) => Functions.plus (Functions.product v h) (Functions.product (Right.function g) (Differential.apply (Indices.left i) h)))
+      _ _ (Right.other g (Indices.left i) (Separated.leftDifferent i)) }
+    "=" _ "by" { Functions.ext _ _ (\fun (p: JointOpen.Carrier domain) =>
+      trans!{Real.Real} _ _ _
+        (congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.add t (Real.mul (Right.function g p) (Differential.apply (Indices.left i) h p)))
+          _ _ (Laws.fieldMulZeroLeft (h p)))
+        (Laws.addZeroLeft _)) }
+  };
+\definition spatialLaw[g: Fourier.Function][a: Amplitude][i: Coordinate]:
+  spatial domain (multiply g a) i = multiply g (spatial domain a i) :=
+  ext domain (spatial domain (multiply g a) i) (multiply g (spatial domain a i)) (\fun (r: Row)(c: Column) =>
+    congr!{{Functions.Function} {Functions.Function} {Entry[domain]}} (Entry[domain]::#) _ _ _ _
+      (spatialFactor g (a r c).realPart i) (spatialFactor g (a r c).imaginaryPart i));
+\definition frequencyFactor[g: Fourier.Schwartz][h: Functions.Function][i: Coordinate]:
+  Differential.apply (Indices.right i) (Functions.product (Right.function g) h) =
+    Functions.plus (Functions.product (Right.function (ScalarSchwartz.partial g i)) h)
+      (Functions.product (Right.function g) (Differential.apply (Indices.right i) h)) :=
+  trans!{Functions.Function} _ _ _ (Differential.product (Indices.right i) (Right.function g) h)
+    (congr!{Functions.Function Functions.Function}
+      (\fun (v: Functions.Function) => Functions.plus (Functions.product v h) (Functions.product (Right.function g) (Differential.apply (Indices.right i) h)))
+      _ _ (Right.own g i));
+\definition frequencyLaw[g: Fourier.Schwartz][a: Amplitude][i: Coordinate]:
+  frequency domain (multiply g a) i =
+    MatrixOps.add (multiply (ScalarSchwartz.partial g i) a) (multiply g (frequency domain a i)) :=
+  ext domain (frequency domain (multiply g a) i)
+    (MatrixOps.add (multiply (ScalarSchwartz.partial g i) a) (multiply g (frequency domain a i))) (\fun (r: Row)(c: Column) =>
+    congr!{{Functions.Function} {Functions.Function} {Entry[domain]}} (Entry[domain]::#) _ _ _ _
+      (frequencyFactor g (a r c).realPart i) (frequencyFactor g (a r c).imaginaryPart i));
+\module Estimates(K: \Pow Point, compact: CompactIn K, r: Row, c: Column, q: N.Nat^);
+\import Separated.Bounds[] \as ScalarBounds;
+\definition weightedToOrder[s: Real.Real][q: N.Nat^][xi: Point][z: Complex.Complex][b: Tests.Nonnegative]:
+  R.Le (Real.mul Real.half (Real.neg s)) (Natural.natural q) ->
+  R.Le (Real.mul (Fourier.weight q xi) (Absolute.abs z)) b ->
+  R.Le (Absolute.abs z) (Real.mul b (weight s xi)) :=
+  \fun (enough: _)(bounded: _) => \block {
+    \let t: Real.Real := Absolute.abs z \then
+    \let w: Real.Real := weight s xi \then
+    \let wNonnegative: R.Le Real.zero w := Order.leOfLt _ _ (weightPositive s xi) \then
+    \let cancel: Real.mul w (Real.mul (weight (Real.neg s) xi) t) = t :=
+      eq_reason_in!{Real.Real _
+        "=" _ "by" { sym!{Real.Real} _ _ (Laws.fieldMulAssoc w (weight (Real.neg s) xi) t) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (v: Real.Real) => Real.mul v t) _ _ (ScalarBounds.weightCancel s xi) }
+        "=" _ "by" { Laws.fieldMulOneLeft t }
+      } \then
+    \let weighted: R.Le (Real.mul (weight (Real.neg s) xi) t) b :=
+      R.leTrans _ _ _
+        (R.leReplace _ _ _ _ (Laws.fieldMulComm t (weight (Real.neg s) xi)) (Laws.fieldMulComm t (Fourier.weight q xi))
+          (Estimates.mulMonotone t _ _ (Absolute.nonnegative z) (weightNaturalBound (Real.neg s) q xi enough)))
+        bounded \then
+    \return R.leReplace _ _ _ _ cancel (Laws.fieldMulComm w b) (Estimates.mulMonotone w _ _ wNonnegative weighted)
+  };
+\definition allOrders[p: Real.Real][a: Symbol p][g: Fourier.Schwartz]: IsSmoothing (multiply g a) :=
+  \fun (m: Real.Real)(K: \Pow Point)(compact: CompactIn K)(dx, dxi: Directions)(r: Row)(c: Column) => \block {
+    \let s: Real.Real := decrease m dxi \then
+    \let halfOrder: Real.Real := Real.mul Real.half (Real.neg s) \then
+    \takefrom q: \Cast[N.Nat^] ({ j: N.Nat^ \where R.Lt halfOrder (Natural.natural j) }) \by Exponents.naturalAbove halfOrder \then
+    \let enough: R.Le halfOrder (Natural.natural q) :=
+      Order.leOfLt _ _ (\bysub(N.Nat^, { j: N.Nat^ \where R.Lt halfOrder (Natural.natural j) }, q)) \then
+    \let J: Amplitude := jet domain (multiply g a) dx dxi \then
+    \takefrom b: \Cast[Tests.Nonnegative] ({ b: Tests.Nonnegative \where Estimates[K := K, compact := compact, r := r, c := c, q := q].Uniform J b })
+      \by Estimates[K := K, compact := compact, r := r, c := c, q := q].mixedBounds dxi dx p a g \then
+    \let bound: Estimates[K := K, compact := compact, r := r, c := c, q := q].Uniform J b :=
+      \bysub(Tests.Nonnegative, { b: Tests.Nonnegative \where Estimates[K := K, compact := compact, r := r, c := c, q := q].Uniform J b }, b) \then
+    \return Logic.existsIntro[Tests.Nonnegative, { b: Tests.Nonnegative \where JetEstimate m (multiply g a) K dx dxi r c b }] b
+      (\fun (x: Position)(within: \In[Point] K x)(xi: FrequencyPoint) =>
+        weightedToOrder s q xi (value domain J (ProductDomain.joinPoint x xi) r c) b enough (bound x within xi))
+  };
+\definition regularize[m: Real.Real][a: Symbol m][g: Fourier.Schwartz]: SmoothingSymbol :=
+  \into[Amplitude](multiply g a, SmoothingSymbol) \by { allOrders m a g };
+\definition truncate[m: Real.Real][a: Symbol m][g: Tests.Test]: SmoothingSymbol := regularize m a (Inputs.schwartz g);

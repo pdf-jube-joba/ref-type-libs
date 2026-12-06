@@ -1,0 +1,77 @@
+\import \parent.\parent.Component[part := part] \as Transpose;
+\import \parent.\parent.\parent.RegularInput[u := u, f := f, g := g, laws := laws].SmoothOutput[part := part] \as Source;
+\import Reversed.RegularInput[u := v, f := profile f, g := profile g, laws := admissible].SmoothOutput[part := part] \as Target;
+\import \root.Euclidean[n := n, rows := rows, columns := columns].On[U := Open.whole].Smoothing[].KernelIntegral[] \as TestsIntegral;
+\import Tests.Regular[] \as Regular;
+\import euclidean_measure.Euclidean[n := n].MeasureConstruction[] \as Lebesgue;
+\import measure_convergence.On[A := Point, mu := Lebesgue.measure].Complex[] \as CI;
+\import functional_analysis.Measure[A := Point].Integral[mu := Lebesgue.measure] \as I;
+\import lp_spaces.On[A := Point, mu := Lebesgue.measure].One[].Norm[] \as Equal;
+\definition regular[h: Tests.Test]: Tests.Distribution :=
+  Regular.distribution (Regular.fromIntegral (TestsIntegral.input h));
+\import Regular.For[f := Regular.fromIntegral (TestsIntegral.input Source.test)] \as Forward;
+\import Regular.For[f := Regular.fromIntegral (TestsIntegral.input u)] \as Backward;
+\definition component: RegularFrequency.Component -> Integral.Input -> I.Representatives :=
+  \induction (p: RegularFrequency.Component) \return Integral.Input -> I.Representatives \with {
+    | real: CI.realPart
+    | imaginary: CI.imaginaryPart
+  };
+\definition componentValue[h: Integral.Input][x: Point]: \forall (p: RegularFrequency.Component) ->
+  component p h x = RegularFrequency.project p (h x) :=
+  \induction (p: RegularFrequency.Component) \return component p h x = RegularFrequency.project p (h x) \with {
+    | real: \refl(Complex.re (h x))
+    | imaginary: \refl(Complex.im (h x))
+  };
+\definition componentMass[h: Integral.Input]: \forall (p: RegularFrequency.Component) ->
+  I.integral (component p h) = RegularFrequency.project p (Integral.mass h) :=
+  \induction (p: RegularFrequency.Component) \return I.integral (component p h) = RegularFrequency.project p (Integral.mass h) \with {
+    | real: \refl(I.integral (CI.realPart h))
+    | imaginary: \refl(I.integral (CI.imaginaryPart h))
+  };
+\definition scaled[c: Real.Real][a: Complex.Complex]: \forall (p: RegularFrequency.Component) ->
+  RegularFrequency.project p (C.scale c a) = Real.mul c (RegularFrequency.project p a) :=
+  \induction (p: RegularFrequency.Component) \return RegularFrequency.project p (C.scale c a) = Real.mul c (RegularFrequency.project p a) \with {
+    | real: \refl(Real.mul c (Complex.re a))
+    | imaginary: \refl(Real.mul c (Complex.im a))
+  };
+\import \parent.\parent.\parent.RegularInput[u := u, f := f, g := g, laws := laws] \as OriginalOutput;
+\import Reversed.RegularInput[u := v, f := profile f, g := profile g, laws := admissible] \as TransposedOutput;
+\definition forwardAt[h: Integral.Input][at: \forall (x: Point) -> h x = Original.pairedOutput x][x: Point]:
+  component part h x = Forward.representative v x :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { componentValue h x part }
+    "=" _ "by" { congr!{Complex.Complex Real.Real} (RegularFrequency.project part) _ _ (at x) }
+    "=" _ "by" { scaled (v x) (OriginalOutput.value x) part }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (v x)) _ _ (sym!{Real.Real} _ _ (Source.agreement x)) }
+    "=" _ "by" { Laws.fieldMulComm (v x) (Source.test x) }
+  };
+\definition backwardAt[h: Integral.Input][at: \forall (x: Point) -> h x = Transposed.pairedOutput x][x: Point]:
+  component part h x = Backward.representative (Transpose.test v) x :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { componentValue h x part }
+    "=" _ "by" { congr!{Complex.Complex Real.Real} (RegularFrequency.project part) _ _ (at x) }
+    "=" _ "by" { scaled (u x) (TransposedOutput.value x) part }
+    "=" _ "by" { congr!{Real.Real Real.Real} (Real.mul (u x)) _ _ (sym!{Real.Real} _ _ (Target.agreement x)) }
+  };
+\definition ForwardLaw[h: Integral.Input]: \Prop :=
+  Logic.And[(\forall (x: Point) -> h x = Original.pairedOutput x), Integral.mass h = OriginalPairing.value];
+\definition BackwardLaw[h: Integral.Input]: \Prop :=
+  Logic.And[(\forall (x: Point) -> h x = Transposed.pairedOutput x), Integral.mass h = TransposedPairing.value];
+\definition law: (regular Source.test).eval v = (regular u).eval (Transpose.test v) := \block {
+  \takefrom a: \Cast[Integral.Input] ({ h: Integral.Input \where ForwardLaw h }) \by Original.pairingAgreement \then
+  \takefrom b: \Cast[Integral.Input] ({ h: Integral.Input \where BackwardLaw h }) \by Transposed.pairingAgreement \then
+  \let forward: ForwardLaw a := \bysub(Integral.Input, { h: Integral.Input \where ForwardLaw h }, a) \then
+  \let backward: BackwardLaw b := \bysub(Integral.Input, { h: Integral.Input \where BackwardLaw h }, b) \then
+  \return eq_reason_in!{Real.Real { (regular Source.test).eval v }
+    "=" _ "by" { sym!{Real.Real} _ _ (Equal.integralPointwise (component part a) (Forward.representative v) (forwardAt a forward.left)) }
+    "=" _ "by" { componentMass a part }
+    "=" _ "by" { congr!{Complex.Complex Real.Real} (RegularFrequency.project part) _ _ (sym!{Complex.Complex} _ _
+      (trans!{Complex.Complex} _ _ _ backward.right
+        (trans!{Complex.Complex} _ _ _ pairing (sym!{Complex.Complex} _ _ forward.right)))) }
+    "=" _ "by" { sym!{Real.Real} _ _ (componentMass b part) }
+    "=" _ "by" { Equal.integralPointwise (component part b) (Backward.representative (Transpose.test v)) (backwardAt b backward.left) }
+  }
+};
+\definition regularAgreement:
+  (Transpose.Distribution[T := regular u].value).eval v = (regular Source.test).eval v :=
+  sym!{Real.Real} _ _ law;

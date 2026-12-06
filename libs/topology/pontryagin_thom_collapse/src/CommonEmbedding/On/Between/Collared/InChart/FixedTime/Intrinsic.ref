@@ -1,0 +1,79 @@
+\definition embeddingAt: RawEmbeddings.Embedding := G05.embedding (Step.value (time u));
+\definition point: M.Point := Charts.point c coordinate;
+\import manifolds.Tangent[n := n].On[M := M].At[x := point] \as Tangent;
+\import manifolds.Tangent[n := dimension].On[M := RawModel.smoothManifold].At[x := RawMaps.apply embeddingAt point] \as TargetTangent;
+\import manifolds.Dimension[n := dimension].Chart[M := Raw.Vector, space := RawModel.smoothManifold.space] \as TargetCharts;
+\import manifolds.Dimension[n := dimension].Atlas[M := Raw.Vector, space := RawModel.smoothManifold.space] \as TargetAtlases;
+\definition rightMember: \In[TargetCharts.Chart] RawModel.smoothManifold.atlas.charts RawModel.standard :=
+  TargetAtlases.includedInSaturation RawModel.atlas RawModel.standard (\refl(RawModel.standard));
+\definition left: Tangent.Chart := \into[Charts.Chart](c, Tangent.Chart) \by {
+  Tangent.ChartLaws[c] {
+    member := \bysub(Charts.Chart, M.atlas.charts, c),
+    contains := \bysub(M.Point, c.domain, Charts.point c coordinate),
+  }
+};
+\definition right: TargetTangent.Chart := \into[TargetCharts.Chart](RawModel.standard, TargetTangent.Chart) \by {
+  TargetTangent.ChartLaws[RawModel.standard] { member := rightMember, contains := \refl(RawMaps.apply embeddingAt point) }
+};
+\import manifolds.Differential[n := n, m := dimension].Between[M := M, N := RawModel.smoothManifold].At[
+  f := embeddingAt, x := point] \as Differential;
+\import Differential.InCharts[left := left, right := right] \as Formula;
+\import RawMaps.Coordinates[f := embeddingAt, left := c, right := RawModel.standard] \as ChartCoordinates;
+\definition included: ChartOpen.Included c.image ChartCoordinates.domain :=
+  \fun (v: TangentCoordinates.Vector)(member: _) =>
+    ChartCoordinates.intro (\into[TangentCoordinates.Vector](v, c.image.points) \by { member })
+      (\refl(RawMaps.apply embeddingAt (Charts.point c (\into[TangentCoordinates.Vector](v, c.image.points) \by { member }))));
+\import SliceMaps.Restriction[U := c.image, V := ChartCoordinates.domain, W := Output.whole] \as Full;
+\definition full: SliceMaps.Map c.image Output.whole := Full.input included Formula.coordinateMap;
+\definition agrees[v: ChartOpen.Carrier c.image]: SliceMaps.apply c.image Output.whole plot v = SliceMaps.apply c.image Output.whole full v :=
+  trans!{Raw.Vector} _ _ _ (onChart v) (splitCoordinates (Step.value (time u)) (Charts.point c v));
+\definition sameMap: plot = full := SliceMaps.ext c.image Output.whole plot full
+  (\axiom:funext(SliceMaps.apply c.image Output.whole plot, SliceMaps.apply c.image Output.whole full, agrees));
+\definition samePoint: Formula.point = ChartOpen.inclusion c.image ChartCoordinates.domain included coordinate :=
+  Charts.Of[chart := c].coordinatePoint coordinate;
+\definition sameDifferential: chartDifferential = Formula.jacobian :=
+  eq_reason_in!{D.LinearMap _
+    "=" _ "by" { congr!{{SliceMaps.Map c.image Output.whole} D.LinearMap}
+      (\fun (f: SliceMaps.Map c.image Output.whole) => SliceMaps.Differential[U := c.image, V := Output.whole, f := f, a := coordinate].value)
+      _ _ sameMap }
+    "=" _ "by" { Full.differential included Formula.coordinateMap coordinate }
+    "=" _ "by" { congr!{{ChartOpen.Carrier ChartCoordinates.domain} D.LinearMap}
+      (\fun (v: ChartOpen.Carrier ChartCoordinates.domain) =>
+        SliceMaps.Differential[U := ChartCoordinates.domain, V := Output.whole, f := Formula.coordinateMap, a := v].value)
+      _ _ (sym!{{ChartOpen.Carrier ChartCoordinates.domain}} _ _ samePoint) }
+  };
+\import Tangent.ChartIsomorphism[chart := left] \as TangentFrame;
+\import Tangent.Coordinate[chart := left] \as Encode;
+\import TargetTangent.Coordinate[chart := right] \as Decode;
+\definition law[v: TangentCoordinates.Vector]: Decode.decode (Differential.value.apply (TangentFrame.backward.apply v)) = vertical u v :=
+  eq_reason_in!{Raw.Vector _
+    "=" _ "by" { Differential.coordinates left right (TangentFrame.backward.apply v) }
+    "=" _ "by" { congr!{TangentCoordinates.Vector Raw.Vector} Formula.jacobian.apply _ _ (Encode.decodeEncode v) }
+    "=" _ "by" { congr!{D.LinearMap Raw.Vector} (\fun (A: D.LinearMap) => A.apply v) _ _ (sym!{D.LinearMap} _ _ sameDifferential) }
+    "=" _ "by" { onVector v }
+  };
+\definition injective[v,w: TangentCoordinates.Vector][same: vertical u v = vertical u w]: v = w :=
+  eq_reason_in!{TangentCoordinates.Vector _
+    "=" _ "by" { sym!{TangentCoordinates.Vector} _ _ (Encode.decodeEncode v) }
+    "=" _ "by" { congr!{Tangent.Vector TangentCoordinates.Vector} Encode.decode _ _
+      ((RawEmbeddings.embeddingLaws embeddingAt).immersion point (TangentFrame.backward.apply v) (TangentFrame.backward.apply w)
+        (Decode.injective _ _ (trans!{Raw.Vector} _ _ _ (law v)
+          (trans!{Raw.Vector} _ _ _ same (sym!{Raw.Vector} _ _ (law w)))))) }
+    "=" _ "by" { Encode.decodeEncode w }
+  };
+\definition normal[w: Raw.Vector]: \Prop :=
+  \forall (v: Tangent.Vector) -> Raw.dot w (Decode.decode (Differential.value.apply v)) = R.zero;
+\definition normalLaw[w: Raw.Vector]: Logic.PropEquiv[
+  (\forall (v: TangentCoordinates.Vector) -> Raw.dot w (vertical u v) = R.zero), normal w] :=
+  Logic.PropEquiv[_, _] {
+    ltr := \fun (orthogonal: \forall (v: TangentCoordinates.Vector) -> Raw.dot w (vertical u v) = R.zero)(v: Tangent.Vector) =>
+      eq_reason_in!{R.Real _
+        "=" _ "by" { congr!{Tangent.Vector R.Real} (\fun (x: Tangent.Vector) => Raw.dot w (Decode.decode (Differential.value.apply x))) _ _
+          (sym!{Tangent.Vector} _ _ (Encode.encodeDecode v)) }
+        "=" _ "by" { congr!{Raw.Vector R.Real} (Raw.dot w) _ _ (law (Encode.decode v)) }
+        "=" _ "by" { orthogonal (Encode.decode v) }
+      },
+    rtl := \fun (orthogonal: normal w)(v: TangentCoordinates.Vector) => trans!{R.Real} _ _ _
+      (congr!{Raw.Vector R.Real} (Raw.dot w) _ _ (sym!{Raw.Vector} _ _ (law v)))
+      (orthogonal (TangentFrame.backward.apply v)),
+  };

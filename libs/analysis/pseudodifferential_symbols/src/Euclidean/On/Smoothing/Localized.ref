@@ -1,0 +1,70 @@
+\import \parent.CompactKernel[] \as Kernels;
+\import \parent.InverseKernel[] \as Inverse;
+\import Inverse.Regularity[] \as Regularity;
+\import Fourier.Complex[] \as Schwartz;
+\import \parent.\parent.Quantization[].SpatialIntegrand[m := Real.zero] \as Spatial;
+\import JointOpen.Smooth[] \as JointSmooth;
+\import JointOpen.Examples[] \as JointExamples;
+\import JointSmooth.Operations[] \as SmoothOperations;
+\import JointOpen.Smooth[].Derivative[] \as JointPartials;
+\import Blocks.On[U := U, V := U] \as KernelDomain;
+\import Open.Whole[] \as Whole;
+\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Coordinates;
+\import Indices.Tuples[A := Real.Real] \as Tuples;
+\import calculus.Maps[n := Blocks.dimension, m := Blocks.dimension] \as SmoothMaps;
+\import distributions.Euclidean[n := Blocks.dimension] \as JointTests;
+\import JointTests.On[U := Kernels.productDomain] \as LocalKernels;
+\import smooth_partitions.Euclidean[n := Blocks.dimension] \as JointBumps;
+\import topology.Topology[Carrier := JointPoint] \as JointSets;
+\import topological_algebra.Euclidean[].Dimension[n := Blocks.dimension].Topology[] \as JointAmbient;
+
+\definition shift[q: JointOpen.Carrier Kernels.productDomain]: JointOpen.Carrier domain :=
+  ProductDomain.joinPoint (KernelDomain.leftPoint q)
+    (Whole.point (Coordinates.subPoint (Blocks.left q) (Blocks.right q)));
+\definition coordinates[j: JointCoordinate]: JointSmooth.SmoothOn Kernels.productDomain
+  (\fun (q: JointOpen.Carrier Kernels.productDomain) => shift q j) :=
+  (\induction (s: Indices.Index) \return JointSmooth.SmoothOn Kernels.productDomain
+    (\fun (q: JointOpen.Carrier Kernels.productDomain) => Tuples.evaluate (Blocks.left q)
+      (Coordinates.subPoint (Blocks.left q) (Blocks.right q)) s) \with {
+      | inl: \fun (i: Coordinate) => JointExamples.projectionSmooth Kernels.productDomain (Indices.left i)
+      | inr: \fun (i: Coordinate) => SmoothOperations.subSmooth Kernels.productDomain
+        (\fun (q: JointOpen.Carrier Kernels.productDomain) => q (Indices.left i))
+        (\fun (q: JointOpen.Carrier Kernels.productDomain) => q (Indices.right i))
+        (JointExamples.projectionSmooth Kernels.productDomain (Indices.left i))
+        (JointExamples.projectionSmooth Kernels.productDomain (Indices.right i))
+    }) (Indices.split j);
+\definition shiftMap: SmoothMaps.Map Kernels.productDomain domain :=
+  \into[SmoothMaps.Data[Kernels.productDomain, domain]](SmoothMaps.Data[Kernels.productDomain, domain] { apply := shift },
+    SmoothMaps.Map Kernels.productDomain domain) \by {
+    SmoothMaps.Laws[Kernels.productDomain, domain, SmoothMaps.Data[Kernels.productDomain, domain]::# shift] { smooth := coordinates }
+  };
+\import SmoothMaps.Composition[U := Kernels.productDomain, V := domain, f := shiftMap] \as Compose;
+\definition displacementComponent[a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component]: JointPartials.Function domain :=
+  \into[JointOpen.ScalarFunction domain](Regularity.jointDisplacement a r c part, JointPartials.Function domain) \by {
+    Regularity.displacementSmooth a r c part
+  };
+\definition source[a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component]: JointOpen.ScalarFunction Kernels.productDomain :=
+  Compose.scalar (displacementComponent a r c part);
+\definition smooth[a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component]:
+  JointSmooth.SmoothOn Kernels.productDomain (source a r c part) :=
+  Compose.smooth (displacementComponent a r c part);
+\definition sourceValue[a: SmoothingSymbol][r: Row][c: Column][part: Spatial.Component][q: JointOpen.Carrier Kernels.productDomain]:
+  source a r c part q = Spatial.project part (Inverse.kernel a (KernelDomain.leftPoint q) (Blocks.right q) r c) := \block {
+  \let x: Position := KernelDomain.leftPoint q \then
+  \let z: Point := Coordinates.subPoint x (Blocks.right q) \then
+  \let left: ProductDomain.leftPoint (shift q) = x := Blocks.leftJoin x z \then
+  \return trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (Regularity.normalized (shift q) a r c part))
+    (congr!{Position Point Real.Real}
+      (\fun (y: Position)(v: Point) => Spatial.project part (Schwartz.value (Inverse.displacement a y r c) v))
+      (ProductDomain.leftPoint (shift q)) x (Blocks.right (shift q)) z left (Blocks.rightJoin x z))
+};
+
+\module Component(a: SmoothingSymbol, cutoff: Kernels.Kernel, r: Row, c: Column, part: Spatial.Component);
+\definition kernel[a: SmoothingSymbol][cutoff: Kernels.Kernel][r: Row][c: Column][part: Spatial.Component]: Kernels.Kernel :=
+  Component[a := a, cutoff := cutoff, r := r, c := c, part := part].kernel;
+\definition supported[a: SmoothingSymbol][cutoff: Kernels.Kernel][r: Row][c: Column][part: Spatial.Component]:
+  JointSets.Subset (Kernels.support (kernel a cutoff r c part)) (Kernels.support cutoff) :=
+  Component[a := a, cutoff := cutoff, r := r, c := c, part := part].supported;
+\module Choose(H: \Pow JointPoint);
+\module Symbol(a: SmoothingSymbol, cutoff: Kernels.Kernel);
+\module Action(a: SmoothingSymbol, cutoff: Kernels.Kernel);

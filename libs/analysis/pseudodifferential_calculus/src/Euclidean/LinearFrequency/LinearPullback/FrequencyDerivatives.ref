@@ -1,0 +1,106 @@
+\import \parent.ParameterDerivatives[] \as ParametersJet;
+\import From.Smooth[].Algebra[U := Source.domain] \as Functions;
+\import From.Smooth[].Derivative[].Linear[U := Source.domain] \as Partial;
+\import From.Smooth[].Derivative[] \as Derivative;
+\import From.Projection[U := Source.domain] \as Projection;
+\import Parameters.Smooth[].Sums[] \as ParameterSums;
+\import Parameters.Smooth[].Operations[] \as ParameterOps;
+\definition J: \Set := Fin.Fin SourceBlocks.dimension;
+\definition realSum: \forall (k: N.Nat^) -> (Fin.Fin k -> Functions.Function) -> Functions.Function :=
+  \induction (k: N.Nat^) \return (Fin.Fin k -> Functions.Function) -> Functions.Function \with {
+    | zero: \fun (f: _) => Functions.origin
+    | succ: \fun (k: N.Nat^)(previous: _)(f: Fin.Fin (N.Nat^::succ k) -> Functions.Function) =>
+      Functions.plus (f (Fin.zero k)) (previous (\fun (i: Fin.Fin k) => f (Fin.succ k i)))
+  };
+\definition sumValue[q: From.Carrier Source.domain]: \forall (k: N.Nat^)(f: Fin.Fin k -> Functions.Function) ->
+  realSum k f q = Sums.sum k (\fun (i: Fin.Fin k) => f i q) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Functions.Function) ->
+    realSum k f q = Sums.sum k (\fun (i: Fin.Fin k) => f i q) \with {
+      | zero: \fun (f: _) => \refl(Real.zero)
+      | succ: \fun (k: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ k) -> Functions.Function) =>
+        congr!{Real.Real Real.Real} (Real.add (f (Fin.zero k) q)) _ _ (prior (\fun (i: Fin.Fin k) => f (Fin.succ k i)))
+    };
+\definition sumPartial[j: J]: \forall (k: N.Nat^)(f: Fin.Fin k -> Functions.Function) ->
+  Partial.apply j (realSum k f) = realSum k (\fun (i: Fin.Fin k) => Partial.apply j (f i)) :=
+  \induction (k: N.Nat^) \return \forall (f: Fin.Fin k -> Functions.Function) ->
+    Partial.apply j (realSum k f) = realSum k (\fun (i: Fin.Fin k) => Partial.apply j (f i)) \with {
+      | zero: \fun (f: _) => Partial.constant j Real.zero
+      | succ: \fun (k: N.Nat^)(prior: _)(f: Fin.Fin (N.Nat^::succ k) -> Functions.Function) =>
+        trans!{Functions.Function} _ _ _
+          (Partial.addition j (f (Fin.zero k)) (realSum k (\fun (i: Fin.Fin k) => f (Fin.succ k i))))
+          (congr!{Functions.Function Functions.Function} (Functions.plus (Partial.apply j (f (Fin.zero k)))) _ _
+            (prior (\fun (i: Fin.Fin k) => f (Fin.succ k i))))
+    };
+\definition localCoefficient[i,j: Coordinate]: Functions.Function := ParameterProjection.function (lifted i j);
+\definition term[i,j: Coordinate]: Functions.Function :=
+  Functions.product (localCoefficient i j) (Projection.function (SourceIndices.right j));
+\definition asFunction[i: Coordinate]: Functions.Function :=
+  \into[From.ScalarFunction Source.domain]((\fun (q: From.Carrier Source.domain) => frequency q i), Functions.Predicate) \by { frequencySmooth i };
+\definition sumIsFrequency[i: Coordinate]: realSum n (term i) = asFunction i :=
+  Functions.ext (realSum n (term i)) (asFunction i)
+    (\fun (q: From.Carrier Source.domain) => sumValue q n (term i));
+\definition factor[i,k: Coordinate][j: J][q: From.Carrier Source.domain]: Real.Real :=
+  Real.add
+    (Real.mul (ParametersJet.coefficient (lifted i k) j (Source.leftPoint q)) (rightCoefficient k q))
+    (Real.mul (A (Source.leftPoint q) i k) (Projection.kronecker (SourceIndices.right k) j));
+\definition termPartial[i,k: Coordinate][j: J][q: From.Carrier Source.domain]:
+  Partial.apply j (term i k) q = factor i k j q :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Functions.Function Real.Real} (\fun (f: Functions.Function) => f q) _ _
+      (Partial.product j (localCoefficient i k) (Projection.function (SourceIndices.right k))) }
+    "=" _ "by" { congr!{Real.Real Real.Real Real.Real}
+      (\fun (a0,b0: Real.Real) => Real.add (Real.mul a0 (rightCoefficient k q)) (Real.mul (A (Source.leftPoint q) i k) b0)) _ _ _ _
+      (ParametersJet.formula (lifted i k) j q)
+      (congr!{Functions.Function Real.Real} (\fun (f: Functions.Function) => f q) _ _
+        (Projection.partial (SourceIndices.right k) j)) }
+  };
+\definition formula[i: Coordinate][j: J][q: From.Carrier Source.domain]:
+  Partial.apply j (asFunction i) q = Sums.sum n (\fun (k: Coordinate) => factor i k j q) :=
+  eq_reason_in!{Real.Real _
+    "=" _ "by" { congr!{Functions.Function Real.Real} (\fun (f: Functions.Function) => Partial.apply j f q) _ _
+      (sym!{Functions.Function} _ _ (sumIsFrequency i)) }
+    "=" _ "by" { congr!{Functions.Function Real.Real} (\fun (f: Functions.Function) => f q) _ _ (sumPartial j n (term i)) }
+    "=" _ "by" { sumValue q n (\fun (k: Coordinate) => Partial.apply j (term i k)) }
+    "=" _ "by" { Sums.congruent n (\fun (k: Coordinate) => Partial.apply j (term i k) q)
+      (\fun (k: Coordinate) => factor i k j q) (\fun (k: Coordinate) => termPartial i k j q) }
+  };
+\definition left[i: Coordinate][j: Fin.Fin d][q: From.Carrier Source.domain]:
+  Partial.apply (SourceIndices.left j) (asFunction i) q =
+    Sums.sum n (\fun (k: Coordinate) => Real.mul (ParametersJet.coefficient (lifted i k) (SourceIndices.left j) (Source.leftPoint q))
+      (rightCoefficient k q)) :=
+  trans!{Real.Real} _ _ _ (formula i (SourceIndices.left j) q)
+    (Sums.congruent n (\fun (k: Coordinate) => factor i k (SourceIndices.left j) q) _
+      (\fun (k: Coordinate) => eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{Real.Real Real.Real} (\fun (t: Real.Real) => Real.add
+          (Real.mul (ParametersJet.coefficient (lifted i k) (SourceIndices.left j) (Source.leftPoint q)) (rightCoefficient k q))
+          (Real.mul (A (Source.leftPoint q) i k) t)) _ _
+          (ParametersJet.zeroDelta (SourceIndices.right k) (SourceIndices.left j)
+            (\fun (same: SourceIndices.right k = SourceIndices.left j) => SourceIndices.different j k (sym!{{Fin.Fin SourceBlocks.dimension}} _ _ same))) }
+        "=" _ "by" { congr!{Real.Real Real.Real} (Real.add
+          (Real.mul (ParametersJet.coefficient (lifted i k) (SourceIndices.left j) (Source.leftPoint q)) (rightCoefficient k q)))
+          _ _ (RealLaws.fieldMulZeroRight (A (Source.leftPoint q) i k)) }
+        "=" _ "by" { RealLaws.addZeroRight _ }
+      }));
+\definition frequencyCoefficient[i,j: Coordinate][k: Coordinate][z: Parameters.Carrier W]: Real.Real :=
+  Real.mul (A z i k) (Projection.kronecker (SourceIndices.right k) (SourceIndices.right j));
+\definition rightCoefficientField[i,j: Coordinate]: Coefficients.Function :=
+  \into[Parameters.ScalarFunction W](ParameterSums.sum W n (frequencyCoefficient i j), Coefficients.Predicate) \by {
+    ParameterSums.smooth W n (frequencyCoefficient i j) (\fun (k: Coordinate) =>
+      ParameterOps.mulSmooth W (\fun (z: Parameters.Carrier W) => A z i k)
+        (\fun (z: Parameters.Carrier W) => Projection.kronecker (SourceIndices.right k) (SourceIndices.right j))
+        (regular i k) (ParameterOps.constantSmooth W (Projection.kronecker (SourceIndices.right k) (SourceIndices.right j))))
+  };
+\definition right[i,j: Coordinate][q: From.Carrier Source.domain]:
+  Partial.apply (SourceIndices.right j) (asFunction i) q = rightCoefficientField i j (Source.leftPoint q) :=
+  trans!{Real.Real} _ _ _ (formula i (SourceIndices.right j) q)
+    (Sums.congruent n (\fun (k: Coordinate) => factor i k (SourceIndices.right j) q)
+      (\fun (k: Coordinate) => frequencyCoefficient i j k (Source.leftPoint q))
+      (\fun (k: Coordinate) => eq_reason_in!{Real.Real _
+        "=" _ "by" { congr!{Real.Real Real.Real}
+          (\fun (t: Real.Real) => Real.add (Real.mul t (rightCoefficient k q)) (frequencyCoefficient i j k (Source.leftPoint q))) _ _
+          (ParametersJet.right (lifted i k) j (Source.leftPoint q)) }
+        "=" _ "by" { congr!{Real.Real Real.Real}
+          (\fun (t: Real.Real) => Real.add t (frequencyCoefficient i j k (Source.leftPoint q))) _ _
+          (RealLaws.fieldMulZeroLeft (rightCoefficient k q)) }
+        "=" _ "by" { RealLaws.addZeroLeft _ }
+      }));

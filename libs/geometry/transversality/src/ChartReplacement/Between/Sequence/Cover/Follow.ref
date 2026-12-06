@@ -1,0 +1,26 @@
+\import \parent.\parent.Step[patch := head, before := before] \as First;
+\definition steps: Schedule := Lists.List[Patch]::cons head tail;
+\definition headInputs: Conditions[head, before] :=
+  inputs head (Logic.Or[head = head, Members.Occurs head tail]::left (\refl(head)));
+\definition ready: First.Ready := First.Ready {
+  inChart := chartInput head before headInputs.safe, regular := headInputs.regular,
+};
+\definition tailInput[p: Patch][member: Members.Occurs p tail]: Conditions[p, before] :=
+  inputs p (Logic.Or[p = head, Members.Occurs p tail]::right member);
+\module After(admissible: First.Ready, out: First.Run[ready := admissible].Output) {
+  \import First.Run[ready := admissible] \as Run;
+  \definition current: Map := Run.next out;
+  \definition agrees[p: Patch][member: Members.Occurs p tail][x: \Cast[M.Point] p.domain]
+    [smooth: Space.Member p.smoothRegion x]: before.apply x = current.apply x :=
+    sym!{N.Point} _ _ (Logic.orElim (Space.Member (Space.Complement head.support) x) (Space.Member head.protected x)
+      (current.apply x = before.apply x) (order.left p member x smooth)
+      (Run.offSupport out x) (\fun (protected: Space.Member head.protected x) =>
+        Run.agrees out x (Run.containsProtected out x protected)));
+  \definition conditions: ConditionsOn tail current :=
+    \fun (p: Patch)(member: Members.Occurs p tail) =>
+      \parent.\parent.Transfer[patch := p, before := before, after := current, inputs := tailInput p member, equal := agrees p member].result;
+  \definition compatible: Compatible tail current := proceed current conditions order.right;
+}
+\definition compatible: Compatible steps before :=
+  Logic.And[_, _]::# ready (\fun (admissible: First.Ready)(out: First.Run[ready := admissible].Output) =>
+    After[admissible := admissible, out := out].compatible);

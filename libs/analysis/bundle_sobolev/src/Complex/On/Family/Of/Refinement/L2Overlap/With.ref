@@ -1,0 +1,86 @@
+\import Change.With[c := c] \as Formula;
+\import Cutoff.With[c := c] \as Multiplier;
+\import Smooth.Algebra[U := Forward.domain] \as Functions;
+\import functional_analysis.Metric[Carrier := L2.Space] \as Sequences;
+\import L2.Vector[] \as Vector;
+\import Spaces.Linear[V := L2.Space, W := L2.Space, source := Vector.space, target := Vector.space] \as Linear;
+\import complex_hilbert.Space[V := L2.Space, space := Vector.space] \as CoordinateSpace;
+\import CoordinateSpace.Operators[W := L2.Space, target := Vector.space, norm := Geometry.norm, targetNorm := Geometry.norm] \as Operators;
+\import functional_analysis.Normed[V := L2.Space, space := CoordinateSpace.realSpace].Operators
+  [W := L2.Space, target := CoordinateSpace.realSpace, norm := Geometry.norm.realNorm, targetNorm := Geometry.norm.realNorm] \as RealOperators;
+\import fourier_schwartz.Scalars[] \as ScalarLaws;
+\import distributions.Euclidean[n := n] \as Distribution;
+\import Open.Restriction[] \as Restriction;
+\import functional_analysis.Support[A := Point] \as EuclideanSupport;
+
+\definition rightWeight: Functions.Function :=
+  \into[Open.ScalarFunction Forward.domain](Open.restrict Forward.domain (chart left.index).image Pair.sourceIncluded
+    (ManifoldScalars.coordinates (chart left.index) right.weight), Functions.Function) \by {
+    Restriction.localSmooth Forward.domain (chart left.index).image Pair.sourceIncluded _
+      ((Scalars.regular right.weight) (chart left.index))
+  };
+\definition weight: Transport.Coefficient := Multiplier.coefficient rightWeight;
+\import Fourier.CompactEmbedding[f := weight] \as CompactWeight;
+\definition symbol: Multiplication.Symbol := Multiplication.Symbol {
+  function := \fun (x: Point) => Op.ofReal (weight x),
+  measurable := Logic.And[_, _]::#
+    (CompactL2.continuousMeasurable weight (CompactL2.smoothContinuous weight (Euclidean.smoothCompactLaws weight).smooth))
+    ((Integral.integralLaw Integral.Zero[].representative).integrable.left),
+  coefficient := Embedding.coefficient CompactWeight.value,
+  bound := \fun (x: Point) => RealOrder.leReplaceLeft _ _ _
+    (sym!{R.Real} _ _ (ScalarLaws.realAxisAbs (weight x))) (Embedding.bound CompactWeight.value x),
+};
+\import Multiplication.By[symbol := symbol] \as Multiply;
+\definition leftValue[x: L2.Space]: L2.Space := Multiply.value x;
+\definition leftRepresentative[f: L2.Representatives]: L2.Representatives := Multiply.representative f;
+\definition leftClass[f: L2.Representatives]: L2.ofFunction (leftRepresentative f) = leftValue (L2.ofFunction f) :=
+  sym!{L2.Space} _ _ (Multiply.onClass f);
+\definition leftLinear: Linear.Map := Linear.Map {
+  apply := leftValue, preservesAdd := Multiply.additive, preservesScale := Multiply.scalar,
+};
+\definition leftOperator: Operators.Map := \into[Linear.Map](leftLinear, Operators.Map) \by {
+  Logic.existsIntro[R.Real, { b: R.Real \where Operators.Bound[leftLinear, b] }] symbol.coefficient
+    (Operators.Bound[leftLinear, symbol.coefficient] {
+      nonnegative := Integral.Scaling[].nonnegative symbol.coefficient, estimate := Multiply.bound,
+    })
+};
+\definition leftLimit[f: N.Nat^ -> L2.Space][x: L2.Space]:
+  Sequences.Converges Geometry.metric f x -> Sequences.Converges Geometry.metric (\fun (j: N.Nat^) => leftValue (f j)) (leftValue x) :=
+  RealOperators.mapsConvergent (Operators.asReal leftOperator) f x;
+\definition inside[s: Sections.Section][a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  Op.mul (symbol.function x) (Schwartz.value (Change.leftFunction s a) x) = Schwartz.value (Change.targetFunction s a) x :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { ScalarLaws.realProduct (weight x) (Schwartz.value (Change.leftFunction s a) x) }
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (t: R.Real) => Op.scale t (Schwartz.value (Change.leftFunction s a) x)) _ _
+      (Multiplier.inside rightWeight x) }
+    "=" _ "by" { sym!{C.Complex} _ _ (ScalarLaws.scaleCompose (c.value x) (rightWeight x) (Schwartz.value (Change.leftFunction s a) x)) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (c.value x)) _ _
+      (sym!{C.Complex} _ _ (Change.targetFactor s a (Change.leftPoint x))) }
+    "=" _ "by" { Formula.removesCutoff s a x }
+  };
+\definition outside[s: Sections.Section][a: Fin.Fin r][x: Point][absent: Logic.Not (PointSets.Member Forward.domain.points x)]:
+  Op.mul (symbol.function x) (Schwartz.value (Change.leftFunction s a) x) = Schwartz.value (Change.targetFunction s a) x :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (w: R.Real) => Op.mul (Op.ofReal w) (Schwartz.value (Change.leftFunction s a) x))
+      _ _ (EuclideanSupport.zeroOutsideSupport Ambient.topology weight x (\fun (has: _) => absent (Distribution.testWithin Forward.domain weight x has))) }
+    "=" _ "by" { ComplexLaws.mulZeroLeft (Schwartz.value (Change.leftFunction s a) x) }
+    "=" _ "by" { sym!{C.Complex} _ _ (Formula.targetOutside s a x (\fun (member: _) => absent (Overlap.within x member))) }
+  };
+\definition leftOnSmooth[s: Sections.Section][a: Fin.Fin r]: leftValue (Left.value s a) = RefinedLeft.value s a :=
+  eq_reason_in!{L2.Space _
+    "=" _ "by" { congr!{L2.Space L2.Space} leftValue _ _ (sym!{L2.Space} _ _ (Change.leftClass s a)) }
+    "=" _ "by" { Multiply.onClass (Embedding.representative (Change.leftFunction s a)) }
+    "=" _ "by" { L2.classPointwise (Multiply.representative (Embedding.representative (Change.leftFunction s a)))
+      (Embedding.representative (Change.targetFunction s a)) (\fun (x: Point) => Logic.orElim
+        (PointSets.Member Forward.domain.points x) (Logic.Not (PointSets.Member Forward.domain.points x))
+        (Op.mul (symbol.function x) (Schwartz.value (Change.leftFunction s a) x) = Schwartz.value (Change.targetFunction s a) x)
+        (Classical.excludedMiddle (PointSets.Member Forward.domain.points x))
+        (\fun (present: _) => inside s a (\into[Point](x, Forward.domain.points) \by { present }))
+        (outside s a x)) }
+    "=" _ "by" { Change.targetClass s a }
+  };
+
+\definition Constants[a,b: Fin.Fin r]: \Set := Move.By[a := Formula.realMultiplier a b, b := Formula.imaginaryMultiplier a b].Constants;
+\definition constants[a,b: Fin.Fin r]: \exists Constants a b :=
+  Move.By[a := Formula.realMultiplier a b, b := Formula.imaginaryMultiplier a b].constants;
+\module Row(a: Fin.Fin r, factors: \forall (b: Fin.Fin r) -> Constants a b);

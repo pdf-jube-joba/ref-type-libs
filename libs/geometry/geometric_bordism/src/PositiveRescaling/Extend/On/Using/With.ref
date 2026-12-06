@@ -1,0 +1,83 @@
+\import topological_constructions.Gluing[A := A, B := S.Real].Pasting[F := shrink.envelope, G := outside] \as Paste;
+\definition local[x: Paste.Left]: Local := \into[A](x, U) \by {
+  shrink.within x (\bysub(A, shrink.envelope, x))
+};
+\definition weight[x: Paste.Left]: S.Real := cutoff.value x;
+\definition left[x: Paste.Left]: S.Real := S.add (S.sub S.one (weight x)) (S.mul (weight x) (rho (local x)));
+\definition right[x: Paste.Right]: S.Real := S.one;
+\import std.Logic[].Classical[] \as Classical;
+\definition covered[x: A]: Logic.Or[Space.Member shrink.envelope x, Space.Member outside x] :=
+  Logic.orElim (Space.Member shrink.inner x) (Space.Member outside x) (Logic.Or[Space.Member shrink.envelope x, Space.Member outside x])
+    (Classical.excludedMiddle (Space.Member shrink.inner x))
+    (\fun (member: Space.Member shrink.inner x) => Logic.Or[_, _]::left (shrink.enclosed x member))
+    (\fun (member: Space.Member outside x) => Logic.Or[_, _]::right member);
+\definition zeroValue[x: Paste.Left][zero: weight x = S.zero]: left x = S.one :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { congr!{{S.Real} {S.Real}} (\fun (t: S.Real) => S.add (S.sub S.one t) (S.mul t (rho (local x)))) _ _ zero }
+    "=" _ "by" { congr!{{S.Real} {S.Real} {S.Real}} S.add _ _ _ _ (Laws.subZeroRight S.one) (Laws.fieldMulZeroLeft (rho (local x))) }
+    "=" _ "by" { Laws.addZeroRight S.one }
+  };
+\definition oneValue[x: Paste.Left][one: weight x = S.one]: left x = rho (local x) :=
+  eq_reason_in!{{S.Real} _
+    "=" _ "by" { congr!{{S.Real} {S.Real}} (\fun (t: S.Real) => S.add (S.sub S.one t) (S.mul t (rho (local x)))) _ _ one }
+    "=" _ "by" { congr!{{S.Real} {S.Real} {S.Real}} S.add _ _ _ _ (Laws.subSelf S.one) (Laws.fieldMulOneLeft (rho (local x))) }
+    "=" _ "by" { Laws.addZeroLeft (rho (local x)) }
+  };
+\definition matches: Paste.Compatible left right := \fun (x: Paste.Left)(y: Paste.Right)(same: x = y) =>
+  zeroValue x (cutoff.zeroOn x
+    (\idelim (y \of A) = (x \of A) \with z: A => Space.Member outside z \by {
+      base: \bysub(A, outside, y), equality: sym!{{A}} _ _ same
+    }));
+\definition value[x: A]: S.Real := Paste.apply left right covered matches x;
+\definition onClosed[x: Local][seam: Space.Member F x]: value x = rho x := \block {
+  \let y: Paste.Left := \into[A](x, shrink.envelope) \by { shrink.enclosed x (shrink.contains x seam) } \then
+  \return trans!{{S.Real}} _ _ _ (Paste.onLeft left right covered matches y) (oneValue y (cutoff.oneOn x seam))
+};
+\definition outsideValue[x: A][notLocal: Logic.Not (Space.Member U x)]: value x = S.one :=
+  Paste.onRight left right covered matches (\into[A](x, outside) \by {
+    \fun (inside: Space.Member shrink.inner x) => notLocal (shrink.within x (shrink.enclosed x inside))
+  });
+\import metric_spaces.RealFunctions[A := Paste.Left] \as LocalFunctions;
+\definition restriction: topology.Topology[Carrier := Paste.Left].Topology := Space.Subspace[S := shrink.envelope].topology space;
+\definition weightContinuous: LocalFunctions.Continuous restriction weight :=
+  topology.Continuity[A := A, B := S.Real].Restriction[S := shrink.envelope].restrictContinuous space Line.topology cutoff.value
+    (Functions.Urysohn[].continuous space outside F cutoff);
+\definition localContinuous: topology.Continuity[A := Paste.Left, B := Local].Continuous restriction topology local :=
+  topology.Continuity[A := Paste.Left, B := A].Corestriction[S := U].corestrictContinuous restriction space local
+    (topology.Continuity[A := Paste.Left, B := A].Corestriction[S := shrink.envelope].inclusionContinuous space);
+\definition leftContinuous[regular: topology.Continuity[A := Local, B := S.Real].Continuous topology Line.topology rho]:
+  LocalFunctions.Continuous restriction left :=
+  LocalFunctions.sumContinuous restriction (\fun (x: Paste.Left) => S.sub S.one (weight x)) (\fun (x: Paste.Left) => S.mul (weight x) (rho (local x)))
+    (LocalFunctions.subContinuous restriction (\fun (x: Paste.Left) => S.one) weight (LocalFunctions.constantContinuous restriction S.one) weightContinuous)
+    (LocalFunctions.Product[].continuous restriction weight (\fun (x: Paste.Left) => rho (local x)) weightContinuous
+      (topology.Composition[A := Paste.Left, B := Local, C := S.Real].composeContinuous restriction topology Line.topology local rho localContinuous regular));
+\definition positiveWeight[x: Paste.Left][regular: R.Lt S.zero (rho (local x))][positive: R.Lt S.zero (weight x)]: R.Lt S.zero (left x) :=
+  R.leLtTrans S.zero (S.sub S.one (weight x)) (left x)
+    (R.leReplaceLeft (S.sub (weight x) (weight x)) S.zero (S.sub S.one (weight x)) (Laws.subSelf (weight x))
+      (Laws.addMonotoneRight (weight x) S.one (S.neg (weight x)) (cutoff.bounded x)))
+    (S.SquareRoot[].addPositive (S.sub S.one (weight x)) (S.mul (weight x) (rho (local x)))
+      (Positive.mulPositive (weight x) (rho (local x)) positive regular));
+\definition leftPositive[x: Paste.Left][positive: \forall (x: Local) -> R.Lt S.zero (rho x)]: R.Lt S.zero (left x) :=
+  Logic.orElim (S.zero = weight x) (Logic.Not (S.zero = weight x)) (R.Lt S.zero (left x))
+    (Classical.excludedMiddle (S.zero = weight x))
+    (\fun (zero: S.zero = weight x) => R.ltReplaceRight S.zero S.one (left x)
+      (sym!{{S.Real}} _ _ (zeroValue x (sym!{{S.Real}} _ _ zero))) Positive.onePositive)
+    (\fun (nonzero: Logic.Not (S.zero = weight x)) => positiveWeight x (positive (local x))
+      (R.Order[].ltOfLeNotEq S.zero (weight x) (cutoff.nonnegative x) nonzero));
+\definition positive[x: A][localPositive: \forall (x: Local) -> R.Lt S.zero (rho x)]: R.Lt S.zero (value x) :=
+  Logic.orElim (Space.Member shrink.envelope x) (Space.Member outside x) (R.Lt S.zero (value x)) (covered x)
+    (\fun (inside: Space.Member shrink.envelope x) => R.ltReplaceRight S.zero (left (\into[A](x, shrink.envelope) \by { inside })) (value x)
+      (sym!{{S.Real}} _ _ (Paste.onLeft left right covered matches (\into[A](x, shrink.envelope) \by { inside })))
+      (leftPositive (\into[A](x, shrink.envelope) \by { inside }) localPositive))
+    (\fun (notInside: Space.Member outside x) => R.ltReplaceRight S.zero S.one (value x)
+      (sym!{{S.Real}} _ _ (Paste.onRight left right covered matches (\into[A](x, outside) \by { notInside }))) Positive.onePositive);
+\definition result[regular: topology.Continuity[A := Local, B := S.Real].Continuous topology Line.topology rho]
+  [localPositive: \forall (x: Local) -> R.Lt S.zero (rho x)]: Result[rho] :=
+  Result[rho] {
+    value := value,
+    continuous := Paste.continuous space Line.topology left right covered matches shrink.envelopeClosed outsideClosed (leftContinuous regular)
+      (metric_spaces.RealFunctions[A := Paste.Right].constantContinuous (Space.Subspace[S := outside].topology space) S.one),
+    positive := \fun (x: A) => positive x localPositive,
+    onClosed := onClosed,
+    outside := outsideValue,
+  };

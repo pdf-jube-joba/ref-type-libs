@@ -1,0 +1,127 @@
+\import \parent.\parent.Patch[i := i] \as Target;
+\import \parent.\parent.Patch[i := j] \as Source;
+\import \parent.\parent.\parent.\parent.\parent.Refinement[left := piece i, right := piece j] \as Refined;
+\import Refined.L2Overlap[].With[c := choice.cutoff] \as Overlap;
+\import Refined.Sobolev[k := N.Nat^::zero] \as Change;
+\import Change.With[c := choice.cutoff] \as Formula;
+\import Charts.Transition[left := chart (piece i).index, right := chart (piece j).index] \as Forward;
+\import Bundle.Change[i := (piece i).index, j := (piece j).index] \as Frame;
+\import \root.Complex[n := n, r := r].MatrixEnergy[] \as Matrices;
+\import \parent.\parent.\parent.\parent.\parent.Chart[i := (piece i).index, K := Refined.carrier, compact := Refined.compact,
+  contained := Refined.onLeft, density := (piece i).density, positive := (piece i).positive] \as RefinedChart;
+\import functional_analysis.Support[A := M.Point] \as Support;
+\import R.Estimates[].Product[] \as RealProduct;
+\definition transported[a: Fin.Fin r]: L2.Representatives :=
+  Overlap.Row[a := a, factors := choice.factors a].Representatives[f := f j].representative;
+\definition rowInput[x: Open.Carrier Forward.domain]: Vectors.Vector :=
+  \fun (b: Fin.Fin r) => f j b (Change.rightPoint x);
+\definition scaledEntry[a: Fin.Fin r][x: Open.Carrier Forward.domain][b: Fin.Fin r]: C.Complex :=
+  Op.mul (Op.scale (Formula.scalar x) (Matrices.entry (Frame.backward x) a b)) (rowInput x b);
+\definition transportedInside[a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  transported a x = Op.scale (Formula.scalar x) ((Frame.backward x).apply (rowInput x) a) :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { Overlap.Row[a := a, factors := choice.factors a].Representatives[f := f j].inside x }
+    "=" _ "by" { ComplexSums.congruent r (scaledEntry a x)
+      (\fun (b: Fin.Fin r) => Op.scale (Formula.scalar x) (Op.mul (rowInput x b) (Matrices.entry (Frame.backward x) a b)))
+      (\fun (b: Fin.Fin r) => trans!{C.Complex} _ _ _
+        (ComplexLaws.scaleMulLeft (Formula.scalar x) (Matrices.entry (Frame.backward x) a b) (rowInput x b))
+        (congr!{C.Complex C.Complex} (Op.scale (Formula.scalar x)) _ _
+          (ComplexLaws.mulComm (Matrices.entry (Frame.backward x) a b) (rowInput x b)))) }
+    "=" _ "by" { Formula.scaleSum r (Formula.scalar x) (\fun (b: Fin.Fin r) => Op.mul (rowInput x b) (Matrices.entry (Frame.backward x) a b)) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (Formula.scalar x)) _ _
+      (sym!{C.Complex} _ _ (Matrices.rowFormula (Frame.backward x) a (rowInput x))) }
+  };
+\definition chartValue[a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  coordinate (term j) (piece i).index (Change.leftPoint x) a =
+  Op.scale (Change.inverseRoot x) ((Frame.backward x).apply (rowInput x) a) := \block {
+  \let matrix: Matrices.Matrix := Frame.backward x \then
+  \let q: Open.Carrier Source.U := Change.rightPoint x \then
+  \return eq_reason_in!{C.Complex _
+    "=" _ "by" { congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => v a) _ _ (sym!{Vectors.Vector} _ _ (Change.inverseAction (term j) x)) }
+    "=" _ "by" { congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => matrix.apply v a) _ _ (Source.From[f := f j].onChart q) }
+    "=" _ "by" { congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => matrix.apply v a) _ _
+      (\axiom:funext(Source.From[f := f j].values q, Vectors.space.smul (Op.ofReal (Change.inverseRoot x)) (rowInput x),
+        \fun (b: Fin.Fin r) => sym!{C.Complex} _ _ (ScalarLaws.realProduct (Change.inverseRoot x) (rowInput x b)))) }
+    "=" _ "by" { congr!{Vectors.Vector C.Complex} (\fun (v: Vectors.Vector) => v a) _ _ (matrix.preservesScale (Op.ofReal (Change.inverseRoot x)) (rowInput x)) }
+    "=" _ "by" { ScalarLaws.realProduct (Change.inverseRoot x) (matrix.apply (rowInput x) a) }
+  }
+};
+\definition targetScaled[a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  Target.raw (term j) a x = Op.scale (Change.ratio x) ((Frame.backward x).apply (rowInput x) a) := \block {
+  \let y: Open.Carrier Target.U := Change.leftPoint x \then
+  \let eta: R.Real := Target.effective y \then
+  \let z: C.Complex := (Frame.backward x).apply (rowInput x) a \then
+  \let p: M.Point := Charts.point (chart (piece i).index) y \then
+  \let coefficient: eta = Change.leftFactor x := trans!{R.Real} _ _ _ (Target.effectiveOn y)
+    (Laws.fieldMulComm (Target.root y) ((piece i).weight p)) \then
+  \return eq_reason_in!{C.Complex _
+    "=" _ "by" { Target.rawOn (term j) a y }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale eta) _ _ (chartValue a x) }
+    "=" _ "by" { ScalarLaws.scaleCompose eta (Change.inverseRoot x) z }
+    "=" _ "by" { congr!{R.Real C.Complex} (\fun (w: R.Real) => Op.scale (R.mul w (Change.inverseRoot x)) z) _ _ coefficient }
+  }
+};
+\definition cutoffFormula[a: Fin.Fin r][x: Open.Carrier Forward.domain]:
+  transported a x = Op.scale (choice.cutoff.value x) (Target.raw (term j) a x) :=
+  eq_reason_in!{C.Complex _
+    "=" _ "by" { transportedInside a x }
+    "=" _ "by" { sym!{C.Complex} _ _ (ScalarLaws.scaleCompose (choice.cutoff.value x) (Change.ratio x) ((Frame.backward x).apply (rowInput x) a)) }
+    "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (choice.cutoff.value x)) _ _ (sym!{C.Complex} _ _ (targetScaled a x)) }
+  };
+\definition missingWeight[x: Open.Carrier Target.U][absent: Logic.Not (PointSets.Member RefinedChart.coordinateSupport x)]:
+  Logic.Or[(piece i).weight (Charts.point (chart (piece i).index) x) = R.zero,
+    (piece j).weight (Charts.point (chart (piece i).index) x) = R.zero] := \block {
+  \let p: M.Point := Charts.point (chart (piece i).index) x \then
+  \let lhs: R.Real := (piece i).weight p \then
+  \let rhs: R.Real := (piece j).weight p \then
+  \let zero: R.mul lhs rhs = R.zero := Support.zeroOutsideSupport M.space Refined.product p
+    (\fun (present: _) => absent (RefinedChart.supportOf x present)) \then
+  \return Logic.orElim (lhs = R.zero) (Logic.Not (lhs = R.zero)) (Logic.Or[lhs = R.zero, rhs = R.zero])
+    (Classical.excludedMiddle (lhs = R.zero))
+    (\fun (l: lhs = R.zero) => Logic.Or[lhs = R.zero, rhs = R.zero]::left l)
+    (\fun (l: Logic.Not (lhs = R.zero)) => Logic.Or[lhs = R.zero, rhs = R.zero]::right
+      (Order.byContradiction (rhs = R.zero) (\fun (rr: Logic.Not (rhs = R.zero)) =>
+        Order.ltNotEq R.zero (R.mul lhs rhs)
+          (RealProduct.mulPositive lhs rhs
+            (Order.ltOfLeNotEq R.zero lhs ((piece i).nonnegative p) (\fun (v: _) => l (sym!{R.Real} _ _ v)))
+            (Order.ltOfLeNotEq R.zero rhs ((piece j).nonnegative p) (\fun (v: _) => rr (sym!{R.Real} _ _ v))))
+          (sym!{R.Real} _ _ zero))))
+};
+\definition targetZero[a: Fin.Fin r][x: Open.Carrier Target.U]
+  [absent: Logic.Not (PointSets.Member RefinedChart.coordinateSupport x)]: Target.raw (term j) a x = Op.zero :=
+  Logic.orElim _ _ (Target.raw (term j) a x = Op.zero) (missingWeight x absent)
+    (\fun (leftZero: _) => Target.rawZero (term j) a x (Target.effectiveZero x leftZero))
+    (\fun (rightZero: _) => Target.rawFiberZero (term j) a x
+      (Source.From[f := f j].zeroAt (Charts.point (chart (piece i).index) x) (vanishes j) rightZero));
+\definition inside[a: Fin.Fin r][x: Open.Carrier Forward.domain]: transported a x = Target.raw (term j) a x :=
+  trans!{C.Complex} _ _ _ (cutoffFormula a x) (Logic.orElim
+    (PointSets.Member RefinedChart.coordinateSupport x) (Logic.Not (PointSets.Member RefinedChart.coordinateSupport x))
+    (Op.scale (choice.cutoff.value x) (Target.raw (term j) a x) = Target.raw (term j) a x)
+    (Classical.excludedMiddle (PointSets.Member RefinedChart.coordinateSupport x))
+    (\fun (member: _) => trans!{C.Complex} _ _ _
+      (congr!{R.Real C.Complex} (\fun (v: R.Real) => Op.scale v (Target.raw (term j) a x)) _ _ (choice.cutoff.oneOn x member))
+      (ScalarLaws.scaleOne (Target.raw (term j) a x)))
+    (\fun (absent: _) => eq_reason_in!{C.Complex _
+      "=" _ "by" { congr!{C.Complex C.Complex} (Op.scale (choice.cutoff.value x)) _ _ (targetZero a (Change.leftPoint x) absent) }
+      "=" _ "by" { ComplexLaws.scaleZero (choice.cutoff.value x) }
+      "=" _ "by" { sym!{C.Complex} _ _ (targetZero a (Change.leftPoint x) absent) }
+    }));
+\definition outside[a: Fin.Fin r][x: EPoint][absent: Logic.Not (PointSets.Member Forward.domain.points x)]:
+  transported a x = Target.raw (term j) a x :=
+  trans!{C.Complex} _ _ _ (Overlap.Row[a := a, factors := choice.factors a].Representatives[f := f j].outside x absent)
+    (sym!{C.Complex} _ _ (Logic.orElim (PointSets.Member Target.U.points x) (Logic.Not (PointSets.Member Target.U.points x))
+      (Target.raw (term j) a x = Op.zero) (Classical.excludedMiddle (PointSets.Member Target.U.points x))
+      (\fun (inTarget: _) => \block {
+        \let y: Open.Carrier Target.U := \into[EPoint](x, Target.U.points) \by { inTarget } \then
+        \return Target.rawFiberZero (term j) a y (Source.From[f := f j].offChart (Charts.point (chart (piece i).index) y)
+          (\fun (inSource: _) => absent (Forward.intro y inSource)))
+      })
+      (Target.rawOff (term j) a x)));
+\definition pointwise[a: Fin.Fin r][x: EPoint]: transported a x = Target.raw (term j) a x :=
+  Logic.orElim (PointSets.Member Forward.domain.points x) (Logic.Not (PointSets.Member Forward.domain.points x))
+    (transported a x = Target.raw (term j) a x) (Classical.excludedMiddle (PointSets.Member Forward.domain.points x))
+    (\fun (present: _) => inside a (\into[EPoint](x, Forward.domain.points) \by { present }))
+    (outside a x);
+\definition transportClass[a: Fin.Fin r]:
+  L2.ofFunction (transported a) = Model.At[i := i, j := j].With[data := choice].transported a (classes f) :=
+  Overlap.Row[a := a, factors := choice.factors a].Representatives[f := f j].class;

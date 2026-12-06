@@ -1,0 +1,62 @@
+\definition value[T: Tests.Distribution][f: Tests.Test]: Real.Real := T.eval (A f);
+\definition supportOn[f: Tests.Test][K: \Pow Point]:
+  Sets.Subset (Bumps.support f) K -> Sets.Subset (Bumps.support (A f)) (inputWindow K) :=
+  \fun (within: _) => Sets.subsetTrans (Bumps.support (A f)) (inputWindow (Bumps.support f)) (inputWindow K)
+    (laws.support f) (inputMonotone (Bumps.support f) K within);
+\definition estimate[T: Tests.Distribution][K: \Pow Point][m, j: N.Nat^][c, d: Tests.Nonnegative]:
+  Tests.Bound T.eval (inputWindow K) m d -> Controls A K m j c -> Tests.Bound (value T) K j (mass d c) :=
+  \fun (bound: Tests.Bound T.eval (inputWindow K) m d)(maps: Controls A K m j c)
+    (f: Tests.Test)(within: Sets.Subset (Bumps.support f) K)(bnd: Tests.Nonnegative)(jets: Tests.JetBound f j bnd) =>
+    R.leReplaceRight (Product.abs (T.eval (A f))) (Real.mul d (Real.mul c bnd)) (Real.mul (Real.mul d c) bnd)
+      (sym!{Real.Real} _ _ (Laws.fieldMulAssoc d c bnd)) (bound (A f) (supportOn f K within) (mass c bnd) (maps f within bnd jets));
+\definition bounds[T: Tests.Distribution]: Tests.LocallyBounded (value T) :=
+  \fun (K: \Pow Point)(compact: _) => \block {
+    \takefrom m: \Cast[N.Nat^] ({ m: N.Nat^ \where \exists (d: Tests.Nonnegative \where Tests.Bound T.eval (inputWindow K) m d) })
+      \by T.bound (inputWindow K) (inputCompact K compact) \then
+    \takefrom d: \Cast[Tests.Nonnegative] ({ d: Tests.Nonnegative \where Tests.Bound T.eval (inputWindow K) m d })
+      \by \bysub(N.Nat^, { m: N.Nat^ \where \exists (d: Tests.Nonnegative \where Tests.Bound T.eval (inputWindow K) m d) }, m) \then
+    \takefrom j: \Cast[N.Nat^] ({ j: N.Nat^ \where \exists (c: Tests.Nonnegative \where Controls A K m j c) })
+      \by laws.estimates K compact m \then
+    \takefrom c: \Cast[Tests.Nonnegative] ({ c: Tests.Nonnegative \where Controls A K m j c })
+      \by \bysub(N.Nat^, { j: N.Nat^ \where \exists (c: Tests.Nonnegative \where Controls A K m j c) }, j) \then
+    \return Logic.existsIntro[N.Nat^, { k: N.Nat^ \where \exists (B: Tests.Nonnegative \where Tests.Bound (value T) K k B) }] j
+      (Logic.existsIntro[Tests.Nonnegative, { B: Tests.Nonnegative \where Tests.Bound (value T) K j B }] (mass d c)
+        (estimate T K m j c d
+          (\bysub(Tests.Nonnegative, { d: Tests.Nonnegative \where Tests.Bound T.eval (inputWindow K) m d }, d))
+          (\bysub(Tests.Nonnegative, { c: Tests.Nonnegative \where Controls A K m j c }, c))))
+  };
+\definition distribution[T: Tests.Distribution]: Tests.Distribution := Tests.Distribution {
+  eval := value T,
+  additive := \fun (f, g: Tests.Test) => trans!{Real.Real} _ _ _
+    (congr!{Tests.Test Real.Real} T.eval _ _ (laws.additive f g)) (T.additive (A f) (A g)),
+  homogeneous := \fun (c: Real.Real)(f: Tests.Test) => trans!{Real.Real} _ _ _
+    (congr!{Tests.Test Real.Real} T.eval _ _ (laws.homogeneous c f)) (T.homogeneous c (A f)),
+  bound := bounds T,
+};
+\definition supportedIn[T: Tests.Distribution][F, G: \Pow Point]:
+  Sets.Subset (DistributionSupport.support T) F -> Sets.IsClosedIn Ambient.topology G -> Sets.Subset (outputWindow F) G ->
+  Sets.Subset (DistributionSupport.support (distribution T)) G :=
+  \fun (source: _)(closedTarget: _)(inTarget: _) => DistributionSupport.least (distribution T) G closedTarget
+    (\fun (f: Tests.Test)(outside: Sets.Subset (Bumps.support f) (Sets.Complement G)) =>
+      DistributionSupport.outsideSupport T (A f)
+        (\fun (y: Point)(fibre: Sets.Member (Bumps.support (A f)) y)(supported: Sets.Member (DistributionSupport.support T) y) =>
+          \block {
+            \takefrom x: \Cast[Point] ({ x: Point \where Logic.And[Sets.Member (Bumps.support f) x, Sets.Member (outputWindow F) x] })
+              \by outputFromInput (Bumps.support f) F y (laws.support f y fibre) (source y supported) \then
+            \let pair: Logic.And[Sets.Member (Bumps.support f) x, Sets.Member (outputWindow F) x] :=
+              \bysub(Point, { x: Point \where Logic.And[Sets.Member (Bumps.support f) x, Sets.Member (outputWindow F) x] }, x) \then
+            \return outside x pair.left (inTarget x pair.right)
+          }));
+\definition support[T: Tests.Distribution]:
+  Sets.Subset (DistributionSupport.support (distribution T)) (outputWindow (DistributionSupport.support T)) :=
+  supportedIn T (DistributionSupport.support T) (outputWindow (DistributionSupport.support T))
+    (\fun (y: Point)(supported: _) => supported)
+    (outputClosed (DistributionSupport.support T) (DistributionSupport.closed T))
+    (\fun (x: Point)(member: _) => member);
+\definition compactSupport[T: Tests.Distribution][F: \Pow Point]:
+  Sets.Subset (DistributionSupport.support T) F -> Sets.IsCompactIn Ambient.topology F ->
+  Sets.Subset (DistributionSupport.support (distribution T)) (outputWindow F) :=
+  \fun (within: _)(compact: _) => supportedIn T F (outputWindow F) within
+    (Sets.Compactness[].compactClosed Ambient.topology Ambient.hausdorff (outputWindow F) (outputCompact F compact))
+    (\fun (x: Point)(member: _) => member);
+\module Continuity;
