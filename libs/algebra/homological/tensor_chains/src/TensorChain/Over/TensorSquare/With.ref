@@ -1,21 +1,74 @@
-\import \parent.\parent.Tensor[C := A, D := D] \as SourceTensor;
-\import \parent.\parent.Tensor[C := B, D := D] \as UpperTensor;
-\import \parent.\parent.Tensor[C := C, D := F] \as LowerTensor;
-\import \parent.\parent.Tensor[C := E, D := F] \as TargetTensor;
-\import \parent.\parent.Total[C := SourceTensor.complex] \as Source;
-\import \parent.\parent.Total[C := UpperTensor.complex] \as Upper;
-\import \parent.\parent.Total[C := LowerTensor.complex] \as Lower;
-\import \parent.\parent.Total[C := TargetTensor.complex] \as Target;
-\import \parent.\parent.TensorMapping[C := A, D := B, E := D, F := D].With[f := a0, g := Chains.End[C := D].identity] \as UpperFirst;
-\import \parent.\parent.TensorMapping[C := B, D := E, E := D, F := F].With[f := a1, g := g] \as UpperLast;
-\import \parent.\parent.TensorMapping[C := A, D := C, E := D, F := F].With[f := b0, g := g] \as LowerFirst;
-\import \parent.\parent.TensorMapping[C := C, D := E, E := F, F := F].With[f := b1, g := Chains.End[C := F].identity] \as LowerLast;
-\import \parent.\parent.Map[C := SourceTensor.complex, D := UpperTensor.complex].Total[f := UpperFirst.map] \as UF;
-\import \parent.\parent.Map[C := UpperTensor.complex, D := TargetTensor.complex].Total[f := UpperLast.map] \as UL;
-\import \parent.\parent.Map[C := SourceTensor.complex, D := LowerTensor.complex].Total[f := LowerFirst.map] \as LF;
-\import \parent.\parent.Map[C := LowerTensor.complex, D := TargetTensor.complex].Total[f := LowerLast.map] \as LL;
+\import {
+  @TensorBasis[C := A, D := D] \as ST,
+  @TensorBasis[C := B, D := D] \as UT,
+  @TensorBasis[C := C, D := F] \as LT,
+  @TensorBasis[C := E, D := F] \as TT,
+  @Modules.IndexedTensorMaps[] \as TensorOps,
+  @TotalGrade[C := @ST.complex] \as SD,
+  @TotalGrade[C := @UT.complex] \as UD,
+  @TotalGrade[C := @LT.complex] \as LD,
+  @TotalGrade[C := @TT.complex] \as TD,
+  @Chains.End[C := D] \as EarlyIdentity,
+  @Chains.End[C := F] \as LateIdentity,
+  @TensorMapping[C := A, D := B, E := D, F := D].With[f := a0, g := @EarlyIdentity.identity] \as UpperFirst,
+  @TensorMapping[C := B, D := E, E := D, F := F].With[f := a1, g := g] \as UpperLast,
+  @TensorMapping[C := A, D := C, E := D, F := F].With[f := b0, g := g] \as LowerFirst,
+  @TensorMapping[C := C, D := E, E := F, F := F].With[f := b1, g := @LateIdentity.identity] \as LowerLast,
+  @MapTotal[C := @ST.complex, D := @UT.complex].With[f := @UpperFirst.map] \as UF,
+  @MapTotal[C := @UT.complex, D := @TT.complex].With[f := @UpperLast.map] \as UL,
+  @MapTotal[C := @ST.complex, D := @LT.complex].With[f := @LowerFirst.map] \as LF,
+  @MapTotal[C := @LT.complex, D := @TT.complex].With[f := @LowerLast.map] \as LL,
+};
 \definition Commutes: \Prop := \forall (p: Degree)(x: A.family.Carrier p) -> a1.apply p (a0.apply p x) = b1.apply p (b0.apply p x);
+\definition componentUpper[p, q: Degree]: @Modules.MapBetween (@ST.term p q) (@TT.term p q) :=
+  @Modules.composeMaps (@ST.term p q) (@UT.term p q) (@TT.term p q) (@UpperLast.data p q) (@UpperFirst.data p q);
+\definition componentLower[p, q: Degree]: @Modules.MapBetween (@ST.term p q) (@TT.term p q) :=
+  @Modules.composeMaps (@ST.term p q) (@LT.term p q) (@TT.term p q) (@LowerLast.data p q) (@LowerFirst.data p q);
+\definition onFirst[p, q: Degree]: \forall (x: A.family.Carrier p)(y: D.family.Carrier q) ->
+  (@UpperFirst.data p q).apply (@ST.pure p q x y) = @UT.pure p q (a0.apply p x) (y) :=
+  @UpperFirst.onTensorAt p q;
+\definition onLast[p, q: Degree]: \forall (x: B.family.Carrier p)(y: D.family.Carrier q) ->
+  (@UpperLast.data p q).apply (@UT.pure p q x y) = @TT.pure p q (a1.apply p x) (g.apply q y) :=
+  @UpperLast.onTensorAt p q;
+\definition onOtherFirst[p, q: Degree]: \forall (x: A.family.Carrier p)(y: D.family.Carrier q) ->
+  (@LowerFirst.data p q).apply (@ST.pure p q x y) = @LT.pure p q (b0.apply p x) (g.apply q y) :=
+  @LowerFirst.onTensorAt p q;
+\definition onOtherLast[p, q: Degree]: \forall (x: C.family.Carrier p)(y: F.family.Carrier q) ->
+  (@LowerLast.data p q).apply (@LT.pure p q x y) = @TT.pure p q (b1.apply p x) (y) :=
+  @LowerLast.onTensorAt p q;
+\definition componentEquality[p, q: Degree]: Commutes -> componentUpper p q = componentLower p q :=
+  \fun (commutes: Commutes) => @TensorOps.tensorExt (@ST.first p) (@ST.second q) (@TT.term p q) (componentUpper p q) (componentLower p q)
+    (\fun (x: A.family.Carrier p)(y: D.family.Carrier q) => eq_reason_in!{{@TT.Carrier p q} _
+      "=" _ "by" { congr!{{@UT.Carrier p q} {@TT.Carrier p q}} ((@UpperLast.data p q).apply) _ _ (onFirst p q x y) }
+      "=" _ "by" { onLast p q (a0.apply p x) y }
+      "=" _ "by" { congr!{{E.family.Carrier p} {@TT.Carrier p q}} (\fun (v: E.family.Carrier p) => @TT.pure p q v (g.apply q y)) _ _ (commutes p x) }
+      "=" _ "by" { sym!{{@TT.Carrier p q}} _ _ (trans!{{@TT.Carrier p q}} _ _ _
+            (congr!{{@LT.Carrier p q} {@TT.Carrier p q}} ((@LowerLast.data p q).apply) _ _ (onOtherFirst p q x y))
+            (onOtherLast p q (b0.apply p x) (g.apply q y))) }
+    });
+\definition componentPoint[p, q: Degree]: Commutes -> \forall (x: @ST.Carrier p q) -> (@UpperLast.data p q).apply ((@UpperFirst.data p q).apply x) = (@LowerLast.data p q).apply ((@LowerFirst.data p q).apply x) :=
+  \fun (commutes: Commutes)(x: @ST.Carrier p q) => congr!{{@Modules.MapBetween (@ST.term p q) (@TT.term p q)} {@TT.Carrier p q}}
+    (\fun (h: @Modules.MapBetween (@ST.term p q) (@TT.term p q)) => h.apply x) _ _ (componentEquality p q commutes);
+\definition totalUpper[n: Degree]: @Modules.MapBetween (@SD.bundleAt n) (@TD.bundleAt n) :=
+  @Modules.composeMaps (@SD.bundleAt n) (@UD.bundleAt n) (@TD.bundleAt n) (@UL.mapAt n) (@UF.mapAt n);
+\definition totalLower[n: Degree]: @Modules.MapBetween (@SD.bundleAt n) (@TD.bundleAt n) :=
+  @Modules.composeMaps (@SD.bundleAt n) (@LD.bundleAt n) (@TD.bundleAt n) (@LL.mapAt n) (@LF.mapAt n);
+\definition indexedEquality[n: Degree]: Commutes -> totalUpper n = totalLower n :=
+  \fun (commutes: Commutes) => @SD.ext n (@TD.Carrier n) (@TD.space n) _ _
+    (\fun (i: @Grading.Index n)(x: @ST.Carrier i.first i.second) => eq_reason_in!{{@TD.Carrier n} _
+      "=" _ "by" { congr!{{@UD.Carrier n} {@TD.Carrier n}} ((@UL.mapAt n).apply) _ _ (@UF.onInjection n i x) }
+      "=" _ "by" { @UL.onInjection n i ((@UpperFirst.data i.first i.second).apply x) }
+      "=" _ "by" { congr!{{@TT.Carrier i.first i.second} {@TD.Carrier n}} ((@TD.injection n i).apply) _ _
+        (componentPoint i.first i.second commutes x) }
+      "=" _ "by" { sym!{{@TD.Carrier n}} _ _ (@LL.onInjection n i ((@LowerFirst.data i.first i.second).apply x)) }
+      "=" _ "by" { congr!{{@LD.Carrier n} {@TD.Carrier n}} ((@LL.mapAt n).apply) _ _ (sym!{{@LD.Carrier n}} _ _ (@LF.onInjection n i x)) }
+    });
+\definition indexedPoint[n: Degree]: Commutes -> \forall (x: @SD.Carrier n) ->
+  (@UL.mapAt n).apply ((@UF.mapAt n).apply x) = (@LL.mapAt n).apply ((@LF.mapAt n).apply x) :=
+  \fun (commutes: Commutes)(x: @SD.Carrier n) =>
+    congr!{{@Modules.MapBetween (@SD.bundleAt n) (@TD.bundleAt n)} {@TD.Carrier n}}
+      (\fun (h: @Modules.MapBetween (@SD.bundleAt n) (@TD.bundleAt n)) => h.apply x) _ _ (indexedEquality n commutes);
 \module At(n: Degree);
-\definition square: Commutes -> \forall (n: Degree)(x: Source.Term[n := n].Carrier) ->
-  UpperLast.total.apply n (UpperFirst.total.apply n x) = LowerLast.total.apply n (LowerFirst.total.apply n x) :=
-  \fun (commutes: Commutes)(n: Degree) => At[n := n].point commutes;
+\definition square: Commutes -> \forall (n: Degree)(x: @SD.Carrier n) ->
+  @UpperLast.total.apply n (@UpperFirst.total.apply n x) = @LowerLast.total.apply n (@LowerFirst.total.apply n x) :=
+  \fun (commutes: Commutes)(n: Degree) => indexedPoint n commutes;
