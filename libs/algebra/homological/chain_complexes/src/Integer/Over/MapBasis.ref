@@ -1,4 +1,8 @@
 \import {
+  @IndexedCohomology[C := C] \as SourceCohomology,
+  @IndexedCohomology[C := D] \as TargetCohomology,
+  @Modules.SubmoduleTerms[] \as Submodules,
+  @Modules.QuotientTerms[] \as ModuleQuotient,
   @Prior[C := C] \as SourcePrior,
   @Prior[C := D] \as TargetPrior,
   @Modules.HomologyTerms[] \as Terms,
@@ -90,8 +94,80 @@
 \definition onIndexedClass[k: Degree][f: Map][x: cycleCarrier C k]:
   inducedAt k f (classAt C k x) = classAt D k (cycleMapAt k f x) :=
   @Lift.liftOnClass (cycleCarrier C k) (cohomologyEquivalent C k) (cohomology D k) (sourceEquivalence k) (representativeMap k f) (respectsAt k f) x;
+\definition cycleLinearAt[k: Degree][f: Map]:
+  @Modules.LinearMap (cycleCarrier C k) (cycleCarrier D k) (@SourceCohomology.cycleSpace k) (@TargetCohomology.cycleSpace k) :=
+  @Modules.mapBetween (@Modules.bundle (cycleCarrier C k) (@SourceCohomology.cycleSpace k))
+    (@Modules.bundle (cycleCarrier D k) (@TargetCohomology.cycleSpace k))
+    (cycleMapAt k f)
+    (\fun (x, y: cycleCarrier C k) => f.addition k x y)
+    (\fun (a: R)(x: cycleCarrier C k) => f.scalar k a x);
+\definition preservesBoundariesAt[k: Degree][f: Map][x: C.family.Carrier k]:
+  \In[C.family.Carrier k] ((@SourceCohomology.boundaries k).carrier) x ->
+    \In[D.family.Carrier k] ((@TargetCohomology.boundaries k).carrier) (f.apply k x) :=
+  @Submodules.imageEliminate (C.family.Carrier (previous k)) (C.family.Carrier k)
+    (C.family.space (previous k)) (C.family.space k) (@SourceCohomology.prior k) x
+    (\In[D.family.Carrier k] ((@TargetCohomology.boundaries k).carrier) (f.apply k x))
+    (\fun (y: C.family.Carrier (previous k))(equal: (@SourceCohomology.prior k).apply y = x) =>
+      \idelim (@TargetCohomology.prior k).apply (f.apply (previous k) y) = f.apply k x
+        \with v: D.family.Carrier k => \In[D.family.Carrier k] ((@TargetCohomology.boundaries k).carrier) v \by {
+          base: @Submodules.imageMember (D.family.Carrier (previous k)) (D.family.Carrier k)
+            (D.family.space (previous k)) (D.family.space k) (@TargetCohomology.prior k) (f.apply (previous k) y),
+          equality: trans!{{D.family.Carrier k}} _ _ _ (priorCommutes k f y)
+            (congr!{{C.family.Carrier k} {D.family.Carrier k}} (f.apply k) _ _ equal)
+        });
+\definition onCyclesAt[k: Degree][f: Map]:
+  @Modules.LinearMap (cycleCarrier C k) (cohomology D k) (@SourceCohomology.cycleSpace k) (@TargetCohomology.cohomologySpace k) :=
+  @Modules.composeLinear (cycleCarrier C k) (cycleCarrier D k) (cohomology D k)
+    (@SourceCohomology.cycleSpace k) (@TargetCohomology.cycleSpace k) (@TargetCohomology.cohomologySpace k)
+    (@TargetCohomology.classLinear k) (cycleLinearAt k f);
+\definition vanishesAt[k: Degree][f: Map]:
+  @ModuleQuotient.Vanishes (cycleCarrier C k) (@SourceCohomology.cycleSpace k) (@SourceCohomology.boundariesInside k)
+    (cohomology D k) (@TargetCohomology.cohomologySpace k) (onCyclesAt k f) :=
+  \fun (x: cycleCarrier C k)(boundary: \In[cycleCarrier C k] ((@SourceCohomology.boundariesInside k).carrier) x) =>
+    @TargetCohomology.boundaryClassZero k (cycleMapAt k f x) (preservesBoundariesAt k f x boundary);
+\definition inducedLinearAt[k: Degree][f: Map]:
+  @Modules.LinearMap (cohomology C k) (cohomology D k) (@SourceCohomology.cohomologySpace k) (@TargetCohomology.cohomologySpace k) :=
+  @ModuleQuotient.descend (cycleCarrier C k) (@SourceCohomology.cycleSpace k) (@SourceCohomology.boundariesInside k)
+    (cohomology D k) (@TargetCohomology.cohomologySpace k) (onCyclesAt k f) (vanishesAt k f);
+\definition inducedLinearOnClass[k: Degree][f: Map][x: cycleCarrier C k]:
+  (inducedLinearAt k f).apply (@SourceCohomology.classOf k x) = @TargetCohomology.classOf k (cycleMapAt k f x) :=
+  @ModuleQuotient.descendOnClass (cycleCarrier C k) (@SourceCohomology.cycleSpace k) (@SourceCohomology.boundariesInside k)
+    (cohomology D k) (@TargetCohomology.cohomologySpace k) (onCyclesAt k f) (vanishesAt k f) x;
+\definition inducedAgreement[k: Degree][f: Map]:
+  \forall (x: cohomology C k) -> inducedAt k f x = (inducedLinearAt k f).apply x :=
+  @SourceCohomology.classInduction k (\fun (x: cohomology C k) => inducedAt k f x = (inducedLinearAt k f).apply x)
+    (\fun (x: cycleCarrier C k) => trans!{{cohomology D k}} _ _ _ (onIndexedClass k f x)
+      (sym!{{cohomology D k}} _ _ (inducedLinearOnClass k f x)));
 \structure Bijective[k: Degree, f: Map]: \Prop := {
   injective: \forall (x, y: cohomology C k) -> inducedAt k f x = inducedAt k f y -> x = y,
   onto: \forall (y: cohomology D k) -> \exists ( x: cohomology C k \where inducedAt k f x = y ),
 };
+\definition linearInjective[k: Degree][f: Map][laws: Bijective[k, f]]:
+  @Modules.Injective (@SourceCohomology.cohomologyBundle k) (@TargetCohomology.cohomologyBundle k) (inducedLinearAt k f) :=
+  \fun (x, y: cohomology C k)(equal: _) => laws.injective x y
+    (trans!{{cohomology D k}} _ _ _ (inducedAgreement k f x)
+      (trans!{{cohomology D k}} _ _ _ equal (sym!{{cohomology D k}} _ _ (inducedAgreement k f y))));
+\definition linearOnto[k: Degree][f: Map][laws: Bijective[k, f]]:
+  @Modules.Surjective (@SourceCohomology.cohomologyBundle k) (@TargetCohomology.cohomologyBundle k) (inducedLinearAt k f) := \block {
+  \fun (y: cohomology D k) \then
+  \takefrom x: \Cast[cohomology C k] ({ x: cohomology C k \where inducedAt k f x = y }) \by laws.onto y \then
+  \return @Logic.existsIntro[cohomology C k, { x: cohomology C k \where (inducedLinearAt k f).apply x = y }] x
+    (trans!{{cohomology D k}} _ _ _ (sym!{{cohomology D k}} _ _ (inducedAgreement k f x))
+      (\bysub(cohomology C k, { x: cohomology C k \where inducedAt k f x = y }, x)))
+};
+\definition fromLinearBijective[k: Degree][f: Map]
+  [injective: @Modules.Injective (@SourceCohomology.cohomologyBundle k) (@TargetCohomology.cohomologyBundle k) (inducedLinearAt k f)]
+  [onto: @Modules.Surjective (@SourceCohomology.cohomologyBundle k) (@TargetCohomology.cohomologyBundle k) (inducedLinearAt k f)]: Bijective[k, f] :=
+  Bijective[k, f] {
+    injective := \fun (x, y: cohomology C k)(equal: _) => injective x y
+      (trans!{{cohomology D k}} _ _ _ (sym!{{cohomology D k}} _ _ (inducedAgreement k f x))
+        (trans!{{cohomology D k}} _ _ _ equal (inducedAgreement k f y))),
+    onto := \block {
+      \fun (y: cohomology D k) \then
+      \takefrom x: \Cast[cohomology C k] ({ x: cohomology C k \where (inducedLinearAt k f).apply x = y }) \by onto y \then
+      \return @Logic.existsIntro[cohomology C k, { x: cohomology C k \where inducedAt k f x = y }] x
+        (trans!{{cohomology D k}} _ _ _ (inducedAgreement k f x)
+          (\bysub(cohomology C k, { x: cohomology C k \where (inducedLinearAt k f).apply x = y }, x)))
+    },
+  };
 \module At(k: Degree);
