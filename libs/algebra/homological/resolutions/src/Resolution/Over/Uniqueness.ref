@@ -1,11 +1,169 @@
-\import \parent.Of[M := M, P := P] \as Source;
-\import \parent.Of[M := N, P := Q] \as Target;
-\import Chains.Map[C := P, D := Q] \as Maps;
-\import Chains.Homotopy[C := P, D := Q] \as Homotopies;
-\definition agreement[p: Source.Resolution][q: Target.Resolution][f, g: Maps.Map]: \Prop :=
-  \forall (x: P.family.Carrier Nat.Nat^::zero) ->
-    q.augmentation.apply (f.apply Nat.Nat^::zero x) = q.augmentation.apply (g.apply Nat.Nat^::zero x);
-\module With(p: Source.Resolution, q: Target.Resolution, f, g: Maps.Map);
-\definition existence: \forall (p: Source.Resolution)(q: Target.Resolution)(f, g: Maps.Map) -> agreement p q f g ->
-  \exists Homotopies.Homotopy f g :=
-  \fun (p: Source.Resolution)(q: Target.Resolution)(f, g: Maps.Map) => With[p := p, q := q, f := f, g := g].existence;
+\import {
+  @Of[M := M, P := P] \as Source,
+  @Of[M := N, P := Q] \as Target,
+  @Chains.Map[C := P, D := Q] \as Maps,
+  @Maps.Additive[] \as Additive,
+  @Chains.Homotopy[C := P, D := Q] \as Homotopies,
+  chain_complexes.ModuleCategory[].Over[R := R, ring := ring].On[
+    Index := @Nat.Nat^,
+    family := @Modules.Family[@Nat.Nat^] { Carrier := Q.family.Carrier, space := Q.family.space }
+  ] \as Linear,
+};
+\definition agreement[p: @Source.Resolution][q: @Target.Resolution][f, g: @Maps.Map]: \Prop :=
+  \forall (x: P.family.Carrier @Nat.Nat^::zero) ->
+    q.augmentation.apply (f.apply @Nat.Nat^::zero x) = q.augmentation.apply (g.apply @Nat.Nat^::zero x);
+\definition HomAt[n: @Nat.Nat^]: \Set :=
+  @Modules.MapBetween (@Source.term n) (@Target.term (@Nat.Nat^::succ n));
+\definition delta[n: @Nat.Nat^][f, g: @Maps.Map]: @Modules.MapBetween (@Source.term n) (@Target.term n) :=
+  @Maps.linearAt n (@Additive.difference f g);
+\definition differential[n: @Nat.Nat^]: @Modules.MapBetween (@Target.term (@Nat.Nat^::succ n)) (@Target.term n) :=
+  @Additive.differentialAt n;
+\definition sourceDifferential[n: @Nat.Nat^]: @Modules.MapBetween (@Source.term (@Nat.Nat^::succ n)) (@Source.term n) :=
+  @Modules.mapBetween (@Source.term (@Nat.Nat^::succ n)) (@Source.term n) (P.differential.apply n) (P.laws.addition n) (P.laws.scalar n);
+\definition deltaCommutes[n: @Nat.Nat^][f, g: @Maps.Map][x: P.family.Carrier (@Nat.Nat^::succ n)]:
+  Q.differential.apply n ((delta (@Nat.Nat^::succ n) f g).apply x) = (delta n f g).apply (P.differential.apply n x) :=
+  (@Additive.difference f g).commutes n x;
+\definition Invariant[n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n]: \Prop :=
+  \forall (x: P.family.Carrier (@Nat.Nat^::succ n)) ->
+    Q.differential.apply n (h.apply (P.differential.apply n x)) = (delta n f g).apply (P.differential.apply n x);
+\definition residual[n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n]:
+  @Modules.MapBetween (@Source.term (@Nat.Nat^::succ n)) (@Target.term (@Nat.Nat^::succ n)) :=
+  @Linear.plusBetween (@Source.term (@Nat.Nat^::succ n)) (@Target.term (@Nat.Nat^::succ n)) (delta (@Nat.Nat^::succ n) f g)
+    (@Linear.negBetween (@Source.term (@Nat.Nat^::succ n)) (@Target.term (@Nat.Nat^::succ n))
+      (@Modules.composeMaps (@Source.term (@Nat.Nat^::succ n)) (@Source.term n) (@Target.term (@Nat.Nat^::succ n)) h (sourceDifferential n)));
+\definition residualClosed[n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n][invariant: Invariant n f g h]
+  [x: P.family.Carrier (@Nat.Nat^::succ n)]:
+  Q.differential.apply n ((residual n f g h).apply x) = (Q.family.space n).zero :=
+  eq_reason_in!{{Q.family.Carrier n} _
+    "=" _ "by" { @Modules.linearPreservesDifference (Q.family.Carrier (@Nat.Nat^::succ n)) (Q.family.Carrier n)
+      (Q.family.space (@Nat.Nat^::succ n)) (Q.family.space n) (differential n)
+      ((delta (@Nat.Nat^::succ n) f g).apply x) (h.apply (P.differential.apply n x)) }
+    "=" _ "by" { congr!{{Q.family.Carrier n} {Q.family.Carrier n} {Q.family.Carrier n}}
+      (\fun (a, b: Q.family.Carrier n) => (Q.family.space n).add a ((Q.family.space n).neg b)) _ _ _ _
+      (deltaCommutes n f g x) (invariant x) }
+    "=" _ "by" { (Q.family.space n).additive.group.rightInverse ((delta n f g).apply (P.differential.apply n x)) }
+  };
+\definition factor[q: @Target.Resolution][n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n][invariant: Invariant n f g h]:
+  @Modules.MapBetween (@Source.term (@Nat.Nat^::succ n)) (@Target.syzygyTerm (@Nat.Nat^::succ n) q) :=
+  @Modules.mapBetween (@Source.term (@Nat.Nat^::succ n)) (@Target.syzygyTerm (@Nat.Nat^::succ n) q)
+    (\fun (x: P.family.Carrier (@Nat.Nat^::succ n)) =>
+      \into[Q.family.Carrier (@Nat.Nat^::succ n)]((residual n f g h).apply x, (@Target.kernel q (@Nat.Nat^::succ n)).carrier) \by {
+        residualClosed n f g h invariant x
+      })
+    ((residual n f g h).addition) ((residual n f g h).scalar);
+\definition Lift[n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n][next: HomAt (@Nat.Nat^::succ n)]: \Prop :=
+  \forall (x: P.family.Carrier (@Nat.Nat^::succ n)) ->
+    Q.differential.apply (@Nat.Nat^::succ n) (next.apply x) = (residual n f g h).apply x;
+\definition lift[p: @Source.Resolution][q: @Target.Resolution][n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n][invariant: Invariant n f g h]:
+  \exists ( next: HomAt (@Nat.Nat^::succ n) \where Lift n f g h next ) :=
+  p.projective (@Nat.Nat^::succ n)
+    (Q.family.Carrier (@Nat.Nat^::succ (@Nat.Nat^::succ n))) (Q.family.space (@Nat.Nat^::succ (@Nat.Nat^::succ n)))
+    (@Target.syzygyTerm (@Nat.Nat^::succ n) q).Carrier (@Target.syzygyTerm (@Nat.Nat^::succ n) q).space
+    (@Target.syzygyProjection (@Nat.Nat^::succ n) q) (@Target.syzygyOnto (@Nat.Nat^::succ n) q) (factor q n f g h invariant);
+\definition successorInvariant[n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n][next: HomAt (@Nat.Nat^::succ n)]:
+  Lift n f g h next -> Invariant (@Nat.Nat^::succ n) f g next :=
+  \fun (lift: Lift n f g h next)(x: P.family.Carrier (@Nat.Nat^::succ (@Nat.Nat^::succ n))) =>
+    eq_reason_in!{{Q.family.Carrier (@Nat.Nat^::succ n)} _
+      "=" _ "by" { lift (P.differential.apply (@Nat.Nat^::succ n) x) }
+      "=" _ "by" { congr!{{Q.family.Carrier (@Nat.Nat^::succ n)} {Q.family.Carrier (@Nat.Nat^::succ n)}}
+          (\fun (z: Q.family.Carrier (@Nat.Nat^::succ n)) =>
+            (Q.family.space (@Nat.Nat^::succ n)).add ((delta (@Nat.Nat^::succ n) f g).apply (P.differential.apply (@Nat.Nat^::succ n) x))
+              ((Q.family.space (@Nat.Nat^::succ n)).neg z)) _ _
+          (trans!{{Q.family.Carrier (@Nat.Nat^::succ n)}} _ _ _
+            (congr!{{P.family.Carrier n} {Q.family.Carrier (@Nat.Nat^::succ n)}} (h.apply) _ _ (P.laws.squareZero n x))
+            (@Modules.mapPreservesZero (@Source.term n) (@Target.term (@Nat.Nat^::succ n)) h)) }
+      "=" _ "by" { congr!{{Q.family.Carrier (@Nat.Nat^::succ n)} {Q.family.Carrier (@Nat.Nat^::succ n)}}
+            ((Q.family.space (@Nat.Nat^::succ n)).add ((delta (@Nat.Nat^::succ n) f g).apply (P.differential.apply (@Nat.Nat^::succ n) x))) _ _
+            (trans!{{Q.family.Carrier (@Nat.Nat^::succ n)}} _ _ _
+              (sym!{{Q.family.Carrier (@Nat.Nat^::succ n)}} _ _ ((Q.family.space (@Nat.Nat^::succ n)).additive.group.monoid.rightIdentity
+                ((Q.family.space (@Nat.Nat^::succ n)).neg (Q.family.space (@Nat.Nat^::succ n)).zero)))
+              ((Q.family.space (@Nat.Nat^::succ n)).additive.group.leftInverse (Q.family.space (@Nat.Nat^::succ n)).zero)) }
+      "=" _ "by" { (Q.family.space (@Nat.Nat^::succ n)).additive.group.monoid.rightIdentity
+        ((delta (@Nat.Nat^::succ n) f g).apply (P.differential.apply (@Nat.Nat^::succ n) x)) }
+    };
+\definition addDifference[B: @Modules.Bundle][a, b: B.Carrier]: B.space.add (B.space.add a (B.space.neg b)) b = a :=
+  trans!{B.Carrier} _ _ _ (B.space.additive.group.monoid.associative a (B.space.neg b) b)
+    (trans!{B.Carrier} _ _ _ (congr!{B.Carrier B.Carrier} (B.space.add a) _ _ (B.space.additive.group.leftInverse b))
+      (B.space.additive.group.monoid.rightIdentity a));
+\definition equation[n: @Nat.Nat^][f, g: @Maps.Map][h: HomAt n][next: HomAt (@Nat.Nat^::succ n)][lift: Lift n f g h next]
+  [x: P.family.Carrier (@Nat.Nat^::succ n)]: (delta (@Nat.Nat^::succ n) f g).apply x =
+    (Q.family.space (@Nat.Nat^::succ n)).add (Q.differential.apply (@Nat.Nat^::succ n) (next.apply x)) (h.apply (P.differential.apply n x)) :=
+  sym!{{Q.family.Carrier (@Nat.Nat^::succ n)}} _ _ (trans!{{Q.family.Carrier (@Nat.Nat^::succ n)}} _ _ _
+    (congr!{{Q.family.Carrier (@Nat.Nat^::succ n)} {Q.family.Carrier (@Nat.Nat^::succ n)}}
+      (\fun (y: Q.family.Carrier (@Nat.Nat^::succ n)) => (Q.family.space (@Nat.Nat^::succ n)).add y (h.apply (P.differential.apply n x))) _ _ (lift x))
+    (addDifference (@Target.term (@Nat.Nat^::succ n)) ((delta (@Nat.Nat^::succ n) f g).apply x) (h.apply (P.differential.apply n x))));
+\definition initialClosed[p: @Source.Resolution][q: @Target.Resolution][f, g: @Maps.Map][agree: agreement p q f g]
+  [x: P.family.Carrier @Nat.Nat^::zero]: q.augmentation.apply ((delta @Nat.Nat^::zero f g).apply x) = N.space.zero :=
+  eq_reason_in!{N.Carrier _
+    "=" _ "by" { @Modules.linearPreservesDifference (Q.family.Carrier @Nat.Nat^::zero) N.Carrier
+      (Q.family.space @Nat.Nat^::zero) N.space q.augmentation (f.apply @Nat.Nat^::zero x) (g.apply @Nat.Nat^::zero x) }
+    "=" _ "by" { congr!{N.Carrier N.Carrier}
+      (\fun (y: N.Carrier) => N.space.add y (N.space.neg (q.augmentation.apply (g.apply @Nat.Nat^::zero x)))) _ _ (agree x) }
+    "=" _ "by" { N.space.additive.group.rightInverse (q.augmentation.apply (g.apply @Nat.Nat^::zero x)) }
+  };
+\definition initialFactor[p: @Source.Resolution][q: @Target.Resolution][f, g: @Maps.Map][agree: agreement p q f g]:
+  @Modules.MapBetween (@Source.term @Nat.Nat^::zero) (@Target.syzygyTerm @Nat.Nat^::zero q) :=
+  @Modules.mapBetween (@Source.term @Nat.Nat^::zero) (@Target.syzygyTerm @Nat.Nat^::zero q)
+    (\fun (x: P.family.Carrier @Nat.Nat^::zero) =>
+      \into[Q.family.Carrier @Nat.Nat^::zero]((delta @Nat.Nat^::zero f g).apply x, (@Target.kernel q @Nat.Nat^::zero).carrier) \by {
+        initialClosed p q f g agree x
+      })
+    ((delta @Nat.Nat^::zero f g).addition) ((delta @Nat.Nat^::zero f g).scalar);
+\definition Initial[f, g: @Maps.Map][h: HomAt @Nat.Nat^::zero]: \Prop := \forall (x: P.family.Carrier @Nat.Nat^::zero) ->
+  Q.differential.apply @Nat.Nat^::zero (h.apply x) = (delta @Nat.Nat^::zero f g).apply x;
+\definition initialExistence[p: @Source.Resolution][q: @Target.Resolution][f, g: @Maps.Map][agree: agreement p q f g]:
+  \exists ( h: HomAt @Nat.Nat^::zero \where Initial f g h ) :=
+  p.projective @Nat.Nat^::zero
+    (Q.family.Carrier (@Nat.Nat^::succ @Nat.Nat^::zero)) (Q.family.space (@Nat.Nat^::succ @Nat.Nat^::zero))
+    (@Target.syzygyTerm @Nat.Nat^::zero q).Carrier (@Target.syzygyTerm @Nat.Nat^::zero q).space
+    (@Target.syzygyProjection @Nat.Nat^::zero q) (@Target.syzygyOnto @Nat.Nat^::zero q) (initialFactor p q f g agree);
+\definition Stage[f, g: @Maps.Map][n: @Nat.Nat^]: \Set :=
+  \Cast[HomAt n] ({ h: HomAt n \where Invariant n f g h });
+\structure Index[f, g: @Maps.Map]: \Set := {
+  degree: @Nat.Nat^, stage: Stage f g degree,
+};
+\definition NextValue[f, g: @Maps.Map][i: Index[f, g]]: \Set :=
+  \Cast[HomAt (@Nat.Nat^::succ i.degree)] ({ h: HomAt (@Nat.Nat^::succ i.degree) \where Lift i.degree f g i.stage h });
+\definition nextExists[p: @Source.Resolution][q: @Target.Resolution][f, g: @Maps.Map][i: Index[f, g]]: \exists NextValue f g i :=
+  lift p q i.degree f g i.stage (\bysub(HomAt i.degree, { h: HomAt i.degree \where Invariant i.degree f g h }, i.stage));
+\definition InitialValue[f, g: @Maps.Map]: \Set :=
+  \Cast[HomAt @Nat.Nat^::zero] ({ h: HomAt @Nat.Nat^::zero \where Initial f g h });
+\definition Choice[f, g: @Maps.Map]: \Set := \forall (i: Index[f, g]) -> NextValue f g i;
+\definition selectionIndex[f, g: @Maps.Map][n: @Nat.Nat^][stage: Stage f g n]: Index[f, g] :=
+  Index[f, g] { degree := n, stage := stage };
+\definition chosenLift[f, g: @Maps.Map][selected: Choice f g][n: @Nat.Nat^][stage: Stage f g n]:
+  Lift n f g stage (selected (selectionIndex f g n stage)) :=
+  \bysub(HomAt (@Nat.Nat^::succ n), { h: HomAt (@Nat.Nat^::succ n) \where Lift n f g stage h }, selected (selectionIndex f g n stage));
+\definition stages[f, g: @Maps.Map][initial: InitialValue f g][selected: Choice f g]:
+  \forall (n: @Nat.Nat^) -> Stage f g n :=
+  \induction (n: @Nat.Nat^) \return Stage f g n \with {
+    | zero: \into[HomAt @Nat.Nat^::zero](initial, Stage f g @Nat.Nat^::zero) \by {
+        \fun (x: P.family.Carrier (@Nat.Nat^::succ @Nat.Nat^::zero)) =>
+          (\bysub(HomAt @Nat.Nat^::zero, { h: HomAt @Nat.Nat^::zero \where Initial f g h }, initial)) (P.differential.apply @Nat.Nat^::zero x)
+      }
+    | succ: \fun (n: @Nat.Nat^)(stage: Stage f g n) =>
+        \into[HomAt (@Nat.Nat^::succ n)](selected (selectionIndex f g n stage), Stage f g (@Nat.Nat^::succ n)) \by {
+          successorInvariant n f g stage (selected (selectionIndex f g n stage)) (chosenLift f g selected n stage)
+        }
+  };
+\definition data[f, g: @Maps.Map][initial: InitialValue f g][selected: Choice f g]: @Homotopies.Data := @Homotopies.Data {
+  apply := \fun (n: @Nat.Nat^) => (stages f g initial selected n).apply,
+};
+\definition laws[f, g: @Maps.Map][initial: InitialValue f g][selected: Choice f g]: @Homotopies.Laws[f, g, (data f g initial selected)] :=
+  @Homotopies.Laws[f, g, (data f g initial selected)] {
+    addition := \fun (n: @Nat.Nat^) => (stages f g initial selected n).addition,
+    scalar := \fun (n: @Nat.Nat^) => (stages f g initial selected n).scalar,
+    zeroEquation := \fun (x: P.family.Carrier @Nat.Nat^::zero) => sym!{{Q.family.Carrier @Nat.Nat^::zero}} _ _
+      ((\bysub(HomAt @Nat.Nat^::zero, { h: HomAt @Nat.Nat^::zero \where Initial f g h }, initial)) x),
+    successorEquation := \fun (n: @Nat.Nat^) => equation n f g (stages f g initial selected n) (stages f g initial selected (@Nat.Nat^::succ n))
+      (chosenLift f g selected n (stages f g initial selected n)),
+  };
+\definition homotopy[f, g: @Maps.Map][initial: InitialValue f g][selected: Choice f g]: @Homotopies.Homotopy f g :=
+  \into[@Homotopies.Data](data f g initial selected, @Homotopies.Homotopy f g) \by { laws f g initial selected };
+\definition existence[p: @Source.Resolution][q: @Target.Resolution][f, g: @Maps.Map][agree: agreement p q f g]:
+  \exists @Homotopies.Homotopy f g := \block {
+    \takefrom initial: InitialValue f g \by initialExistence p q f g agree \then
+    \takefrom selected: Choice f g \by \axiom:classicalIndefiniteChoice(Index[f, g], (NextValue f g), (nextExists p q f g)) \then
+    \return \exact(homotopy f g initial selected, @Homotopies.Homotopy f g)
+  };
+\module With(p: @Source.Resolution, q: @Target.Resolution, f, g: @Maps.Map);
