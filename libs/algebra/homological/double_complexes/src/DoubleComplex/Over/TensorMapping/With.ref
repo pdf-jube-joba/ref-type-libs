@@ -1,29 +1,55 @@
-\module Degree(p, q: Nat.Nat^) {
-  \import Modules.Hom[V := C.family.Carrier p, W := D.family.Carrier p, source := C.family.space p, target := D.family.space p] \as Left;
-  \definition left: Left.Map := Left.Map {
-    apply := f.apply p, addition := f.addition p, scalar := f.scalar p,
-  };
-  \import Modules.Hom[V := E.family.Carrier q, W := F.family.Carrier q, source := E.family.space q, target := F.family.space q] \as Right;
-  \definition right: Right.Map := Right.Map {
-    apply := g.apply q, addition := g.addition q, scalar := g.scalar q,
-  };
-  \import Modules.Tensor[V := C.family.Carrier p, W := E.family.Carrier q, left := C.family.space p, right := E.family.space q].Mapping[
-    U := D.family.Carrier p, Z := F.family.Carrier q, targetLeft := D.family.space p, targetRight := F.family.space q] \as Mapping;
-  \definition map: Modules.Hom[V := Source.Term[p := p, q := q].Carrier, W := Target.Term[p := p, q := q].Carrier,
-    source := Source.Term[p := p, q := q].space, target := Target.Term[p := p, q := q].space].Map := Mapping.map left right;
-  \definition onTensor: \forall (x: C.family.Carrier p)(y: E.family.Carrier q) ->
-    map.apply (Source.Term[p := p, q := q].tensor x y) = Target.Term[p := p, q := q].tensor (f.apply p x) (g.apply q y) :=
-    Mapping.onTensor left right;
-}
-\definition data: Native.Data := \fun (p, q: Nat.Nat^) => Degree[p := p, q := q].map;
-\module Commutes(p, q: Nat.Nat^);
-\definition map: Native.Map := \into[Native.Data](data, { data: Native.Data \where Native.Laws[data] }) \by {
-  Native.Laws[data] {
-    horizontal := \fun (p, q: Nat.Nat^) => Commutes[p := p, q := q].horizontal,
-    vertical := \fun (p, q: Nat.Nat^) => Commutes[p := p, q := q].vertical,
-  }
+\import {
+  @Modules.IndexedTensorMaps[] \as TensorOps,
+  @TotalMapTerms[C := @Source.complex, D := @Target.complex] \as Totals,
 };
-\import Native.Total[f := map] \as TotalMap;
-\import \root.DoubleComplex[].Over[R := R, ring := ring].Total[C := Source.complex] \as SourceTotal;
-\import \root.DoubleComplex[].Over[R := R, ring := ring].Total[C := Target.complex] \as TargetTotal;
-\definition total: Chains.Map[C := SourceTotal.complex, D := TargetTotal.complex].Map := TotalMap.map;
+\definition leftAt[p: @Nat.Nat^]: @Modules.MapBetween (@Source.first p) (@Target.first p) := @LeftMaps.linearAt p f;
+\definition rightAt[q: @Nat.Nat^]: @Modules.MapBetween (@Source.second q) (@Target.second q) := @RightMaps.linearAt q g;
+\definition mapAt[p, q: @Nat.Nat^]: @Modules.MapBetween (@Source.term p q) (@Target.term p q) :=
+  @TensorOps.mapTensor (@Source.first p) (@Source.second q) (@Target.first p) (@Target.second q) (leftAt p) (rightAt q);
+\definition onTensorAt[p, q: @Nat.Nat^]: \forall (x: C.family.Carrier p)(y: E.family.Carrier q) ->
+  (mapAt p q).apply (@Source.pure p q x y) = @Target.pure p q (f.apply p x) (g.apply q y) :=
+  @TensorOps.mapOnTensor (@Source.first p) (@Source.second q) (@Target.first p) (@Target.second q) (leftAt p) (rightAt q);
+\module Degree(p, q: @Nat.Nat^) {
+  \definition left: _ := leftAt p;
+  \definition right: _ := rightAt q;
+  \definition map: _ := mapAt p q;
+  \definition onTensor: _ := onTensorAt p q;
+}
+\definition horizontalAfter[p, q: @Nat.Nat^]: @Modules.MapBetween (@Source.term (@Nat.Nat^::succ p) q) (@Target.term p q) :=
+  @Modules.composeMaps (@Source.term (@Nat.Nat^::succ p) q) (@Target.term (@Nat.Nat^::succ p) q) (@Target.term p q) (@Target.horizontal p q) (mapAt (@Nat.Nat^::succ p) q);
+\definition horizontalBefore[p, q: @Nat.Nat^]: @Modules.MapBetween (@Source.term (@Nat.Nat^::succ p) q) (@Target.term p q) :=
+  @Modules.composeMaps (@Source.term (@Nat.Nat^::succ p) q) (@Source.term p q) (@Target.term p q) (mapAt p q) (@Source.horizontal p q);
+\definition horizontalEquality[p, q: @Nat.Nat^]: horizontalAfter p q = horizontalBefore p q :=
+  @TensorOps.tensorExt (@Source.first (@Nat.Nat^::succ p)) (@Source.second q) (@Target.term p q) _ _
+    (\fun (x: C.family.Carrier (@Nat.Nat^::succ p))(y: E.family.Carrier q) => eq_reason_in!{{@Target.Carrier p q} _
+      "=" _ "by" { congr!{{@Target.Carrier (@Nat.Nat^::succ p) q} {@Target.Carrier p q}} ((@Target.horizontal p q).apply) _ _ (onTensorAt (@Nat.Nat^::succ p) q x y) }
+      "=" _ "by" { @Target.horizontalOnTensor p q (f.apply (@Nat.Nat^::succ p) x) (g.apply q y) }
+      "=" _ "by" { congr!{{D.family.Carrier p} {@Target.Carrier p q}} (\fun (z: D.family.Carrier p) => @Target.pure p q z (g.apply q y)) _ _ (f.commutes p x) }
+      "=" _ "by" { sym!{{@Target.Carrier p q}} _ _ (trans!{{@Target.Carrier p q}} _ _ _
+        (congr!{{@Source.Carrier p q} {@Target.Carrier p q}} ((mapAt p q).apply) _ _ (@Source.horizontalOnTensor p q x y))
+        (onTensorAt p q (C.differential.apply p x) y)) }
+    });
+\definition horizontal[p, q: @Nat.Nat^][x: @Source.Carrier (@Nat.Nat^::succ p) q]: (horizontalAfter p q).apply x = (horizontalBefore p q).apply x :=
+  congr!{{@Modules.MapBetween (@Source.term (@Nat.Nat^::succ p) q) (@Target.term p q)} {@Target.Carrier p q}} (\fun (h: @Modules.MapBetween (@Source.term (@Nat.Nat^::succ p) q) (@Target.term p q)) => h.apply x) _ _ (horizontalEquality p q);
+\definition verticalAfter[p, q: @Nat.Nat^]: @Modules.MapBetween (@Source.term p (@Nat.Nat^::succ q)) (@Target.term p q) :=
+  @Modules.composeMaps (@Source.term p (@Nat.Nat^::succ q)) (@Target.term p (@Nat.Nat^::succ q)) (@Target.term p q) (@Target.vertical p q) (mapAt p (@Nat.Nat^::succ q));
+\definition verticalBefore[p, q: @Nat.Nat^]: @Modules.MapBetween (@Source.term p (@Nat.Nat^::succ q)) (@Target.term p q) :=
+  @Modules.composeMaps (@Source.term p (@Nat.Nat^::succ q)) (@Source.term p q) (@Target.term p q) (mapAt p q) (@Source.vertical p q);
+\definition verticalEquality[p, q: @Nat.Nat^]: verticalAfter p q = verticalBefore p q :=
+  @TensorOps.tensorExt (@Source.first p) (@Source.second (@Nat.Nat^::succ q)) (@Target.term p q) _ _
+    (\fun (x: C.family.Carrier p)(y: E.family.Carrier (@Nat.Nat^::succ q)) => eq_reason_in!{{@Target.Carrier p q} _
+      "=" _ "by" { congr!{{@Target.Carrier p (@Nat.Nat^::succ q)} {@Target.Carrier p q}} ((@Target.vertical p q).apply) _ _ (onTensorAt p (@Nat.Nat^::succ q) x y) }
+      "=" _ "by" { @Target.verticalOnTensor p q (f.apply p x) (g.apply (@Nat.Nat^::succ q) y) }
+      "=" _ "by" { congr!{{F.family.Carrier q} {@Target.Carrier p q}} (@Target.pure p q (f.apply p x)) _ _ (g.commutes q y) }
+      "=" _ "by" { sym!{{@Target.Carrier p q}} _ _ (trans!{{@Target.Carrier p q}} _ _ _
+        (congr!{{@Source.Carrier p q} {@Target.Carrier p q}} ((mapAt p q).apply) _ _ (@Source.verticalOnTensor p q x y))
+        (onTensorAt p q x (E.differential.apply q y))) }
+    });
+\definition vertical[p, q: @Nat.Nat^][x: @Source.Carrier p (@Nat.Nat^::succ q)]: (verticalAfter p q).apply x = (verticalBefore p q).apply x :=
+  congr!{{@Modules.MapBetween (@Source.term p (@Nat.Nat^::succ q)) (@Target.term p q)} {@Target.Carrier p q}} (\fun (h: @Modules.MapBetween (@Source.term p (@Nat.Nat^::succ q)) (@Target.term p q)) => h.apply x) _ _ (verticalEquality p q);
+\module Commutes(p, q: @Nat.Nat^);
+\definition data: @Native.Data := mapAt;
+\definition map: @Native.Map := \into[@Native.Data](data, { data: @Native.Data \where @Native.Laws[data] }) \by {
+  @Native.Laws[data] { horizontal := horizontal, vertical := vertical }
+};
+\definition total: _ := @Totals.chainMap map;
