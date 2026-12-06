@@ -1,25 +1,271 @@
-\import \parent.\parent.Total[C := C] \as Source;
-\import \parent.\parent.Total[C := D] \as Target;
-\import \parent.\parent.Coordinates[C := C] \as SourceCoordinates;
-\import \parent.\parent.Coordinates[C := D] \as TargetCoordinates;
-\import \parent.\parent.Map[C := C, D := D].Total[f := f] \as Forward;
-\import \parent.\parent.Map[C := C, D := D].Total[f := g] \as Backward;
-\module Degree(n: Nat.Nat^);
+\import {
+  @Total[C := C] \as Source,
+  @Total[C := D] \as Target,
+  @GradedTerms[C := C] \as SG,
+  @GradedTerms[C := D] \as TG,
+  @Coordinates[C := C] \as SourceCoordinates,
+  @Coordinates[C := D] \as TargetCoordinates,
+  @SourceCoordinates.Zero[] \as SourceSingle,
+  @TargetCoordinates.Zero[] \as TargetSingle,
+  @TotalDifferentialTerms[C := C] \as SD,
+  @TotalDifferentialTerms[C := D] \as TD,
+  @TotalSquareTerms[C := C] \as Signs,
+  @TotalMapTerms[C := C, D := D] \as MapTerms,
+  @Chains.Homotopy[C := @Source.complex, D := @Target.complex] \as Homotopies,
+  @Modules.QuotientTerms[] \as Additive,
+};
 \definition laws: Laws[f, g, h] := \bysub(Data, { h: Data \where Laws[f, g, h] }, h);
-\import double_complexes.NonnegativeChain[].Over[R := R, ring := ring].Homotopy[C := Source.complex, D := Target.complex] \as Homotopies;
-\definition data: Homotopies.LinearData := \into[Homotopies.Data](Homotopies.Data { apply := \fun (n: Nat.Nat^) => (Degree[n := n].map).apply }, { h: Homotopies.Data \where Homotopies.LinearLaws[h] }) \by {
-  Homotopies.LinearLaws[Homotopies.Data { apply := \fun (n: Nat.Nat^) => (Degree[n := n].map).apply }] {
-    addition := \fun (n: Nat.Nat^) => (Degree[n := n].map).addition,
-    scalar := \fun (n: Nat.Nat^) => (Degree[n := n].map).scalar,
+\definition entry[n: @Nat.Nat^][i: Index n]: @Modules.Bundle := @SD.entry i.first i.second;
+\definition raised[n: @Nat.Nat^][i: Index n]: Index (@Nat.Nat^::succ n) := @TargetCoordinates.raiseHorizontalIndex n i;
+\definition component[n: @Nat.Nat^][i: Index n]: @Modules.MapBetween (entry n i) (@TG.bundleAt (@Nat.Nat^::succ n)) :=
+  @Modules.composeMaps (entry n i) (@TD.entry (@Nat.Nat^::succ i.first) i.second) (@TG.bundleAt (@Nat.Nat^::succ n))
+    (@TG.injection (@Nat.Nat^::succ n) (raised n i)) (h i.first i.second);
+\definition components[n: @Nat.Nat^]: \forall (i: Index n) -> @Modules.MapBetween (entry n i) (@TG.bundleAt (@Nat.Nat^::succ n)) :=
+  \fun (i: Index n) => component n i;
+\definition mapAt[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt n) (@TG.bundleAt (@Nat.Nat^::succ n)) :=
+  @SG.extension n (@TG.Carrier (@Nat.Nat^::succ n)) (@TG.space (@Nat.Nat^::succ n)) (components n);
+\definition onInjection[n: @Nat.Nat^]: \forall (i: Index n)(x: C.family.Carrier i.first i.second) ->
+  (mapAt n).apply ((@SG.injection n i).apply x) = (component n i).apply x :=
+  @SG.onInjection n (@TG.Carrier (@Nat.Nat^::succ n)) (@TG.space (@Nat.Nat^::succ n)) (components n);
+\module Degree(n: @Nat.Nat^);
+\definition raw: @Homotopies.Data := @Homotopies.Data { apply := \fun (n: @Nat.Nat^) => (mapAt n).apply };
+\definition data: @Homotopies.LinearData := \into[@Homotopies.Data](raw, { h: @Homotopies.Data \where @Homotopies.LinearLaws[h] }) \by {
+  @Homotopies.LinearLaws[raw] {
+    addition := \fun (n: @Nat.Nat^) => (mapAt n).addition,
+    scalar := \fun (n: @Nat.Nat^) => (mapAt n).scalar,
   }
 };
-\import Homotopies.Boundary[h := data] \as Boundaries;
-\module Step(n: Nat.Nat^);
+\definition negateMap[A, B: @Modules.Bundle][y: @Modules.MapBetween A B]: @Modules.MapBetween A B :=
+  @Modules.composeMaps A B B (@TD.signNeg B (@Modules.identityLinear B.Carrier B.space)) y;
+\definition mapDifference[A, B: @Modules.Bundle][x, y: @Modules.MapBetween A B]: @Modules.MapBetween A B :=
+  @TD.addMaps A B x (negateMap A B y);
+\definition differenceAt[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt n) (@TG.bundleAt n) :=
+  mapDifference (@SG.bundleAt n) (@TG.bundleAt n) (@MapTerms.mapAt f n) (@MapTerms.mapAt g n);
+\definition differenceOnInjection[n: @Nat.Nat^][i: Index n][x: C.family.Carrier i.first i.second]:
+  (differenceAt n).apply ((@SG.injection n i).apply x) =
+    (@TG.injection n i).apply ((D.family.space i.first i.second).add ((f i.first i.second).apply x) ((D.family.space i.first i.second).neg ((g i.first i.second).apply x))) :=
+  eq_reason_in!{{@TG.Carrier n} _
+    "=" _ "by" { congr!{{@TG.Carrier n} {@TG.Carrier n} {@TG.Carrier n}}
+      (\fun (u, v: @TG.Carrier n) => (@TG.space n).add u ((@TG.space n).neg v)) _ _ _ _
+      (@MapTerms.mapOnInjection f n i x) (@MapTerms.mapOnInjection g n i x) }
+    "=" _ "by" { sym!{{@TG.Carrier n}} _ _ (trans!{{@TG.Carrier n}} _ _ _
+      ((@TG.injection n i).addition ((f i.first i.second).apply x) ((D.family.space i.first i.second).neg ((g i.first i.second).apply x)))
+      (congr!{{@TG.Carrier n} {@TG.Carrier n}} ((@TG.space n).add ((@TG.injection n i).apply ((f i.first i.second).apply x))) _ _
+        (@Modules.linearPreservesNegative (D.family.Carrier i.first i.second) (@TG.Carrier n) (D.family.space i.first i.second) (@TG.space n)
+          (@TG.injection n i) ((g i.first i.second).apply x)))) }
+  };
+\definition zeroDegree: @Nat.Nat^ := @Nat.Nat^::zero;
+\definition zeroLhs: @Modules.MapBetween (@SG.bundleAt zeroDegree) (@TG.bundleAt zeroDegree) := differenceAt zeroDegree;
+\definition zeroRhs: @Modules.MapBetween (@SG.bundleAt zeroDegree) (@TG.bundleAt zeroDegree) :=
+  @Modules.composeMaps (@SG.bundleAt zeroDegree) (@TG.bundleAt (@Nat.Nat^::succ zeroDegree)) (@TG.bundleAt zeroDegree) (@TD.differential zeroDegree) (mapAt zeroDegree);
+\definition zeroCommon[x: C.family.Carrier zeroDegree zeroDegree]: @TG.Carrier zeroDegree := (@TargetSingle.inject).apply ((D.differential.horizontal zeroDegree zeroDegree).apply ((h zeroDegree zeroDegree).apply x));
+\definition zeroLeft[x: C.family.Carrier zeroDegree zeroDegree]: zeroLhs.apply ((@SourceSingle.inject).apply x) = zeroCommon x :=
+  trans!{{@TG.Carrier zeroDegree}} _ _ _
+    (differenceOnInjection zeroDegree @SourceSingle.index x)
+    (congr!{{D.family.Carrier zeroDegree zeroDegree} {@TG.Carrier zeroDegree}} ((@TargetSingle.inject).apply) _ _ (laws.zero zeroDegree x));
+\definition zeroRight[x: C.family.Carrier zeroDegree zeroDegree]: zeroRhs.apply ((@SourceSingle.inject).apply x) = zeroCommon x :=
+  eq_reason_in!{{@TG.Carrier zeroDegree} _
+    "=" _ "by" { congr!{{@TG.Carrier (@Nat.Nat^::succ zeroDegree)} {@TG.Carrier zeroDegree}} ((@TD.differential zeroDegree).apply) _ _ (onInjection zeroDegree @SourceSingle.index x) }
+    "=" _ "by" { @TD.onInjection zeroDegree (raised zeroDegree @SourceSingle.index) ((h zeroDegree zeroDegree).apply x) }
+    "=" _ "by" { (@TG.space zeroDegree).additive.group.monoid.rightIdentity (zeroCommon x) }
+  };
+\definition zeroOnComponent[x: C.family.Carrier zeroDegree zeroDegree]: zeroLhs.apply ((@SourceSingle.inject).apply x) = zeroRhs.apply ((@SourceSingle.inject).apply x) :=
+  trans!{{@TG.Carrier zeroDegree}} _ _ _ (zeroLeft x) (sym!{{@TG.Carrier zeroDegree}} _ _ (zeroRight x));
+\definition zeroStatement[i: Index zeroDegree]: \Prop := \forall (x: C.family.Carrier i.first i.second) ->
+  zeroLhs.apply ((@SG.injection zeroDegree i).apply x) = zeroRhs.apply ((@SG.injection zeroDegree i).apply x);
+\definition zeroOnInjection[i: Index zeroDegree]: zeroStatement i :=
+  \idelim @SourceSingle.index = i \with j: Index zeroDegree => zeroStatement j
+    \by { base: \fun (x: C.family.Carrier zeroDegree zeroDegree) => zeroOnComponent x, equality: sym!{Pair} _ _ (@SourceSingle.unique i) };
+\definition zeroEquation: zeroLhs = zeroRhs := @SG.ext zeroDegree (@TG.Carrier zeroDegree) (@TG.space zeroDegree) zeroLhs zeroRhs (\fun (i: Index zeroDegree) => zeroOnInjection i);
+\definition zeroLaw[x: @SG.Carrier zeroDegree]: zeroLhs.apply x = zeroRhs.apply x :=
+  congr!{{@Modules.MapBetween (@SG.bundleAt zeroDegree) (@TG.bundleAt zeroDegree)} {@TG.Carrier zeroDegree}}
+    (\fun (m: @Modules.MapBetween (@SG.bundleAt zeroDegree) (@TG.bundleAt zeroDegree)) => m.apply x) _ _ zeroEquation;
 \module Zero;
-\definition homotopy: Homotopies.Homotopy Forward.map Backward.map := \into[Homotopies.Data](data, Homotopies.Homotopy Forward.map Backward.map) \by {
-  Homotopies.Laws[Forward.map, Backward.map, data] {
-    addition := (data).addition, scalar := (data).scalar,
-    zeroEquation := Zero[].law,
-    successorEquation := \fun (n: Nat.Nat^) => Step[n := n].equality,
-  }
-};
+\definition up[n: @Nat.Nat^]: @Nat.Nat^ := @Nat.Nat^::succ n;
+\definition horizontalAfter[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) :=
+  @Modules.composeMaps (@SG.bundleAt (up n)) (@TG.bundleAt (up (up n))) (@TG.bundleAt (up n)) (@TD.horizontalTotal (up n)) (mapAt (up n));
+\definition horizontalBefore[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) :=
+  @Modules.composeMaps (@SG.bundleAt (up n)) (@SG.bundleAt n) (@TG.bundleAt (up n)) (mapAt n) (@SD.horizontalTotal n);
+\definition verticalAfter[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) :=
+  @Modules.composeMaps (@SG.bundleAt (up n)) (@TG.bundleAt (up (up n))) (@TG.bundleAt (up n)) (@TD.verticalTotal (up n)) (mapAt (up n));
+\definition verticalBefore[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) :=
+  @Modules.composeMaps (@SG.bundleAt (up n)) (@SG.bundleAt n) (@TG.bundleAt (up n)) (mapAt n) (@SD.verticalTotal n);
+\definition horizontalRight[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) :=
+  @TD.addMaps (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) (horizontalAfter n) (horizontalBefore n);
+\definition sourceValue[n: @Nat.Nat^][i: Index (up n)][x: C.family.Carrier i.first i.second]: @SG.Carrier (up n) :=
+  (@SG.injection (up n) i).apply x;
+\definition pairIndex[n: @Nat.Nat^][i: Pair][closed: @Arithmetic.add i.first i.second = n]: Index n :=
+  \into[Pair](i, { j: Pair \where @Arithmetic.add j.first j.second = n }) \by { closed };
+\definition horizontalAfterOn[n: @Nat.Nat^][i: Index (up n)][x: C.family.Carrier i.first i.second]:
+  (horizontalAfter n).apply (sourceValue n i x) =
+    (@TD.horizontalComponents (up n) (raised (up n) i)).apply ((h i.first i.second).apply x) :=
+  trans!{{@TG.Carrier (up n)}} _ _ _
+    (congr!{{@TG.Carrier (up (up n))} {@TG.Carrier (up n)}} ((@TD.horizontalTotal (up n)).apply) _ _ (onInjection (up n) i x))
+    (@TD.horizontalOnInjection (up n) (raised (up n) i) ((h i.first i.second).apply x));
+\definition verticalAfterOn[n: @Nat.Nat^][i: Index (up n)][x: C.family.Carrier i.first i.second]:
+  (verticalAfter n).apply (sourceValue n i x) =
+    (@TD.verticalComponents (up n) (raised (up n) i)).apply ((h i.first i.second).apply x) :=
+  trans!{{@TG.Carrier (up n)}} _ _ _
+    (congr!{{@TG.Carrier (up (up n))} {@TG.Carrier (up n)}} ((@TD.verticalTotal (up n)).apply) _ _ (onInjection (up n) i x))
+    (@TD.verticalOnInjection (up n) (raised (up n) i) ((h i.first i.second).apply x));
+\definition horizontalBeforeOn[n: @Nat.Nat^][i: Index (up n)][x: C.family.Carrier i.first i.second]:
+  (horizontalBefore n).apply (sourceValue n i x) = (mapAt n).apply ((@SD.horizontalComponents n i).apply x) :=
+  congr!{{@SG.Carrier n} {@TG.Carrier (up n)}} ((mapAt n).apply) _ _ (@SD.horizontalOnInjection n i x);
+\definition verticalBeforeOn[n: @Nat.Nat^][i: Index (up n)][x: C.family.Carrier i.first i.second]:
+  (verticalBefore n).apply (sourceValue n i x) = (mapAt n).apply ((@SD.verticalComponents n i).apply x) :=
+  congr!{{@SG.Carrier n} {@TG.Carrier (up n)}} ((mapAt n).apply) _ _ (@SD.verticalOnInjection n i x);
+\definition HorizontalLaw[n, p: @Nat.Nat^]: \Prop := \forall (q: Second (up n) p)(x: C.family.Carrier p q) ->
+  (differenceAt (up n)).apply (sourceValue n (index (up n) p q) x) = (horizontalRight n).apply (sourceValue n (index (up n) p q) x);
+\definition horizontalZero[n: @Nat.Nat^]: HorizontalLaw n @Nat.Nat^::zero :=
+  \fun (q: Second (up n) @Nat.Nat^::zero)(x: C.family.Carrier @Nat.Nat^::zero q) => \block {
+    \let i: Index (up n) := index (up n) @Nat.Nat^::zero q \then
+    \let value: @TG.Carrier (up n) := (@TG.injection (up n) i).apply ((D.differential.horizontal @Nat.Nat^::zero q).apply ((h @Nat.Nat^::zero q).apply x)) \then
+    \return eq_reason_in!{{@TG.Carrier (up n)} _
+      "=" _ "by" { differenceOnInjection (up n) i x }
+      "=" value "by" { congr!{{D.family.Carrier @Nat.Nat^::zero q} {@TG.Carrier (up n)}} ((@TG.injection (up n) i).apply) _ _ (laws.zero q x) }
+      "=" _ "by" {
+        sym!{{@TG.Carrier (up n)}} _ _ (trans!{{@TG.Carrier (up n)}} _ _ _
+          (congr!{{@TG.Carrier (up n)} {@TG.Carrier (up n)} {@TG.Carrier (up n)}} ((@TG.space (up n)).add) _ _ _ _
+            (horizontalAfterOn n i x)
+            (trans!{{@TG.Carrier (up n)}} _ _ _ (horizontalBeforeOn n i x)
+              (@Modules.mapPreservesZero (@SG.bundleAt n) (@TG.bundleAt (up n)) (mapAt n))))
+          ((@TG.space (up n)).additive.group.monoid.rightIdentity value))
+      }
+    }
+  };
+\definition horizontalPositive[n, p: @Nat.Nat^]: HorizontalLaw n (up p) :=
+  \fun (q: Second (up n) (up p))(x: C.family.Carrier (up p) q) => \block {
+    \let i: Index (up n) := index (up n) (up p) q \then
+    \let lower: Index n := index n p (@SD.lowerSecond n p q) \then
+    \let a: D.family.Carrier (up p) q := (D.differential.horizontal (up p) q).apply ((h (up p) q).apply x) \then
+    \let b: D.family.Carrier (up p) q := (h p q).apply ((C.differential.horizontal p q).apply x) \then
+    \return eq_reason_in!{{@TG.Carrier (up n)} _
+      "=" _ "by" { differenceOnInjection (up n) i x }
+      "=" _ "by" { congr!{{D.family.Carrier (up p) q} {@TG.Carrier (up n)}} ((@TG.injection (up n) i).apply) _ _ (laws.positive p q x) }
+      "=" _ "by" { (@TG.injection (up n) i).addition a b }
+      "=" _ "by" { sym!{{@TG.Carrier (up n)}} _ _
+        (congr!{{@TG.Carrier (up n)} {@TG.Carrier (up n)} {@TG.Carrier (up n)}} ((@TG.space (up n)).add) _ _ _ _
+          (horizontalAfterOn n i x)
+          (trans!{{@TG.Carrier (up n)}} _ _ _ (horizontalBeforeOn n i x) (onInjection n lower ((C.differential.horizontal p q).apply x)))) }
+    }
+  };
+\definition horizontalCoordinates[n: @Nat.Nat^]: \forall (p: @Nat.Nat^) -> HorizontalLaw n p :=
+  \induction (p: @Nat.Nat^) \return HorizontalLaw n p \with {
+    | zero: horizontalZero n
+    | succ: \fun (p: @Nat.Nat^)(previous: HorizontalLaw n p) => horizontalPositive n p
+  };
+\definition VerticalLaw[n, q: @Nat.Nat^]: \Prop := \forall (p: First (up n) q)(x: C.family.Carrier p q) ->
+  (verticalBefore n).apply (sourceValue n (reverseIndex (up n) q p) x) =
+    (@TG.space (up n)).neg ((verticalAfter n).apply (sourceValue n (reverseIndex (up n) q p) x));
+\definition verticalZero[n: @Nat.Nat^]: VerticalLaw n @Nat.Nat^::zero :=
+  \fun (p: First (up n) @Nat.Nat^::zero)(x: C.family.Carrier p @Nat.Nat^::zero) => \block {
+    \let i: Index (up n) := reverseIndex (up n) @Nat.Nat^::zero p \then
+    \return eq_reason_in!{{@TG.Carrier (up n)} _
+      "=" _ "by" { verticalBeforeOn n i x }
+      "=" _ "by" { @Modules.mapPreservesZero (@SG.bundleAt n) (@TG.bundleAt (up n)) (mapAt n) }
+      "=" _ "by" { sym!{{@TG.Carrier (up n)}} _ _ (trans!{{@TG.Carrier (up n)}} _ _ _
+        (congr!{{@TG.Carrier (up n)} {@TG.Carrier (up n)}} ((@TG.space (up n)).neg) _ _ (verticalAfterOn n i x))
+        (@Additive.negZero (@TG.Carrier (up n)) (@TG.space (up n)))) }
+    }
+  };
+\definition verticalPositive[n, q: @Nat.Nat^]: VerticalLaw n (up q) :=
+  \fun (p: First (up n) (up q))(x: C.family.Carrier p (up q)) => \block {
+    \let i: Index (up n) := reverseIndex (up n) (up q) p \then
+    \let lower: Index n := reverseIndex n q (@SD.lowerFirst n q p) \then
+    \let j: Index (up n) := raised n lower \then
+    \let a: C.family.Carrier p q := (C.differential.vertical p q).apply x \then
+    \let b: D.family.Carrier (up p) q := (h p q).apply a \then
+    \let val: @TG.Carrier (up n) := (@TG.injection (up n) j).apply ((@TD.sign (@TD.entry (up p) q) p).apply b) \then
+    \let before: (verticalBefore n).apply (sourceValue n i x) = val := eq_reason_in!{{@TG.Carrier (up n)} _
+      "=" _ "by" { verticalBeforeOn n i x }
+      "=" _ "by" { onInjection n lower ((@SD.sign (@SD.entry p q) p).apply a) }
+      "=" val "by" { congr!{{D.family.Carrier (up p) q} {@TG.Carrier (up n)}} ((@TG.injection (up n) j).apply) _ _
+        (@Signs.signNaturality (@SD.entry p q) (@TD.entry (up p) q) (h p q) p a) }
+    } \then
+    \let after: (verticalAfter n).apply (sourceValue n i x) = (@TG.space (up n)).neg val := eq_reason_in!{{@TG.Carrier (up n)} _
+      "=" _ "by" { verticalAfterOn n i x }
+      "=" _ "by" { congr!{{D.family.Carrier (up p) q} {@TG.Carrier (up n)}} ((@TG.injection (up n) j).apply) _ _
+        (congr!{{D.family.Carrier (up p) q} {D.family.Carrier (up p) q}} ((@TD.sign (@TD.entry (up p) q) (up p)).apply) _ _ (laws.vertical p q x)) }
+      "=" _ "by" { @Modules.linearPreservesNegative (D.family.Carrier (up p) q) (@TG.Carrier (up n)) (D.family.space (up p) q) (@TG.space (up n))
+        (@TG.injection (up n) j) ((@TD.sign (@TD.entry (up p) q) p).apply b) }
+    } \then
+    \return trans!{{@TG.Carrier (up n)}} _ _ _ before
+      (sym!{{@TG.Carrier (up n)}} _ _ (trans!{{@TG.Carrier (up n)}} _ _ _
+        (congr!{{@TG.Carrier (up n)} {@TG.Carrier (up n)}} ((@TG.space (up n)).neg) _ _ after)
+        (@Signs.signInvolutive (@TG.bundleAt (up n)) (up @Nat.Nat^::zero) val)))
+  };
+\definition verticalCoordinates[n: @Nat.Nat^]: \forall (q: @Nat.Nat^) -> VerticalLaw n q :=
+  \induction (q: @Nat.Nat^) \return VerticalLaw n q \with {
+    | zero: verticalZero n
+    | succ: \fun (q: @Nat.Nat^)(previous: VerticalLaw n q) => verticalPositive n q
+  };
+\definition horizontalPair[n: @Nat.Nat^]: \forall (i: Pair)(closed: @Arithmetic.add i.first i.second = up n)(x: C.family.Carrier i.first i.second) ->
+  (differenceAt (up n)).apply (sourceValue n (pairIndex (up n) i closed) x) =
+    (horizontalRight n).apply (sourceValue n (pairIndex (up n) i closed) x) :=
+  \induction (i: Pair) \return \forall (closed: @Arithmetic.add i.first i.second = up n)(x: C.family.Carrier i.first i.second) ->
+    (differenceAt (up n)).apply (sourceValue n (pairIndex (up n) i closed) x) =
+      (horizontalRight n).apply (sourceValue n (pairIndex (up n) i closed) x) \with {
+    | # : \fun (p, q: @Nat.Nat^)(closed: @Arithmetic.add p q = up n) =>
+      horizontalCoordinates n p (\into[@Nat.Nat^](q, Second (up n) p) \by { closed })
+  };
+\definition verticalPair[n: @Nat.Nat^]: \forall (i: Pair)(closed: @Arithmetic.add i.first i.second = up n)(x: C.family.Carrier i.first i.second) ->
+  (verticalBefore n).apply (sourceValue n (pairIndex (up n) i closed) x) =
+    (@TG.space (up n)).neg ((verticalAfter n).apply (sourceValue n (pairIndex (up n) i closed) x)) :=
+  \induction (i: Pair) \return \forall (closed: @Arithmetic.add i.first i.second = up n)(x: C.family.Carrier i.first i.second) ->
+    (verticalBefore n).apply (sourceValue n (pairIndex (up n) i closed) x) =
+      (@TG.space (up n)).neg ((verticalAfter n).apply (sourceValue n (pairIndex (up n) i closed) x)) \with {
+    | # : \fun (p, q: @Nat.Nat^)(closed: @Arithmetic.add p q = up n) =>
+      verticalCoordinates n q (\into[@Nat.Nat^](p, First (up n) q) \by { closed })
+  };
+\definition horizontalEquality[n: @Nat.Nat^]: differenceAt (up n) = horizontalRight n :=
+  @SG.ext (up n) (@TG.Carrier (up n)) (@TG.space (up n)) (differenceAt (up n)) (horizontalRight n)
+    (\fun (i: Index (up n)) => horizontalPair n i (degree (up n) i));
+\definition verticalRight[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) :=
+  negateMap (@SG.bundleAt (up n)) (@TG.bundleAt (up n)) (verticalAfter n);
+\definition verticalEquality[n: @Nat.Nat^]: verticalBefore n = verticalRight n :=
+  @SG.ext (up n) (@TG.Carrier (up n)) (@TG.space (up n)) (verticalBefore n) (verticalRight n)
+    (\fun (i: Index (up n)) => verticalPair n i (degree (up n) i));
+\definition afterExpansion[n: @Nat.Nat^][x: @SG.Carrier (up n)]:
+  @Target.differential.apply (up n) ((mapAt (up n)).apply x) =
+    (@TG.space (up n)).add ((horizontalAfter n).apply x) ((verticalAfter n).apply x) :=
+  congr!{{@Modules.MapBetween (@TG.bundleAt (up (up n))) (@TG.bundleAt (up n))} {@TG.Carrier (up n)}}
+    (\fun (m: @Modules.MapBetween (@TG.bundleAt (up (up n))) (@TG.bundleAt (up n))) => m.apply ((mapAt (up n)).apply x)) _ _ (@TD.asSum (up n));
+\definition beforeExpansion[n: @Nat.Nat^][x: @SG.Carrier (up n)]:
+  (mapAt n).apply (@Source.differential.apply n x) =
+    (@TG.space (up n)).add ((horizontalBefore n).apply x) ((verticalBefore n).apply x) :=
+  trans!{{@TG.Carrier (up n)}} _ _ _
+    (congr!{{@SG.Carrier n} {@TG.Carrier (up n)}} ((mapAt n).apply) _ _
+      (congr!{{@Modules.MapBetween (@SG.bundleAt (up n)) (@SG.bundleAt n)} {@SG.Carrier n}}
+        (\fun (m: @Modules.MapBetween (@SG.bundleAt (up n)) (@SG.bundleAt n)) => m.apply x) _ _ (@SD.asSum n)))
+    ((mapAt n).addition ((@SD.horizontalTotal n).apply x) ((@SD.verticalTotal n).apply x));
+\definition expanded[n: @Nat.Nat^][x: @SG.Carrier (up n)]:
+  (@TG.space (up n)).add (@Target.differential.apply (up n) ((mapAt (up n)).apply x))
+    ((mapAt n).apply (@Source.differential.apply n x)) = (differenceAt (up n)).apply x :=
+  eq_reason_in!{{@TG.Carrier (up n)} _
+    "=" _ "by" { congr!{{@TG.Carrier (up n)} {@TG.Carrier (up n)} {@TG.Carrier (up n)}} ((@TG.space (up n)).add) _ _ _ _
+      (afterExpansion n x) (beforeExpansion n x) }
+    "=" _ "by" { @Additive.addFour (@TG.Carrier (up n)) (@TG.space (up n))
+      ((horizontalAfter n).apply x) ((verticalAfter n).apply x) ((horizontalBefore n).apply x) ((verticalBefore n).apply x) }
+    "=" _ "by" { congr!{{@Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n))} {@TG.Carrier (up n)}}
+      (\fun (m: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n))) =>
+        (@TG.space (up n)).add ((horizontalRight n).apply x) ((@TG.space (up n)).add ((verticalAfter n).apply x) (m.apply x))) _ _ (verticalEquality n) }
+    "=" _ "by" { congr!{{@TG.Carrier (up n)} {@TG.Carrier (up n)}} ((@TG.space (up n)).add ((horizontalRight n).apply x)) _ _
+      ((@TG.space (up n)).additive.group.rightInverse ((verticalAfter n).apply x)) }
+    "=" _ "by" { (@TG.space (up n)).additive.group.monoid.rightIdentity ((horizontalRight n).apply x) }
+    "=" _ "by" { sym!{{@TG.Carrier (up n)}} _ _
+      (congr!{{@Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n))} {@TG.Carrier (up n)}}
+        (\fun (m: @Modules.MapBetween (@SG.bundleAt (up n)) (@TG.bundleAt (up n))) => m.apply x) _ _ (horizontalEquality n)) }
+  };
+\definition successorEquation[n: @Nat.Nat^][x: @SG.Carrier (up n)]:
+  (differenceAt (up n)).apply x =
+    (@TG.space (up n)).add (@Target.differential.apply (up n) ((mapAt (up n)).apply x))
+      ((mapAt n).apply (@Source.differential.apply n x)) := sym!{{@TG.Carrier (up n)}} _ _ (expanded n x);
+\module Step(n: @Nat.Nat^);
+\definition homotopy: @Homotopies.Homotopy (@MapTerms.chainMap f) (@MapTerms.chainMap g) :=
+  \into[@Homotopies.Data](raw, @Homotopies.Homotopy (@MapTerms.chainMap f) (@MapTerms.chainMap g)) \by {
+    @Homotopies.Laws[(@MapTerms.chainMap f), (@MapTerms.chainMap g), raw] {
+      addition := data.addition, scalar := data.scalar,
+      zeroEquation := zeroLaw,
+      successorEquation := successorEquation,
+    }
+  };
