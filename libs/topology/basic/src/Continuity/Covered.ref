@@ -1,11 +1,50 @@
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.sym;
-\use Equality.congr;
-\definition Local[source: Source.Topology][target: Target.Topology][f: A -> B]: \Prop := \forall (i: I) ->
-  topology.Continuity[A := \Cast[A] (domains i), B := B].Continuous (Source.Subspace[S := domains i].topology source) target (\fun (x: \Cast[A] (domains i)) => f x);
-\module Of(source: Source.Topology, target: Target.Topology, f: A -> B,
-  open: \forall (i: I) -> Source.IsOpenIn source (domains i), covers: \forall (x: A) -> \exists ( i: I \where \In[A] (domains i) x ), local: Local source target f);
-\definition continuous: \forall (source: Source.Topology)(target: Target.Topology)(f: A -> B) ->
-  (\forall (i: I) -> Source.IsOpenIn source (domains i)) -> (\forall (x: A) -> \exists ( i: I \where \In[A] (domains i) x )) ->
-  Local source target f -> Continuous source target f := \fun (source: Source.Topology)(target: Target.Topology)(f: A -> B)(open: _)(covers: _)(local: _) =>
-    Of[source := source, target := target, f := f, open := open, covers := covers, local := local].continuous;
+\import {
+  @SubspaceTerms[Carrier := A] \as Subspaces,
+  @TopologyGeneration[] \as Generation,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym, @Equality.congr };
+\definition localPreimage[i: I][f: A -> B][W: \Pow B]: \Pow (@Subspaces.CarrierSet (domains i)) :=
+  { x: @Subspaces.CarrierSet (domains i) \where \In[B] W (f x) };
+\definition Local[source: @Source.Topology][target: @Target.Topology][f: A -> B]: \Prop :=
+  \forall (i: I)(W: \Pow B) -> @Target.IsOpenIn target W ->
+    @Generation.IsOpenIn (@Subspaces.CarrierSet (domains i)) (@Subspaces.topology (domains i) source) (localPreimage i f W);
+\definition glueContinuous[source: @Source.Topology][target: @Target.Topology][f: A -> B]
+  [openDomains: \forall (i: I) -> @Source.IsOpenIn source (domains i)]
+  [covers: \forall (x: A) -> \exists ( i: I \where \In[A] (domains i) x )]
+  [local: Local source target f]: Continuous source target f :=
+  \fun (W: \Pow B)(openW: @Target.IsOpenIn target W) => @Source.openOfNeighborhoods source (Preimage f W) (\block {
+    \fun (x: A)(inside: @Source.Member (Preimage f W) x) \then
+    \takefrom i: \Cast[I] ({ i: I \where \In[A] (domains i) x }) \by covers x \then
+    \let member: \In[A] (domains i) x := \bysub(I, { i: I \where \In[A] (domains i) x }, i) \then
+    \let point: @Subspaces.CarrierSet (domains i) := \into[A](x, domains i) \by { member } \then
+    \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where @Logic.And[@Source.IsOpenIn source U, localPreimage i f W = @Subspaces.Trace (domains i) U] })
+      \by @Subspaces.openRepresentation (domains i) source (localPreimage i f W) (local i W openW) \then
+    \let laws: @Logic.And[@Source.IsOpenIn source U, localPreimage i f W = @Subspaces.Trace (domains i) U] :=
+      \bysub(\Pow A, { U: \Pow A \where @Logic.And[@Source.IsOpenIn source U, localPreimage i f W = @Subspaces.Trace (domains i) U] }, U) \then
+    \let inU: @Source.Member U x :=
+      \idelim localPreimage i f W = @Subspaces.Trace (domains i) U
+        \with V: \Pow (@Subspaces.CarrierSet (domains i)) => \In[@Subspaces.CarrierSet (domains i)] V point
+        \by { base: inside, equality: laws.right } \then
+    \let neighborhood: \Pow A := @Source.Intersection (domains i) U \then
+    \return @Logic.existsIntro[\Pow A, { V: \Pow A \where @Source.OpenNeighborhood[source, x, Preimage f W, V] }]
+      neighborhood (@Source.OpenNeighborhood[source, x, Preimage f W, neighborhood] {
+        open := (@Source.topologyLaws source).intersectionOpen (domains i) U (openDomains i) laws.left,
+        contains := @Logic.And[_, _]::# member inU,
+        within := \fun (y: A)(inNeighborhood: @Source.Member neighborhood y) => \block {
+          \let yInDomain: @Subspaces.CarrierSet (domains i) := \into[A](y, domains i) \by { inNeighborhood.left } \then
+          \return \idelim @Subspaces.Trace (domains i) U = localPreimage i f W
+            \with V: \Pow (@Subspaces.CarrierSet (domains i)) => \In[@Subspaces.CarrierSet (domains i)] V yInDomain
+            \by { base: inNeighborhood.right, equality: sym!{{\Pow (@Subspaces.CarrierSet (domains i))}} _ _ laws.right }
+        },
+      })
+  });
+\module Of(source: @Source.Topology, target: @Target.Topology, f: A -> B,
+  open: \forall (i: I) -> @Source.IsOpenIn source (domains i),
+  covers: \forall (x: A) -> \exists ( i: I \where \In[A] (domains i) x ),
+  local: Local source target f);
+\definition continuous: \forall (source: @Source.Topology)(target: @Target.Topology)(f: A -> B) ->
+  (\forall (i: I) -> @Source.IsOpenIn source (domains i)) -> (\forall (x: A) -> \exists ( i: I \where \In[A] (domains i) x )) ->
+  Local source target f -> Continuous source target f :=
+  \fun (source: @Source.Topology)(target: @Target.Topology)(f: A -> B)(open: _)(covers: _)(local: _) =>
+    glueContinuous source target f open covers local;

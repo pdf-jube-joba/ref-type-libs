@@ -1,0 +1,143 @@
+\import {
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  @Structures[] \as Structures,
+};
+\use { @Equality.sym };
+\definition Member[Carrier: \Set][S: \Pow Carrier] [x: Carrier]: \Prop :=
+  \In[Carrier] S x;
+
+\definition FamilyMember[Carrier: \Set][family: \Pow (\Pow Carrier)] [S: \Pow Carrier]: \Prop :=
+  \In[\Pow Carrier] family S;
+
+\definition Empty[Carrier: \Set]: \Pow Carrier :=
+  { x : Carrier \where @Logic.False };
+
+\definition Whole[Carrier: \Set]: \Pow Carrier :=
+  { x : Carrier \where x = x };
+
+\definition UnionMember[Carrier: \Set][family: \Pow (\Pow Carrier)] [x: Carrier]: \Prop :=
+  \exists ( U : \Pow Carrier \where @Logic.And[(FamilyMember Carrier) family U, (Member Carrier) U x] );
+
+\definition Union[Carrier: \Set][family: \Pow (\Pow Carrier)]: \Pow Carrier :=
+  { x : Carrier \where (UnionMember Carrier) family x };
+
+\definition unionMemberOf[Carrier: \Set][family: \Pow (\Pow Carrier)] [U: \Pow Carrier] [x: Carrier]:
+  (FamilyMember Carrier) family U -> (Member Carrier) U x ->
+  (Member Carrier) ((Union Carrier) family) x :=
+  \fun (inFamily: (FamilyMember Carrier) family U) (inU: (Member Carrier) U x) =>
+    @Logic.existsIntro[\Pow Carrier, { V : \Pow Carrier \where
+          @Logic.And[(FamilyMember Carrier) family V, (Member Carrier) V x] }] U
+    (@Logic.And[_, _]::# inFamily inU);
+
+\definition unionMemberElim[Carrier: \Set][family: \Pow (\Pow Carrier)] [x: Carrier] [P: \Prop]:
+  (\forall (U: \Pow Carrier) -> (FamilyMember Carrier) family U ->
+    (Member Carrier) U x -> P) ->
+  (Member Carrier) ((Union Carrier) family) x ->
+  P :=
+  \block {
+    \fun (step: \forall (U: \Pow Carrier) -> (FamilyMember Carrier) family U ->
+    (Member Carrier) U x -> P) (member: (Member Carrier) ((Union Carrier) family) x) \then
+    \takefrom U: \Cast[\Pow Carrier]
+      ({ V : \Pow Carrier \where
+        @Logic.And[(FamilyMember Carrier) family V, (Member Carrier) V x] })
+      \by member \then
+    \let evidence: @Logic.And[(FamilyMember Carrier) family U, (Member Carrier) U x] :=
+      \bysub(\Pow Carrier,
+        { V : \Pow Carrier \where
+          @Logic.And[(FamilyMember Carrier) family V, (Member Carrier) V x] }, U) \then
+    \return step U ((evidence).left) ((evidence).right)
+  };
+
+\definition Intersection[Carrier: \Set][S, T: \Pow Carrier]: \Pow Carrier :=
+  { x : Carrier \where @Logic.And[(Member Carrier) S x, (Member Carrier) T x] };
+
+\definition intersectionMember[Carrier: \Set][S, T: \Pow Carrier] [x: Carrier]:
+  (Member Carrier) S x -> (Member Carrier) T x ->
+  (Member Carrier) ((Intersection Carrier) S T) x :=
+  \fun (inS: (Member Carrier) S x) (inT: (Member Carrier) T x) => @Logic.And[_, _]::# inS inT;
+
+
+\definition topologyData[Carrier: \Set][s: @Structures.Topology[Carrier]]: @Structures.TopologyData[Carrier] := s;
+
+\definition topologyLaws[Carrier: \Set][s: @Structures.Topology[Carrier]]: @Structures.TopologyLaws[Carrier, s] := \bysub(@Structures.TopologyData[Carrier], @Structures.Topology[Carrier], s);
+
+\definition IsOpen[Carrier: \Set][topology: @Structures.TopologyData[Carrier]] [S: \Pow Carrier]: \Prop :=
+  \In[\Pow Carrier] ((topology).openSets) S;
+
+\definition IsOpenIn[Carrier: \Set][topology: @Structures.Topology[Carrier]] [S: \Pow Carrier]: \Prop :=
+  (IsOpen Carrier) ((topologyData Carrier) topology) S;
+
+\definition GeneratedOpen[Carrier: \Set][basis: \Pow (\Pow Carrier)] [S: \Pow Carrier]: \Prop :=
+  \forall (candidate: @Structures.Topology[Carrier]) ->
+    (\forall (U: \Pow Carrier) -> (FamilyMember Carrier) basis U -> (IsOpenIn Carrier) candidate U) ->
+    (IsOpenIn Carrier) candidate S;
+
+\definition GeneratedRaw[Carrier: \Set][basis: \Pow (\Pow Carrier)]: @Structures.TopologyData[Carrier] :=
+  @Structures.TopologyData[Carrier] {
+    openSets := { S : \Pow Carrier \where (GeneratedOpen Carrier) basis S },
+  };
+
+\definition generatedLaws[Carrier: \Set][basis: \Pow (\Pow Carrier)]: @Structures.TopologyLaws[Carrier, (GeneratedRaw Carrier) basis] :=
+  @Structures.TopologyLaws[Carrier, (GeneratedRaw Carrier) basis] {
+    emptyOpen := \fun (candidate: @Structures.Topology[Carrier]) =>
+      \fun (_: \forall (U: \Pow Carrier) -> (FamilyMember Carrier) basis U -> (IsOpenIn Carrier) candidate U) =>
+        ((topologyLaws Carrier) candidate).emptyOpen,
+    wholeOpen := \fun (candidate: @Structures.Topology[Carrier]) =>
+      \fun (_: \forall (U: \Pow Carrier) -> (FamilyMember Carrier) basis U -> (IsOpenIn Carrier) candidate U) =>
+        ((topologyLaws Carrier) candidate).wholeOpen,
+    unionOpen := \fun (family: \Pow (\Pow Carrier)) =>
+      \fun (allOpen: \forall (S: \Pow Carrier) -> (FamilyMember Carrier) family S ->
+        (IsOpen Carrier) ((GeneratedRaw Carrier) basis) S) =>
+      \fun (candidate: @Structures.Topology[Carrier]) =>
+      \fun (containsBasis: \forall (U: \Pow Carrier) -> (FamilyMember Carrier) basis U ->
+        (IsOpenIn Carrier) candidate U) =>
+        ((topologyLaws Carrier) candidate).unionOpen family
+          (\fun (S: \Pow Carrier) => \fun (member: (FamilyMember Carrier) family S) =>
+            allOpen S member candidate containsBasis),
+    intersectionOpen := \fun (S, T: \Pow Carrier) =>
+      \fun (sOpen: (IsOpen Carrier) ((GeneratedRaw Carrier) basis) S) =>
+      \fun (tOpen: (IsOpen Carrier) ((GeneratedRaw Carrier) basis) T) =>
+      \fun (candidate: @Structures.Topology[Carrier]) =>
+      \fun (containsBasis: \forall (U: \Pow Carrier) -> (FamilyMember Carrier) basis U ->
+        (IsOpenIn Carrier) candidate U) =>
+        ((topologyLaws Carrier) candidate).intersectionOpen S T
+          (sOpen candidate containsBasis) (tOpen candidate containsBasis),
+  };
+
+\definition generated[Carrier: \Set][basis: \Pow (\Pow Carrier)]: @Structures.Topology[Carrier] :=
+  \into[@Structures.TopologyData[Carrier]]((GeneratedRaw Carrier) basis, @Structures.Topology[Carrier]) \by {
+    (generatedLaws Carrier) basis
+  };
+
+\definition generatedRawEq[Carrier: \Set][basis: \Pow (\Pow Carrier)]:
+  (topologyData Carrier) ((generated Carrier) basis) = (GeneratedRaw Carrier) basis :=
+  \refl((GeneratedRaw Carrier) basis);
+
+\definition generatedBasisOpen[Carrier: \Set][basis: \Pow (\Pow Carrier)] [S: \Pow Carrier]:
+  (FamilyMember Carrier) basis S ->
+  (IsOpenIn Carrier) ((generated Carrier) basis) S :=
+  \fun (member: (FamilyMember Carrier) basis S) =>
+    \idelim (GeneratedRaw Carrier) basis = (topologyData Carrier) ((generated Carrier) basis)
+      \with candidate: @Structures.TopologyData[Carrier] => (IsOpen Carrier) candidate S
+      \by {
+        base: \fun (candidate: @Structures.Topology[Carrier]) =>
+          \fun (containsBasis: \forall (U: \Pow Carrier) ->
+            (FamilyMember Carrier) basis U -> (IsOpenIn Carrier) candidate U) =>
+            containsBasis S member,
+        equality: sym!{@Structures.TopologyData[Carrier]}
+          ((topologyData Carrier) ((generated Carrier) basis)) ((GeneratedRaw Carrier) basis) ((generatedRawEq Carrier) basis)
+      };
+
+\definition generatedLeast[Carrier: \Set][basis: \Pow (\Pow Carrier)] [candidate: @Structures.Topology[Carrier]]:
+  (\forall (U: \Pow Carrier) ->
+    (FamilyMember Carrier) basis U -> (IsOpenIn Carrier) candidate U) ->
+  \forall (S: \Pow Carrier) -> (IsOpenIn Carrier) ((generated Carrier) basis) S ->
+  (IsOpenIn Carrier) candidate S :=
+  \fun (containsBasis: \forall (U: \Pow Carrier) ->
+    (FamilyMember Carrier) basis U -> (IsOpenIn Carrier) candidate U) (S: \Pow Carrier)
+    (open: (IsOpenIn Carrier) ((generated Carrier) basis) S) =>
+    (\idelim (topologyData Carrier) ((generated Carrier) basis) = (GeneratedRaw Carrier) basis
+      \with source: @Structures.TopologyData[Carrier] => (IsOpen Carrier) source S
+      \by { base: open, equality: (generatedRawEq Carrier) basis })
+      candidate containsBasis;
