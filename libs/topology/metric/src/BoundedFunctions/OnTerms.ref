@@ -1,0 +1,85 @@
+\import {
+  @SupremumMetric[Carrier := \Cast[I -> A] ({ f: I -> A \where \forall (i: I) -> @Real.Le (base.distance (center i) (f i)) radius }), Index := I] \as Sup,
+  @MetricSpace[Carrier := \Cast[I -> A] ({ f: I -> A \where \forall (i: I) -> @Real.Le (base.distance (center i) (f i)) radius })] \as Uniform,
+  @Base.Complete[metric := base] \as CompleteBase,
+  @Base.Sequences[metric := base] \as BaseSequences,
+};
+\definition Within[f: I -> A]: \Prop := \forall (i: I) -> @Real.Le (base.distance (center i) (f i)) radius;
+\definition Carrier: \Set := \Cast[I -> A] ({ f: I -> A \where Within f });
+\definition containsCenter: Within center := \fun (i: I) => @Real.leReplaceLeft @R.zero (base.distance (center i) (center i)) radius
+  (sym!{@R.Real} _ _ (base.self (center i))) (\bysub(@R.Real, { r: @R.Real \where @Real.Le @R.zero r }, radius));
+\definition origin: Carrier := \into[I -> A](center, { f: I -> A \where Within f }) \by { containsCenter };
+\definition diameter: @R.Real := @R.add radius radius;
+\definition diameterNonnegative: @Real.Le @R.zero diameter := @Arithmetic.addNonnegative radius radius
+  (\bysub(@R.Real, { r: @R.Real \where @Real.Le @R.zero r }, radius)) (\bysub(@R.Real, { r: @R.Real \where @Real.Le @R.zero r }, radius));
+\definition pointwiseBound: \forall (f, g: Carrier)(i: I) -> @Real.Le (base.distance (f i) (g i)) diameter :=
+  \fun (f, g: Carrier)(i: I) => @Real.leTrans _ _ _ (base.triangle (f i) (center i) (g i))
+    (@Estimates.addLe _ _ _ _
+      (@Real.leReplaceLeft (base.distance (center i) (f i)) (base.distance (f i) (center i)) radius (base.symmetric (center i) (f i))
+        ((\bysub(I -> A, { f: I -> A \where Within f }, f)) i))
+      ((\bysub(I -> A, { g: I -> A \where Within g }, g)) i));
+\definition capEq: \forall (f, g: Carrier)(i: I) -> @Distance.min diameter (base.distance (f i) (g i)) = base.distance (f i) (g i) :=
+  \fun (f, g: Carrier)(i: I) => @Distance.minOfGe diameter (base.distance (f i) (g i)) (pointwiseBound f g i);
+\definition coordinates: @Sup.CappedCoordinates := @Sup.CappedCoordinates {
+  anchor := anchor, ceiling := diameter,
+  weight := \fun (i: I) => diameter,
+  component := \fun (i: I)(f, g: Carrier) => base.distance (f i) (g i),
+  weightNonnegative := \fun (i: I) => diameterNonnegative,
+  weightBounded := \fun (i: I) => @Real.leRefl diameter,
+  componentNonnegative := \fun (i: I)(f, g: Carrier) => base.nonnegative (f i) (g i),
+  componentSelf := \fun (i: I)(f: Carrier) => base.self (f i),
+  componentSymmetric := \fun (i: I)(f, g: Carrier) => base.symmetric (f i) (g i),
+  componentTriangle := \fun (i: I)(f, g, h: Carrier) => base.triangle (f i) (g i) (h i),
+  separated := \fun (f, g: Carrier)(all: _) => \axiom:funext(f, g, \fun (i: I) => base.separated (f i) (g i)
+    (trans!{@R.Real} _ _ _ (sym!{@R.Real} _ _ (capEq f g i)) (all i))),
+};
+\definition metric: @Uniform.Metric := @Sup.metric coordinates;
+\definition pointwiseLe: \forall (f, g: Carrier)(i: I) -> @Real.Le (base.distance (f i) (g i)) (metric.distance f g) :=
+  \fun (f, g: Carrier)(i: I) => @Real.leReplaceLeft _ _ _ (capEq f g i) (@Sup.cappedUpper coordinates i f g);
+\definition distanceLe: \forall (f, g: Carrier)(bound: @R.Real) ->
+  (\forall (i: I) -> @Real.Le (base.distance (f i) (g i)) bound) -> @Real.Le (metric.distance f g) bound :=
+  \fun (f, g: Carrier)(bound: @R.Real)(all: _) => @Supremum.supremumLeast (@Sup.familyAsComplete coordinates f g) bound
+    (@Sup.familyUpperBoundOf coordinates f g bound (\fun (i: I) => @Real.leReplaceLeft _ _ _ (sym!{@R.Real} _ _ (capEq f g i)) (all i)));
+\definition CauchySequence: \Set := \Cast[@N.Nat^ -> Carrier] ({ s: @N.Nat^ -> Carrier \where (@Uniform.cauchyAt metric) s });
+\definition pointwiseCauchyAt[s: CauchySequence]: \forall (i: I) -> @BaseSequences.Cauchy (\fun (n: @N.Nat^) => s n i) := \block {
+  \fun (i: I)(epsilon: @R.Real)(positive: _) \then
+  \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where (@Uniform.controlAt metric) s epsilon k })
+    \by (\bysub(@N.Nat^ -> Carrier, { s: @N.Nat^ -> Carrier \where (@Uniform.cauchyAt metric) s }, s)) epsilon positive \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @BaseSequences.Control (\fun (n: @N.Nat^) => s n i) epsilon k }] k
+    (\fun (m, n: @N.Nat^)(hm: @Nat.Le k m)(hn: @Nat.Le k n) => @Real.leLtTrans _ _ _ (pointwiseLe (s m) (s n) i)
+      ((\bysub(@N.Nat^, { k: @N.Nat^ \where (@Uniform.controlAt metric) s epsilon k }, k)) m n hm hn))
+};
+\definition componentSequenceAt[s: CauchySequence][i: I]: @CompleteBase.CauchySequence := \into[@N.Nat^ -> A]((\fun (n: @N.Nat^) => s n i),
+  { s: @N.Nat^ -> A \where @BaseSequences.Cauchy s }) \by { (pointwiseCauchyAt s) i };
+\definition candidateAt[s: CauchySequence][i: I]: A := @CompleteBase.limit ((componentSequenceAt s) i);
+\definition candidateConvergesAt[s: CauchySequence]: \forall (i: I) -> @BaseSequences.Converges (\fun (n: @N.Nat^) => s n i) ((candidateAt s) i) :=
+  \fun (i: I) => @CompleteBase.limitLaw ((componentSequenceAt s) i);
+\definition candidateWithinAt[s: CauchySequence]: Within (candidateAt s) := \fun (i: I) => @Real.leReplaceLeft
+  (base.distance ((candidateAt s) i) (center i)) (base.distance (center i) ((candidateAt s) i)) radius (base.symmetric ((candidateAt s) i) (center i))
+  (@BaseSequences.eventuallyBoundedLimit (\fun (n: @N.Nat^) => s n i) ((candidateAt s) i) (center i) radius @N.Nat^::zero ((candidateConvergesAt s) i)
+    (\fun (n: @N.Nat^)(later: _) => @Real.leReplaceLeft (base.distance (center i) (s n i)) (base.distance (s n i) (center i)) radius
+      (base.symmetric (center i) (s n i)) ((\bysub(I -> A, { f: I -> A \where Within f }, s n)) i)));
+\definition valueAt[s: CauchySequence]: Carrier := \into[I -> A]((candidateAt s), { f: I -> A \where Within f }) \by { (candidateWithinAt s) };
+\definition convergesAt[s: CauchySequence]: (@Uniform.convergesAt metric) s (valueAt s) := \block {
+  \fun (epsilon: @R.Real)(positive: _) \then
+  \let r: @R.Real := @R.mul @R.half epsilon \then
+  \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where (@Uniform.controlAt metric) s r k })
+    \by (\bysub(@N.Nat^ -> Carrier, { s: @N.Nat^ -> Carrier \where (@Uniform.cauchyAt metric) s }, s)) r (@Estimates.halfOfPositive epsilon positive) \then
+  \let control: (@Uniform.controlAt metric) s r k := \bysub(@N.Nat^, { k: @N.Nat^ \where (@Uniform.controlAt metric) s r k }, k) \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where (@Uniform.nearAt metric) s (valueAt s) epsilon k }] k
+    (\fun (n: @N.Nat^)(later: @Nat.Le k n) => @Real.leLtTrans _ _ _
+      (distanceLe (s n) (valueAt s) r (\fun (i: I) => @Real.leReplaceLeft (base.distance ((candidateAt s) i) (s n i)) (base.distance (s n i) ((candidateAt s) i)) r
+        (base.symmetric ((candidateAt s) i) (s n i))
+        (@BaseSequences.eventuallyBoundedLimit (\fun (m: @N.Nat^) => s m i) ((candidateAt s) i) (s n i) r k ((candidateConvergesAt s) i)
+          (\fun (m: @N.Nat^)(hm: @Nat.Le k m) => @Order.leOfLt _ _ (@Real.leLtTrans _ _ _ (pointwiseLe (s m) (s n) i) (control m n hm later))))))
+      (@Estimates.halfStrict epsilon positive))
+};
+\definition complete: @Uniform.CompleteMetric := \into[@Uniform.Metric](metric,
+  { metric: @Uniform.Metric \where @Uniform.Completeness[metric] }) \by {
+    @Uniform.Completeness[metric] {
+      converges := \fun (s: @N.Nat^ -> Carrier)(cauchy: (@Uniform.cauchyAt metric) s) => \block {
+        \let sequence: CauchySequence := \into[@N.Nat^ -> Carrier](s, { s: @N.Nat^ -> Carrier \where (@Uniform.cauchyAt metric) s }) \by { cauchy } \then
+        \return @Logic.existsIntro[Carrier, { x: Carrier \where (@Uniform.convergesAt metric) s x }] (valueAt sequence) (convergesAt sequence)
+      },
+    }
+  };
