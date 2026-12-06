@@ -1,9 +1,10 @@
 from fractions import Fraction
 from pathlib import Path
 from math import lcm,gcd
+from ordered_certificates import qualify_module_members
 class Scalars:
  def __init__(self):
-  self.lines=[r'\import std.Data[].Nat[] \as N;',r'\import N.Basic[].Def[] \as NO;',r'\import std.Arithmetic[].Int[] \as I;',r'\import std.Logic[].Equality[] \as E;',r'\use E.trans;',r'\use E.congr;',r'\use E.sym;'];self.ns={0:'N.Nat^::zero'};self.qs={};self.ops={}
+  self.lines=[];self.ns={0:'N.Nat^::zero'};self.qs={};self.ops={}
  def nat(self,n):
   if n in self.ns:return self.ns[n]
   v=self.nat(n//2);name='n'+str(n);rhs=f'NO.add {v} {v}' if n%2==0 else f'N.Nat^::succ (NO.add {v} {v})';self.lines.append(f'\\definition {name}: N.Nat^ := {rhs};');self.ns[n]=name;return name
@@ -45,6 +46,15 @@ class Scalars:
    sm=f'addSameDenominator ({self.integer(na)}) ({self.integer(nb)}) {self.nat(den-1)}'
    proof=f'trans!{{Carrier}} _ _ _ (congr!{{Carrier Carrier Carrier}} add _ _ _ _ ({pa}) ({pb})) (trans!{{Carrier}} _ _ _ ({sm}) (sym!{{Carrier}} _ _ ({pc})))'
   name='c'+str(len(self.ops));self.lines.append(f'\\definition {name}: {op} {x} {y} = {z} := {proof};');self.ops[key]=name;return name
- def write(self,p):Path(p).write_text('\n'.join(self.lines)+'\n')
+ def write(self,p):
+  header = r'''\import {
+  std.Data[].Nat[] \as N,
+  @N.Basic[].Def[] \as NO,
+  std.Arithmetic[].Int[] \as I,
+  std.Logic[].Equality[] \as E,
+};
+\use { @E.trans, @E.congr, @E.sym };
+'''
+  Path(p).write_text(header+qualify_module_members('\n'.join(self.lines))+'\n')
 if __name__=='__main__':
  s=Scalars();s.op('mul',Fraction(1,2),Fraction(1,2));s.op('add',Fraction(1,6),Fraction(-1,4));s.write('libs/algebra/characteristic_series/src/Rational/Computed.ref')

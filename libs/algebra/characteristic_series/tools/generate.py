@@ -1,7 +1,7 @@
 from pathlib import Path
 from functools import lru_cache
 from polynomial_certificates import *
-from ordered_certificates import write_polynomial_certificate
+from ordered_certificates import qualify_module_members, write_polynomial_certificate
 BASE=Path('libs/algebra/characteristic_series/src')
 scalars=Scalars()
 class Scalar(Cert):
@@ -70,9 +70,11 @@ for name,table in [('ch',ch),('todd',todd),('l',l),('ahat',ahat)]:
  public.append(f'\\definition {name}Coefficients: S.Coefficients := '+s.listvalue(tuple(K(v) for v in vals))+';')
  public.append(f'\\definition {name}ThroughEight: {name} D.n5 = {name}Coefficients := {h};')
 header=r'''/* Explicit rational arithmetic certificates for cohomological degrees through eight. */
-\import Q.Computed[] \as D;
+\import {
+  @Q.Computed[] \as D,
+};
 '''
-(BASE/'Characteristic/Tables.ref').write_text(header+'\n'.join(s.lines+public)+'\n')
+(BASE/'Characteristic/Tables.ref').write_text(header+qualify_module_members('\n'.join(s.lines+public))+'\n')
 scalars.write(BASE/'Rational/Computed.ref')
 print('scalar lemmas',len(scalars.ops),'table certificate lines',len(s.lines))
 # Universal root-addition certificates, with rational coefficients carried by a ring map.
