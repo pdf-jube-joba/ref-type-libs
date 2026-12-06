@@ -1,13 +1,103 @@
-\import \parent.On[P := P, N := N] \as Source;
-\import \parent.On[P := Q, N := N] \as Target;
-\import Chains.Map[C := P, D := Q] \as ChainMaps;
-\import Chains.Homotopy[C := P, D := Q] \as ChainHomotopies;
-\import \parent.Mapping[P := P, Q := Q, N := N, L := N] \as Actions;
-\import Modules.End[V := N.Carrier, space := N.space] \as Coefficients;
-\import Chains.Homotopy[C := Source.complex, D := Target.complex] \as Homotopies;
-\module With(f, g: ChainMaps.Map, h: ChainHomotopies.Homotopy f g);
-\definition existence: \forall (f, g: ChainMaps.Map)(h: ChainHomotopies.Homotopy f g) ->
-  \exists Homotopies.Homotopy (Actions.On[f := f, u := Coefficients.identity].map) (Actions.On[f := g, u := Coefficients.identity].map) :=
-  \fun (f, g: ChainMaps.Map)(h: ChainHomotopies.Homotopy f g) =>
-    \exact(With[f := f, g := g, h := h].homotopy,
-      Homotopies.Homotopy (Actions.On[f := f, u := Coefficients.identity].map) (Actions.On[f := g, u := Coefficients.identity].map));
+\import {
+  @On[P := P, N := N] \as Source,
+  @On[P := Q, N := N] \as Target,
+  @Chains.Map[C := P, D := Q] \as ChainMaps,
+  @Chains.Homotopy[C := P, D := Q] \as ChainHomotopies,
+  @Mapping[P := P, Q := Q, N := N, L := N] \as Actions,
+  @Modules.End[V := N.Carrier, space := N.space] \as Coefficients,
+  @Chains.Homotopy[C := @Source.complex, D := @Target.complex] \as Homotopies,
+  @Chains.Map[C := @Source.complex, D := @Target.complex] \as Maps,
+  @Modules.IndexedTensorCore[] \as TensorCore,
+  chain_complexes.ModuleCategory[].Over[R := R, ring := @Ring.commutativeRingAsRing R ring].On[
+    Index := @Nat.Nat^,
+    family := @Modules.Family[@Nat.Nat^] { Carrier := @Target.Carrier, space := @Target.space }
+  ] \as Linear,
+};
+\definition next[n: @Nat.Nat^]: @Nat.Nat^ := @Nat.Nat^::succ n;
+\definition map[f: @ChainMaps.Map]: @Maps.Map := @Actions.induced f @Coefficients.identity;
+\definition original[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]:
+  @Modules.MapBetween (@Source.originalTerm n) (@Target.originalTerm (next n)) :=
+  @Modules.mapBetween (@Source.originalTerm n) (@Target.originalTerm (next n)) (h.apply n) (h.addition n) (h.scalar n);
+\definition shift[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]:
+  @Modules.MapBetween (@Source.tensorTerm n) (@Target.tensorTerm (next n)) :=
+  @Tensor.mapTensor (@Source.originalTerm n) N (@Target.originalTerm (next n)) N (original n f g h) @Coefficients.identity;
+\definition shiftOnTensor[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g][x: P.family.Carrier n][y: N.Carrier]:
+  (shift n f g h).apply (@Source.pure n x y) = @Target.pure (next n) (h.apply n x) y :=
+  @Tensor.mapOnTensor (@Source.originalTerm n) N (@Target.originalTerm (next n)) N (original n f g h) @Coefficients.identity x y;
+\definition difference[n: @Nat.Nat^][f, g: @ChainMaps.Map]: @Modules.MapBetween (@Source.tensorTerm n) (@Target.tensorTerm n) :=
+  @Linear.plusBetween (@Source.tensorTerm n) (@Target.tensorTerm n) (@Actions.mapAtFor f @Coefficients.identity n)
+    (@Linear.negBetween (@Source.tensorTerm n) (@Target.tensorTerm n) (@Actions.mapAtFor g @Coefficients.identity n));
+\definition pureLeft[n: @Nat.Nat^][rightValue: N.Carrier]: @Modules.MapBetween (@Target.originalTerm n) (@Target.tensorTerm n) :=
+  @Modules.mapBetween (@Target.originalTerm n) (@Target.tensorTerm n) (\fun (x: Q.family.Carrier n) => @Target.pure n x rightValue)
+    (\fun (x, z: Q.family.Carrier n) => (@TensorCore.bilinear (Q.family.Carrier n) N.Carrier (Q.family.space n) N.space).addLeft x z rightValue)
+    (\fun (a: R)(x: Q.family.Carrier n) => (@TensorCore.bilinear (Q.family.Carrier n) N.Carrier (Q.family.space n) N.space).scaleLeft a x rightValue);
+\definition differenceOnTensor[n: @Nat.Nat^][f, g: @ChainMaps.Map][x: P.family.Carrier n][y: N.Carrier]:
+  (difference n f g).apply (@Source.pure n x y) = @Target.pure n ((Q.family.space n).add (f.apply n x) ((Q.family.space n).neg (g.apply n x))) y :=
+  trans!{{@Target.Carrier n}} _ _ _
+    (congr!{{@Target.Carrier n} {@Target.Carrier n} {@Target.Carrier n}}
+      (\fun (a, b: @Target.Carrier n) => (@Target.space n).add a ((@Target.space n).neg b)) _ _ _ _
+      (@Actions.onTensorAtFor f @Coefficients.identity n x y) (@Actions.onTensorAtFor g @Coefficients.identity n x y))
+    (sym!{{@Target.Carrier n}} _ _ (@Modules.linearPreservesDifference (Q.family.Carrier n) (@Target.Carrier n)
+      (Q.family.space n) (@Target.space n) (pureLeft n y) (f.apply n x) (g.apply n x)));
+\definition left[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]:
+  @Modules.MapBetween (@Source.tensorTerm n) (@Target.tensorTerm n) :=
+  @Modules.composeMaps (@Source.tensorTerm n) (@Target.tensorTerm (next n)) (@Target.tensorTerm n) (@Target.differentialAt n) (shift n f g h);
+\definition leftOnTensor[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g][x: P.family.Carrier n][y: N.Carrier]:
+  (left n f g h).apply (@Source.pure n x y) = @Target.pure n (Q.differential.apply n (h.apply n x)) y :=
+  trans!{{@Target.Carrier n}} _ _ _
+    (congr!{{@Target.Carrier (next n)} {@Target.Carrier n}} ((@Target.differentialAt n).apply) _ _ (shiftOnTensor n f g h x y))
+    (@Target.onTensorAt n (h.apply n x) y);
+\definition right[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]:
+  @Modules.MapBetween (@Source.tensorTerm (next n)) (@Target.tensorTerm (next n)) :=
+  @Modules.composeMaps (@Source.tensorTerm (next n)) (@Source.tensorTerm n) (@Target.tensorTerm (next n)) (shift n f g h) (@Source.differentialAt n);
+\definition rightOnTensor[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g][x: P.family.Carrier (next n)][y: N.Carrier]:
+  (right n f g h).apply (@Source.pure (next n) x y) = @Target.pure (next n) (h.apply n (P.differential.apply n x)) y :=
+  trans!{{@Target.Carrier (next n)}} _ _ _
+    (congr!{{@Source.Carrier n} {@Target.Carrier (next n)}} ((shift n f g h).apply) _ _ (@Source.onTensorAt n x y))
+    (shiftOnTensor n f g h (P.differential.apply n x) y);
+\definition sum[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]:
+  @Modules.MapBetween (@Source.tensorTerm (next n)) (@Target.tensorTerm (next n)) :=
+  @Linear.plusBetween (@Source.tensorTerm (next n)) (@Target.tensorTerm (next n)) (left (next n) f g h) (right n f g h);
+\definition zeroEquation[f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]:
+  difference @Nat.Nat^::zero f g = left @Nat.Nat^::zero f g h :=
+  @Tensor.tensorExt (@Source.originalTerm @Nat.Nat^::zero) N (@Target.tensorTerm @Nat.Nat^::zero)
+    (difference @Nat.Nat^::zero f g) (left @Nat.Nat^::zero f g h)
+    (\fun (x: P.family.Carrier @Nat.Nat^::zero)(y: N.Carrier) => eq_reason_in!{{@Target.Carrier @Nat.Nat^::zero} _
+      "=" _ "by" { differenceOnTensor @Nat.Nat^::zero f g x y }
+      "=" _ "by" { congr!{{Q.family.Carrier @Nat.Nat^::zero} {@Target.Carrier @Nat.Nat^::zero}} (\fun (z: Q.family.Carrier @Nat.Nat^::zero) => @Target.pure @Nat.Nat^::zero z y) _ _ (h.zeroEquation x) }
+      "=" _ "by" { sym!{{@Target.Carrier @Nat.Nat^::zero}} _ _ (leftOnTensor @Nat.Nat^::zero f g h x y) }
+    });
+\definition positiveEquation[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]:
+  difference (next n) f g = sum n f g h :=
+  @Tensor.tensorExt (@Source.originalTerm (next n)) N (@Target.tensorTerm (next n))
+    (difference (next n) f g) (sum n f g h)
+    (\fun (x: P.family.Carrier (next n))(y: N.Carrier) => eq_reason_in!{{@Target.Carrier (next n)} _
+      "=" _ "by" { differenceOnTensor (next n) f g x y }
+      "=" _ "by" { congr!{{Q.family.Carrier (next n)} {@Target.Carrier (next n)}} (\fun (z: Q.family.Carrier (next n)) => @Target.pure (next n) z y) _ _ (h.successorEquation n x) }
+      "=" _ "by" { (pureLeft (next n) y).addition (Q.differential.apply (next n) (h.apply (next n) x)) (h.apply n (P.differential.apply n x)) }
+      "=" _ "by" { sym!{{@Target.Carrier (next n)}} _ _ (congr!{{@Target.Carrier (next n)} {@Target.Carrier (next n)} {@Target.Carrier (next n)}}
+        ((@Target.space (next n)).add) _ _ _ _ (leftOnTensor (next n) f g h x y) (rightOnTensor n f g h x y)) }
+    });
+\definition zeroPointwise[f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g][x: @Source.Carrier @Nat.Nat^::zero]:
+  (difference @Nat.Nat^::zero f g).apply x = (left @Nat.Nat^::zero f g h).apply x :=
+  congr!{{@Modules.MapBetween (@Source.tensorTerm @Nat.Nat^::zero) (@Target.tensorTerm @Nat.Nat^::zero)} {@Target.Carrier @Nat.Nat^::zero}}
+    (\fun (u: @Modules.MapBetween (@Source.tensorTerm @Nat.Nat^::zero) (@Target.tensorTerm @Nat.Nat^::zero)) => u.apply x) _ _ (zeroEquation f g h);
+\definition positivePointwise[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g][x: @Source.Carrier (next n)]:
+  (difference (next n) f g).apply x = (sum n f g h).apply x :=
+  congr!{{@Modules.MapBetween (@Source.tensorTerm (next n)) (@Target.tensorTerm (next n))} {@Target.Carrier (next n)}}
+    (\fun (u: @Modules.MapBetween (@Source.tensorTerm (next n)) (@Target.tensorTerm (next n))) => u.apply x) _ _ (positiveEquation n f g h);
+\definition data[f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]: @Homotopies.Data := @Homotopies.Data {
+  apply := \fun (n: @Nat.Nat^) => (shift n f g h).apply,
+};
+\definition laws[f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]: @Homotopies.Laws[(map f), (map g), (data f g h)] :=
+  @Homotopies.Laws[(map f), (map g), (data f g h)] {
+    addition := \fun (n: @Nat.Nat^) => (shift n f g h).addition,
+    scalar := \fun (n: @Nat.Nat^) => (shift n f g h).scalar,
+    zeroEquation := zeroPointwise f g h,
+    successorEquation := \fun (n: @Nat.Nat^) => positivePointwise n f g h,
+  };
+\definition homotopy[f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]: @Homotopies.Homotopy (map f) (map g) :=
+  \into[@Homotopies.Data](data f g h, @Homotopies.Homotopy (map f) (map g)) \by { laws f g h };
+\module With(f, g: @ChainMaps.Map, h: @ChainHomotopies.Homotopy f g);
+\definition existence[f, g: @ChainMaps.Map][h: @ChainHomotopies.Homotopy f g]: \exists @Homotopies.Homotopy (map f) (map g) :=
+  \exact(homotopy f g h, @Homotopies.Homotopy (map f) (map g));
