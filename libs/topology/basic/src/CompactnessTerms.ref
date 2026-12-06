@@ -1,0 +1,171 @@
+\import {
+  @ContinuityCore[] \as Maps,
+  @Structures[] \as Topology,
+  @TopologyGeneration[] \as Sets,
+  std.Data[].FiniteSets[] \as Finite,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Logic.either, @Equality.sym };
+
+\definition Covers[A: \Set][family: \Pow (\Pow A)][S: \Pow A]: \Prop :=
+  \forall (x: A) -> \In[A] S x -> \In[A] (@Sets.Union A family) x;
+\structure IsOpenCover[A: \Set, topology: @Topology.Topology[A], family: \Pow (\Pow A), S: \Pow A]: \Prop := {
+  covers: Covers A family S,
+  open: \forall (U: \Pow A) -> \In[\Pow A] family U -> @Sets.IsOpenIn A topology U,
+};
+\structure FiniteSubcover[A: \Set, family: \Pow (\Pow A), S: \Pow A, finite: @Finite.FiniteSubset (\Pow A)]: \Prop := {
+  included: \forall (U: \Pow A) -> @Finite.Member (\Pow A) finite U -> \In[\Pow A] family U,
+  covers: Covers A (@Finite.underlying (\Pow A) finite) S,
+};
+\definition IsCompactIn[A: \Set][topology: @Topology.Topology[A]][S: \Pow A]: \Prop :=
+  \forall (family: \Pow (\Pow A)) -> IsOpenCover[A, topology, family, S] ->
+    \exists (finite: @Finite.FiniteSubset (\Pow A) \where FiniteSubcover[A, family, S, finite]);
+\definition IsCompact[A: \Set][topology: @Topology.Topology[A]]: \Prop :=
+  IsCompactIn A topology (@Sets.Whole A);
+
+\definition emptyCompactIn[A: \Set][topology: @Topology.Topology[A]][S: \Pow A]
+  [empty: \forall (x: A) -> \In[A] S x -> @Logic.False]: IsCompactIn A topology S :=
+  \fun (family: \Pow (\Pow A))(cover: IsOpenCover[A, topology, family, S]) =>
+    @Logic.existsIntro[@Finite.FiniteSubset (\Pow A), { F: @Finite.FiniteSubset (\Pow A) \where FiniteSubcover[A, family, S, F] }]
+      (@Finite.empty (\Pow A))
+      (FiniteSubcover[A, family, S, @Finite.empty (\Pow A)] {
+        included := \fun (U: \Pow A)(impossible: _) => @Logic.falseElim (\In[\Pow A] family U) impossible,
+        covers := \fun (x: A)(member: \In[A] S x) => @Logic.falseElim (\In[A] (@Sets.Union A (@Finite.empty (\Pow A))) x) (empty x member),
+      });
+
+\definition Selected[A, B: \Set][relation: A -> B -> \Prop][X: \Pow A][Y: @Finite.FiniteSubset B]: \Prop :=
+  @Logic.And[
+    (\forall (b: B) -> \In[B] Y b -> \exists (a: A \where @Logic.And[\In[A] X a, relation a b])),
+    (\forall (a: A) -> \In[A] X a -> \exists (b: B \where @Logic.And[\In[B] Y b, relation a b]))];
+\definition existsSelection[A, B: \Set][relation: A -> B -> \Prop][X: @Finite.FiniteSubset A]:
+  (\forall (a: A) -> \In[A] X a -> \exists (b: B \where relation a b)) ->
+  \exists (Y: @Finite.FiniteSubset B \where Selected A B relation X Y) :=
+  @Finite.induction A
+    ({ X: \Pow A \where
+      (\forall (a: A) -> \In[A] X a -> \exists (b: B \where relation a b)) ->
+        \exists (Y: @Finite.FiniteSubset B \where Selected A B relation X Y) })
+    (\fun (total: _) => @Logic.existsIntro[@Finite.FiniteSubset B,
+      { Y: @Finite.FiniteSubset B \where Selected A B relation (@Finite.Empty A) Y }]
+      (@Finite.empty B) (@Logic.And[_, _]::#
+        (\fun (b: B)(empty: @Logic.False) => @Logic.falseElim _ empty)
+        (\fun (a: A)(empty: @Logic.False) => @Logic.falseElim _ empty)))
+    (\block {
+      \fun (W: \Pow A)
+        (ih: (\forall (a: A) -> \In[A] W a -> \exists (b: B \where relation a b)) ->
+          \exists (Y: @Finite.FiniteSubset B \where Selected A B relation W Y))
+        (a: A)
+        (total: \forall (x: A) -> \In[A] (@Finite.Insert A a W) x -> \exists (b: B \where relation x b)) \then
+      \takefrom previous: \Cast[@Finite.FiniteSubset B]
+        ({ Y: @Finite.FiniteSubset B \where Selected A B relation W Y })
+        \by ih (\fun (x: A)(member: \In[A] W x) => total x (@Finite.inInsertOld A a W x member)) \then
+      \let prior: Selected A B relation W previous :=
+        \bysub(@Finite.FiniteSubset B, { Y: @Finite.FiniteSubset B \where Selected A B relation W Y }, previous) \then
+      \takefrom b: \Cast[B] ({ b: B \where relation a b }) \by total a (@Finite.inInsertNew A a W) \then
+      \let ab: relation a b := \bysub(B, { b: B \where relation a b }, b) \then
+      \let result: @Finite.FiniteSubset B := @Finite.insert B b previous \then
+      \let included: \forall (y: B) -> \In[B] result y ->
+        \exists (x: A \where @Logic.And[\In[A] (@Finite.Insert A a W) x, relation x y]) :=
+        \fun (y: B)(member: \In[B] result y) => either!{member
+          {\exists (x: A \where @Logic.And[\In[A] (@Finite.Insert A a W) x, relation x y])}
+          {\fun (equal: y = b) => @Logic.existsIntro[A, { x: A \where @Logic.And[\In[A] (@Finite.Insert A a W) x, relation x y] }]
+            a (@Logic.And[_, _]::# (@Finite.inInsertNew A a W)
+              (\idelim b = y \with z: B => relation a z \by { base: ab, equality: sym!{B} _ _ equal }))}
+          {\block {
+            \fun (old: \In[B] previous y) \then
+            \takefrom x: \Cast[A] ({ x: A \where @Logic.And[\In[A] W x, relation x y] }) \by prior.left y old \then
+            \let evidence: @Logic.And[\In[A] W x, relation x y] :=
+              \bysub(A, { x: A \where @Logic.And[\In[A] W x, relation x y] }, x) \then
+            \return @Logic.existsIntro[A, { x: A \where @Logic.And[\In[A] (@Finite.Insert A a W) x, relation x y] }]
+              x (@Logic.And[_, _]::# (@Finite.inInsertOld A a W x (evidence.left)) (evidence.right))
+          }}
+        } \then
+      \let covers: \forall (x: A) -> \In[A] (@Finite.Insert A a W) x ->
+        \exists (y: B \where @Logic.And[\In[B] result y, relation x y]) :=
+        \fun (x: A)(member: \In[A] (@Finite.Insert A a W) x) => either!{member
+          {\exists (y: B \where @Logic.And[\In[B] result y, relation x y])}
+          {\fun (equal: x = a) => @Logic.existsIntro[B, { y: B \where @Logic.And[\In[B] result y, relation x y] }]
+            b (@Logic.And[_, _]::# (@Finite.inInsertNew B b previous)
+              (\idelim a = x \with z: A => relation z b \by { base: ab, equality: sym!{A} _ _ equal }))}
+          {\block {
+            \fun (old: \In[A] W x) \then
+            \takefrom y: \Cast[B] ({ y: B \where @Logic.And[\In[B] previous y, relation x y] }) \by prior.right x old \then
+            \let evidence: @Logic.And[\In[B] previous y, relation x y] :=
+              \bysub(B, { y: B \where @Logic.And[\In[B] previous y, relation x y] }, y) \then
+            \return @Logic.existsIntro[B, { y: B \where @Logic.And[\In[B] result y, relation x y] }]
+              y (@Logic.And[_, _]::# (@Finite.inInsertOld B b previous y (evidence.left)) (evidence.right))
+          }}
+        } \then
+      \return @Logic.existsIntro[@Finite.FiniteSubset B, { Y: @Finite.FiniteSubset B \where Selected A B relation (@Finite.Insert A a W) Y }]
+        result (@Logic.And[_, _]::# included covers)
+    }) X;
+
+\definition imageElim[A, B: \Set][f: A -> B][S: \Pow A][y: B][P: \Prop]:
+  (\forall (x: A) -> \In[A] S x -> f x = y -> P) -> \In[B] (@Finite.imageImage A B f S) y -> P :=
+  \block {
+    \fun (step: \forall (x: A) -> \In[A] S x -> f x = y -> P)(member: \In[B] (@Finite.imageImage A B f S) y) \then
+    \takefrom x: @Finite.imageWitness A B f S y \by member \then
+    \let data: @Logic.And[\In[A] S x, f x = y] :=
+      \bysub(A, { x: A \where @Logic.And[\In[A] S x, f x = y] }, x) \then
+    \return step x (data.left) (data.right)
+  };
+\definition PreimageRelation[A, B: \Set][f: A -> B][family: \Pow (\Pow B)][U: \Pow A][V: \Pow B]: \Prop :=
+  @Logic.And[\In[\Pow B] family V, U = @Maps.Preimage A B f V];
+\definition continuousImage[A, B: \Set][source: @Topology.Topology[A]][target: @Topology.Topology[B]][f: A -> B]
+  [continuous: @Maps.Continuous A B source target f][S: \Pow A][compact: IsCompactIn A source S]:
+  IsCompactIn B target (@Finite.imageImage A B f S) := \block {
+  \fun (family: \Pow (\Pow B))(cover: IsOpenCover[B, target, family, @Finite.imageImage A B f S]) \then
+  \let pullback: \Pow (\Pow A) := @Maps.PullbackFamily A B f family \then
+  \takefrom finite: \Cast[@Finite.FiniteSubset (\Pow A)]
+    ({ F: @Finite.FiniteSubset (\Pow A) \where FiniteSubcover[A, pullback, S, F] })
+    \by compact pullback (IsOpenCover[A, source, pullback, S] {
+      open := \fun (U: \Pow A)(member: _) => @Maps.pullbackElim A B f family U (@Sets.IsOpenIn A source U)
+        (\fun (V: \Pow B)(inFamily: _)(equal: _) => \idelim @Maps.Preimage A B f V = U
+          \with W: \Pow A => @Sets.IsOpenIn A source W
+          \by { base: continuous V (cover.open V inFamily), equality: sym!{\Pow A} _ _ equal }) member,
+      covers := \fun (x: A)(inS: \In[A] S x) => @Sets.unionMemberElim B family (f x) (\In[A] (@Sets.Union A pullback) x)
+        (\fun (V: \Pow B)(inFamily: _)(inV: _) => @Sets.unionMemberOf A pullback (@Maps.Preimage A B f V) x
+          (@Maps.pullbackMember A B f family V inFamily) inV)
+        (cover.covers (f x) (@Finite.imageMember A B f S x inS)),
+    }) \then
+  \let data: FiniteSubcover[A, pullback, S, finite] := \bysub(@Finite.FiniteSubset (\Pow A),
+    { F: @Finite.FiniteSubset (\Pow A) \where FiniteSubcover[A, pullback, S, F] }, finite) \then
+  \let relation: \Pow A -> \Pow B -> \Prop := PreimageRelation A B f family \then
+  \takefrom result: \Cast[@Finite.FiniteSubset (\Pow B)]
+    ({ F: @Finite.FiniteSubset (\Pow B) \where Selected (\Pow A) (\Pow B) relation finite F })
+    \by existsSelection (\Pow A) (\Pow B) relation finite
+      (\fun (U: \Pow A)(inFinite: _) => @Maps.pullbackElim A B f family U (\exists (V: \Pow B \where relation U V))
+        (\fun (V: \Pow B)(inFamily: _)(equal: _) => @Logic.existsIntro[\Pow B, { V: \Pow B \where relation U V }] V
+          (@Logic.And[_, _]::# inFamily equal)) (data.included U inFinite)) \then
+  \let selected: Selected (\Pow A) (\Pow B) relation finite result :=
+    \bysub(@Finite.FiniteSubset (\Pow B),
+      { F: @Finite.FiniteSubset (\Pow B) \where Selected (\Pow A) (\Pow B) relation finite F }, result) \then
+  \let resultCover: FiniteSubcover[B, family, @Finite.imageImage A B f S, result] :=
+    FiniteSubcover[B, family, @Finite.imageImage A B f S, result] {
+      included := \block {
+        \fun (V: \Pow B)(member: \In[\Pow B] result V) \then
+        \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where @Logic.And[\In[\Pow A] finite U, relation U V] }) \by selected.left V member \then
+        \let evidence: @Logic.And[\In[\Pow A] finite U, relation U V] :=
+          \bysub(\Pow A, { U: \Pow A \where @Logic.And[\In[\Pow A] finite U, relation U V] }, U) \then
+        \return (evidence.right).left
+      },
+      covers := \fun (y: B)(member: \In[B] (@Finite.imageImage A B f S) y) => imageElim A B f S y
+        (\In[B] (@Sets.Union B result) y)
+        (\fun (x: A)(inS: \In[A] S x)(equal: f x = y) => @Sets.unionMemberElim A finite x
+          (\In[B] (@Sets.Union B result) y)
+          (\block {
+            \fun (U: \Pow A)(inFinite: \In[\Pow A] finite U)(inU: \In[A] U x) \then
+            \takefrom V: \Cast[\Pow B] ({ V: \Pow B \where @Logic.And[\In[\Pow B] result V, relation U V] })
+              \by selected.right U inFinite \then
+            \let evidence: @Logic.And[\In[\Pow B] result V, relation U V] :=
+              \bysub(\Pow B, { V: \Pow B \where @Logic.And[\In[\Pow B] result V, relation U V] }, V) \then
+            \let inPreimage: \In[A] (@Maps.Preimage A B f V) x :=
+              \idelim U = @Maps.Preimage A B f V \with W: \Pow A => \In[A] W x
+                \by { base: inU, equality: (evidence.right).right } \then
+            \return @Sets.unionMemberOf B result V y (evidence.left)
+              (\idelim f x = y \with z: B => \In[B] V z \by { base: inPreimage, equality: equal })
+          }) (data.covers x inS)) member,
+    } \then
+  \return @Logic.existsIntro[@Finite.FiniteSubset (\Pow B),
+    { F: @Finite.FiniteSubset (\Pow B) \where FiniteSubcover[B, family, @Finite.imageImage A B f S, F] }] result resultCover
+};
