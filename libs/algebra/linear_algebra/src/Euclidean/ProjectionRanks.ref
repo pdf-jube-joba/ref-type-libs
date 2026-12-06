@@ -1,0 +1,252 @@
+\import {
+  std.Data[].Bool[].Classical[] \as Classical,
+  @R.Distance[] \as Distance,
+  @Shared.Of[h := @Terms.sharedForm] \as SharedOps,
+  @Spaces.Linear[V := @Geometry.vector @N.Nat^::zero, W := @Terms.Vector, source := @Geometry.space @N.Nat^::zero, target := @Terms.space].Operations[] \as FromEmpty,
+  @Spaces.Linear[V := @Terms.Vector, W := @Geometry.vector @N.Nat^::zero, source := @Terms.space, target := @Geometry.space @N.Nat^::zero].Operations[] \as IntoEmpty,
+};
+\use { @Logic.either };
+\definition energy[P: Projection]: \forall (v: Vector) -> squared (P.map.apply v) = dot v (P.map.apply v) := \fun (v: Vector) =>
+  trans!{{@R.Real}} _ _ _ (P.symmetric v (P.map.apply v)) (congr!{Vector {@R.Real}} (dot v) _ _ (P.idempotent v));
+\definition diagonalEnergy[P: Projection]: \forall (i: @Fin.Fin n) -> squared (P.map.apply (basis i)) = P.map.apply (basis i) i :=
+  \fun (i: @Fin.Fin n) => trans!{{@R.Real}} _ _ _ ((energy P) (basis i)) (dotBasis i (P.map.apply (basis i)));
+\definition diagonalNonnegative[P: Projection]: \forall (i: @Fin.Fin n) -> @Order.Le @R.zero (P.map.apply (basis i) i) :=
+  \fun (i: @Fin.Fin n) => @Order.leReplaceRight @R.zero _ _ ((diagonalEnergy P) i) (nonnegative (P.map.apply (basis i)));
+\structure NonzeroColumn[P: Projection]: \Set := { index: @Fin.Fin n, nonzero: @Logic.Not (P.map.apply (basis index) = space.zero) };
+\definition nonzeroColumn[P: Projection]: @Order.Lt @R.zero (trace P) -> \exists NonzeroColumn[P] :=
+  \fun (positive: _) => either!{{(@Classical.excludedMiddle (\exists NonzeroColumn[P]))} {\exists NonzeroColumn[P]}
+    {\fun (exists: _) => exists}
+    {\fun (none: _) => @Logic.falseElim (\exists NonzeroColumn[P])
+      (@OrderLaws.ltNotEq @R.zero (trace P) positive (sym!{{@R.Real}} _ _
+        (trans!{{@R.Real}} _ _ _ (@Sums.congruent n _ (\fun (i: @Fin.Fin n) => @R.zero)
+          (\fun (i: @Fin.Fin n) => either!{{(@Classical.excludedMiddle (P.map.apply (basis i) = space.zero))} {P.map.apply (basis i) i = @R.zero}
+            {\fun (zero: _) => congr!{Vector {@R.Real}} (\fun (v: Vector) => v i) _ _ zero}
+            {\fun (different: _) => @Logic.falseElim (P.map.apply (basis i) i = @R.zero)
+              (none (\exact(NonzeroColumn[P] { index := i, nonzero := different }, NonzeroColumn[P])))}
+          })) (@Sums.zeroSum n))))}
+  };
+
+\structure UnitIn[P: Projection]: \Set := {
+  vector: Vector,
+  norm: squared vector = @R.one,
+  fixed: P.map.apply vector = vector,
+};
+\definition onBasis[P: Projection][same: trace P = @R.zero]: \forall (i: @Fin.Fin n) -> P.map.apply (basis i) = space.zero := \fun (i: @Fin.Fin n) =>
+  separated (P.map.apply (basis i)) (trans!{{@R.Real}} _ _ _ (diagonalEnergy P i)
+    (@Order.leAntisym _ _
+      (@Order.leReplaceRight _ (trace P) @R.zero same (@Sums.coordinateUpper n (\fun (j: @Fin.Fin n) => P.map.apply (basis j) j) (diagonalNonnegative P) i))
+      (diagonalNonnegative P i)));
+\definition row[P: Projection][i: @Fin.Fin n]: @Finite.Map n := @Finite.Data[n] {
+  apply := \fun (w: Vector) => P.map.apply w i,
+  additive := \fun (u, w: Vector) => congr!{Vector {@R.Real}} (\fun (t: Vector) => t i) _ _ (P.map.preservesAdd u w),
+  homogeneous := \fun (a: @R.Real)(w: Vector) => congr!{Vector {@R.Real}} (\fun (t: Vector) => t i) _ _ (P.map.preservesScale a w),
+};
+\definition rowZero[P: Projection][same: trace P = @R.zero][v: Vector][i: @Fin.Fin n]: P.map.apply v i = @R.zero := eq_reason_in!{{@R.Real} _
+  "=" _ "by" { @Finite.expansion n (row P i) v }
+  "=" _ "by" { @Sums.congruent n _ (\fun (j: @Fin.Fin n) => @R.zero)
+    (\fun (j: @Fin.Fin n) => trans!{{@R.Real}} _ _ _ (congr!{{@R.Real} {@R.Real}} (@R.mul (v j)) _ _
+      (congr!{Vector {@R.Real}} (\fun (t: Vector) => t i) _ _ (onBasis P same j))) (@Spaces.mulZeroRight (v j))) }
+  "=" _ "by" { @Sums.zeroSum n }
+};
+\definition zeroTrace[P: Projection][same: trace P = @R.zero]: \forall (v: Vector) -> P.map.apply v = space.zero :=
+  \fun (v: Vector) => \axiom:funext(P.map.apply v, space.zero, rowZero P same v);
+\structure Frame[k: @N.Nat^, P: Projection]: \Set := {
+  value: (@Spaces.mapFor (@Geometry.vector k) Vector (@Geometry.space k) space),
+  coordinate: (@Spaces.mapFor Vector (@Geometry.vector k) space (@Geometry.space k)),
+  leftInverse: \forall (v: (@Geometry.vector k)) -> coordinate.apply (value.apply v) = v,
+  reconstruction: \forall (v: Vector) -> value.apply (coordinate.apply v) = P.map.apply v,
+  adjoint: \forall (v: (@Geometry.vector k))(w: Vector) -> dot (value.apply v) w = (@Geometry.dot k) v (coordinate.apply w),
+};
+\definition isometry[k: @N.Nat^][P: Projection]: \forall (frame: Frame[k, P])(v, w: (@Geometry.vector k)) -> dot (frame.value.apply v) (frame.value.apply w) = (@Geometry.dot k) v w :=
+  \fun (frame: Frame[k, P])(v, w: (@Geometry.vector k)) => trans!{{@R.Real}} _ _ _ (frame.adjoint v (frame.value.apply w))
+    (congr!{{(@Geometry.vector k)} {@R.Real}} ((@Geometry.dot k) v) _ _ (frame.leftInverse w));
+\definition fixed[k: @N.Nat^][P: Projection]: \forall (frame: Frame[k, P])(v: (@Geometry.vector k)) -> P.map.apply (frame.value.apply v) = frame.value.apply v :=
+  \fun (frame: Frame[k, P])(v: (@Geometry.vector k)) => trans!{Vector} _ _ _ (sym!{Vector} _ _ (frame.reconstruction (frame.value.apply v)))
+    (congr!{{(@Geometry.vector k)} Vector} frame.value.apply _ _ (frame.leftInverse v));
+\definition injective[k: @N.Nat^][P: Projection]: \forall (frame: Frame[k, P])(v, w: (@Geometry.vector k)) -> frame.value.apply v = frame.value.apply w -> v = w :=
+  \fun (frame: Frame[k, P])(v, w: (@Geometry.vector k))(same: _) => eq_reason_in!{{(@Geometry.vector k)} _
+    "=" _ "by" { sym!{{(@Geometry.vector k)}} _ _ (frame.leftInverse v) }
+    "=" _ "by" { congr!{Vector {(@Geometry.vector k)}} frame.coordinate.apply _ _ same }
+    "=" _ "by" { frame.leftInverse w }
+  };
+\definition unitVector[P: Projection][u: UnitIn[P]]: Vector := u.vector;
+\definition rankOne[P: Projection][u: UnitIn[P]]: @End.Map := @End.Map {
+  apply := \fun (w: Vector) => space.smul (dot (unitVector P u) w) (unitVector P u),
+  preservesAdd := \fun (x, y: Vector) => trans!{Vector} _ _ _
+    (congr!{{@R.Real} Vector} (\fun (a: @R.Real) => space.smul a (unitVector P u)) _ _ (form.addRight (unitVector P u) x y)) (space.scalarAdd (dot (unitVector P u) x) (dot (unitVector P u) y) (unitVector P u)),
+  preservesScale := \fun (a: @R.Real)(w: Vector) => trans!{Vector} _ _ _
+    (congr!{{@R.Real} Vector} (\fun (a: @R.Real) => space.smul a (unitVector P u)) _ _ (form.scaleRight a (unitVector P u) w)) (space.scalarAssoc a (dot (unitVector P u) w) (unitVector P u)),
+};
+\definition fixesUnit[P: Projection][u: UnitIn[P]]: (rankOne P u).apply (unitVector P u) = unitVector P u := trans!{Vector} _ _ _
+  (congr!{{@R.Real} Vector} (\fun (a: @R.Real) => space.smul a (unitVector P u)) _ _ u.norm) (space.scalarOne (unitVector P u));
+\definition rankProjection[P: Projection][u: UnitIn[P]]: Projection := Projection {
+  map := (rankOne P u),
+  symmetric := \fun (x, y: Vector) => eq_reason_in!{{@R.Real} _
+    "=" _ "by" { form.scaleLeft (dot (unitVector P u) x) (unitVector P u) y }
+    "=" _ "by" { @Spaces.mulComm (dot (unitVector P u) x) (dot (unitVector P u) y) }
+    "=" _ "by" { congr!{{@R.Real} {@R.Real}} (@R.mul (dot (unitVector P u) y)) _ _ (symmetric (unitVector P u) x) }
+    "=" _ "by" { sym!{{@R.Real}} _ _ (form.scaleRight (dot (unitVector P u) y) x (unitVector P u)) }
+  },
+  idempotent := \fun (w: Vector) => trans!{Vector} _ _ _ ((rankOne P u).preservesScale (dot (unitVector P u) w) (unitVector P u))
+    (congr!{Vector Vector} (space.smul (dot (unitVector P u) w)) _ _ (fixesUnit P u)),
+};
+\definition contained[P: Projection][u: UnitIn[P]]: Subprojection[P, (rankProjection P u)] := Subprojection[P, (rankProjection P u)] {
+  left := \fun (w: Vector) => trans!{Vector} _ _ _ (P.map.preservesScale (dot (unitVector P u) w) (unitVector P u)) (congr!{Vector Vector} (space.smul (dot (unitVector P u) w)) _ _ u.fixed),
+  right := \fun (w: Vector) => congr!{{@R.Real} Vector} (\fun (a: @R.Real) => space.smul a (unitVector P u)) _ _
+    (trans!{{@R.Real}} _ _ _ (sym!{{@R.Real}} _ _ (P.symmetric (unitVector P u) w)) (congr!{Vector {@R.Real}} (\fun (x: Vector) => dot x w) _ _ u.fixed)),
+};
+\definition reduced[P: Projection][u: UnitIn[P]]: Projection := projectionDifference P ((rankProjection P u)) (contained P u);
+\definition annihilates[P: Projection][u: UnitIn[P]]: (reduced P u).map.apply (unitVector P u) = space.zero := trans!{Vector} _ _ _
+  (congr!{Vector Vector Vector} difference _ _ _ _ u.fixed (fixesUnit P u)) (differenceSelf (unitVector P u));
+\definition orthogonal[P: Projection][u: UnitIn[P]]: \forall (w: Vector) -> dot (unitVector P u) ((reduced P u).map.apply w) = @R.zero :=
+  \fun (w: Vector) => eq_reason_in!{{@R.Real} _
+    "=" _ "by" { sym!{{@R.Real}} _ _ ((reduced P u).symmetric (unitVector P u) w) }
+    "=" _ "by" { congr!{Vector {@R.Real}} (\fun (x: Vector) => dot x w) _ _ (annihilates P u) }
+    "=" _ "by" { form.zeroLeft w }
+  };
+\definition rankTrace[P: Projection][u: UnitIn[P]]: trace (rankProjection P u) = @R.one := trans!{{@R.Real}} _ _ _
+  (@Sums.congruent n _ (\fun (i: @Fin.Fin n) => @R.mul ((unitVector P u) i) ((unitVector P u) i))
+    (\fun (i: @Fin.Fin n) => congr!{{@R.Real} {@R.Real}} (\fun (a: @R.Real) => @R.mul a ((unitVector P u) i)) _ _
+      (trans!{{@R.Real}} _ _ _ (symmetric (unitVector P u) (basis i)) (dotBasis i (unitVector P u))))) u.norm;
+\definition traceFormula[P: Projection][u: UnitIn[P]]: trace (reduced P u) = @R.sub (trace P) @R.one := trans!{{@R.Real}} _ _ _ (projectionDifferenceTrace P (rankProjection P u) (contained P u))
+  (congr!{{@R.Real} {@R.Real}} (@R.sub (trace P)) _ _ (rankTrace P u));
+\definition traceDecrease[P: Projection][u: UnitIn[P]]: \forall (k: @N.Nat^) -> trace P = naturalCount (@N.Nat^::succ k) -> trace (reduced P u) = naturalCount k :=
+  \fun (k: @N.Nat^)(same: _) => eq_reason_in!{{@R.Real} _
+    "=" _ "by" { traceFormula P u }
+    "=" _ "by" { congr!{{@R.Real} {@R.Real}} (\fun (a: @R.Real) => @R.sub a @R.one) _ _ same }
+    "=" _ "by" { @Arithmetic.addAssoc @R.one (naturalCount k) (@R.neg @R.one) }
+    "=" _ "by" { @Scalars.addSwap @R.one (naturalCount k) (@R.neg @R.one) }
+    "=" _ "by" { congr!{{@R.Real} {@R.Real}} (@R.add (naturalCount k)) _ _ (@Arithmetic.addNegRight @R.one) }
+    "=" _ "by" { @Arithmetic.addZeroRight (naturalCount k) }
+  };
+
+\definition developedValue[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: @Geometry.vector (@N.Nat^::succ k)]: Vector :=
+  space.add (space.smul (@Geometry.head k w) u.vector) (previous.value.apply (@Geometry.tail k w));
+\definition value[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]]: @Spaces.mapFor (@Geometry.vector (@N.Nat^::succ k)) Vector (@Geometry.space (@N.Nat^::succ k)) space :=
+  @Spaces.makeLinearMap (@Geometry.vector (@N.Nat^::succ k)) Vector (@Geometry.space (@N.Nat^::succ k)) space
+    (developedValue P u k previous)
+    (\fun (x, y: @Geometry.vector (@N.Nat^::succ k)) => trans!{Vector} _ _ _
+      (congr!{Vector Vector Vector} space.add _ _ _ _ (space.scalarAdd (@Geometry.head k x) (@Geometry.head k y) u.vector)
+        (previous.value.preservesAdd (@Geometry.tail k x) (@Geometry.tail k y)))
+      (@Laws.shuffle (space.smul (@Geometry.head k x) u.vector) (space.smul (@Geometry.head k y) u.vector)
+        (previous.value.apply (@Geometry.tail k x)) (previous.value.apply (@Geometry.tail k y))))
+    (\fun (a: @R.Real)(w: @Geometry.vector (@N.Nat^::succ k)) => trans!{Vector} _ _ _
+      (congr!{Vector Vector Vector} space.add _ _ _ _ (space.scalarAssoc a (@Geometry.head k w) u.vector)
+        (previous.value.preservesScale a (@Geometry.tail k w)))
+      (sym!{Vector} _ _ (space.vectorAdd a (space.smul (@Geometry.head k w) u.vector) (previous.value.apply (@Geometry.tail k w)))));
+\definition developedCoordinate[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: Vector]: @Geometry.vector (@N.Nat^::succ k) :=
+  @Geometry.join k (dot u.vector w) (previous.coordinate.apply w);
+\definition coordinate[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]]: @Spaces.mapFor Vector (@Geometry.vector (@N.Nat^::succ k)) space (@Geometry.space (@N.Nat^::succ k)) :=
+  @Spaces.makeLinearMap Vector (@Geometry.vector (@N.Nat^::succ k)) space (@Geometry.space (@N.Nat^::succ k))
+    (developedCoordinate P u k previous)
+    (\fun (x, y: Vector) => trans!{{@Geometry.vector (@N.Nat^::succ k)}} _ _ _
+      (congr!{{@R.Real} {@Geometry.vector k} {@Geometry.vector (@N.Nat^::succ k)}} (@Geometry.join k) _ _ _ _
+        (form.addRight u.vector x y) (previous.coordinate.preservesAdd x y))
+      (@Geometry.addition k (dot u.vector x) (dot u.vector y) (previous.coordinate.apply x) (previous.coordinate.apply y)))
+    (\fun (a: @R.Real)(w: Vector) => trans!{{@Geometry.vector (@N.Nat^::succ k)}} _ _ _
+      (congr!{{@R.Real} {@Geometry.vector k} {@Geometry.vector (@N.Nat^::succ k)}} (@Geometry.join k) _ _ _ _
+        (form.scaleRight a u.vector w) (previous.coordinate.preservesScale a w))
+      (@Geometry.scalar k a (dot u.vector w) (previous.coordinate.apply w)));
+\definition coordinateHead[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: Vector]: @Geometry.head k ((coordinate P u k previous).apply w) = dot u.vector w :=
+  @Geometry.joinHead k (dot u.vector w) (previous.coordinate.apply w);
+\definition coordinateTail[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: Vector]: @Geometry.tail k ((coordinate P u k previous).apply w) = previous.coordinate.apply w :=
+  @Geometry.joinTail k (dot u.vector w) (previous.coordinate.apply w);
+\definition previousOrthogonal[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: @Geometry.vector k]: dot u.vector (previous.value.apply w) = @R.zero :=
+  trans!{{@R.Real}} _ _ _
+    (congr!{Vector {@R.Real}} (dot u.vector) _ _ (sym!{Vector} _ _ (fixed k (reduced P u) previous w))) (orthogonal P u (previous.value.apply w));
+\definition previousCoordinateUnit[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]]: previous.coordinate.apply u.vector = (@Geometry.space k).zero :=
+  injective k (reduced P u) previous _ _
+    (eq_reason_in!{Vector _
+      "=" _ "by" { previous.reconstruction u.vector }
+      "=" _ "by" { annihilates P u }
+      "=" _ "by" { sym!{Vector} _ _ previous.value.preservesZero }
+    });
+\definition unitCoordinate[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: @Geometry.vector (@N.Nat^::succ k)]: dot u.vector ((value P u k previous).apply w) = @Geometry.head k w :=
+  eq_reason_in!{{@R.Real} _
+    "=" _ "by" { form.addRight u.vector (space.smul (@Geometry.head k w) u.vector) (previous.value.apply (@Geometry.tail k w)) }
+    "=" _ "by" { congr!{{@R.Real} {@R.Real} {@R.Real}} @R.add _ _ _ _
+      (eq_reason_in!{@R.Real _
+        "=" _ "by" { form.scaleRight (@Geometry.head k w) u.vector u.vector }
+        "=" _ "by" { congr!{{@R.Real} {@R.Real}} (@R.mul (@Geometry.head k w)) _ _ u.norm }
+        "=" _ "by" { @Spaces.mulOneRight (@Geometry.head k w) }
+      })
+      (previousOrthogonal P u k previous (@Geometry.tail k w)) }
+    "=" _ "by" { @Arithmetic.addZeroRight (@Geometry.head k w) }
+  };
+\definition lowerCoordinate[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: @Geometry.vector (@N.Nat^::succ k)]: previous.coordinate.apply ((value P u k previous).apply w) = @Geometry.tail k w :=
+  eq_reason_in!{{@Geometry.vector k} _
+    "=" _ "by" { previous.coordinate.preservesAdd (space.smul (@Geometry.head k w) u.vector) (previous.value.apply (@Geometry.tail k w)) }
+    "=" _ "by" { congr!{{@Geometry.vector k} {@Geometry.vector k} {@Geometry.vector k}} ((@Geometry.space k).add) _ _ _ _
+      (eq_reason_in!{{@Geometry.vector k} _
+        "=" _ "by" { previous.coordinate.preservesScale (@Geometry.head k w) u.vector }
+        "=" _ "by" { congr!{{@Geometry.vector k} {@Geometry.vector k}} ((@Geometry.space k).smul (@Geometry.head k w)) _ _ (previousCoordinateUnit P u k previous) }
+        "=" _ "by" { \axiom:funext((@Geometry.space k).smul (@Geometry.head k w) (@Geometry.space k).zero, (@Geometry.space k).zero,
+          \fun (i: @Fin.Fin k) => @Spaces.mulZeroRight (@Geometry.head k w)) }
+      })
+      (previous.leftInverse (@Geometry.tail k w)) }
+    "=" _ "by" { (@Geometry.space k).additive.group.monoid.leftIdentity (@Geometry.tail k w) }
+  };
+\definition leftInverse[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: @Geometry.vector (@N.Nat^::succ k)]: (coordinate P u k previous).apply ((value P u k previous).apply w) = w :=
+  trans!{{@Geometry.vector (@N.Nat^::succ k)}} _ _ _
+    (congr!{{@R.Real} {@Geometry.vector k} {@Geometry.vector (@N.Nat^::succ k)}} (@Geometry.join k) _ _ _ _
+      (unitCoordinate P u k previous w) (lowerCoordinate P u k previous w)) (@Geometry.recover k w);
+\definition reconstruction[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][w: Vector]: (value P u k previous).apply ((coordinate P u k previous).apply w) = P.map.apply w :=
+  trans!{Vector} _ _ _ (congr!{Vector Vector Vector} space.add _ _ _ _
+    (congr!{{@R.Real} Vector} (\fun (a: @R.Real) => space.smul a u.vector) _ _ (coordinateHead P u k previous w))
+    (trans!{Vector} _ _ _ (congr!{{@Geometry.vector k} Vector} previous.value.apply _ _ (coordinateTail P u k previous w)) (previous.reconstruction w)))
+    (\axiom:funext(space.add ((rankOne P u).apply w) (difference (P.map.apply w) ((rankOne P u).apply w)), P.map.apply w,
+      \fun (i: @Fin.Fin n) => trans!{{@R.Real}} _ _ _ (@Arithmetic.addComm ((rankOne P u).apply w i) (@R.sub (P.map.apply w i) ((rankOne P u).apply w i)))
+        (@Distance.subAddCancel (P.map.apply w i) ((rankOne P u).apply w i))));
+\definition coordinateDot[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][x: @Geometry.vector (@N.Nat^::succ k)][w: Vector]: @Geometry.dot (@N.Nat^::succ k) x ((coordinate P u k previous).apply w) =
+  @R.add (@R.mul (@Geometry.head k x) (dot u.vector w)) (@Geometry.dot k (@Geometry.tail k x) (previous.coordinate.apply w)) :=
+  trans!{{@R.Real}} _ _ _ (@Geometry.dotSplit k x ((coordinate P u k previous).apply w))
+    (congr!{{@R.Real} {@R.Real} {@R.Real}} @R.add _ _ _ _
+      (congr!{{@R.Real} {@R.Real}} (@R.mul (@Geometry.head k x)) _ _ (coordinateHead P u k previous w))
+      (congr!{{@Geometry.vector k} {@R.Real}} (@Geometry.dot k (@Geometry.tail k x)) _ _ (coordinateTail P u k previous w)));
+\definition adjoint[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]][x: @Geometry.vector (@N.Nat^::succ k)][w: Vector]: dot ((value P u k previous).apply x) w = @Geometry.dot (@N.Nat^::succ k) x ((coordinate P u k previous).apply w) :=
+  eq_reason_in!{{@R.Real} _
+    "=" _ "by" { form.addLeft (space.smul (@Geometry.head k x) u.vector) (previous.value.apply (@Geometry.tail k x)) w }
+    "=" _ "by" { congr!{{@R.Real} {@R.Real} {@R.Real}} @R.add _ _ _ _ (form.scaleLeft (@Geometry.head k x) u.vector w) (previous.adjoint (@Geometry.tail k x) w) }
+    "=" _ "by" { sym!{{@R.Real}} _ _ (coordinateDot P u k previous x w) }
+  };
+\definition frame[P: Projection][u: UnitIn[P]][k: @N.Nat^][previous: Frame[k, (reduced P u)]]: Frame[(@N.Nat^::succ k), P] := Frame[(@N.Nat^::succ k), P] {
+  value := value P u k previous, coordinate := coordinate P u k previous, leftInverse := leftInverse P u k previous,
+  reconstruction := reconstruction P u k previous, adjoint := adjoint P u k previous,
+};
+
+\definition FrameAt[k: @N.Nat^][P: Projection]: \Set := Frame[k, P];
+\definition Previous[k: @N.Nat^]: \Prop := \forall (P: Projection) -> trace P = naturalCount k -> \exists FrameAt k P;
+\definition frameZero[P: Projection][rank: trace P = naturalCount @N.Nat^::zero]: FrameAt @N.Nat^::zero P := Frame[@N.Nat^::zero, P] {
+  value := @FromEmpty.zeroMap, coordinate := @IntoEmpty.zeroMap,
+  leftInverse := \fun (v: @Geometry.vector @N.Nat^::zero) => sym!{{@Geometry.vector @N.Nat^::zero}} _ _ (@Finite.emptyVector v),
+  reconstruction := \fun (v: Vector) => sym!{Vector} _ _ (zeroTrace P rank v),
+  adjoint := \fun (v: @Geometry.vector @N.Nat^::zero)(w: Vector) => form.zeroLeft w,
+};
+\definition existsZero: Previous @N.Nat^::zero := \fun (P: Projection)(rank: _) => \exact(frameZero P rank, FrameAt @N.Nat^::zero P);
+\definition raw[P: Projection][c: NonzeroColumn[P]]: Vector := P.map.apply (basis c.index);
+\definition rawPositive[P: Projection][c: NonzeroColumn[P]]: @Order.Lt @R.zero (squared (raw P c)) := positive (raw P c) c.nonzero;
+\definition nonzero[P: Projection][c: NonzeroColumn[P]]: \Cast[Vector] ({ v: Vector \where @Order.Lt @R.zero (squared v) }) :=
+  \into[Vector](raw P c, { v: Vector \where @Order.Lt @R.zero (squared v) }) \by { rawPositive P c };
+\definition unit[P: Projection][c: NonzeroColumn[P]]: UnitIn[P] := UnitIn[P] {
+  vector := @SharedOps.normalizeValue (raw P c) (rawPositive P c),
+  norm := @SharedOps.normalizeUnitNorm (raw P c) (rawPositive P c),
+  fixed := trans!{Vector} _ _ _ (P.map.preservesScale (@SharedOps.normalizeFactor (raw P c) (rawPositive P c)) (raw P c))
+    (congr!{Vector Vector} (space.smul (@SharedOps.normalizeFactor (raw P c) (rawPositive P c))) _ _ (P.idempotent (basis c.index))),
+};
+\definition existsColumn[k: @N.Nat^][previous: Previous k][P: Projection][rank: trace P = naturalCount (@N.Nat^::succ k)][c: NonzeroColumn[P]]:
+  \exists FrameAt (@N.Nat^::succ k) P := \block {
+    \let u: UnitIn[P] := unit P c \then
+    \takefrom old: FrameAt k (reduced P u) \by previous (reduced P u) (traceDecrease P u k rank) \then
+    \return \exact(frame P u k old, FrameAt (@N.Nat^::succ k) P)
+  };
+\definition tracePositive[k: @N.Nat^][P: Projection][rank: trace P = naturalCount (@N.Nat^::succ k)]: @Order.Lt @R.zero (trace P) :=
+  @Order.ltReplaceRight @R.zero (naturalCount (@N.Nat^::succ k)) (trace P) (sym!{{@R.Real}} _ _ rank) (@Dimensions.successorPositive k);
+\definition existsStep[k: @N.Nat^][previous: Previous k]: Previous (@N.Nat^::succ k) :=
+  \fun (P: Projection)(rank: _) => \block {
+    \takefrom c: NonzeroColumn[P] \by nonzeroColumn P (tracePositive k P rank) \then
+    \return existsColumn k previous P rank c
+  };
+\definition exists: \forall (k: @N.Nat^) -> Previous k := \induction (k: @N.Nat^) \return Previous k \with {
+  | zero: existsZero
+  | succ: existsStep
+};
