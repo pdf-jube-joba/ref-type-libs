@@ -1,42 +1,103 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\import \parent.\parent.Finite[V := V, I := I, space := space] \as Basis;
-\import Fin.Tuples[A := I] \as Indices;
-\import Indices.Mapping[B := V] \as Mapping;
-\import Fin.Tuples[A := V] \as Tuples;
-\import Fin.Empty[A := I] \as EmptyIndices;
-\import Fin.Empty[A := V] \as EmptyArguments;
-\definition coefficients[k: N.Nat^][f: Form k]: (Fin.Fin k -> I) -> K :=
-  \fun (indices: Fin.Fin k -> I) => f (\fun (j: Fin.Fin k) => b.vectors (indices j));
-\definition EqualCoefficients[k: N.Nat^][f, g: Form k]: \Prop :=
-  \forall (indices: Fin.Fin k -> I) -> coefficients k f indices = coefficients k g indices;
-\definition Extensionality[k: N.Nat^]: \Prop := \forall (f, g: Form k) -> EqualCoefficients k f g -> f = g;
-\definition ExpansionOperator[k: N.Nat^]: \Set := Form k -> Arguments k -> K;
-\module At(k: N.Nat^);
-\module Expanded(k: N.Nat^, previous: ExpansionOperator k);
-\definition expansion: \forall (k: N.Nat^) -> ExpansionOperator k :=
-  \induction (k: N.Nat^) \return ExpansionOperator k \with {
-    | zero: \fun (f: Form N.Nat^::zero)(arguments: Arguments N.Nat^::zero) => f EmptyArguments.function
-    | succ: \fun (k: N.Nat^)(previous: ExpansionOperator k) => Expanded[k := k, previous := previous].value
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @FiniteBasisExpansion[V := V, I := I, space := space] \as Expansion,
+  @ContractionTerms[] \as Contract,
+  @Fin.Tuples[A := I] \as Indices,
+  @Indices.Mapping[B := V] \as Mapping,
+  @Fin.Tuples[A := V] \as Tuples,
+  @Fin.Empty[A := I] \as EmptyIndices,
+  @Fin.Empty[A := V] \as EmptyArguments,
+  @Sums[I := I] \as Sums,
+  @Sums.Prop[] \as SumLaws,
+};
+\use { @ImportedEquality.eq_reason_in };
+\definition coefficients[k: @N.Nat^][f: Form k]: (@Fin.Fin k -> I) -> K :=
+  \fun (indices: @Fin.Fin k -> I) => f (\fun (j: @Fin.Fin k) => b.vectors (indices j));
+\definition EqualCoefficients[k: @N.Nat^][f, g: Form k]: \Prop :=
+  \forall (indices: @Fin.Fin k -> I) -> coefficients k f indices = coefficients k g indices;
+\definition Extensionality[k: @N.Nat^]: \Prop := \forall (f, g: Form k) -> EqualCoefficients k f g -> f = g;
+\definition ExpansionOperator[k: @N.Nat^]: \Set := Form k -> Arguments k -> K;
+\definition indexedExpandStep[k: @N.Nat^][previous: ExpansionOperator k][f: Form (@N.Nat^::succ k)][arguments: Arguments (@N.Nat^::succ k)]: K :=
+  @Sums.sum (b.indices) (\fun (i: I) => mul (basisCoordinates V I space b (arguments (@Fin.zero k)) i)
+    (previous (@Contract.apply k f (b.vectors i)) (\fun (j: @Fin.Fin k) => arguments (@Fin.succ k j))));
+\definition indexedExpandLaw[k: @N.Nat^]: \forall (previous: ExpansionOperator k) ->
+  (\forall (f: Form k)(arguments: Arguments k) -> previous f arguments = f arguments) ->
+  \forall (f: Form (@N.Nat^::succ k))(arguments: Arguments (@N.Nat^::succ k)) -> indexedExpandStep k previous f arguments = f arguments := \block {
+  \fun (previous: ExpansionOperator k)(law: \forall (f: Form k)(arguments: Arguments k) -> previous f arguments = f arguments)
+    (f: Form (@N.Nat^::succ k))(arguments: Arguments (@N.Nat^::succ k)) \then
+  \let head: V := arguments (@Fin.zero k) \then
+  \let tail: Arguments k := \fun (j: @Fin.Fin k) => arguments (@Fin.succ k j) \then
+  \let left: I -> K := \fun (i: I) => mul (basisCoordinates V I space b head i) (previous (@Contract.apply k f (b.vectors i)) tail) \then
+  \let right: I -> K := \fun (i: I) => mul (basisCoordinates V I space b head i) (@Contract.value k f (b.vectors i) tail) \then
+  \return eq_reason_in!{K { indexedExpandStep k previous f arguments }
+    "=" { @Sums.sum (b.indices) right } "by" { @SumLaws.congruent (b.indices) left right (\fun (i: I) => congr!{K K} (mul (basisCoordinates V I space b head i))
+      (previous (@Contract.apply k f (b.vectors i)) tail) (@Contract.value k f (b.vectors i) tail)
+      (law (@Contract.apply k f (b.vectors i)) tail)) }
+    "=" { @Contract.value k f head tail } "by" { sym!{K} (@Contract.value k f head tail) (@Sums.sum (b.indices) right) (@Expansion.functionalExpansion b (@Contract.headMap k f tail) head) }
+    "=" { f arguments } "by" { congr!{{Arguments (@N.Nat^::succ k)} K} f (@Tuples.extend k head tail) arguments (@Tuples.recover k arguments) }
+  }
+};
+\definition indexedContractedCoefficients[k: @N.Nat^]: \forall (f, g: Form (@N.Nat^::succ k)) -> EqualCoefficients (@N.Nat^::succ k) f g ->
+  \forall (i: I) -> EqualCoefficients k (@Contract.apply k f (b.vectors i)) (@Contract.apply k g (b.vectors i)) :=
+  \fun (f, g: Form (@N.Nat^::succ k))(same: EqualCoefficients (@N.Nat^::succ k) f g)(i: I)(indices: @Fin.Fin k -> I) =>
+    eq_reason_in!{K _
+      "=" _ "by" { congr!{{Arguments (@N.Nat^::succ k)} K} f _ _ (sym!{{Arguments (@N.Nat^::succ k)}} _ _ (@Mapping.extendMap k (b.vectors) i indices)) }
+      "=" _ "by" { same (@Indices.extend k i indices) }
+      "=" _ "by" { congr!{{Arguments (@N.Nat^::succ k)} K} g _ _ (@Mapping.extendMap k (b.vectors) i indices) }
+    };
+\definition indexedStep[k: @N.Nat^]: Extensionality k -> Extensionality (@N.Nat^::succ k) := \block {
+  \fun (previous: Extensionality k)(f, g: Form (@N.Nat^::succ k))(same: EqualCoefficients (@N.Nat^::succ k) f g) \then
+  \return \axiom:funext(f, g, \block {
+    \fun (arguments: Arguments (@N.Nat^::succ k)) \then
+    \let head: V := arguments (@Fin.zero k) \then
+    \let tail: Arguments k := \fun (j: @Fin.Fin k) => arguments (@Fin.succ k j) \then
+    \let left: I -> K := \fun (i: I) => mul (basisCoordinates V I space b head i) (@Contract.value k f (b.vectors i) tail) \then
+    \let right: I -> K := \fun (i: I) => mul (basisCoordinates V I space b head i) (@Contract.value k g (b.vectors i) tail) \then
+    \let equal: \forall (i: I) -> left i = right i := \block {
+      \fun (i: I) \then
+      \let formEquality: @Contract.apply k f (b.vectors i) = @Contract.apply k g (b.vectors i) :=
+        previous (@Contract.apply k f (b.vectors i)) (@Contract.apply k g (b.vectors i)) (indexedContractedCoefficients k f g same i) \then
+      \return congr!{K K} (mul (basisCoordinates V I space b head i))
+        (@Contract.value k f (b.vectors i) tail) (@Contract.value k g (b.vectors i) tail)
+        (congr!{{Form k} K} (\fun (h: Form k) => h tail)
+          (@Contract.apply k f (b.vectors i)) (@Contract.apply k g (b.vectors i)) formEquality)
+    } \then
+    \return eq_reason_in!{K { f arguments }
+      "=" { @Contract.value k f head tail } "by" { congr!{{Arguments (@N.Nat^::succ k)} K} f arguments (@Tuples.extend k head tail)
+        (sym!{{Arguments (@N.Nat^::succ k)}} (@Tuples.extend k head tail) arguments (@Tuples.recover k arguments)) }
+      "=" { @Sums.sum (b.indices) left } "by" { @Expansion.functionalExpansion b (@Contract.headMap k f tail) head }
+      "=" { @Sums.sum (b.indices) right } "by" { @SumLaws.congruent (b.indices) left right equal }
+      "=" { @Contract.value k g head tail } "by" { sym!{K} (@Contract.value k g head tail) (@Sums.sum (b.indices) right) (@Expansion.functionalExpansion b (@Contract.headMap k g tail) head) }
+      "=" { g arguments } "by" { congr!{{Arguments (@N.Nat^::succ k)} K} g (@Tuples.extend k head tail) arguments (@Tuples.recover k arguments) }
+    }
+  })
+};
+\module At(k: @N.Nat^);
+\module Expanded(k: @N.Nat^, previous: ExpansionOperator k);
+\definition expansion: \forall (k: @N.Nat^) -> ExpansionOperator k :=
+  \induction (k: @N.Nat^) \return ExpansionOperator k \with {
+    | zero: \fun (f: Form @N.Nat^::zero)(arguments: Arguments @N.Nat^::zero) => f @EmptyArguments.function
+    | succ: \fun (k: @N.Nat^)(previous: ExpansionOperator k) => indexedExpandStep k previous
   };
-\definition ExpansionLaw[k: N.Nat^]: \Prop := \forall (f: Form k)(arguments: Arguments k) -> expansion k f arguments = f arguments;
-\definition expansionLaw: \forall (k: N.Nat^) -> ExpansionLaw k :=
-  \induction (k: N.Nat^) \return ExpansionLaw k \with {
-    | zero: \fun (f: Form N.Nat^::zero)(arguments: Arguments N.Nat^::zero) =>
-      congr!{{Arguments N.Nat^::zero} K} f EmptyArguments.function arguments (EmptyArguments.unique EmptyArguments.function arguments)
-    | succ: \fun (k: N.Nat^)(previous: ExpansionLaw k) => At[k := k].expandLaw (expansion k) previous
+\definition ExpansionLaw[k: @N.Nat^]: \Prop := \forall (f: Form k)(arguments: Arguments k) -> expansion k f arguments = f arguments;
+\definition expansionLaw: \forall (k: @N.Nat^) -> ExpansionLaw k :=
+  \induction (k: @N.Nat^) \return ExpansionLaw k \with {
+    | zero: \fun (f: Form @N.Nat^::zero)(arguments: Arguments @N.Nat^::zero) =>
+      congr!{{Arguments @N.Nat^::zero} K} f @EmptyArguments.function arguments (@EmptyArguments.unique @EmptyArguments.function arguments)
+    | succ: \fun (k: @N.Nat^)(previous: ExpansionLaw k) => indexedExpandLaw k (expansion k) previous
   };
-\definition zeroExt: Extensionality N.Nat^::zero := \block {
-  \fun (f, g: Form N.Nat^::zero)(same: EqualCoefficients N.Nat^::zero f g) \then
-  \let basisArguments: Arguments N.Nat^::zero := \fun (i: Fin.Fin N.Nat^::zero) => b.vectors (EmptyIndices.function i) \then
-  \return \axiom:funext(f, g, \fun (arguments: Arguments N.Nat^::zero) =>
+\definition zeroExt: Extensionality @N.Nat^::zero := \block {
+  \fun (f, g: Form @N.Nat^::zero)(same: EqualCoefficients @N.Nat^::zero f g) \then
+  \let basisArguments: Arguments @N.Nat^::zero := \fun (i: @Fin.Fin @N.Nat^::zero) => b.vectors (@EmptyIndices.function i) \then
+  \return \axiom:funext(f, g, \fun (arguments: Arguments @N.Nat^::zero) =>
     eq_reason_in!{K { f arguments }
-      "=" { f basisArguments } "by" { congr!{{Arguments N.Nat^::zero} K} f arguments basisArguments (EmptyArguments.unique arguments basisArguments) }
-      "=" { g basisArguments } "by" { same EmptyIndices.function }
-      "=" { g arguments } "by" { congr!{{Arguments N.Nat^::zero} K} g basisArguments arguments (EmptyArguments.unique basisArguments arguments) }
+      "=" { f basisArguments } "by" { congr!{{Arguments @N.Nat^::zero} K} f arguments basisArguments (@EmptyArguments.unique arguments basisArguments) }
+      "=" { g basisArguments } "by" { same @EmptyIndices.function }
+      "=" { g arguments } "by" { congr!{{Arguments @N.Nat^::zero} K} g basisArguments arguments (@EmptyArguments.unique basisArguments arguments) }
     })
 };
-\definition basisExt: \forall (k: N.Nat^) -> Extensionality k :=
-  \induction (k: N.Nat^) \return Extensionality k \with {
+\definition basisExt: \forall (k: @N.Nat^) -> Extensionality k :=
+  \induction (k: @N.Nat^) \return Extensionality k \with {
     | zero: zeroExt
-    | succ: \fun (k: N.Nat^)(previous: Extensionality k) => At[k := k].step previous
+    | succ: \fun (k: @N.Nat^)(previous: Extensionality k) => indexedStep k previous
   };
