@@ -1,64 +1,242 @@
-\import std.Data[].Nat[] \as N;
-\import std.Data[].FinSet[] \as Fin;
-\import std.Data[].Option[] \as Option;
-\import N.Basic[].Def[] \as Nat;
-\import N.Basic[].Prop[] \as NatLaws;
-\import \parent.Multilinear[V := V, space := space] \as Multilinear;
-\import Multilinear.Alternating[] \as Alternating;
-\import Multilinear.ListArguments[] \as ArgumentsList;
-\import Fin.FromList[A := V] \as TuplesList;
-\import Fin.Tuples[A := V] \as Tuples;
-\import Lists.Membership[A := V] \as Membership;
-\import Lists.Replace[A := V] \as Replacement;
-\import \parent.Shuffle[I := V] \as Shuffle;
-\import Shuffle.Alternation[] \as SeriesAlternation;
-\import Shuffle.Vector[space := space] \as SeriesLinear;
-\definition Form[k: N.Nat^]: \Set := Alternating.Form k;
-\definition Series: \Set := Shuffle.Function;
-\definition restriction[k: N.Nat^][f: Series]: Multilinear.Function k := \fun (arguments: Multilinear.Arguments k) => f (TuplesList.list k arguments);
-\module RestrictionStep(k: N.Nat^);
-\definition restrictionAlternating: \forall (k: N.Nat^)(f: Series) -> SeriesAlternation.Laws[f] ->
-  \forall (arguments: Multilinear.Arguments k)(i, j: Fin.Fin k) -> Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero :=
-  \induction (k: N.Nat^) \return \forall (f: Series) -> SeriesAlternation.Laws[f] ->
-    \forall (arguments: Multilinear.Arguments k)(i, j: Fin.Fin k) -> Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero \with {
-      | zero: \fun (f: Series)(laws: SeriesAlternation.Laws[f])(arguments: Multilinear.Arguments N.Nat^::zero)(i, j: Fin.Fin N.Nat^::zero)(different: Logic.Not (i = j))(same: arguments i = arguments j) =>
-        Logic.falseElim (restriction N.Nat^::zero f arguments = zero) (Fin.zeroImpossible i (Fin.bound N.Nat^::zero i))
-      | succ: \fun (k: N.Nat^)(previous: \forall (f: Series) -> SeriesAlternation.Laws[f] ->
-        \forall (arguments: Multilinear.Arguments k)(i, j: Fin.Fin k) -> Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero) => RestrictionStep[k := k].law previous
-    };
-\module Restriction(k: N.Nat^);
-\module SeriesShift(k: N.Nat^);
-\definition component[k: N.Nat^][f: Multilinear.Function k]: Series := Multilinear.ListSeries[k := k].component f;
-\structure HeadLaws[k: N.Nat^, f: Form k]: \Prop := {
-  swap: \forall (x, y: V)(xs: Lists.List[V]) -> component k f (Lists.List[V]::cons x (Lists.List[V]::cons y xs)) = neg (component k f (Lists.List[V]::cons y (Lists.List[V]::cons x xs))),
-  repeated: \forall (x: V)(xs: Lists.List[V]) -> component k f (Lists.List[V]::cons x (Lists.List[V]::cons x xs)) = zero,
+\import {
+  std.Data[].Nat[] \as N,
+  std.Data[].FinSet[] \as Fin,
+  std.Data[].Option[] \as Option,
+  @N.Basic[].Def[] \as Nat,
+  @N.Basic[].Prop[] \as NatLaws,
+  @Multilinear[V := V, space := space] \as Multilinear,
+  @Multilinear.Alternating[] \as Alternating,
+  @Multilinear.ListArguments[] \as ArgumentsList,
+  @Fin.FromList[A := V] \as TuplesList,
+  @Fin.Tuples[A := V] \as Tuples,
+  @Lists.Membership[A := V] \as Membership,
+  @Lists.Replace[A := V] \as Replacement,
+  @Shuffle[I := V] \as Shuffle,
+  @Shuffle.Alternation[] \as SeriesAlternation,
+  @Shuffle.Vector[space := space] \as SeriesLinear,
+  @Alternating.DegreeZero[] \as ZeroForms,
+  @Alternating.HeadContraction[] \as Contract,
+  @Alternating.TwoSlotTerms[] \as Slots,
+  @Multilinear.Properties[] \as Updates,
+  @Multilinear.ListSeriesTerms[] \as ListSeries,
+  std.Data[].Bool[].Classical[] \as Classical,
+  @Sign[] \as Sign,
+  std.Logic[].Equality[] \as Eqs,
 };
+\use { @Eqs.eq_reason_in, @Logic.either };
+\definition Form[k: @N.Nat^]: \Set := @Alternating.Form k;
+\definition Series: \Set := @Shuffle.Function;
+\definition restriction[k: @N.Nat^][f: Series]: @Multilinear.Function k := \fun (arguments: @Multilinear.Arguments k) => f (@TuplesList.list k arguments);
+\definition restrictionHead[k: @N.Nat^]: \forall (f: Series) -> @SeriesAlternation.Laws[f] -> \forall (arguments: @Multilinear.Arguments (@N.Nat^::succ k))(j: @Fin.Fin k) ->
+  arguments (@Fin.zero k) = arguments (@Fin.succ k j) -> restriction (@N.Nat^::succ k) f arguments = zero := \block {
+  \fun (f: Series)(laws: @SeriesAlternation.Laws[f])(arguments: @Multilinear.Arguments (@N.Nat^::succ k))(j: @Fin.Fin k)(same: arguments (@Fin.zero k) = arguments (@Fin.succ k j)) \then
+  \let tail: @Multilinear.Arguments k := \fun (i: @Fin.Fin k) => arguments (@Fin.succ k i) \then
+  \let member: @Membership.Occurs (arguments (@Fin.zero k)) (@TuplesList.list k tail) :=
+    \idelim tail j = arguments (@Fin.zero k) \with x: V => @Membership.Occurs x (@TuplesList.list k tail)
+      \by { base: @TuplesList.occurs k tail j, equality: sym!{V} (arguments (@Fin.zero k)) (tail j) same } \then
+  \return @SeriesAlternation.headOccurrence (@TuplesList.list k tail) f laws (arguments (@Fin.zero k)) member
+};
+\definition restrictionStep[k: @N.Nat^]: (\forall (f: Series) -> @SeriesAlternation.Laws[f] -> \forall (arguments: @Multilinear.Arguments k)(i, j: @Fin.Fin k) -> @Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero) ->
+  \forall (f: Series) -> @SeriesAlternation.Laws[f] -> \forall (arguments: @Multilinear.Arguments (@N.Nat^::succ k))(i, j: @Fin.Fin (@N.Nat^::succ k)) -> @Logic.Not (i = j) -> arguments i = arguments j -> restriction (@N.Nat^::succ k) f arguments = zero := \block {
+  \fun (previous: \forall (f: Series) -> @SeriesAlternation.Laws[f] -> \forall (arguments: @Multilinear.Arguments k)(i, j: @Fin.Fin k) -> @Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero)
+    (f: Series)(laws: @SeriesAlternation.Laws[f])(arguments: @Multilinear.Arguments (@N.Nat^::succ k))(i, j: @Fin.Fin (@N.Nat^::succ k))(different: @Logic.Not (i = j))(same: arguments i = arguments j) \then
+  \let tail: @Multilinear.Arguments k := \fun (index: @Fin.Fin k) => arguments (@Fin.succ k index) \then
+  \let cases: \forall (u, v: @Option.Option[@Fin.Fin k]) -> @Logic.Not (@Fin.inflate k u = @Fin.inflate k v) -> arguments (@Fin.inflate k u) = arguments (@Fin.inflate k v) -> restriction (@N.Nat^::succ k) f arguments = zero :=
+    \induction (u: @Option.Option[@Fin.Fin k]) \return \forall (v: @Option.Option[@Fin.Fin k]) -> @Logic.Not (@Fin.inflate k u = @Fin.inflate k v) -> arguments (@Fin.inflate k u) = arguments (@Fin.inflate k v) -> restriction (@N.Nat^::succ k) f arguments = zero \with {
+      | none: \induction (v: @Option.Option[@Fin.Fin k]) \return @Logic.Not (@Fin.zero k = @Fin.inflate k v) -> arguments (@Fin.zero k) = arguments (@Fin.inflate k v) -> restriction (@N.Nat^::succ k) f arguments = zero \with {
+        | none: \fun (different: @Logic.Not (@Fin.zero k = @Fin.zero k))(same: arguments (@Fin.zero k) = arguments (@Fin.zero k)) => @Logic.falseElim (restriction (@N.Nat^::succ k) f arguments = zero) (different (\refl(@Fin.zero k)))
+        | some: \fun (b: @Fin.Fin k)(different: @Logic.Not (@Fin.zero k = @Fin.succ k b))(same: arguments (@Fin.zero k) = arguments (@Fin.succ k b)) => restrictionHead k f laws arguments b same
+      }
+      | some: \fun (a: @Fin.Fin k) => \induction (v: @Option.Option[@Fin.Fin k]) \return @Logic.Not (@Fin.succ k a = @Fin.inflate k v) -> arguments (@Fin.succ k a) = arguments (@Fin.inflate k v) -> restriction (@N.Nat^::succ k) f arguments = zero \with {
+        | none: \fun (different: @Logic.Not (@Fin.succ k a = @Fin.zero k))(same: arguments (@Fin.succ k a) = arguments (@Fin.zero k)) => restrictionHead k f laws arguments a (sym!{V} _ _ same)
+        | some: \fun (b: @Fin.Fin k)(different: @Logic.Not (@Fin.succ k a = @Fin.succ k b))(same: arguments (@Fin.succ k a) = arguments (@Fin.succ k b)) =>
+          previous (@Shuffle.shift (arguments (@Fin.zero k)) f) (@SeriesAlternation.shifted f laws (arguments (@Fin.zero k))) tail a b
+            (\fun (equal: a = b) => different (congr!{{@Fin.Fin k} {@Fin.Fin (@N.Nat^::succ k)}} (@Fin.succ k) a b equal)) same
+      }
+    } \then
+  \let first: @Fin.inflate k (@Fin.split k i) = i := @Fin.inflateSplit k i \then
+  \let second: @Fin.inflate k (@Fin.split k j) = j := @Fin.inflateSplit k j \then
+  \let distinct: @Logic.Not (@Fin.inflate k (@Fin.split k i) = @Fin.inflate k (@Fin.split k j)) := \fun (equal: @Fin.inflate k (@Fin.split k i) = @Fin.inflate k (@Fin.split k j)) =>
+    different (eq_reason_in!{{@Fin.Fin (@N.Nat^::succ k)} i
+      "=" { @Fin.inflate k (@Fin.split k i) } "by" { sym!{{@Fin.Fin (@N.Nat^::succ k)}} _ _ first }
+      "=" _ "by" equal
+      "=" _ "by" second
+    }) \then
+  \let equalValues: arguments (@Fin.inflate k (@Fin.split k i)) = arguments (@Fin.inflate k (@Fin.split k j)) :=
+    eq_reason_in!{V _
+      "=" _ "by" { congr!{{@Fin.Fin (@N.Nat^::succ k)} V} arguments _ i first }
+      "=" _ "by" same
+      "=" _ "by" { sym!{V} _ _ (congr!{{@Fin.Fin (@N.Nat^::succ k)} V} arguments _ j second) }
+    } \then
+  \return cases (@Fin.split k i) (@Fin.split k j) distinct equalValues
+};
+\module RestrictionStep(k: @N.Nat^);
+\definition restrictionAlternating: \forall (k: @N.Nat^)(f: Series) -> @SeriesAlternation.Laws[f] ->
+  \forall (arguments: @Multilinear.Arguments k)(i, j: @Fin.Fin k) -> @Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero :=
+  \induction (k: @N.Nat^) \return \forall (f: Series) -> @SeriesAlternation.Laws[f] ->
+    \forall (arguments: @Multilinear.Arguments k)(i, j: @Fin.Fin k) -> @Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero \with {
+      | zero: \fun (f: Series)(laws: @SeriesAlternation.Laws[f])(arguments: @Multilinear.Arguments @N.Nat^::zero)(i, j: @Fin.Fin @N.Nat^::zero)(different: @Logic.Not (i = j))(same: arguments i = arguments j) =>
+        @Logic.falseElim (restriction @N.Nat^::zero f arguments = zero) (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i))
+      | succ: \fun (k: @N.Nat^)(previous: \forall (f: Series) -> @SeriesAlternation.Laws[f] ->
+        \forall (arguments: @Multilinear.Arguments k)(i, j: @Fin.Fin k) -> @Logic.Not (i = j) -> arguments i = arguments j -> restriction k f arguments = zero) => restrictionStep k previous
+    };
+\module Restriction(k: @N.Nat^);
+\definition seriesContraction[k: @N.Nat^][f: @Multilinear.Function (@N.Nat^::succ k)][head: V]: @Multilinear.Function k := \fun (arguments: @Multilinear.Arguments k) => f (@Tuples.extend k head arguments);
+\definition seriesAtCons[k: @N.Nat^]: \forall (f: @Multilinear.Function (@N.Nat^::succ k))(head: V)(xs: @Lists.List[V]) ->
+  @ListSeries.component (@N.Nat^::succ k) f (@Lists.List[V]::cons head xs) = @ListSeries.component k (seriesContraction k f head) xs :=
+  \fun (f: @Multilinear.Function (@N.Nat^::succ k))(head: V)(xs: @Lists.List[V]) =>
+    either!{{(@Classical.excludedMiddle (@Lists.length V xs = k))} {@ListSeries.component (@N.Nat^::succ k) f (@Lists.List[V]::cons head xs) = @ListSeries.component k (seriesContraction k f head) xs}
+      {\fun (equal: @Lists.length V xs = k) => eq_reason!{
+        {@ListSeries.component (@N.Nat^::succ k) f (@Lists.List[V]::cons head xs)}
+        "=" {f (@ArgumentsList.decode (@N.Nat^::succ k) (\into[@Lists.List[V]](@Lists.List[V]::cons head xs, @ArgumentsList.Degree (@N.Nat^::succ k)) \by { congr!{{@N.Nat^} {@N.Nat^}} @N.Nat^::succ (@Lists.length V xs) k equal }))} "by" {
+          @ListSeries.inside (@N.Nat^::succ k) f (\into[@Lists.List[V]](@Lists.List[V]::cons head xs, @ArgumentsList.Degree (@N.Nat^::succ k)) \by { congr!{{@N.Nat^} {@N.Nat^}} @N.Nat^::succ (@Lists.length V xs) k equal })}
+        "=" {f (@Tuples.extend k head (@TuplesList.at k xs equal))} "by" {congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} K} f _ _ (@TuplesList.atCons xs k equal head)}
+        "=" {@ListSeries.component k (seriesContraction k f head) xs} "by" {sym!{K} _ _ (@ListSeries.inside k (seriesContraction k f head) (\into[@Lists.List[V]](xs, @ArgumentsList.Degree k) \by { equal }))}
+      }}
+      {\fun (wrong: @Logic.Not (@Lists.length V xs = k)) => trans!{K} _ zero _
+        (@ListSeries.outside (@N.Nat^::succ k) f (@Lists.List[V]::cons head xs) (\fun (equal: @N.Nat^::succ (@Lists.length V xs) = @N.Nat^::succ k) => wrong (@NatLaws.succInjective (@Lists.length V xs) k equal)))
+        (sym!{K} _ zero (@ListSeries.outside k (seriesContraction k f head) xs wrong))}
+    };
+\module SeriesShift(k: @N.Nat^);
+\definition component[k: @N.Nat^][f: @Multilinear.Function k]: Series := @ListSeries.component k f;
+\structure HeadLaws[k: @N.Nat^, f: Form k]: \Prop := {
+  swap: \forall (x, y: V)(xs: @Lists.List[V]) -> component k f (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs)) = neg (component k f (@Lists.List[V]::cons y (@Lists.List[V]::cons x xs))),
+  repeated: \forall (x: V)(xs: @Lists.List[V]) -> component k f (@Lists.List[V]::cons x (@Lists.List[V]::cons x xs)) = zero,
+};
+\definition zeroNonempty: \forall (f: @Multilinear.Function @N.Nat^::zero)(head: V)(xs: @Lists.List[V]) -> component @N.Nat^::zero f (@Lists.List[V]::cons head xs) = zero :=
+  \fun (f: @Multilinear.Function @N.Nat^::zero)(head: V)(xs: @Lists.List[V]) => @ListSeries.outside @N.Nat^::zero f (@Lists.List[V]::cons head xs) (@NatLaws.succNeZero (@Lists.length V xs));
+\definition zeroHeads: \forall (f: Form @N.Nat^::zero) -> HeadLaws[@N.Nat^::zero, f] :=
+  \fun (f: Form @N.Nat^::zero) => HeadLaws[@N.Nat^::zero, f] {
+    swap := \fun (x, y: V)(xs: @Lists.List[V]) => eq_reason_in!{K _
+      "=" zero "by" { zeroNonempty f x (@Lists.List[V]::cons y xs) }
+      "=" { neg zero } "by" { sym!{K} (neg zero) zero @Sign.negativeZero }
+      "=" _ "by" { congr!{K K} neg _ _ (sym!{K} _ _ (zeroNonempty f y (@Lists.List[V]::cons x xs))) }
+    },
+    repeated := \fun (x: V)(xs: @Lists.List[V]) => zeroNonempty f x (@Lists.List[V]::cons x xs),
+  };
+\definition zeroPrefixedNonempty: \forall (prefix: @Lists.List[V])(f: @Multilinear.Function @N.Nat^::zero)(head: V)(xs: @Lists.List[V]) -> component @N.Nat^::zero f (@Lists.append V prefix (@Lists.List[V]::cons head xs)) = zero :=
+  \induction (prefix: @Lists.List[V]) \return \forall (f: @Multilinear.Function @N.Nat^::zero)(head: V)(xs: @Lists.List[V]) -> component @N.Nat^::zero f (@Lists.append V prefix (@Lists.List[V]::cons head xs)) = zero \with {
+    | nil: zeroNonempty
+    | cons: \fun (first: V)(prefix: @Lists.List[V])(unused: \forall (f: @Multilinear.Function @N.Nat^::zero)(head: V)(xs: @Lists.List[V]) -> component @N.Nat^::zero f (@Lists.append V prefix (@Lists.List[V]::cons head xs)) = zero)
+      (f: @Multilinear.Function @N.Nat^::zero)(head: V)(xs: @Lists.List[V]) => zeroNonempty f first (@Lists.append V prefix (@Lists.List[V]::cons head xs))
+  };
+\definition zeroAlternating: \forall (f: Form @N.Nat^::zero) -> @SeriesAlternation.Laws[component @N.Nat^::zero f] :=
+  \fun (f: Form @N.Nat^::zero) => @SeriesAlternation.Laws[component @N.Nat^::zero f] {
+    swap := \fun (prefix: @Lists.List[V])(x, y: V)(xs: @Lists.List[V]) => eq_reason_in!{K _
+      "=" zero "by" { zeroPrefixedNonempty prefix f x (@Lists.List[V]::cons y xs) }
+      "=" { neg zero } "by" { sym!{K} (neg zero) zero @Sign.negativeZero }
+      "=" _ "by" { congr!{K K} neg _ _ (sym!{K} _ _ (zeroPrefixedNonempty prefix f y (@Lists.List[V]::cons x xs))) }
+    },
+    repeated := \fun (prefix: @Lists.List[V])(x: V)(xs: @Lists.List[V]) => zeroPrefixedNonempty prefix f x (@Lists.List[V]::cons x xs),
+  };
 \module ZeroHeads;
+\definition oneTwo: \forall (f: @Multilinear.Function (@N.Nat^::succ @N.Nat^::zero))(x, y: V)(xs: @Lists.List[V]) -> component (@N.Nat^::succ @N.Nat^::zero) f (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs)) = zero :=
+  \fun (f: @Multilinear.Function (@N.Nat^::succ @N.Nat^::zero))(x, y: V)(xs: @Lists.List[V]) => trans!{K} _ _ zero
+    (seriesAtCons @N.Nat^::zero f x (@Lists.List[V]::cons y xs)) (zeroNonempty (seriesContraction @N.Nat^::zero f x) y xs);
+\definition oneHeads: \forall (f: Form (@N.Nat^::succ @N.Nat^::zero)) -> HeadLaws[@N.Nat^::succ @N.Nat^::zero, f] :=
+  \fun (f: Form (@N.Nat^::succ @N.Nat^::zero)) => HeadLaws[@N.Nat^::succ @N.Nat^::zero, f] {
+    swap := \fun (x, y: V)(xs: @Lists.List[V]) => eq_reason_in!{K _
+      "=" zero "by" { oneTwo f x y xs }
+      "=" { neg zero } "by" { sym!{K} (neg zero) zero @Sign.negativeZero }
+      "=" _ "by" { congr!{K K} neg _ _ (sym!{K} _ _ (oneTwo f y x xs)) }
+    },
+    repeated := \fun (x: V)(xs: @Lists.List[V]) => oneTwo f x x xs,
+  };
 \module OneHeads;
-\module DoubleHeads(k: N.Nat^);
-\definition headLaws: \forall (k: N.Nat^)(f: Form k) -> HeadLaws[k, f] :=
-  \induction (k: N.Nat^) \return \forall (f: Form k) -> HeadLaws[k, f] \with {
-    | zero: ZeroHeads[].laws
-    | succ: \fun (k: N.Nat^)(unused: \forall (f: Form k) -> HeadLaws[k, f]) =>
-      (\induction (k: N.Nat^) \return \forall (f: Form (N.Nat^::succ k)) -> HeadLaws[N.Nat^::succ k, f] \with {
-        | zero: OneHeads[].laws
-        | succ: \fun (k: N.Nat^)(unused: \forall (f: Form (N.Nat^::succ k)) -> HeadLaws[N.Nat^::succ k, f]) => DoubleHeads[k := k].laws
+\definition doubleContraction[k: @N.Nat^][f: @Multilinear.Function (@N.Nat^::succ (@N.Nat^::succ k))][x, y: V]: @Multilinear.Function k :=
+  \fun (arguments: @Multilinear.Arguments k) => f (@Tuples.extend (@N.Nat^::succ k) x (@Tuples.extend k y arguments));
+\definition doubleValue[k: @N.Nat^]: \forall (f: @Multilinear.Function (@N.Nat^::succ (@N.Nat^::succ k)))(x, y: V)(xs: @Lists.List[V]) ->
+  component (@N.Nat^::succ (@N.Nat^::succ k)) f (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs)) = @ListSeries.component k (doubleContraction k f x y) xs :=
+  \fun (f: @Multilinear.Function (@N.Nat^::succ (@N.Nat^::succ k)))(x, y: V)(xs: @Lists.List[V]) => trans!{K} _ _ _
+    (seriesAtCons (@N.Nat^::succ k) f x (@Lists.List[V]::cons y xs)) (seriesAtCons k (seriesContraction (@N.Nat^::succ k) f x) y xs);
+\definition doubleSeed[k: @N.Nat^][arguments: @Multilinear.Arguments k]: @Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k)) :=
+  @Tuples.extend (@N.Nat^::succ k) (space.zero) (@Tuples.extend k (space.zero) arguments);
+\definition doubleFilled[k: @N.Nat^]: \forall (arguments: @Multilinear.Arguments k)(x, y: V) -> @Slots.fill (@N.Nat^::succ (@N.Nat^::succ k)) (@Fin.zero (@N.Nat^::succ k)) (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) (doubleSeed k arguments) x y = @Tuples.extend (@N.Nat^::succ k) x (@Tuples.extend k y arguments) :=
+  \fun (arguments: @Multilinear.Arguments k)(x, y: V) => eq_reason!{
+    {@Slots.fill (@N.Nat^::succ (@N.Nat^::succ k)) (@Fin.zero (@N.Nat^::succ k)) (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) (doubleSeed k arguments) x y}
+    "=" {@Multilinear.update (@N.Nat^::succ (@N.Nat^::succ k)) (@Tuples.extend (@N.Nat^::succ k) x (@Tuples.extend k (space.zero) arguments)) (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) y} "by" {
+      congr!{{@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))} {@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))}}
+        (\fun (a: @Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))) => @Multilinear.update (@N.Nat^::succ (@N.Nat^::succ k)) a (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) y) _ _
+          (@Updates.extendHead (@N.Nat^::succ k) (space.zero) (@Tuples.extend k (space.zero) arguments) x)}
+    "=" {@Tuples.extend (@N.Nat^::succ k) x (@Multilinear.update (@N.Nat^::succ k) (@Tuples.extend k (space.zero) arguments) (@Fin.zero k) y)} "by" {
+      @Updates.extendUpdate (@N.Nat^::succ k) x (@Tuples.extend k (space.zero) arguments) (@Fin.zero k) y}
+    "=" {@Tuples.extend (@N.Nat^::succ k) x (@Tuples.extend k y arguments)} "by" {
+      congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))}} (@Tuples.extend (@N.Nat^::succ k) x) _ _ (@Updates.extendHead k (space.zero) arguments y)}
+  };
+\definition doubleDifferent[k: @N.Nat^]: @Logic.Not (@Fin.zero (@N.Nat^::succ k) = @Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) := @NatLaws.zeroNeSucc @N.Nat^::zero;
+\definition doubleAntisymmetric[k: @N.Nat^]: \forall (f: Form (@N.Nat^::succ (@N.Nat^::succ k)))(x, y: V)(arguments: @Multilinear.Arguments k) -> doubleContraction k f x y arguments = neg (doubleContraction k f y x arguments) :=
+  \fun (f: Form (@N.Nat^::succ (@N.Nat^::succ k)))(x, y: V)(arguments: @Multilinear.Arguments k) => eq_reason!{
+    {doubleContraction k f x y arguments} "=" {f (@Slots.fill (@N.Nat^::succ (@N.Nat^::succ k)) (@Fin.zero (@N.Nat^::succ k)) (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) (doubleSeed k arguments) x y)} "by" {congr!{{@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))} K} f _ _ (sym!{{@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))}} _ _ (doubleFilled k arguments x y))}
+    "=" {neg (f (@Slots.fill (@N.Nat^::succ (@N.Nat^::succ k)) (@Fin.zero (@N.Nat^::succ k)) (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) (doubleSeed k arguments) y x))} "by" {@Slots.antisymmetric (@N.Nat^::succ (@N.Nat^::succ k)) (@Fin.zero (@N.Nat^::succ k)) (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) f (doubleSeed k arguments) y x (doubleDifferent k)}
+    "=" {neg (doubleContraction k f y x arguments)} "by" {congr!{K K} neg _ _ (congr!{{@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))} K} f _ _ (doubleFilled k arguments y x))}
+  };
+\definition doubleRepeated[k: @N.Nat^]: \forall (f: Form (@N.Nat^::succ (@N.Nat^::succ k)))(x: V)(arguments: @Multilinear.Arguments k) -> doubleContraction k f x x arguments = zero :=
+  \fun (f: Form (@N.Nat^::succ (@N.Nat^::succ k)))(x: V)(arguments: @Multilinear.Arguments k) => trans!{K} _ _ zero
+    (congr!{{@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))} K} f _ _ (sym!{{@Multilinear.Arguments (@N.Nat^::succ (@N.Nat^::succ k))}} _ _ (doubleFilled k arguments x x)))
+    (@Slots.repeated (@N.Nat^::succ (@N.Nat^::succ k)) (@Fin.zero (@N.Nat^::succ k)) (@Fin.succ (@N.Nat^::succ k) (@Fin.zero k)) f (doubleSeed k arguments) x (doubleDifferent k));
+\definition doubleHeads[k: @N.Nat^]: \forall (f: Form (@N.Nat^::succ (@N.Nat^::succ k))) -> HeadLaws[@N.Nat^::succ (@N.Nat^::succ k), f] :=
+  \fun (f: Form (@N.Nat^::succ (@N.Nat^::succ k))) => HeadLaws[@N.Nat^::succ (@N.Nat^::succ k), f] {
+    swap := \fun (x, y: V)(xs: @Lists.List[V]) => eq_reason!{
+      {component (@N.Nat^::succ (@N.Nat^::succ k)) f (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs))}
+      "=" {@ListSeries.component k (doubleContraction k f x y) xs} "by" {doubleValue k f x y xs}
+      "=" {@ListSeries.component k (\fun (arguments: @Multilinear.Arguments k) => neg (doubleContraction k f y x arguments)) xs} "by" {@ListSeries.congruent k (doubleContraction k f x y) (\fun (arguments: @Multilinear.Arguments k) => neg (doubleContraction k f y x arguments)) (doubleAntisymmetric k f x y) xs}
+      "=" {neg (@ListSeries.component k (doubleContraction k f y x) xs)} "by" {@ListSeries.negative k (doubleContraction k f y x) xs}
+      "=" {neg (component (@N.Nat^::succ (@N.Nat^::succ k)) f (@Lists.List[V]::cons y (@Lists.List[V]::cons x xs)))} "by" {congr!{K K} neg _ _ (sym!{K} _ _ (doubleValue k f y x xs))}
+    },
+    repeated := \fun (x: V)(xs: @Lists.List[V]) => eq_reason!{
+      {component (@N.Nat^::succ (@N.Nat^::succ k)) f (@Lists.List[V]::cons x (@Lists.List[V]::cons x xs))}
+      "=" {@ListSeries.component k (doubleContraction k f x x) xs} "by" {doubleValue k f x x xs}
+      "=" {@ListSeries.component k (\fun (arguments: @Multilinear.Arguments k) => zero) xs} "by" {@ListSeries.congruent k (doubleContraction k f x x) (\fun (arguments: @Multilinear.Arguments k) => zero) (doubleRepeated k f x) xs}
+      "=" zero "by" {@ListSeries.zeroComponent k xs}
+    },
+  };
+\module DoubleHeads(k: @N.Nat^);
+\definition headLaws: \forall (k: @N.Nat^)(f: Form k) -> HeadLaws[k, f] :=
+  \induction (k: @N.Nat^) \return \forall (f: Form k) -> HeadLaws[k, f] \with {
+    | zero: zeroHeads
+    | succ: \fun (k: @N.Nat^)(unused: \forall (f: Form k) -> HeadLaws[k, f]) =>
+      (\induction (k: @N.Nat^) \return \forall (f: Form (@N.Nat^::succ k)) -> HeadLaws[@N.Nat^::succ k, f] \with {
+        | zero: oneHeads
+        | succ: \fun (k: @N.Nat^)(unused: \forall (f: Form (@N.Nat^::succ k)) -> HeadLaws[@N.Nat^::succ k, f]) => doubleHeads k
       }) k
   };
-\module ComponentStep(k: N.Nat^);
-\definition componentAlternating: \forall (k: N.Nat^)(f: Form k) -> SeriesAlternation.Laws[component k f] :=
-  \induction (k: N.Nat^) \return \forall (f: Form k) -> SeriesAlternation.Laws[component k f] \with {
-    | zero: ZeroHeads[].alternating
-    | succ: \fun (k: N.Nat^)(previous: \forall (f: Form k) -> SeriesAlternation.Laws[component k f]) => ComponentStep[k := k].law previous
+\definition componentStep[k: @N.Nat^]: (\forall (f: Form k) -> @SeriesAlternation.Laws[component k f]) ->
+  \forall (f: Form (@N.Nat^::succ k)) -> @SeriesAlternation.Laws[component (@N.Nat^::succ k) f] := \block {
+  \fun (previous: \forall (f: Form k) -> @SeriesAlternation.Laws[component k f])(f: Form (@N.Nat^::succ k)) \then
+  \let heads: HeadLaws[@N.Nat^::succ k, f] := headLaws (@N.Nat^::succ k) f \then
+  \return @SeriesAlternation.Laws[component (@N.Nat^::succ k) f] {
+    swap := \induction (prefix: @Lists.List[V]) \return \forall (x, y: V)(xs: @Lists.List[V]) ->
+      component (@N.Nat^::succ k) f (@Lists.append V prefix (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs))) = neg (component (@N.Nat^::succ k) f (@Lists.append V prefix (@Lists.List[V]::cons y (@Lists.List[V]::cons x xs)))) \with {
+        | nil: heads.swap
+        | cons: \fun (head: V)(prefix: @Lists.List[V])(unused: _)(x, y: V)(xs: @Lists.List[V]) => eq_reason!{
+          {component (@N.Nat^::succ k) f (@Lists.List[V]::cons head (@Lists.append V prefix (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs))))}
+          "=" {component k (@Contract.apply k f head) (@Lists.append V prefix (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs)))} "by" {seriesAtCons k f head (@Lists.append V prefix (@Lists.List[V]::cons x (@Lists.List[V]::cons y xs)))}
+          "=" {neg (component k (@Contract.apply k f head) (@Lists.append V prefix (@Lists.List[V]::cons y (@Lists.List[V]::cons x xs))))} "by" {(previous (@Contract.apply k f head)).swap prefix x y xs}
+          "=" {neg (component (@N.Nat^::succ k) f (@Lists.List[V]::cons head (@Lists.append V prefix (@Lists.List[V]::cons y (@Lists.List[V]::cons x xs)))))} "by" {
+            congr!{K K} neg _ _ (sym!{K} _ _ (seriesAtCons k f head (@Lists.append V prefix (@Lists.List[V]::cons y (@Lists.List[V]::cons x xs)))))}
+        }
+      },
+    repeated := \induction (prefix: @Lists.List[V]) \return \forall (x: V)(xs: @Lists.List[V]) -> component (@N.Nat^::succ k) f (@Lists.append V prefix (@Lists.List[V]::cons x (@Lists.List[V]::cons x xs))) = zero \with {
+      | nil: heads.repeated
+      | cons: \fun (head: V)(prefix: @Lists.List[V])(unused: _)(x: V)(xs: @Lists.List[V]) => trans!{K} _ _ zero
+        (seriesAtCons k f head (@Lists.append V prefix (@Lists.List[V]::cons x (@Lists.List[V]::cons x xs))))
+        ((previous (@Contract.apply k f head)).repeated prefix x xs)
+    },
+  }
+};
+\module ComponentStep(k: @N.Nat^);
+\definition componentAlternating: \forall (k: @N.Nat^)(f: Form k) -> @SeriesAlternation.Laws[component k f] :=
+  \induction (k: @N.Nat^) \return \forall (f: Form k) -> @SeriesAlternation.Laws[component k f] \with {
+    | zero: zeroAlternating
+    | succ: \fun (k: @N.Nat^)(previous: \forall (f: Form k) -> @SeriesAlternation.Laws[component k f]) => componentStep k previous
   };
-\module Degrees(p, q: N.Nat^);
-\module Components(k: N.Nat^);
-\module Bilinearity(p, q: N.Nat^);
-\module GradedCommutativity(p, q: N.Nat^);
-\module Associativity(p, q, r: N.Nat^);
-\import Alternating.DegreeZero[] \as ZeroForms;
-\definition unit: Form N.Nat^::zero := ZeroForms.constant one;
+\module Degrees(p, q: @N.Nat^);
+\module Components(k: @N.Nat^);
+\module Bilinearity(p, q: @N.Nat^);
+\module GradedCommutativity(p, q: @N.Nat^);
+\module Associativity(p, q, r: @N.Nat^);
+\definition unit: Form @N.Nat^::zero := @ZeroForms.constant one;
 \module Unit;
-\module UnitLaws(k: N.Nat^);
+\module UnitLaws(k: @N.Nat^);
 \module Pullback(W: \Set, target: VectorSpace W);
-\module Regrade(k, l: N.Nat^);
+\module Regrade(k, l: @N.Nat^);
