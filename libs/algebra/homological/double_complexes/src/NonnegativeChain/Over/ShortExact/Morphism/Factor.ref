@@ -1,62 +1,102 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\definition Commutes: \Prop := \forall (n: N.Nat^)(x: B.family.Carrier n) -> t.projection.apply n (b.apply n x) = c.apply n (s.projection.apply n x);
-\import double_complexes.NonnegativeChain[].Over[R := R, ring := ring] \as Chains;
-\import Chains.Map[C := A1, D := B1] \as TargetInclusion;
-\import Chains.Map[C := B1, D := C1] \as TargetProjection;
-\module Degree(n: N.Nat^) {
-  \definition left: Modules.Bundle := Modules.Bundle { Carrier := A1.family.Carrier n, space := A1.family.space n };
-  \definition middle: Modules.Bundle := Modules.Bundle { Carrier := B1.family.Carrier n, space := B1.family.space n };
-  \definition right: Modules.Bundle := Modules.Bundle { Carrier := C1.family.Carrier n, space := C1.family.space n };
-  \import Modules.ShortExact[A := left, B := middle, C := right] \as Sequences;
-  \definition sequence: Sequences.Sequence := Sequences.Sequence {
-    inclusion := TargetInclusion.At[n := n].linear t.inclusion,
-    projection := TargetProjection.At[n := n].linear t.projection,
-    injective := t.injective n, onto := t.onto n,
-    zero := t.zero n, kernelImage := t.kernelImage n,
+\import {
+  @Map[C := A1, D := B1] \as TargetInclusion,
+  @Map[C := B1, D := C1] \as TargetProjection,
+  @Modules.SubmoduleTerms[] \as Submodules,
+  @Modules.IsomorphismTerms[] \as Inverse,
+};
+\use { @Equality.eq_reason_in };
+\definition Commutes: \Prop := \forall (n: @N.Nat^)(x: B.family.Carrier n) ->
+  t.projection.apply n (b.apply n x) = c.apply n (s.projection.apply n x);
+\definition source[n: @N.Nat^]: @Modules.Bundle := @Modules.bundle (A.family.Carrier n) (A.family.space n);
+\definition left[n: @N.Nat^]: @Modules.Bundle := @Modules.bundle (A1.family.Carrier n) (A1.family.space n);
+\definition middle[n: @N.Nat^]: @Modules.Bundle := @Modules.bundle (B1.family.Carrier n) (B1.family.space n);
+\definition right[n: @N.Nat^]: @Modules.Bundle := @Modules.bundle (C1.family.Carrier n) (C1.family.space n);
+\definition kernel[n: @N.Nat^]: @Modules.submoduleType (middle n).Carrier (middle n).space :=
+  @Submodules.kernel (middle n).Carrier (right n).Carrier (middle n).space (right n).space (@TargetProjection.linearAt n t.projection);
+\definition kernelBundle[n: @N.Nat^]: @Modules.Bundle :=
+  @Modules.bundle (@Submodules.Carrier (middle n).Carrier (middle n).space (kernel n))
+    (@Submodules.moduleSpace (middle n).Carrier (middle n).space (kernel n));
+\definition kernelInclusion[n: @N.Nat^]: @Modules.MapBetween (left n) (kernelBundle n) :=
+  @Modules.mapBetween (left n) (kernelBundle n)
+    (\fun (x: (left n).Carrier) => \into[(middle n).Carrier](t.inclusion.apply n x, (kernel n).carrier) \by { t.zero n x })
+    (t.inclusion.addition n) (t.inclusion.scalar n);
+\definition kernelOnto[n: @N.Nat^]: @Modules.Surjective (left n) (kernelBundle n) (kernelInclusion n) := \block {
+  \fun (q: (kernelBundle n).Carrier) \then
+  \takefrom x: \Cast[(left n).Carrier] ({ x: (left n).Carrier \where t.inclusion.apply n x = q })
+    \by t.kernelImage n q (\bysub((middle n).Carrier, (kernel n).carrier, q)) \then
+  \return @Logic.existsIntro[(left n).Carrier, { x: (left n).Carrier \where (kernelInclusion n).apply x = q }] x
+    (\bysub((left n).Carrier, { x: (left n).Carrier \where t.inclusion.apply n x = q }, x))
+};
+\definition kernelIso[n: @N.Nat^]: @Modules.IsoBetween (left n) (kernelBundle n) :=
+  @Inverse.isomorphism (left n) (kernelBundle n) (kernelInclusion n) (t.injective n) (kernelOnto n);
+\definition closedAt[n: @N.Nat^]: Commutes -> \forall (x: A.family.Carrier n) ->
+  t.projection.apply n (b.apply n (s.inclusion.apply n x)) = (C1.family.space n).zero :=
+  \fun (commutes: Commutes)(x: A.family.Carrier n) => eq_reason_in!{{C1.family.Carrier n} _
+    "=" _ "by" { commutes n (s.inclusion.apply n x) }
+    "=" _ "by" { congr!{{C.family.Carrier n} {C1.family.Carrier n}} (c.apply n) _ _ (s.zero n x) }
+    "=" _ "by" { @RightMap.zeroAt n c }
   };
-  \import Sequences.Kernel[sequence := sequence] \as Kernel;
-  \definition closed: Commutes -> \forall (x: A.family.Carrier n) ->
-    t.projection.apply n (b.apply n (s.inclusion.apply n x)) = (C1.family.space n).zero :=
-    \fun (commutes: Commutes)(x: A.family.Carrier n) => eq_reason_in!{{C1.family.Carrier n} _
-      "=" _ "by" { commutes n (s.inclusion.apply n x) }
-      "=" _ "by" { congr!{{C.family.Carrier n} {C1.family.Carrier n}} (c.apply n) _ _ (s.zero n x) }
-      "=" _ "by" { RightMap.At[n := n].zeroPreserved c }
-    };
-  \import Modules.Hom[V := A.family.Carrier n, W := Kernel.Carrier, source := A.family.space n, target := Kernel.space] \as IntoKernel;
-  \definition intoKernel[commutes: Commutes]: IntoKernel.Map := IntoKernel.Map {
-    apply := \fun (x: A.family.Carrier n) => \into[B1.family.Carrier n](b.apply n (s.inclusion.apply n x), Kernel.kernel.carrier) \by { closed commutes x },
-    addition := \fun (x, y: A.family.Carrier n) => trans!{{B1.family.Carrier n}} _ _ _
-      (congr!{{B.family.Carrier n} {B1.family.Carrier n}} (b.apply n) _ _ (s.inclusion.addition n x y))
-      (b.addition n (s.inclusion.apply n x) (s.inclusion.apply n y)),
-    scalar := \fun (a: R)(x: A.family.Carrier n) => trans!{{B1.family.Carrier n}} _ _ _
-      (congr!{{B.family.Carrier n} {B1.family.Carrier n}} (b.apply n) _ _ (s.inclusion.scalar n a x))
-      (b.scalar n a (s.inclusion.apply n x)),
+\definition elementAt[n: @N.Nat^][commutes: Commutes][x: A.family.Carrier n]: (kernelBundle n).Carrier :=
+  \into[B1.family.Carrier n](b.apply n (s.inclusion.apply n x), (kernel n).carrier) \by { closedAt n commutes x };
+\definition additionAt[n: @N.Nat^][x, y: A.family.Carrier n]:
+  b.apply n (s.inclusion.apply n ((A.family.space n).add x y)) =
+    (B1.family.space n).add (b.apply n (s.inclusion.apply n x)) (b.apply n (s.inclusion.apply n y)) :=
+  trans!{{B1.family.Carrier n}}
+    (b.apply n (s.inclusion.apply n ((A.family.space n).add x y)))
+    (b.apply n ((B.family.space n).add (s.inclusion.apply n x) (s.inclusion.apply n y)))
+    ((B1.family.space n).add (b.apply n (s.inclusion.apply n x)) (b.apply n (s.inclusion.apply n y)))
+    (congr!{{B.family.Carrier n} {B1.family.Carrier n}} (b.apply n) _ _ (s.inclusion.addition n x y))
+    (b.addition n (s.inclusion.apply n x) (s.inclusion.apply n y));
+\definition scalarAt[n: @N.Nat^][a: R][x: A.family.Carrier n]:
+  b.apply n (s.inclusion.apply n ((A.family.space n).smul a x)) = (B1.family.space n).smul a (b.apply n (s.inclusion.apply n x)) :=
+  trans!{{B1.family.Carrier n}}
+    (b.apply n (s.inclusion.apply n ((A.family.space n).smul a x)))
+    (b.apply n ((B.family.space n).smul a (s.inclusion.apply n x)))
+    ((B1.family.space n).smul a (b.apply n (s.inclusion.apply n x)))
+    (congr!{{B.family.Carrier n} {B1.family.Carrier n}} (b.apply n) _ _ (s.inclusion.scalar n a x))
+    (b.scalar n a (s.inclusion.apply n x));
+\definition intoKernelAt[n: @N.Nat^][commutes: Commutes]: @Modules.MapBetween (source n) (kernelBundle n) :=
+  @Modules.mapBetween (source n) (kernelBundle n) (elementAt n commutes) (additionAt n) (scalarAt n);
+\definition mapAt[n: @N.Nat^][commutes: Commutes]: @Modules.MapBetween (source n) (left n) :=
+  @Modules.composeMaps (source n) (kernelBundle n) (left n) (kernelIso n).backward (intoKernelAt n commutes);
+\definition onSourceAt[n: @N.Nat^][commutes: Commutes][x: A.family.Carrier n]:
+  t.inclusion.apply n ((mapAt n commutes).apply x) = b.apply n (s.inclusion.apply n x) :=
+  (kernelIso n).rightInverse ((intoKernelAt n commutes).apply x);
+\module Degree(n: @N.Nat^) {
+  \import { @Modules.ShortExact[A := @Modules.bundle (A1.family.Carrier n) (A1.family.space n),
+    B := @Modules.bundle (B1.family.Carrier n) (B1.family.space n),
+    C := @Modules.bundle (C1.family.Carrier n) (C1.family.space n)] \as Sequences };
+  \definition left: @Modules.Bundle := left n;
+  \definition middle: @Modules.Bundle := middle n;
+  \definition right: @Modules.Bundle := right n;
+  \definition sequence: @Sequences.Sequence := @Sequences.Sequence {
+    inclusion := @TargetInclusion.linearAt n t.inclusion,
+    projection := @TargetProjection.linearAt n t.projection,
+    injective := t.injective n, onto := t.onto n, zero := t.zero n, kernelImage := t.kernelImage n,
   };
-  \import Modules.Hom[V := Kernel.Carrier, W := A1.family.Carrier n, source := Kernel.space, target := A1.family.space n].Composition[U := A.family.Carrier n, domain := A.family.space n] \as Composition;
-  \definition map[commutes: Commutes]: Modules.Hom[V := A.family.Carrier n, W := A1.family.Carrier n, source := A.family.space n, target := A1.family.space n].Map :=
-    Composition.compose Kernel.backward (intoKernel commutes);
-  \definition onSource: \forall (commutes: Commutes)(x: A.family.Carrier n) -> t.inclusion.apply n ((map commutes).apply x) = b.apply n (s.inclusion.apply n x) :=
-    \fun (commutes: Commutes)(x: A.family.Carrier n) => Kernel.onKernel ((intoKernel commutes).apply x);
+  \definition closed: _ := closedAt n;
+  \definition intoKernel[commutes: Commutes]: _ := intoKernelAt n commutes;
+  \definition map[commutes: Commutes]: _ := mapAt n commutes;
+  \definition onSource: _ := onSourceAt n;
 }
-\definition chainCommutes: \forall (commutes: Commutes)(n: N.Nat^)(x: A.family.Carrier (N.Nat^::succ n)) ->
-  A1.differential.apply n ((Degree[n := N.Nat^::succ n].map commutes).apply x) = (Degree[n := n].map commutes).apply (A.differential.apply n x) :=
-  \fun (commutes: Commutes)(n: N.Nat^)(x: A.family.Carrier (N.Nat^::succ n)) => t.injective n _ _
+\definition chainCommutes: \forall (commutes: Commutes)(n: @N.Nat^)(x: A.family.Carrier (@N.Nat^::succ n)) ->
+  A1.differential.apply n ((mapAt (@N.Nat^::succ n) commutes).apply x) = (mapAt (n) commutes).apply (A.differential.apply n x) :=
+  \fun (commutes: Commutes)(n: @N.Nat^)(x: A.family.Carrier (@N.Nat^::succ n)) => t.injective n _ _
     (eq_reason_in!{{B1.family.Carrier n} _
-      "=" _ "by" { sym!{{B1.family.Carrier n}} _ _ (t.inclusion.commutes n ((Degree[n := N.Nat^::succ n].map commutes).apply x)) }
-      "=" _ "by" { congr!{{B1.family.Carrier (N.Nat^::succ n)} {B1.family.Carrier n}} (B1.differential.apply n) _ _ (Degree[n := N.Nat^::succ n].onSource commutes x) }
-      "=" _ "by" { b.commutes n (s.inclusion.apply (N.Nat^::succ n) x) }
+      "=" _ "by" { sym!{{B1.family.Carrier n}} _ _ (t.inclusion.commutes n ((mapAt (@N.Nat^::succ n) commutes).apply x)) }
+      "=" _ "by" { congr!{{B1.family.Carrier (@N.Nat^::succ n)} {B1.family.Carrier n}} (B1.differential.apply n) _ _ (onSourceAt (@N.Nat^::succ n) commutes x) }
+      "=" _ "by" { b.commutes n (s.inclusion.apply (@N.Nat^::succ n) x) }
       "=" _ "by" { congr!{{B.family.Carrier n} {B1.family.Carrier n}} (b.apply n) _ _ (s.inclusion.commutes n x) }
-      "=" _ "by" { sym!{{B1.family.Carrier n}} _ _ (Degree[n := n].onSource commutes (A.differential.apply n x)) }
+      "=" _ "by" { sym!{{B1.family.Carrier n}} _ _ (onSourceAt (n) commutes (A.differential.apply n x)) }
     });
-\definition map[commutes: Commutes]: LeftMap.Map := LeftMap.Map {
-  apply := \fun (n: N.Nat^) => (Degree[n := n].map commutes).apply,
-  addition := \fun (n: N.Nat^) => (Degree[n := n].map commutes).addition,
-  scalar := \fun (n: N.Nat^) => (Degree[n := n].map commutes).scalar,
+\definition map[commutes: Commutes]: @LeftMap.Map := @LeftMap.Map {
+  apply := \fun (n: @N.Nat^) => (mapAt (n) commutes).apply,
+  addition := \fun (n: @N.Nat^) => (mapAt (n) commutes).addition,
+  scalar := \fun (n: @N.Nat^) => (mapAt (n) commutes).scalar,
   commutes := chainCommutes commutes,
 };
-\import double_complexes.NonnegativeChain[].Over[R := R, ring := ring].ShortExact[A := A, B := B, C := C].Morphism[A1 := A1, B1 := B1, C1 := C1] \as Morphism;
-\definition diagram: \forall (commutes: Commutes) -> Morphism.Diagram[s := s, t := t, a := map commutes, b := b, c := c].Commutative :=
-  \fun (commutes: Commutes) => Morphism.Diagram[s := s, t := t, a := map commutes, b := b, c := c].Commutative {
-    left := \fun (n: N.Nat^)(x: A.family.Carrier n) => sym!{{B1.family.Carrier n}} _ _ (Degree[n := n].onSource commutes x),
+\definition diagram[commutes: Commutes]: DiagramLaws[s, t, map commutes, b, c] :=
+  DiagramLaws[s, t, map commutes, b, c] {
+    left := \fun (n: @N.Nat^)(x: A.family.Carrier n) => sym!{{B1.family.Carrier n}} _ _ (onSourceAt n commutes x),
     right := commutes,
   };
