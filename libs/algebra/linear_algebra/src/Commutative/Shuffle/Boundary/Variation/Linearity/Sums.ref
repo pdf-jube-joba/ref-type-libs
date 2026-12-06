@@ -1,28 +1,51 @@
-
-\import \parent.\parent.\parent.\parent.\parent.Sums[I := T] \as Scalars;
-\import Scalars.Prop[] \as ScalarLaws;
-\import Scalars.Vector[V := J, space := target] \as VectorSums;
-\import VectorSums.Mapping[W := K, target := scalarSpace] \as Evaluation;
-\definition sumChange[indices: Lists.List[T]][weights: T -> K][changes: T -> I -> J]: I -> J :=
-  \fun (v: I) => VectorSums.sum indices (\fun (t: T) => target.smul (weights t) (changes t v));
-\definition headLaw: \forall (indices: Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: Other.Function) -> Vectors.Linear f ->
-  \forall (v: I)(tail: Lists.List[J]) -> f (Lists.List[J]::cons (sumChange indices weights changes v) tail) =
-    Scalars.sum indices (\fun (t: T) => mul (weights t) (f (Lists.List[J]::cons (changes t v) tail))) :=
-  \fun (indices: Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: Other.Function)(linear: Vectors.Linear f)(v: I)(tail: Lists.List[J]) =>
+\import {
+  @Other.ScalarLists[T := T] \as Scalars,
+  @Scalars.From[space := target] \as VectorSums,
+};
+\definition sumChange[indices: @Lists.List[T]][weights: T -> K][changes: T -> I -> J]: I -> J :=
+  \fun (v: I) => @VectorSums.sum indices (\fun (t: T) => target.smul (weights t) (changes t v));
+\definition headLaw: \forall (indices: @Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: @Other.Function) -> @Vectors.SeriesLaws[f] ->
+  \forall (v: I)(tail: @Lists.List[J]) -> f (@Lists.List[J]::cons (sumChange indices weights changes v) tail) =
+    @Scalars.sum indices (\fun (t: T) => mul (weights t) (f (@Lists.List[J]::cons (changes t v) tail))) :=
+  \fun (indices: @Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: @Other.Function)(linear: @Vectors.SeriesLaws[f])(v: I)(tail: @Lists.List[J]) =>
     trans!{K} _ _ _
-      (Evaluation.law (headMap f linear tail) indices (\fun (t: T) => target.smul (weights t) (changes t v)))
-      (ScalarLaws.congruent indices (\fun (t: T) => f (Lists.List[J]::cons (target.smul (weights t) (changes t v)) tail))
-        (\fun (t: T) => mul (weights t) (f (Lists.List[J]::cons (changes t v) tail)))
+      (@VectorSums.law (headMap f linear tail) indices (\fun (t: T) => target.smul (weights t) (changes t v)))
+      (@Scalars.congruent indices (\fun (t: T) => f (@Lists.List[J]::cons (target.smul (weights t) (changes t v)) tail))
+        (\fun (t: T) => mul (weights t) (f (@Lists.List[J]::cons (changes t v) tail)))
         (\fun (t: T) => (headMap f linear tail).preservesScale (weights t) (changes t v)));
-\definition Law[xs: Lists.List[I]]: \Prop := \forall (indices: Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: Other.Function) -> Vectors.Linear f ->
-  insert (sumChange indices weights changes) f xs = Scalars.sum indices (\fun (t: T) => mul (weights t) (insert (changes t) f xs));
-\module Step(xs: Lists.List[I]);
-\definition law: \forall (xs: Lists.List[I]) -> Law xs :=
-  \induction (xs: Lists.List[I]) \return Law xs \with {
-    | nil: \fun (indices: Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: Other.Function)(linear: Vectors.Linear f) =>
-      trans!{K} zero (Scalars.sum indices (\fun (t: T) => zero)) (Scalars.sum indices (\fun (t: T) => mul (weights t) zero))
-        (sym!{K} (Scalars.sum indices (\fun (t: T) => zero)) zero (ScalarLaws.zeroSum indices))
-        (ScalarLaws.congruent indices (\fun (t: T) => zero) (\fun (t: T) => mul (weights t) zero)
+\definition Law[xs: @Lists.List[I]]: \Prop := \forall (indices: @Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: @Other.Function) -> @Vectors.SeriesLaws[f] ->
+  insert (sumChange indices weights changes) f xs = @Scalars.sum indices (\fun (t: T) => mul (weights t) (insert (changes t) f xs));
+\definition stepLaw[xs: @Lists.List[I]]: Law xs -> \forall (head: I) -> Law (@Lists.List[I]::cons head xs) :=
+  \fun (previous: Law xs)(head: I)(indices: @Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: @Other.Function)(linear: @Vectors.SeriesLaws[f]) =>
+    eq_reason!{
+      {insert (sumChange indices weights changes) f (@Lists.List[I]::cons head xs)}
+      "=" {add (@Scalars.sum indices (\fun (t: T) => mul (weights t) (f (@Lists.List[J]::cons (changes t head) (mapped xs)))))
+        (@Scalars.sum indices (\fun (t: T) => mul (weights t) (insert (changes t) (@Other.shift (map head) f) xs)))} "by" {
+          congr!{K K K} add
+            _ _ _ _
+            (headLaw indices weights changes f linear head (mapped xs))
+            (previous indices weights changes (@Other.shift (map head) f) (@Vectors.shiftedSeries f linear (map head)))}
+      "=" {@Scalars.sum indices (\fun (t: T) => add (mul (weights t) (f (@Lists.List[J]::cons (changes t head) (mapped xs))))
+        (mul (weights t) (insert (changes t) (@Other.shift (map head) f) xs)))} "by" {
+          sym!{K}
+            _ _
+            (@Scalars.additive indices (\fun (t: T) => mul (weights t) (f (@Lists.List[J]::cons (changes t head) (mapped xs))))
+              (\fun (t: T) => mul (weights t) (insert (changes t) (@Other.shift (map head) f) xs)))}
+      "=" {@Scalars.sum indices (\fun (t: T) => mul (weights t) (insert (changes t) f (@Lists.List[I]::cons head xs)))} "by" {
+        @Scalars.congruent indices
+          (\fun (t: T) => add (mul (weights t) (f (@Lists.List[J]::cons (changes t head) (mapped xs)))) (mul (weights t) (insert (changes t) (@Other.shift (map head) f) xs)))
+          (\fun (t: T) => mul (weights t) (insert (changes t) f (@Lists.List[I]::cons head xs)))
+          (\fun (t: T) => sym!{K}
+            _ _
+            (mulAdd (weights t) (f (@Lists.List[J]::cons (changes t head) (mapped xs))) (insert (changes t) (@Other.shift (map head) f) xs)))}
+    };
+\module Step(xs: @Lists.List[I]);
+\definition law: \forall (xs: @Lists.List[I]) -> Law xs :=
+  \induction (xs: @Lists.List[I]) \return Law xs \with {
+    | nil: \fun (indices: @Lists.List[T])(weights: T -> K)(changes: T -> I -> J)(f: @Other.Function)(linear: @Vectors.SeriesLaws[f]) =>
+      trans!{K} zero (@Scalars.sum indices (\fun (t: T) => zero)) (@Scalars.sum indices (\fun (t: T) => mul (weights t) zero))
+        (sym!{K} (@Scalars.sum indices (\fun (t: T) => zero)) zero (@Scalars.zeroSum indices))
+        (@Scalars.congruent indices (\fun (t: T) => zero) (\fun (t: T) => mul (weights t) zero)
           (\fun (t: T) => sym!{K} (mul (weights t) zero) zero (mulZeroRight (weights t))))
-    | cons: \fun (head: I)(xs: Lists.List[I])(previous: Law xs) => Step[xs := xs].law previous head
+    | cons: \fun (head: I)(xs: @Lists.List[I])(previous: Law xs) => stepLaw xs previous head
   };

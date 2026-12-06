@@ -1,30 +1,81 @@
-\import \parent.\parent.\parent.Shuffle[I := J] \as Other;
-\import Other.Alternation[] \as Alternating;
+\import { @ShuffleCore[I := J] \as Other };
 \definition Symmetric: \Prop := \forall (v, w: I) -> hessian v w = hessian w v;
-\definition mapped[xs: Lists.List[I]]: Lists.List[J] := Lists.map I J map xs;
-\definition insertRec[change: I -> J]: Lists.List[I] -> Other.Function -> K :=
-  \induction (xs: Lists.List[I]) \return Other.Function -> K \with {
-    | nil: \fun (f: Other.Function) => zero
-    | cons: \fun (head: I)(tail: Lists.List[I])(previous: Other.Function -> K)(f: Other.Function) =>
-      add (f (Lists.List[J]::cons (change head) (mapped tail))) (previous (Other.shift (map head) f))
+\definition mapped[xs: @Lists.List[I]]: @Lists.List[J] := @Lists.map I J map xs;
+\definition insertRec[change: I -> J]: @Lists.List[I] -> @Other.Function -> K :=
+  \induction (xs: @Lists.List[I]) \return @Other.Function -> K \with {
+    | nil: \fun (f: @Other.Function) => zero
+    | cons: \fun (head: I)(tail: @Lists.List[I])(previous: @Other.Function -> K)(f: @Other.Function) =>
+      add (f (@Lists.List[J]::cons (change head) (mapped tail))) (previous (@Other.shift (map head) f))
   };
-\definition insert[change: I -> J][f: Other.Function]: Function := \fun (xs: Lists.List[I]) => insertRec change xs f;
-\definition diagonal[f: Other.Function][v: I]: I -> Function := \fun (w: I)(xs: Lists.List[I]) => f (Lists.List[J]::cons (hessian w v) (mapped xs));
-\definition variation[f: Other.Function]: I -> Function := \fun (v: I) => insert (hessian v) f;
-\module DiagonalStep(xs: Lists.List[I]);
-\definition diagonalLaw: \forall (xs: Lists.List[I])(f: Other.Function) -> Alternating.Laws[f] ->
+\definition insert[change: I -> J][f: @Other.Function]: Function := \fun (xs: @Lists.List[I]) => insertRec change xs f;
+\definition diagonal[f: @Other.Function][v: I]: I -> Function := \fun (w: I)(xs: @Lists.List[I]) => f (@Lists.List[J]::cons (hessian w v) (mapped xs));
+\definition variation[f: @Other.Function]: I -> Function := \fun (v: I) => insert (hessian v) f;
+\definition diagonalStep[xs: @Lists.List[I]]:
+  (\forall (f: @Other.Function) -> @Other.AlternatingLaws[f] -> \forall (v: I) -> Symmetric -> apply (diagonal f v) xs = insert (hessian v) f xs) ->
+  \forall (head: I)(f: @Other.Function) -> @Other.AlternatingLaws[f] -> \forall (v: I) -> Symmetric ->
+  apply (diagonal f v) (@Lists.List[I]::cons head xs) = insert (hessian v) f (@Lists.List[I]::cons head xs) := \block {
+  \fun (previous: \forall (f: @Other.Function) -> @Other.AlternatingLaws[f] -> \forall (v: I) -> Symmetric -> apply (diagonal f v) xs = insert (hessian v) f xs)
+    (head: I)(f: @Other.Function)(alternating: @Other.AlternatingLaws[f])(v: I)(symmetric: Symmetric) \then
+  \let shifted: @Other.Function := @Other.shift (map head) f \then
+  \let H: I -> Function := \fun (w: I) => shift head (diagonal f v w) \then
+  \let G: I -> Function := diagonal shifted v \then
+  \let opposite: \forall (w: I)(ys: @Lists.List[I]) -> H w ys = neg (G w ys) := \fun (w: I)(ys: @Lists.List[I]) =>
+    alternating.swap @Lists.List[J]::nil (hessian w v) (map head) (mapped ys) \then
+  \return eq_reason!{
+    {apply (diagonal f v) (@Lists.List[I]::cons head xs)}
+    "=" {add (f (@Lists.List[J]::cons (hessian v head) (mapped xs))) (neg (apply H xs))} "by" {
+      congr!{K K} (\fun (value: K) => add value (neg (apply H xs))) _ _
+        (congr!{J K} (\fun (z: J) => f (@Lists.List[J]::cons z (mapped xs))) (hessian head v) (hessian v head) (symmetric head v))}
+    "=" {add (f (@Lists.List[J]::cons (hessian v head) (mapped xs))) (neg (neg (apply G xs)))} "by" {
+      congr!{K K} (\fun (value: K) => add (f (@Lists.List[J]::cons (hessian v head) (mapped xs))) (neg value)) _ _
+        (trans!{K} (apply H xs) (apply (\fun (w: I) => @Alternation.negative (G w)) xs) (neg (apply G xs))
+          (congruent xs H (\fun (w: I) => @Alternation.negative (G w)) opposite) (negative xs G))}
+    "=" {add (f (@Lists.List[J]::cons (hessian v head) (mapped xs))) (apply G xs)} "by" {
+      congr!{K K} (add (f (@Lists.List[J]::cons (hessian v head) (mapped xs)))) _ _ (@Sign.doubleNegative (apply G xs))}
+    "=" {insert (hessian v) f (@Lists.List[I]::cons head xs)} "by" {
+      congr!{K K} (add (f (@Lists.List[J]::cons (hessian v head) (mapped xs)))) _ _
+        (previous shifted (@Other.shifted f alternating (map head)) v symmetric)}
+  }
+};
+\module DiagonalStep(xs: @Lists.List[I]);
+\definition diagonalLaw: \forall (xs: @Lists.List[I])(f: @Other.Function) -> @Other.AlternatingLaws[f] ->
   \forall (v: I) -> Symmetric -> apply (diagonal f v) xs = insert (hessian v) f xs :=
-  \induction (xs: Lists.List[I]) \return \forall (f: Other.Function) -> Alternating.Laws[f] ->
+  \induction (xs: @Lists.List[I]) \return \forall (f: @Other.Function) -> @Other.AlternatingLaws[f] ->
     \forall (v: I) -> Symmetric -> apply (diagonal f v) xs = insert (hessian v) f xs \with {
-      | nil: \fun (f: Other.Function)(alternating: Alternating.Laws[f])(v: I)(symmetric: Symmetric) => \refl(zero)
-      | cons: \fun (head: I)(xs: Lists.List[I])(previous: \forall (f: Other.Function) -> Alternating.Laws[f] ->
-        \forall (v: I) -> Symmetric -> apply (diagonal f v) xs = insert (hessian v) f xs) => DiagonalStep[xs := xs].law previous head
+      | nil: \fun (f: @Other.Function)(alternating: @Other.AlternatingLaws[f])(v: I)(symmetric: Symmetric) => \refl(zero)
+      | cons: \fun (head: I)(xs: @Lists.List[I])(previous: \forall (f: @Other.Function) -> @Other.AlternatingLaws[f] ->
+        \forall (v: I) -> Symmetric -> apply (diagonal f v) xs = insert (hessian v) f xs) => diagonalStep xs previous head
     };
-\module CancellationStep(xs: Lists.List[I]);
-\definition cancellation: \forall (xs: Lists.List[I])(f: Other.Function) -> Alternating.Laws[f] -> Symmetric -> apply (variation f) xs = zero :=
-  \induction (xs: Lists.List[I]) \return \forall (f: Other.Function) -> Alternating.Laws[f] -> Symmetric -> apply (variation f) xs = zero \with {
-    | nil: \fun (f: Other.Function)(alternating: Alternating.Laws[f])(symmetric: Symmetric) => \refl(zero)
-    | cons: \fun (head: I)(xs: Lists.List[I])(previous: \forall (f: Other.Function) -> Alternating.Laws[f] -> Symmetric -> apply (variation f) xs = zero) => CancellationStep[xs := xs].law previous head
+\definition cancellationStep[xs: @Lists.List[I]]:
+  (\forall (f: @Other.Function) -> @Other.AlternatingLaws[f] -> Symmetric -> apply (variation f) xs = zero) ->
+  \forall (head: I)(f: @Other.Function) -> @Other.AlternatingLaws[f] -> Symmetric -> apply (variation f) (@Lists.List[I]::cons head xs) = zero := \block {
+  \fun (previous: \forall (f: @Other.Function) -> @Other.AlternatingLaws[f] -> Symmetric -> apply (variation f) xs = zero)
+    (head: I)(f: @Other.Function)(alternating: @Other.AlternatingLaws[f])(symmetric: Symmetric) \then
+  \let shifted: @Other.Function := @Other.shift (map head) f \then
+  \let H: I -> Function := \fun (w: I) => shift head (variation f w) \then
+  \let diagonalTerms: I -> Function := diagonal f head \then
+  \let remaining: I -> Function := variation shifted \then
+  \return eq_reason!{
+    {apply (variation f) (@Lists.List[I]::cons head xs)}
+    "=" {add (insert (hessian head) f xs) (neg (apply (\fun (w: I) => plus (diagonalTerms w) (remaining w)) xs))} "by" {
+      congr!{K K} (\fun (v: K) => add (insert (hessian head) f xs) (neg v)) _ _
+        (congruent xs H (\fun (w: I) => plus (diagonalTerms w) (remaining w)) (\fun (w: I)(ys: @Lists.List[I]) => \refl(H w ys)))}
+    "=" {add (insert (hessian head) f xs) (neg (add (apply diagonalTerms xs) (apply remaining xs)))} "by" {
+      congr!{K K} (\fun (v: K) => add (insert (hessian head) f xs) (neg v)) _ _ (addition xs diagonalTerms remaining)}
+    "=" {add (insert (hessian head) f xs) (neg (add (insert (hessian head) f xs) zero))} "by" {
+      congr!{K K} (\fun (v: K) => add (insert (hessian head) f xs) (neg v)) _ _
+        (congr!{K K K} add (apply diagonalTerms xs) (insert (hessian head) f xs) (apply remaining xs) zero
+          (diagonalLaw xs f alternating head symmetric) (previous shifted (@Other.shifted f alternating (map head)) symmetric))}
+    "=" {add (insert (hessian head) f xs) (neg (insert (hessian head) f xs))} "by" {
+      congr!{K K} (\fun (v: K) => add (insert (hessian head) f xs) (neg v)) _ _ (addZeroRight (insert (hessian head) f xs))}
+    "=" zero "by" {addNegRight (insert (hessian head) f xs)}
+  }
+};
+\module CancellationStep(xs: @Lists.List[I]);
+\definition cancellation: \forall (xs: @Lists.List[I])(f: @Other.Function) -> @Other.AlternatingLaws[f] -> Symmetric -> apply (variation f) xs = zero :=
+  \induction (xs: @Lists.List[I]) \return \forall (f: @Other.Function) -> @Other.AlternatingLaws[f] -> Symmetric -> apply (variation f) xs = zero \with {
+    | nil: \fun (f: @Other.Function)(alternating: @Other.AlternatingLaws[f])(symmetric: Symmetric) => \refl(zero)
+    | cons: \fun (head: I)(xs: @Lists.List[I])(previous: \forall (f: @Other.Function) -> @Other.AlternatingLaws[f] -> Symmetric -> apply (variation f) xs = zero) => cancellationStep xs previous head
   };
 \module Finite;
 
