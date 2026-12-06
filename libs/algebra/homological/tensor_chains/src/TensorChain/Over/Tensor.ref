@@ -1,27 +1,101 @@
+\import { @Modules.IndexedTensorMaps[] \as TensorOps };
+\use { @Equality.eq_reason_in };
+\definition first[p: Degree]: @Modules.Bundle := @Modules.bundle (C.family.Carrier p) (C.family.space p);
+\definition second[q: Degree]: @Modules.Bundle := @Modules.bundle (D.family.Carrier q) (D.family.space q);
+\definition term[p, q: Degree]: @Modules.Bundle := @TensorOps.tensorBundle (first p) (second q);
+\definition Carrier[p, q: Degree]: \Set := (term p q).Carrier;
+\definition space[p, q: Degree]: @Modules.Space (Carrier p q) := (term p q).space;
+\definition pure[p, q: Degree]: C.family.Carrier p -> D.family.Carrier q -> Carrier p q := @TensorOps.pureTensor (first p) (second q);
+\definition tensorZeroLeft[p, q: Degree]: \forall (y: D.family.Carrier q) -> pure p q (C.family.space p).zero y = (space p q).zero :=
+  \fun (y: _) => @TensorOps.zeroLeft (first p) (second q) y;
+\definition tensorZeroRight[p, q: Degree]: \forall (x: C.family.Carrier p) -> pure p q x (D.family.space q).zero = (space p q).zero :=
+  \fun (x: _) => @TensorOps.zeroRight (first p) (second q) x;
 \module Term(p, q: Degree) {
-  \import Modules.Tensor[V := C.family.Carrier p, W := D.family.Carrier q, left := C.family.space p, right := D.family.space q] \as Tensor;
-  \definition Carrier: \Set := Tensor.Carrier;
-  \definition space: Modules.Space Carrier := Tensor.space;
-  \definition tensor: C.family.Carrier p -> D.family.Carrier q -> Carrier := Tensor.tensor;
-  \definition zeroLeft: \forall (y: D.family.Carrier q) -> tensor (C.family.space p).zero y = space.zero := Tensor.tensorZeroLeft;
-  \definition zeroRight: \forall (x: C.family.Carrier p) -> tensor x (D.family.space q).zero = space.zero := Tensor.tensorZeroRight;
+  \definition Carrier: \Set := (term p q).Carrier;
+  \definition space: @Modules.Space Carrier := (term p q).space;
+  \definition tensor: _ := pure p q;
+  \definition zeroLeft: _ := \fun (y: D.family.Carrier q) => tensorZeroLeft p q y;
+  \definition zeroRight: _ := \fun (x: C.family.Carrier p) => tensorZeroRight p q x;
 }
+\definition firstDifferential[p: Degree]: @Modules.MapBetween (first p) (first (previous p)) :=
+  @Chains.linearDifferential C p;
+\definition secondDifferential[q: Degree]: @Modules.MapBetween (second q) (second (previous q)) :=
+  @Chains.linearDifferential D q;
+\definition firstIdentity[p: Degree]: @Modules.MapBetween (first p) (first p) :=
+  @Modules.identityLinear (first p).Carrier (first p).space;
+\definition secondIdentity[q: Degree]: @Modules.MapBetween (second q) (second q) :=
+  @Modules.identityLinear (second q).Carrier (second q).space;
+\definition horizontalAt[p, q: Degree]: @Modules.MapBetween (term p q) (term (previous p) q) :=
+  @TensorOps.mapTensor (first p) (second q) (first (previous p)) (second q) (firstDifferential p) (secondIdentity q);
+\definition horizontalOnTensorAt[p, q: Degree]: \forall (x: C.family.Carrier p)(y: D.family.Carrier q) ->
+  (horizontalAt p q).apply (pure p q x y) = pure (previous p) q (C.differential.apply p x) y :=
+  @TensorOps.mapOnTensor (first p) (second q) (first (previous p)) (second q) (firstDifferential p) (secondIdentity q);
+\definition verticalAt[p, q: Degree]: @Modules.MapBetween (term p q) (term p (previous q)) :=
+  @TensorOps.mapTensor (first p) (second q) (first p) (second (previous q)) (firstIdentity p) (secondDifferential q);
+\definition verticalOnTensorAt[p, q: Degree]: \forall (x: C.family.Carrier p)(y: D.family.Carrier q) ->
+  (verticalAt p q).apply (pure p q x y) = pure p (previous q) x (D.differential.apply q y) :=
+  @TensorOps.mapOnTensor (first p) (second q) (first p) (second (previous q)) (firstIdentity p) (secondDifferential q);
 \module At(p, q: Degree);
-\definition family: Family := Family {
-  Carrier := \fun (p, q: Degree) => Term[p := p, q := q].Carrier,
-  space := \fun (p, q: Degree) => Term[p := p, q := q].space,
-};
+\definition family: Family := Family { Carrier := Carrier, space := space };
 \definition differential: DifferentialData[family] := DifferentialData[family] {
-  horizontal := \fun (p, q: Degree) => At[p := p, q := q].horizontal,
-  vertical := \fun (p, q: Degree) => At[p := p, q := q].vertical,
+  horizontal := horizontalAt, vertical := verticalAt,
 };
+\definition horizontalTwice[p, q: Degree]: @Modules.MapBetween (term p q) (term (previous (previous p)) q) :=
+  @Modules.composeMaps (term p q) (term (previous p) q) (term (previous (previous p)) q) (horizontalAt (previous p) q) (horizontalAt p q);
+\definition horizontalMapZero[p, q: Degree]:
+  horizontalTwice p q = @Modules.zeroMapBetween (term p q) (term (previous (previous p)) q) :=
+  @TensorOps.tensorExt (first p) (second q) (term (previous (previous p)) q) _ _
+    (\fun (x: C.family.Carrier p)(y: D.family.Carrier q) => eq_reason_in!{{Carrier (previous (previous p)) q} _
+      "=" _ "by" { congr!{{Carrier (previous p) q} {Carrier (previous (previous p)) q}} ((horizontalAt (previous p) q).apply) _ _ (horizontalOnTensorAt p q x y) }
+      "=" _ "by" { horizontalOnTensorAt (previous p) q (C.differential.apply p x) y }
+      "=" _ "by" { congr!{{C.family.Carrier (previous (previous p))} {Carrier (previous (previous p)) q}}
+        (\fun (v: C.family.Carrier (previous (previous p))) => pure (previous (previous p)) q v y) _ _ (C.laws.squareZero p x) }
+      "=" _ "by" { tensorZeroLeft (previous (previous p)) q y }
+    });
+\definition horizontalZeroAt[p, q: Degree][z: Carrier p q]:
+  (horizontalAt (previous p) q).apply ((horizontalAt p q).apply z) = (space (previous (previous p)) q).zero :=
+  congr!{{@Modules.MapBetween (term p q) (term (previous (previous p)) q)} {Carrier (previous (previous p)) q}}
+    (\fun (f: @Modules.MapBetween (term p q) (term (previous (previous p)) q)) => f.apply z) _ _ (horizontalMapZero p q);
+\definition verticalTwice[p, q: Degree]: @Modules.MapBetween (term p q) (term p (previous (previous q))) :=
+  @Modules.composeMaps (term p q) (term p (previous q)) (term p (previous (previous q))) (verticalAt p (previous q)) (verticalAt p q);
+\definition verticalMapZero[p, q: Degree]:
+  verticalTwice p q = @Modules.zeroMapBetween (term p q) (term p (previous (previous q))) :=
+  @TensorOps.tensorExt (first p) (second q) (term p (previous (previous q))) _ _
+    (\fun (x: C.family.Carrier p)(y: D.family.Carrier q) => eq_reason_in!{{Carrier p (previous (previous q))} _
+      "=" _ "by" { congr!{{Carrier p (previous q)} {Carrier p (previous (previous q))}} ((verticalAt p (previous q)).apply) _ _ (verticalOnTensorAt p q x y) }
+      "=" _ "by" { verticalOnTensorAt p (previous q) x (D.differential.apply q y) }
+      "=" _ "by" { congr!{{D.family.Carrier (previous (previous q))} {Carrier p (previous (previous q))}}
+        (\fun (v: D.family.Carrier (previous (previous q))) => pure p (previous (previous q)) x v) _ _ (D.laws.squareZero q y) }
+      "=" _ "by" { tensorZeroRight p (previous (previous q)) x }
+    });
+\definition verticalZeroAt[p, q: Degree][z: Carrier p q]:
+  (verticalAt p (previous q)).apply ((verticalAt p q).apply z) = (space p (previous (previous q))).zero :=
+  congr!{{@Modules.MapBetween (term p q) (term p (previous (previous q)))} {Carrier p (previous (previous q))}}
+    (\fun (f: @Modules.MapBetween (term p q) (term p (previous (previous q)))) => f.apply z) _ _ (verticalMapZero p q);
+\definition horizontalVertical[p, q: Degree]: @Modules.MapBetween (term p q) (term (previous p) (previous q)) :=
+  @Modules.composeMaps (term p q) (term p (previous q)) (term (previous p) (previous q))
+    (horizontalAt p (previous q)) (verticalAt p q);
+\definition verticalHorizontal[p, q: Degree]: @Modules.MapBetween (term p q) (term (previous p) (previous q)) :=
+  @Modules.composeMaps (term p q) (term (previous p) q) (term (previous p) (previous q))
+    (verticalAt (previous p) q) (horizontalAt p q);
+\definition commuteMaps[p, q: Degree]: horizontalVertical p q = verticalHorizontal p q :=
+  @TensorOps.tensorExt (first p) (second q) (term (previous p) (previous q)) _ _
+    (\fun (x: C.family.Carrier p)(y: D.family.Carrier q) => eq_reason_in!{{Carrier (previous p) (previous q)} _
+      "=" _ "by" { congr!{{Carrier p (previous q)} {Carrier (previous p) (previous q)}} ((horizontalAt p (previous q)).apply) _ _ (verticalOnTensorAt p q x y) }
+      "=" _ "by" { horizontalOnTensorAt p (previous q) x (D.differential.apply q y) }
+      "=" _ "by" { sym!{{Carrier (previous p) (previous q)}} _ _ (trans!{{Carrier (previous p) (previous q)}} _ _ _
+        (congr!{{Carrier (previous p) q} {Carrier (previous p) (previous q)}} ((verticalAt (previous p) q).apply) _ _ (horizontalOnTensorAt p q x y))
+        (verticalOnTensorAt (previous p) q (C.differential.apply p x) y)) }
+    });
+\definition commuteAt[p, q: Degree][z: Carrier p q]:
+  (horizontalVertical p q).apply z = (verticalHorizontal p q).apply z :=
+  congr!{{@Modules.MapBetween (term p q) (term (previous p) (previous q))} {Carrier (previous p) (previous q)}}
+    (\fun (f: @Modules.MapBetween (term p q) (term (previous p) (previous q))) => f.apply z) _ _ (commuteMaps p q);
 \module Square(p, q: Degree);
 \definition complex: Complex := Complex {
   family := family, differential := differential,
   laws := DifferentialLaws[family, differential] {
-    horizontalZero := \fun (p, q: Degree) => Square[p := p, q := q].horizontalZero,
-    verticalZero := \fun (p, q: Degree) => Square[p := p, q := q].verticalZero,
-    commute := \fun (p, q: Degree) => Square[p := p, q := q].commute,
+    horizontalZero := horizontalZeroAt, verticalZero := verticalZeroAt, commute := commuteAt,
   },
 };
 
