@@ -18,6 +18,7 @@
   differential: DifferentialData[family],
   laws: DifferentialLaws[family, differential],
 };
+\definition complexCarrier[C: Complex][k: Degree]: \Set := C.family.Carrier k;
 \definition linearDifferential[C: Complex][z: Degree]:
   @Modules.LinearMap (C.family.Carrier z) (C.family.Carrier (previous z))
     (C.family.space z) (C.family.space (previous z)) :=
@@ -37,6 +38,107 @@
 \definition homology[C: Complex][z: Degree]: \Set :=
   @Quotients.Carrier (cycleCarrier C z) (homologyEquivalent C z);
 
+\structure ComplexShape := {
+  family: Family,
+  differential: DifferentialData[family],
+};
+\definition complexShape[C: Complex]: ComplexShape :=
+  ComplexShape { family := C.family, differential := C.differential };
+\structure MapData[C, D: ComplexShape]: \Set := {
+  apply: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k,
+};
+\structure MapLaws[C, D: ComplexShape, data: MapData[C, D]]: \Prop := {
+  addition: \forall (k: Degree)(x, y: C.family.Carrier k) ->
+    data.apply k ((C.family.space k).add x y) = (D.family.space k).add (data.apply k x) (data.apply k y),
+  scalar: \forall (k: Degree)(a: R)(x: C.family.Carrier k) ->
+    data.apply k ((C.family.space k).smul a x) = (D.family.space k).smul a (data.apply k x),
+  commutes: \forall (k: Degree)(x: C.family.Carrier k) ->
+    D.differential.apply k (data.apply k x) = data.apply (previous k) (C.differential.apply k x),
+};
+\definition shapeMapType[C, D: ComplexShape]: \Set :=
+  \Cast[MapData[C, D]] ({ data: MapData[C, D] \where MapLaws[C, D, data] });
+\definition mapType[C, D: Complex]: \Set := shapeMapType (complexShape C) (complexShape D);
+
+\definition makeMap[C, D: Complex][apply: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k]
+  [addition: \forall (k: Degree)(x, y: C.family.Carrier k) ->
+    apply k ((C.family.space k).add x y) = (D.family.space k).add (apply k x) (apply k y)]
+  [scalar: \forall (k: Degree)(a: R)(x: C.family.Carrier k) ->
+    apply k ((C.family.space k).smul a x) = (D.family.space k).smul a (apply k x)]
+  [commutes: \forall (k: Degree)(x: C.family.Carrier k) ->
+    D.differential.apply k (apply k x) = apply (previous k) (C.differential.apply k x)]: mapType C D :=
+  \block {
+    \let data: MapData[(complexShape C), (complexShape D)] := MapData[(complexShape C), (complexShape D)] { apply := apply } \then
+    \return \into[MapData[(complexShape C), (complexShape D)]] (data, mapType C D) \by {
+      MapLaws[(complexShape C), (complexShape D), data] { addition := addition, scalar := scalar, commutes := commutes }
+    }
+  };
+\definition mapDataExt[C, D: Complex]: \forall (f, g: MapData[(complexShape C), (complexShape D)]) -> f.apply = g.apply -> f = g :=
+  \induction (f: MapData[(complexShape C), (complexShape D)]) \return \forall (g: MapData[(complexShape C), (complexShape D)]) -> f.apply = g.apply -> f = g \with {
+    | # : \fun (f: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k) =>
+      \induction (g: MapData[(complexShape C), (complexShape D)]) \return f = g.apply -> MapData[(complexShape C), (complexShape D)]::# f = g \with {
+        | # : \fun (g: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k)(equal: f = g) =>
+          congr!{{\forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k} MapData[(complexShape C), (complexShape D)]} (\fun (h: \forall (k: Degree) -> C.family.Carrier k -> D.family.Carrier k) => MapData[(complexShape C), (complexShape D)]::# h) f g equal
+      }
+  };
+\definition mapExt[C, D: Complex]: \forall (f, g: mapType C D) -> (\forall (k: Degree)(x: C.family.Carrier k) -> f.apply k x = g.apply k x) -> f = g :=
+  \fun (f, g: mapType C D)(same: \forall (k: Degree)(x: C.family.Carrier k) -> f.apply k x = g.apply k x) =>
+    mapDataExt C D f g (\axiom:funext(f.apply, g.apply, \fun (k: Degree) => \axiom:funext(f.apply k, g.apply k, same k)));
+
+
+\definition identityMap[C: Complex]: mapType C C :=
+  makeMap C C (\fun (k: Degree)(x: C.family.Carrier k) => x)
+    (\fun (k: Degree)(x, y: C.family.Carrier k) => \refl((C.family.space k).add x y))
+    (\fun (k: Degree)(a: R)(x: C.family.Carrier k) => \refl((C.family.space k).smul a x))
+    (\fun (k: Degree)(x: C.family.Carrier k) => \refl(C.differential.apply k x));
+\definition composeAddition[B, C, D: Complex][f: mapType C D][g: mapType B C]: \forall (k: Degree)(x, y: B.family.Carrier k) ->
+  f.apply k (g.apply k ((B.family.space k).add x y)) =
+    (D.family.space k).add (f.apply k (g.apply k x)) (f.apply k (g.apply k y)) :=
+  \fun (k: Degree)(x, y: B.family.Carrier k) => trans!{{D.family.Carrier k}}
+      (f.apply k (g.apply k ((B.family.space k).add x y)))
+      (f.apply k ((C.family.space k).add (g.apply k x) (g.apply k y)))
+      ((D.family.space k).add (f.apply k (g.apply k x)) (f.apply k (g.apply k y)))
+      (congr!{{C.family.Carrier k} {D.family.Carrier k}} (f.apply k)
+        (g.apply k ((B.family.space k).add x y)) ((C.family.space k).add (g.apply k x) (g.apply k y)) (g.addition k x y))
+      (f.addition k (g.apply k x) (g.apply k y));
+
+\definition composeScalar[B, C, D: Complex][f: mapType C D][g: mapType B C]: \forall (k: Degree)(a: R)(x: B.family.Carrier k) ->
+  f.apply k (g.apply k ((B.family.space k).smul a x)) =
+    (D.family.space k).smul a (f.apply k (g.apply k x)) :=
+  \fun (k: Degree)(a: R)(x: B.family.Carrier k) => trans!{{D.family.Carrier k}}
+      (f.apply k (g.apply k ((B.family.space k).smul a x)))
+      (f.apply k ((C.family.space k).smul a (g.apply k x)))
+      ((D.family.space k).smul a (f.apply k (g.apply k x)))
+      (congr!{{C.family.Carrier k} {D.family.Carrier k}} (f.apply k)
+        (g.apply k ((B.family.space k).smul a x)) ((C.family.space k).smul a (g.apply k x)) (g.scalar k a x))
+      (f.scalar k a (g.apply k x));
+
+\definition composeCommutes[B, C, D: Complex][f: mapType C D][g: mapType B C]: \forall (k: Degree)(x: B.family.Carrier k) ->
+  D.differential.apply k (f.apply k (g.apply k x)) =
+    f.apply (previous k) (g.apply (previous k) (B.differential.apply k x)) :=
+  \fun (k: Degree)(x: B.family.Carrier k) => trans!{{D.family.Carrier (previous k)}}
+      (D.differential.apply k (f.apply k (g.apply k x)))
+      (f.apply (previous k) (C.differential.apply k (g.apply k x)))
+      (f.apply (previous k) (g.apply (previous k) (B.differential.apply k x)))
+      (f.commutes k (g.apply k x))
+      (congr!{{C.family.Carrier (previous k)} {D.family.Carrier (previous k)}} (f.apply (previous k))
+        (C.differential.apply k (g.apply k x)) (g.apply (previous k) (B.differential.apply k x)) (g.commutes k x));
+
+\definition composeMap[B, C, D: Complex][f: mapType C D][g: mapType B C]: mapType B D :=
+  makeMap B D (\fun (k: Degree)(x: B.family.Carrier k) => f.apply k (g.apply k x))
+    (composeAddition B C D f g) (composeScalar B C D f g) (composeCommutes B C D f g);
+
+\structure SequenceData[Inclusion, Projection: \Set]: \Set := { inclusion: Inclusion, projection: Projection };
+\structure SequenceLaws[A, B, C: ComplexShape, data: SequenceData[(shapeMapType A B), (shapeMapType B C)]]: \Prop := {
+  injective: \forall (k: Degree)(x, y: A.family.Carrier k) -> data.inclusion.apply k x = data.inclusion.apply k y -> x = y,
+  onto: \forall (k: Degree)(z: C.family.Carrier k) -> \exists ( y: B.family.Carrier k \where data.projection.apply k y = z ),
+  zero: \forall (k: Degree)(x: A.family.Carrier k) -> data.projection.apply k (data.inclusion.apply k x) = (C.family.space k).zero,
+  kernelImage: \forall (k: Degree)(y: B.family.Carrier k) -> data.projection.apply k y = (C.family.space k).zero ->
+    \exists ( x: A.family.Carrier k \where data.inclusion.apply k x = y ),
+};
+\definition sequenceType[A, B, C: Complex]: \Set :=
+  \Cast[SequenceData[(mapType A B), (mapType B C)]] ({ data: SequenceData[(mapType A B), (mapType B C)] \where SequenceLaws[(complexShape A), (complexShape B), (complexShape C), data] });
+
+
 \module FamilyTransport(F: Family);
 \module Prior(C: Complex);
 \module IndexedHomology(C: Complex);
@@ -52,12 +154,7 @@
   \import {
     @Map[C := C, D := C] \as Maps,
   };
-  \definition identity: @Maps.Map := @Maps.Map {
-    apply := \fun (k: Degree)(x: C.family.Carrier k) => x,
-    addition := \fun (k: Degree)(x, y: C.family.Carrier k) => \refl((C.family.space k).add x y),
-    scalar := \fun (k: Degree)(a: R)(x: C.family.Carrier k) => \refl((C.family.space k).smul a x),
-    commutes := \fun (k: Degree)(x: C.family.Carrier k) => \refl(C.differential.apply k x),
-  };
+  \definition identity: @Maps.Map := identityMap C;
   \module Point(k: Degree) {
     \definition commutes: \forall (x: C.family.Carrier k) ->
       C.differential.apply k ((C.family.space k).zero) = (C.family.space (previous k)).zero :=
