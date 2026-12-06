@@ -1,7 +1,98 @@
 \import {
   @Sums[] \as Sums,
+  @Spaces.CoordinateSuccessorTerms[] \as Coordinates,
 };
 \definition vector[n: @N.Nat^]: \Set := @Spaces.VectorFor (@Fin.Fin n);
 \definition space[n: @N.Nat^]: @Spaces.VectorSpace (vector n) := @Spaces.spaceAt (@Fin.Fin n);
 \definition dot[n: @N.Nat^][x, y: vector n]: K :=
   @Sums.sum n (\fun (i: @Fin.Fin n) => @Spaces.mul (conj (x i)) (y i));
+
+\definition Row[n: @N.Nat^]: \Set := @Spaces.mapFor (vector n) K (space n) @Spaces.scalarSpace;
+\definition Change[n: @N.Nat^]: \Set := @Spaces.isomorphismFor (vector n) (vector n) (space n) (space n);
+\definition higher[n: @N.Nat^]: @N.Nat^ := @N.Nat^::succ n;
+\definition plusRows[n: @N.Nat^][f, g: Row n]: Row n :=
+  @Spaces.makeLinearMap (vector n) K (space n) @Spaces.scalarSpace (\fun (v: vector n) => @Spaces.add (f.apply v) (g.apply v))
+    (\fun (x,y: vector n) => trans!{K} _ _ _
+      (congr!{K K K} @Spaces.add _ _ _ _ (f.preservesAdd x y) (g.preservesAdd x y))
+      (@ScalarLaws.shuffle (f.apply x) (f.apply y) (g.apply x) (g.apply y)))
+    (\fun (a: K)(x: vector n) => trans!{K} _ _ _
+      (congr!{K K K} @Spaces.add _ _ _ _ (f.preservesScale a x) (g.preservesScale a x))
+      (sym!{K} _ _ (@Spaces.mulAdd a (f.apply x) (g.apply x))));
+\definition scaleRow[n: @N.Nat^][a: K][f: Row n]: Row n :=
+  @Spaces.makeLinearMap (vector n) K (space n) @Spaces.scalarSpace (\fun (x: vector n) => @Spaces.mul a (f.apply x))
+    (\fun (x,y: vector n) => trans!{K} _ _ _
+      (congr!{K K} (@Spaces.mul a) _ _ (f.preservesAdd x y)) (@Spaces.mulAdd a (f.apply x) (f.apply y)))
+    (\fun (c: K)(x: vector n) => trans!{K} _ _ _
+      (congr!{K K} (@Spaces.mul a) _ _ (f.preservesScale c x)) (@ScalarLaws.scaleComm a c (f.apply x)));
+\definition restrict[n: @N.Nat^][f: @Spaces.mapFor (vector n) (vector n) (space n) (space n)]:
+  @Spaces.mapFor (vector (higher n)) (vector n) (space (higher n)) (space n) :=
+  @Spaces.composeLinearMap (vector (higher n)) (vector n) (vector n) (space (higher n)) (space n) (space n) f (@Coordinates.tailMap n);
+\definition restrictRow[n: @N.Nat^][row: Row n][tail: @Spaces.mapFor (vector (higher n)) (vector n) (space (higher n)) (space n)]: Row (higher n) :=
+  @Spaces.composeLinearMap (vector (higher n)) (vector n) K (space (higher n)) (space n) @Spaces.scalarSpace row tail;
+\definition forwardRow[n: @N.Nat^][l: K][row: Row n]: Row (higher n) :=
+  plusRows (higher n) (scaleRow (higher n) l (@Coordinates.headMap n)) (restrictRow n row (@Coordinates.tailMap n));
+\definition backwardRow[n: @N.Nat^][l: K][row: Row n][lower: Change n]: Row (higher n) :=
+  scaleRow (higher n) (field.inv l) (plusRows (higher n) (@Coordinates.headMap n)
+    (scaleRow (higher n) (@Spaces.neg @Spaces.one) (restrictRow n row (restrict n lower.backward))));
+\definition forward[n: @N.Nat^][l: K][row: Row n][lower: Change n]:
+  @Spaces.mapFor (vector (higher n)) (vector (higher n)) (space (higher n)) (space (higher n)) :=
+  @Coordinates.joiningMap n (vector (higher n)) (space (higher n)) (forwardRow n l row) (restrict n lower.forward);
+\definition backward[n: @N.Nat^][l: K][row: Row n][lower: Change n]:
+  @Spaces.mapFor (vector (higher n)) (vector (higher n)) (space (higher n)) (space (higher n)) :=
+  @Coordinates.joiningMap n (vector (higher n)) (space (higher n)) (backwardRow n l row lower) (restrict n lower.backward);
+\definition subtract[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][b, a: K]: K := @Spaces.add b (@Spaces.neg a);
+\definition subAddCancel[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n]: \forall (a, b: K) -> @Spaces.add ((subtract n l nonzero row lower) a b) b = a := \fun (a, b: K) =>
+  trans!{K} _ _ _ (@Spaces.addAssoc a (@Spaces.neg b) b)
+    (trans!{K} _ _ _ (congr!{K K} (@Spaces.add a) _ _ (@Spaces.addNegLeft b)) (@Spaces.addZeroRight a));
+\definition undo[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n]: \forall (a, b: K) -> @Spaces.mul (field.inv l) ((subtract n l nonzero row lower) (@Spaces.add (@Spaces.mul l a) b) b) = a :=
+  \fun (a, b: K) => eq_reason_in!{{K} _
+    "=" _ "by" { congr!{{K} {K}} (@Spaces.mul (field.inv l)) _ _
+      (eq_reason_in!{K _
+        "=" _ "by" { @Spaces.addAssoc (@Spaces.mul l a) b (@Spaces.neg b) }
+        "=" _ "by" { congr!{{K} {K}} (@Spaces.add (@Spaces.mul l a)) _ _ (@Spaces.addNegRight b) }
+        "=" _ "by" { @Spaces.addZeroRight (@Spaces.mul l a) }
+      }) }
+    "=" _ "by" { sym!{{K}} _ _ (@Spaces.mulAssoc (field.inv l) l a) }
+    "=" _ "by" { congr!{{K} {K}} (\fun (c: K) => @Spaces.mul c a) _ _ (field.inverse l nonzero) }
+    "=" _ "by" { @Spaces.mulOneLeft a }
+  };
+\definition redo[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n]: \forall (a, b: K) -> @Spaces.add (@Spaces.mul l (@Spaces.mul (field.inv l) ((subtract n l nonzero row lower) a b))) b = a :=
+  \fun (a, b: K) => trans!{{K}} _ _ _
+    (congr!{{K} {K}} (\fun (c: K) => @Spaces.add c b) _ _
+      (eq_reason_in!{{K} _
+        "=" _ "by" { sym!{{K}} _ _ (@Spaces.mulAssoc l (field.inv l) ((subtract n l nonzero row lower) a b)) }
+        "=" _ "by" { congr!{{K} {K}} (\fun (c: K) => @Spaces.mul c ((subtract n l nonzero row lower) a b)) _ _
+          (trans!{{K}} _ _ _ (@Spaces.mulComm l (field.inv l)) (field.inverse l nonzero)) }
+        "=" _ "by" { @Spaces.mulOneLeft ((subtract n l nonzero row lower) a b) }
+      }))
+    ((subAddCancel n l nonzero row lower) a b);
+\definition forwardHeadAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: (@Coordinates.head n) ((forward n l row lower).apply v) = @Spaces.add (@Spaces.mul l ((@Coordinates.head n) v)) (row.apply ((@Coordinates.tail n) v)) := (@Coordinates.joinHead n) _ _;
+\definition forwardTailAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: (@Coordinates.tail n) ((forward n l row lower).apply v) = lower.forward.apply ((@Coordinates.tail n) v) := (@Coordinates.joinTail n) _ _;
+\definition backwardHeadAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: (@Coordinates.head n) ((backward n l row lower).apply v) = @Spaces.mul (field.inv l) ((subtract n l nonzero row lower) ((@Coordinates.head n) v) (row.apply (lower.backward.apply ((@Coordinates.tail n) v)))) :=
+  trans!{{K}} _ _ _ ((@Coordinates.joinHead n) _ _) (congr!{{K} {K}} (@Spaces.mul (field.inv l)) _ _
+    (congr!{{K} {K}} (@Spaces.add ((@Coordinates.head n) v)) _ _ (@ScalarLaws.minusOneScale (row.apply (lower.backward.apply ((@Coordinates.tail n) v))))));
+\definition backwardTailAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: (@Coordinates.tail n) ((backward n l row lower).apply v) = lower.backward.apply ((@Coordinates.tail n) v) := (@Coordinates.joinTail n) _ _;
+\definition backTailForwardAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: lower.backward.apply ((@Coordinates.tail n) ((forward n l row lower).apply v)) = (@Coordinates.tail n) v := trans!{{vector n}} _ _ _
+  (congr!{{vector n} {vector n}} lower.backward.apply _ _ ((forwardTailAt n l nonzero row lower) v)) ((@Spaces.isomorphismLaws (vector n) (vector n) (space n) (space n) lower).leftInverse ((@Coordinates.tail n) v));
+\definition forwardTailBackAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: lower.forward.apply ((@Coordinates.tail n) ((backward n l row lower).apply v)) = (@Coordinates.tail n) v := trans!{{vector n}} _ _ _
+  (congr!{{vector n} {vector n}} lower.forward.apply _ _ ((backwardTailAt n l nonzero row lower) v)) ((@Spaces.isomorphismLaws (vector n) (vector n) (space n) (space n) lower).rightInverse ((@Coordinates.tail n) v));
+\definition leftInverseAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: (backward n l row lower).apply ((forward n l row lower).apply v) = v := (@Coordinates.ext n) _ _
+  (eq_reason_in!{{K} _
+    "=" _ "by" { (backwardHeadAt n l nonzero row lower) ((forward n l row lower).apply v) }
+    "=" _ "by" { congr!{{K} {K}} (@Spaces.mul (field.inv l)) _ _
+      (congr!{{K} {K} {K}} (subtract n l nonzero row lower) _ _ _ _ ((forwardHeadAt n l nonzero row lower) v) (congr!{{vector n} {K}} row.apply _ _ ((backTailForwardAt n l nonzero row lower) v))) }
+    "=" _ "by" { (undo n l nonzero row lower) ((@Coordinates.head n) v) (row.apply ((@Coordinates.tail n) v)) }
+  })
+  (trans!{{vector n}} _ _ _ ((@Coordinates.joinTail n) _ _) ((backTailForwardAt n l nonzero row lower) v));
+\definition rightInverseAt[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n][v: (vector (higher n))]: (forward n l row lower).apply ((backward n l row lower).apply v) = v := (@Coordinates.ext n) _ _
+  (eq_reason_in!{{K} _
+    "=" _ "by" { (@Coordinates.joinHead n) _ _ }
+    "=" _ "by" { congr!{{K} {K} {K}} @Spaces.add _ _ _ _
+      (congr!{{K} {K}} (@Spaces.mul l) _ _ ((backwardHeadAt n l nonzero row lower) v)) (congr!{{vector n} {K}} row.apply _ _ ((backwardTailAt n l nonzero row lower) v)) }
+    "=" _ "by" { (redo n l nonzero row lower) ((@Coordinates.head n) v) (row.apply (lower.backward.apply ((@Coordinates.tail n) v))) }
+  })
+  (trans!{{vector n}} _ _ _ ((@Coordinates.joinTail n) _ _) ((forwardTailBackAt n l nonzero row lower) v));
+\definition leftInverse[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n]: \forall (v: (vector (higher n))) -> (backward n l row lower).apply ((forward n l row lower).apply v) = v := (leftInverseAt n l nonzero row lower);
+\definition rightInverse[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n]: \forall (v: (vector (higher n))) -> (forward n l row lower).apply ((backward n l row lower).apply v) = v := (rightInverseAt n l nonzero row lower);
+\definition isomorphism[n: @N.Nat^][l: K][nonzero: @Logic.Not (l = @Spaces.zero)][row: Row n][lower: Change n]: Change (higher n) :=
+  @Spaces.makeIsomorphism (vector (higher n)) (vector (higher n)) (space (higher n)) (space (higher n)) (forward n l row lower) (backward n l row lower) (leftInverse n l nonzero row lower) (rightInverse n l nonzero row lower);
