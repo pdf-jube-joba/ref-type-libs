@@ -1,21 +1,24 @@
-\import std.Alg[].Ring[] \as Ring;
-\import std.Alg[].Alg[] \as Alg;
-\import std.Alg[].Monoid[] \as Monoid;
-\import std.Data[].List[] \as Lists;
-\import std.Logic[].Proposition[] \as Logic;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.sym;
-\use Equality.trans;
-\use Equality.congr;
-\use Equality.eq_reason;
+\import {
+  std.Data[].Nat[] \as N,
+  std.Data[].FinSet[] \as Fin,
+  std.Alg[].Ring[] \as Ring,
+  module_theory.Module[].Over[R := K, ring := @Ring.commutativeRingAsRing K scalarRing] \as Modules,
+  @Modules.ScalarSpace[] \as ScalarModules,
+  std.Alg[].Alg[] \as Alg,
+  std.Alg[].Monoid[] \as Monoid,
+  std.Data[].List[] \as Lists,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason, @Equality.eq_reason_in };
 
-\definition ring: Ring.Ring[K] := Ring.commutativeRingAsRing K scalarRing;
+\definition ring: @Ring.Ring[K] := @Ring.commutativeRingAsRing K scalarRing;
 \definition zero: K := ring.zero;
 \definition one: K := ring.one;
 \definition add: K -> K -> K := ring.add;
 \definition neg: K -> K := ring.neg;
 \definition mul: K -> K -> K := ring.mul;
-\definition VectorSpace[Carrier: \Set]: \Set := Ring.RingModule[K, Carrier, ring];
+\definition VectorSpace[Carrier: \Set]: \Set := @Ring.RingModule[K, Carrier, ring];
 
 \definition addZeroLeft: \forall (a: K) -> add zero a = a := (((ring.semiring).additive).monoid).leftIdentity;
 \definition addZeroRight: \forall (a: K) -> add a zero = a := (((ring.semiring).additive).monoid).rightIdentity;
@@ -33,11 +36,11 @@
 \definition addNegRight: \forall (a: K) -> add a (neg a) = zero :=
   \fun (a: _) => trans!{K} _ _ _ (addComm a (neg a)) (addNegLeft a);
 
-\definition scalarSpace: VectorSpace K := Ring.RingModule[K, K, ring] {
+\definition scalarSpace: VectorSpace K := @Ring.RingModule[K, K, ring] {
   zero := zero, add := add, neg := neg, smul := mul,
-  additive := Alg.CommutativeGroupLaws[K, Alg.CommutativeGroupData[K]::# (Alg.GroupData[K]::# zero add neg)] {
-    group := Alg.GroupLaws[K, Alg.GroupData[K]::# zero add neg] {
-      monoid := Monoid.MonoidLaws[K, Monoid.MonoidData[K]::# zero add] {
+  additive := @Alg.CommutativeGroupLaws[K, @Alg.CommutativeGroupData[K]::# (@Alg.GroupData[K]::# zero add neg)] {
+    group := @Alg.GroupLaws[K, @Alg.GroupData[K]::# zero add neg] {
+      monoid := @Monoid.MonoidLaws[K, @Monoid.MonoidData[K]::# zero add] {
         leftIdentity := addZeroLeft, rightIdentity := addZeroRight, associative := addAssoc,
       },
       leftInverse := addNegLeft, rightInverse := addNegRight,
@@ -46,6 +49,84 @@
   },
   scalarOne := mulOneLeft, scalarAssoc := mulAssoc, scalarAdd := addMul, vectorAdd := mulAdd,
 };
+
+\definition VectorFor[I: \Set]: \Set := I -> K;
+\definition originAt[I: \Set]: (VectorFor I) := \fun (i: _) => zero;
+\definition plusAt[I: \Set][x, y: (VectorFor I)]: (VectorFor I) := \fun (i: _) => add (x i) (y i);
+\definition negativeAt[I: \Set][x: (VectorFor I)]: (VectorFor I) := \fun (i: _) => neg (x i);
+\definition scaleAt[I: \Set][a: K] [x: (VectorFor I)]: (VectorFor I) := \fun (i: _) => mul a (x i);
+\macro coordinateExt($f, $g, $proof) := \axiom:funext($f, $g, $proof);
+\definition spaceAt[I: \Set]: VectorSpace (VectorFor I) := @Ring.RingModule[K, VectorFor I, ring] {
+  zero := (originAt I), add := (plusAt I), neg := (negativeAt I), smul := (scaleAt I),
+  additive := @Alg.CommutativeGroupLaws[VectorFor I, @Alg.CommutativeGroupData[VectorFor I]::# (@Alg.GroupData[VectorFor I]::# (originAt I) (plusAt I) (negativeAt I))] {
+    group := @Alg.GroupLaws[VectorFor I, @Alg.GroupData[VectorFor I]::# (originAt I) (plusAt I) (negativeAt I)] {
+      monoid := @Monoid.MonoidLaws[VectorFor I, @Monoid.MonoidData[VectorFor I]::# (originAt I) (plusAt I)] {
+        leftIdentity := \fun (x: _) => coordinateExt!{{plusAt I (originAt I) x} {x} {\fun (i: _) => addZeroLeft (x i)}},
+        rightIdentity := \fun (x: _) => coordinateExt!{{plusAt I x (originAt I)} {x} {\fun (i: _) => addZeroRight (x i)}},
+        associative := \fun (x, y, z: _) => coordinateExt!{{plusAt I (plusAt I x y) z} {plusAt I x (plusAt I y z)} {\fun (i: _) => addAssoc (x i) (y i) (z i)}},
+      },
+      leftInverse := \fun (x: _) => coordinateExt!{{plusAt I (negativeAt I x) x} {originAt I} {\fun (i: _) => addNegLeft (x i)}},
+      rightInverse := \fun (x: _) => coordinateExt!{{plusAt I x (negativeAt I x)} {originAt I} {\fun (i: _) => addNegRight (x i)}},
+    },
+    commutative := \fun (x, y: _) => coordinateExt!{{plusAt I x y} {plusAt I y x} {\fun (i: _) => addComm (x i) (y i)}},
+  },
+  scalarOne := \fun (x: _) => coordinateExt!{{scaleAt I one x} {x} {\fun (i: _) => mulOneLeft (x i)}},
+  scalarAssoc := \fun (a, b: _) (x: _) => coordinateExt!{{scaleAt I (mul a b) x} {scaleAt I a (scaleAt I b x)} {\fun (i: _) => mulAssoc a b (x i)}},
+  scalarAdd := \fun (a, b: _) (x: _) => coordinateExt!{{scaleAt I (add a b) x} {plusAt I (scaleAt I a x) (scaleAt I b x)} {\fun (i: _) => addMul a b (x i)}},
+  vectorAdd := \fun (a: _) (x, y: _) => coordinateExt!{{scaleAt I a (plusAt I x y)} {plusAt I (scaleAt I a x) (scaleAt I a y)} {\fun (i: _) => mulAdd a (x i) (y i)}},
+};
+
+\structure LinearData[V, W: \Set]: \Set := { apply: V -> W };
+\definition linearZeroOf[V, W: \Set][source: VectorSpace V][target: VectorSpace W][f: V -> W]
+  [preservesAdd: \forall (x, y: V) -> f (source.add x y) = target.add (f x) (f y)]:
+  f source.zero = target.zero :=
+  @Modules.cancelModuleLeft (@Modules.bundle W target) (f source.zero) (f source.zero) target.zero
+    (eq_reason_in!{W {target.add (f source.zero) (f source.zero)}
+      "=" {f (source.add source.zero source.zero)} "by" { sym!{W} _ _ (preservesAdd source.zero source.zero) }
+      "=" {f source.zero} "by" { congr!{V W} f _ _ (source.additive.group.monoid.leftIdentity source.zero) }
+      "=" {target.add (f source.zero) target.zero} "by" { sym!{W} _ _ (target.additive.group.monoid.rightIdentity (f source.zero)) }
+    });
+\structure LinearLaws[V, W: \Set, source: VectorSpace V, target: VectorSpace W, data: LinearData[V, W]]: \Prop := {
+  preservesAdd: \forall (x, y: V) -> data.apply (source.add x y) = target.add (data.apply x) (data.apply y),
+  preservesZero: data.apply source.zero = target.zero := linearZeroOf V W source target data.apply preservesAdd,
+  preservesScale: \forall (a: K)(x: V) -> data.apply (source.smul a x) = target.smul a (data.apply x),
+};
+\definition mapFor[V, W: \Set][source: VectorSpace V][target: VectorSpace W]: \Set :=
+  \Cast[LinearData[V, W]] ({ data: LinearData[V, W] \where LinearLaws[V, W, source, target, data] });
+\definition linearDataEta[V, W: \Set]: \forall (data: LinearData[V, W]) -> LinearData[V, W]::# (data.apply) = data :=
+  \induction (data: LinearData[V, W]) \return LinearData[V, W]::# (data.apply) = data \with {
+    | # : \fun (f: V -> W) => \refl(LinearData[V, W]::# f)
+  };
+\definition linearExt[V, W: \Set][source: VectorSpace V][target: VectorSpace W]
+  [f, g: mapFor V W source target][same: f.apply = g.apply]: f = g :=
+  eq_reason_in!{{LinearData[V, W]} f
+    "=" {LinearData[V, W]::# (f.apply)} "by" { sym!{{LinearData[V, W]}} _ _ (linearDataEta V W f) }
+    "=" {LinearData[V, W]::# (g.apply)} "by" { congr!{{V -> W} {LinearData[V, W]}} LinearData[V, W]::# _ _ same }
+    "=" g "by" { linearDataEta V W g }
+  };
+
+\structure FiniteBasisData[V, I: \Set, space: VectorSpace V]: \Set := {
+  indices: @Lists.List[I],
+  vectors: I -> V,
+  coordinates: mapFor V (I -> K) space (spaceAt I),
+};
+\definition basisVectorSum[V, I: \Set][space: VectorSpace V][indices: @Lists.List[I]][f: I -> V]: V :=
+  @Lists.foldr I V (\fun (i: I)(tail: V) => space.add (f i) tail) space.zero indices;
+\definition basisSynthesize[V, I: \Set][space: VectorSpace V][b: FiniteBasisData[V, I, space]][x: I -> K]: V :=
+  basisVectorSum V I space b.indices (\fun (i: I) => space.smul (x i) (b.vectors i));
+\definition basisCoordinates[V, I: \Set][space: VectorSpace V][b: FiniteBasisData[V, I, space]][v: V]: I -> K :=
+  (b.coordinates).apply v;
+\definition basisSum[I: \Set][indices: @Lists.List[I]][f: I -> K]: K :=
+  @Lists.foldr I K (\fun (i: I)(tail: K) => add (f i) tail) zero indices;
+\structure FiniteBasisLaws[V, I: \Set, space: VectorSpace V, data: FiniteBasisData[V, I, space]]: \Prop := {
+  distinct: @Lists.listDistinct I data.indices,
+  dualReconstruction: \forall (x: I -> K)(i: I) ->
+    basisSum I data.indices (\fun (j: I) => mul (x j) (basisCoordinates V I space data (data.vectors i) j)) = x i,
+  reconstruction: \forall (v: V) -> basisSynthesize V I space data (basisCoordinates V I space data v) = v,
+  coordinateReconstruction: \forall (x: I -> K) -> basisCoordinates V I space data (basisSynthesize V I space data x) = x,
+};
+\definition basisFor[V, I: \Set][space: VectorSpace V]: \Set :=
+  \Cast[FiniteBasisData[V, I, space]] ({ data: FiniteBasisData[V, I, space] \where FiniteBasisLaws[V, I, space, data] });
 
 \module Laws(V: \Set, space: VectorSpace V);
 \module Sign;
@@ -61,7 +142,7 @@
 \module Square(I: \Set);
 \module Finite(V, I: \Set, space: VectorSpace V);
 \module FiniteCoordinateEnumeration;
-\module FiniteCoordinates(n: std.Data[].Nat[].Nat^);
+\module FiniteCoordinates(n: @N.Nat^);
 \module EigenCoordinates(V, I: \Set, space: VectorSpace V);
 \module Isomorphism(V, W: \Set, source: VectorSpace V, target: VectorSpace W);
 \module DirectSum(V, W: \Set, left: VectorSpace V, right: VectorSpace W);
@@ -71,11 +152,12 @@
 \module Multilinear(V: \Set, space: VectorSpace V);
 \module Exterior(V: \Set, space: VectorSpace V);
 
-\definition FiniteBasis[V: \Set][space: VectorSpace V][n: std.Data[].Nat[].Nat^]: \Set := Finite[V := V, I := std.Data[].FinSet[].Fin n, space := space].Basis;
-\module FiniteExterior(V: \Set, space: VectorSpace V, n: std.Data[].Nat[].Nat^, b: FiniteBasis V space n);
-\module CoordinateSum(n, m: std.Data[].Nat[].Nat^);
+\definition FiniteBasis[V: \Set][space: VectorSpace V][n: @N.Nat^]: \Set :=
+  basisFor V (@Fin.Fin n) space;
+\module FiniteExterior(V: \Set, space: VectorSpace V, n: @N.Nat^, b: FiniteBasis V space n);
+\module CoordinateSum(n, m: @N.Nat^);
 \module CoordinateLine;
-\module CoordinateBasis(V: \Set, space: VectorSpace V, n: std.Data[].Nat[].Nat^);
+\module CoordinateBasis(V: \Set, space: VectorSpace V, n: @N.Nat^);
 \module Pullback(V, W: \Set, target: VectorSpace W);
 \module Blocks(V, W: \Set, left: VectorSpace V, right: VectorSpace W);
 \module Rotation(V: \Set, space: VectorSpace V);
