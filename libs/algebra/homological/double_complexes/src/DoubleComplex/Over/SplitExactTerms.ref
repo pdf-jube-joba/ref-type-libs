@@ -1,0 +1,112 @@
+\import {
+  @Modules.ShortExactTerms[] \as Exact,
+  @Modules.SurjectiveDescentTerms[] \as Descent,
+  @Modules.QuotientTerms[] \as Additive,
+  @DescentTerms[] \as IndexedDescent,
+  @Modules.ScalarSpace[] \as Scalars,
+  chain_complexes.ModuleCategory[].Over[R := R, ring := ring].On[
+    Index := @Nat.Nat^,
+    family := @Modules.Family[@Nat.Nat^] {
+      Carrier := \fun (n: @Nat.Nat^) => R,
+      space := \fun (n: @Nat.Nat^) => @Scalars.space,
+    }
+  ] \as Linear,
+};
+\definition shortData[A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][p: @Modules.MapBetween B C]: @Exact.Data[A, B, C] :=
+  @Exact.Data[A, B, C] { inclusion := i, projection := p };
+\definition retractInjective[A, B: @Modules.Bundle][i: @Modules.MapBetween A B][r: @Modules.MapBetween B A]
+  [retracts: \forall (x: A.Carrier) -> r.apply (i.apply x) = x]:
+  \forall (x, y: A.Carrier) -> i.apply x = i.apply y -> x = y :=
+  \fun (x, y: A.Carrier)(same: i.apply x = i.apply y) => eq_reason_in!{A.Carrier x
+    "=" _ "by" { sym!{A.Carrier} _ _ (retracts x) }
+    "=" _ "by" { congr!{B.Carrier A.Carrier} r.apply _ _ same }
+    "=" y "by" { retracts y }
+  };
+\definition sectionOnto[B, C: @Modules.Bundle][p: @Modules.MapBetween B C][s: @Modules.MapBetween C B]
+  [section: \forall (y: C.Carrier) -> p.apply (s.apply y) = y]:
+  \forall (y: C.Carrier) -> \exists ( x: B.Carrier \where p.apply x = y ) :=
+  \fun (y: C.Carrier) => @Logic.existsIntro[B.Carrier, { x: B.Carrier \where p.apply x = y }] (s.apply y) (section y);
+\definition splitKernel[A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][p: @Modules.MapBetween B C]
+  [r: @Modules.MapBetween B A][s: @Modules.MapBetween C B]
+  [decomposition: \forall (x: B.Carrier) -> B.space.add (i.apply (r.apply x)) (s.apply (p.apply x)) = x]:
+  \forall (x: B.Carrier) -> p.apply x = C.space.zero -> \exists ( y: A.Carrier \where i.apply y = x ) :=
+  \fun (x: B.Carrier)(closed: p.apply x = C.space.zero) =>
+    @Logic.existsIntro[A.Carrier, { y: A.Carrier \where i.apply y = x }] (r.apply x) (eq_reason_in!{B.Carrier _
+      "=" _ "by" { sym!{B.Carrier} _ _ (B.space.additive.group.monoid.rightIdentity (i.apply (r.apply x))) }
+      "=" _ "by" { congr!{B.Carrier B.Carrier} (B.space.add (i.apply (r.apply x))) _ _
+        (sym!{B.Carrier} _ _ (trans!{B.Carrier} _ _ _
+          (congr!{C.Carrier B.Carrier} s.apply _ _ closed) (@Modules.mapPreservesZero C B s))) }
+      "=" x "by" { decomposition x }
+    });
+\definition splitSequence[A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][p: @Modules.MapBetween B C]
+  [r: @Modules.MapBetween B A][s: @Modules.MapBetween C B]
+  [retracts: \forall (x: A.Carrier) -> r.apply (i.apply x) = x]
+  [section: \forall (y: C.Carrier) -> p.apply (s.apply y) = y]
+  [zero: \forall (x: A.Carrier) -> p.apply (i.apply x) = C.space.zero]
+  [decomposition: \forall (x: B.Carrier) -> B.space.add (i.apply (r.apply x)) (s.apply (p.apply x)) = x]:
+  @Exact.Sequence[A, B, C] := \into[@Exact.Data[A, B, C]](shortData A B C i p, @Exact.Sequence[A, B, C]) \by {
+    @Exact.Laws[A, B, C, (shortData A B C i p)] {
+      injective := retractInjective A B i r retracts,
+      onto := sectionOnto B C p s section,
+      zero := zero,
+      kernelImage := splitKernel A B C i p r s decomposition,
+    }
+  };
+\definition remainderMap[A, B: @Modules.Bundle][i: @Modules.MapBetween A B][r: @Modules.MapBetween B A]: @Modules.MapBetween B B :=
+  @Linear.plusBetween B B (@Modules.identityLinear B.Carrier B.space) (@Linear.negBetween B B (@Modules.composeMaps B A B i r));
+\definition remainderOnInclusion[A, B: @Modules.Bundle][i: @Modules.MapBetween A B][r: @Modules.MapBetween B A]
+  [retracts: \forall (x: A.Carrier) -> r.apply (i.apply x) = x][x: A.Carrier]:
+  (remainderMap A B i r).apply (i.apply x) = B.space.zero :=
+  trans!{B.Carrier} _ _ _
+    (congr!{A.Carrier B.Carrier}
+      (\fun (v: A.Carrier) => B.space.add (i.apply x) (B.space.neg (i.apply v))) _ _ (retracts x))
+    (B.space.additive.group.rightInverse (i.apply x));
+\definition killsKernel[A, B, C: @Modules.Bundle][sequence: @Exact.Sequence[A, B, C]][r: @Modules.MapBetween B A]
+  [retracts: \forall (x: A.Carrier) -> r.apply (sequence.inclusion.apply x) = x]:
+  @Descent.descentKillsKernel B C B sequence.projection (remainderMap A B sequence.inclusion r) := \block {
+  \fun (x: B.Carrier)(closed: sequence.projection.apply x = C.space.zero) \then
+  \takefrom y: \Cast[A.Carrier] ({ y: A.Carrier \where sequence.inclusion.apply y = x }) \by sequence.kernelImage x closed \then
+  \return trans!{B.Carrier} _ _ _
+    (congr!{B.Carrier B.Carrier} ((remainderMap A B sequence.inclusion r).apply) _ _
+      (sym!{B.Carrier} _ _ (\bysub(A.Carrier, { y: A.Carrier \where sequence.inclusion.apply y = x }, y))))
+    (remainderOnInclusion A B sequence.inclusion r retracts y)
+};
+\definition section[A, B, C: @Modules.Bundle][sequence: @Exact.Sequence[A, B, C]][r: @Modules.MapBetween B A]
+  [retracts: \forall (x: A.Carrier) -> r.apply (sequence.inclusion.apply x) = x]: @Modules.MapBetween C B :=
+  @Descent.descentMap B C B sequence.projection (remainderMap A B sequence.inclusion r) sequence.onto (killsKernel A B C sequence r retracts);
+\definition sectionOnImage[A, B, C: @Modules.Bundle][sequence: @Exact.Sequence[A, B, C]][r: @Modules.MapBetween B A]
+  [retracts: \forall (x: A.Carrier) -> r.apply (sequence.inclusion.apply x) = x][x: B.Carrier]:
+  (section A B C sequence r retracts).apply (sequence.projection.apply x) =
+    B.space.add x (B.space.neg (sequence.inclusion.apply (r.apply x))) :=
+  @Descent.descentOnImage B C B sequence.projection (remainderMap A B sequence.inclusion r) sequence.onto (killsKernel A B C sequence r retracts) x;
+\definition projectionRemainder[A, B, C: @Modules.Bundle][sequence: @Exact.Sequence[A, B, C]][r: @Modules.MapBetween B A][x: B.Carrier]:
+  sequence.projection.apply ((remainderMap A B sequence.inclusion r).apply x) = sequence.projection.apply x :=
+  trans!{C.Carrier} _ _ _
+    (@Modules.linearPreservesDifference B.Carrier C.Carrier B.space C.space sequence.projection x (sequence.inclusion.apply (r.apply x)))
+    (trans!{C.Carrier} _ _ _
+      (congr!{C.Carrier C.Carrier}
+        (\fun (y: C.Carrier) => C.space.add (sequence.projection.apply x) (C.space.neg y)) _ _ (sequence.zero (r.apply x)))
+      (@Additive.differenceZero C.Carrier C.space (sequence.projection.apply x)));
+\definition sectionLaw[A, B, C: @Modules.Bundle][sequence: @Exact.Sequence[A, B, C]][r: @Modules.MapBetween B A]
+  [retracts: \forall (x: A.Carrier) -> r.apply (sequence.inclusion.apply x) = x][y: C.Carrier]:
+  sequence.projection.apply ((section A B C sequence r retracts).apply y) = y := \block {
+  \takefrom x: \Cast[B.Carrier] ({ x: B.Carrier \where sequence.projection.apply x = y }) \by sequence.onto y \then
+  \let equal: sequence.projection.apply x = y := \bysub(B.Carrier, { x: B.Carrier \where sequence.projection.apply x = y }, x) \then
+  \return eq_reason_in!{C.Carrier _
+    "=" _ "by" { congr!{C.Carrier C.Carrier}
+      (\fun (v: C.Carrier) => sequence.projection.apply ((section A B C sequence r retracts).apply v)) _ _ (sym!{C.Carrier} _ _ equal) }
+    "=" _ "by" { congr!{B.Carrier C.Carrier} sequence.projection.apply _ _ (sectionOnImage A B C sequence r retracts x) }
+    "=" _ "by" { projectionRemainder A B C sequence r x }
+    "=" y "by" { equal }
+  }
+};
+\definition decomposition[A, B, C: @Modules.Bundle][sequence: @Exact.Sequence[A, B, C]][r: @Modules.MapBetween B A]
+  [retracts: \forall (x: A.Carrier) -> r.apply (sequence.inclusion.apply x) = x][x: B.Carrier]:
+  B.space.add (sequence.inclusion.apply (r.apply x)) ((section A B C sequence r retracts).apply (sequence.projection.apply x)) = x :=
+  eq_reason_in!{B.Carrier _
+    "=" _ "by" { congr!{B.Carrier B.Carrier} (B.space.add (sequence.inclusion.apply (r.apply x))) _ _
+      (sectionOnImage A B C sequence r retracts x) }
+    "=" _ "by" { B.space.additive.commutative (sequence.inclusion.apply (r.apply x)) ((remainderMap A B sequence.inclusion r).apply x) }
+    "=" x "by" { @IndexedDescent.addRemainder B x (sequence.inclusion.apply (r.apply x)) }
+  };
+\definition plusMaps[A, B: @Modules.Bundle][f, g: @Modules.MapBetween A B]: @Modules.MapBetween A B := @Linear.plusBetween A B f g;
