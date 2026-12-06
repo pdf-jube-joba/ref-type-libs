@@ -1,20 +1,55 @@
-\import \parent.\parent.Tensor[C := A, D := E] \as SourceTensor;
-\import \parent.\parent.Tensor[C := B, D := E] \as MiddleTensor;
-\import \parent.\parent.Tensor[C := C, D := E] \as TargetTensor;
-\import \parent.\parent.Total[C := SourceTensor.complex] \as Source;
-\import \parent.\parent.Total[C := MiddleTensor.complex] \as Middle;
-\import \parent.\parent.Total[C := TargetTensor.complex] \as Target;
-\definition identity: Chains.Map[C := E, D := E].Map := Chains.End[C := E].identity;
-\definition composed: Chains.Map[C := A, D := C].Map := Compose.compose g f;
-\import \parent.\parent.TensorMapping[C := A, D := B, E := E, F := E].With[f := f, g := identity] \as F;
-\import \parent.\parent.TensorMapping[C := B, D := C, E := E, F := E].With[f := g, g := identity] \as G;
-\import \parent.\parent.TensorMapping[C := A, D := C, E := E, F := E].With[f := composed, g := identity] \as H;
-\import \parent.\parent.Map[C := SourceTensor.complex, D := MiddleTensor.complex].Total[f := F.map] \as FT;
-\import \parent.\parent.Map[C := MiddleTensor.complex, D := TargetTensor.complex].Total[f := G.map] \as GT;
-\import \parent.\parent.Map[C := SourceTensor.complex, D := TargetTensor.complex].Total[f := H.map] \as HT;
+\import {
+  @TensorBasis[C := A, D := E] \as ST,
+  @TensorBasis[C := B, D := E] \as MT,
+  @TensorBasis[C := C, D := E] \as TT,
+  @Total[C := @ST.complex] \as Source,
+  @Total[C := @MT.complex] \as Middle,
+  @Total[C := @TT.complex] \as Target,
+  @TotalGrade[C := @ST.complex] \as SD,
+  @TotalGrade[C := @MT.complex] \as MD,
+  @TotalGrade[C := @TT.complex] \as TD,
+  @Chains.Map[C := A, D := C] \as Originals,
+  @Chains.End[C := E] \as Factor,
+  @TensorMappingBasis[C := A, D := B, E := E, F := E].With[f := f, g := @Factor.identity] \as FirstAction,
+  @TensorMappingBasis[C := B, D := C, E := E, F := E].With[f := g, g := @Factor.identity] \as SecondAction,
+  @TensorMappingBasis[C := A, D := C, E := E, F := E].With[f := @Compose.compose g f, g := @Factor.identity] \as CompositeAction,
+  @MapTotal[C := @ST.complex, D := @MT.complex].With[f := @FirstAction.map] \as FirstTotal,
+  @MapTotal[C := @MT.complex, D := @TT.complex].With[f := @SecondAction.map] \as SecondTotal,
+  @MapTotal[C := @ST.complex, D := @TT.complex].With[f := @CompositeAction.map] \as CompositeTotal,
+  @Chains.Map[C := @Source.complex, D := @Target.complex] \as Maps,
+  @Chains.Map[C := @Middle.complex, D := @Target.complex].Composition[B := @Source.complex] \as TotalComposition,
+  @Modules.IndexedTensorMaps[] \as TensorOps,
+};
+\definition identity: _ := @Factor.identity;
+\definition composed: @Originals.Map := @Compose.compose g f;
+\definition componentCompose[p, q: Degree]: @Modules.MapBetween (@ST.term p q) (@TT.term p q) :=
+  @Modules.composeMaps (@ST.term p q) (@MT.term p q) (@TT.term p q) (@SecondAction.component p q) (@FirstAction.component p q);
+\definition componentEquality[p, q: Degree]: componentCompose p q = @CompositeAction.component p q :=
+  @TensorOps.tensorExt (@ST.first p) (@ST.second q) (@TT.term p q) _ _
+    (\fun (x: A.family.Carrier p)(y: E.family.Carrier q) => eq_reason_in!{{@TT.Carrier p q} _
+      "=" _ "by" { congr!{{@MT.Carrier p q} {@TT.Carrier p q}} ((@SecondAction.component p q).apply) _ _ (@FirstAction.onTensor p q x y) }
+      "=" _ "by" { @SecondAction.onTensor p q (f.apply p x) y }
+      "=" _ "by" { sym!{{@TT.Carrier p q}} _ _ (@CompositeAction.onTensor p q x y) }
+    });
+\definition componentPoint[p, q: Degree]: \forall (x: @ST.Carrier p q) ->
+  (@SecondAction.component p q).apply ((@FirstAction.component p q).apply x) = (@CompositeAction.component p q).apply x :=
+  \fun (x: @ST.Carrier p q) => congr!{{@Modules.MapBetween (@ST.term p q) (@TT.term p q)} {@TT.Carrier p q}}
+    (\fun (h: @Modules.MapBetween (@ST.term p q) (@TT.term p q)) => h.apply x) _ _ (componentEquality p q);
+\definition composedAt[n: Degree]: @Modules.MapBetween (@SD.bundleAt n) (@TD.bundleAt n) :=
+  @Modules.composeMaps (@SD.bundleAt n) (@MD.bundleAt n) (@TD.bundleAt n) (@SecondTotal.mapAt n) (@FirstTotal.mapAt n);
+\definition equalityAt[n: Degree]: composedAt n = @CompositeTotal.mapAt n :=
+  @SD.ext n (@TD.Carrier n) (@TD.space n) _ _
+    (\fun (i: @Grading.Index n)(x: @ST.Carrier i.first i.second) => eq_reason_in!{{@TD.Carrier n} _
+      "=" _ "by" { congr!{{@MD.Carrier n} {@TD.Carrier n}} ((@SecondTotal.mapAt n).apply) _ _ (@FirstTotal.onInjection n i x) }
+      "=" _ "by" { @SecondTotal.onInjection n i ((@FirstAction.component i.first i.second).apply x) }
+      "=" _ "by" { congr!{{@TT.Carrier i.first i.second} {@TD.Carrier n}} ((@TD.injection n i).apply) _ _ (componentPoint i.first i.second x) }
+      "=" _ "by" { sym!{{@TD.Carrier n}} _ _ (@CompositeTotal.onInjection n i x) }
+    });
+\definition pointAt[n: Degree]: \forall (x: @SD.Carrier n) ->
+  (@SecondTotal.mapAt n).apply ((@FirstTotal.mapAt n).apply x) = (@CompositeTotal.mapAt n).apply x :=
+  \fun (x: @SD.Carrier n) => congr!{{@Modules.MapBetween (@SD.bundleAt n) (@TD.bundleAt n)} {@TD.Carrier n}}
+    (\fun (h: @Modules.MapBetween (@SD.bundleAt n) (@TD.bundleAt n)) => h.apply x) _ _ (equalityAt n);
 \module TermAt(n: Degree);
-\import Chains.Map[C := Middle.complex, D := Target.complex].Composition[B := Source.complex] \as TotalComposition;
-\import Chains.Map[C := Source.complex, D := Target.complex] \as Maps;
-\definition map: Maps.Map := H.total;
-\definition equality: TotalComposition.compose G.total F.total = H.total :=
-  Maps.ext (TotalComposition.compose G.total F.total) H.total (\fun (n: Degree) => TermAt[n := n].point);
+\definition map: @Maps.Map := @CompositeTotal.map;
+\definition equality: @TotalComposition.compose @SecondTotal.map @FirstTotal.map = map :=
+  @Maps.ext (@TotalComposition.compose @SecondTotal.map @FirstTotal.map) map pointAt;
