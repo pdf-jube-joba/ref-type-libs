@@ -1,21 +1,122 @@
-\import real.Analysis[] \as Analysis;
-\import Analysis.Estimates[] \as Estimates;
-\import Estimates.Product[] \as Product;
-\import Analysis.Distance[] \as Distance;
-\import std.Set[].FiniteSubset[A := \Pow Carrier] \as Finite;
-\import \parent.Topology[] \as Topology;
-\use Equality.trans;
-\use Equality.congr;
-\use Logic.either;
-\structure LebesgueRadius[metric: Metric, family: \Pow (\Pow Carrier), radius: R.Real]: \Prop := {
-  positive: R.Lt Real.zero radius,
-  smallBalls: \forall (x: Carrier) -> \exists ( U: \Pow Carrier \where Logic.And[T.FamilyMember family U, T.Subset (Ball metric x radius) U] ),
+\import {
+  real.Analysis[] \as Analysis,
+  @Analysis.Estimates[] \as Estimates,
+  @Estimates.Product[] \as Product,
+  @Analysis.Distance[] \as Distance,
+  std.Set[].FiniteSubset[A := \Pow Carrier] \as Finite,
+  @Topology[] \as Topology,
+};
+\use { @Equality.trans, @Equality.congr, @Logic.either };
+\structure LebesgueRadius[metric: Metric, family: \Pow (\Pow Carrier), radius: @R.Real]: \Prop := {
+  positive: @R.Lt @Real.zero radius,
+  smallBalls: \forall (x: Carrier) -> \exists ( U: \Pow Carrier \where @Logic.And[@T.FamilyMember family U, @T.Subset (Ball metric x radius) U] ),
+};
+\structure WitnessAt[metric: Metric, family: \Pow (\Pow Carrier), V: \Pow Carrier]: \Set := {
+  centre: Carrier,
+  radius: @R.Real,
+  element: \Pow Carrier,
+  positive: @R.Lt @Real.zero radius,
+  member: @T.FamilyMember family element,
+  same: V = Ball metric centre radius,
+  contained: @T.Subset (Ball metric centre (@Real.add radius radius)) element,
+};
+\definition smallAt[metric: Metric][family: \Pow (\Pow Carrier)]: \Pow (\Pow Carrier) := { V: \Pow Carrier \where \exists WitnessAt[metric, family, V] };
+\definition smallOpen[metric: Metric][family: \Pow (\Pow Carrier)]: \forall (V: \Pow Carrier) -> @T.FamilyMember (smallAt metric family) V -> @T.IsOpenIn (@Topology.topology metric) V := \block {
+  \fun (V: \Pow Carrier)(member: @T.FamilyMember (smallAt metric family) V) \then
+  \takefrom w: WitnessAt[metric, family, V] \by member \then
+  \return \idelim Ball metric (w).centre (w).radius = V \with U: \Pow Carrier => @T.IsOpenIn (@Topology.topology metric) U
+    \by { base: @Topology.ballOpen metric (w).centre (w).radius, equality: sym!{\Pow Carrier} _ _ (w).same }
+};
+\definition coverOfSmall[metric: Metric][family: \Pow (\Pow Carrier)]: @T.IsOpenCover[@Topology.topology metric, family, @T.Whole] -> @T.IsOpenCover[@Topology.topology metric, (smallAt metric family), @T.Whole] :=
+  \fun (cover: @T.IsOpenCover[@Topology.topology metric, family, @T.Whole]) => @T.IsOpenCover[@Topology.topology metric, (smallAt metric family), @T.Whole] {
+    open := smallOpen metric family,
+    covers := \fun (x: Carrier)(_ : @T.Member @T.Whole x) => @T.unionMemberElim family x (@T.Member (@T.Union (smallAt metric family)) x)
+      (\block {
+        \fun (U: \Pow Carrier)(member: @T.FamilyMember family U)(inside: @T.Member U x) \then
+        \takefrom r: \Cast[@R.Real] (NeighborhoodRadius metric U x) \by (cover).open U member x inside \then
+        \let laws: @Logic.And[@R.Lt @Real.zero r, @T.Subset (Ball metric x r) U] := \bysub(@R.Real, NeighborhoodRadius metric U x, r) \then
+        \let h: @R.Real := @Analysis.mul @Analysis.half r \then
+        \let positive: @R.Lt @Real.zero h := @Estimates.halfOfPositive r (laws).left \then
+        \return @T.unionMemberOf (smallAt metric family) (Ball metric x h) x
+          (\exact(WitnessAt[metric, family, Ball metric x h] {
+            centre := x, radius := h, element := U, positive := positive, member := member, same := \refl(Ball metric x h),
+            contained := \fun (y: Carrier)(near: @T.Member (Ball metric x (@Real.add h h)) y) => (laws).right y
+              (@R.ltReplaceRight ((metric).distance x y) (@Real.add h h) r (@Estimates.halfTwice r) near),
+          }, WitnessAt[metric, family, Ball metric x h]))
+          (ballCenter metric x h positive)
+      }) ((cover).covers x (\refl(x))),
+  };
+\structure BoundAt[metric: Metric, family: \Pow (\Pow Carrier), F: \Pow (\Pow Carrier), delta: @R.Real]: \Prop := {
+  positive: @R.Lt @Real.zero delta,
+  lower: \forall (V: \Pow Carrier) -> @T.FamilyMember F V -> \exists ( w: WitnessAt[metric, family, V] \where @R.Le delta (w).radius ),
+};
+\definition existsBoundAt[metric: Metric][family: \Pow (\Pow Carrier)]: \forall (F: @Finite.FiniteSubset) -> (\forall (V: \Pow Carrier) -> @Finite.Member F V -> \exists WitnessAt[metric, family, V]) ->
+  \exists ( delta: @R.Real \where BoundAt[metric, family, F, delta] ) :=
+  @Finite.induction ({ F: \Pow (\Pow Carrier) \where (\forall (V: \Pow Carrier) -> @T.FamilyMember F V -> \exists WitnessAt[metric, family, V]) -> \exists ( delta: @R.Real \where BoundAt[metric, family, F, delta] ) })
+    (\fun (all: _) => @Logic.existsIntro[@R.Real, { delta: @R.Real \where BoundAt[metric, family, @Finite.Empty, delta] }] @Real.one
+      (BoundAt[metric, family, @Finite.Empty, @Real.one] {
+        positive := @Product.onePositive,
+        lower := \fun (V: \Pow Carrier)(empty: @Logic.False) => @Logic.falseElim (\exists ( w: WitnessAt[metric, family, V] \where @R.Le @Real.one (w).radius )) empty,
+      }))
+    (\block {
+      \fun (F: \Pow (\Pow Carrier))(previous: _)(U: \Pow Carrier)(all: \forall (V: \Pow Carrier) -> @T.FamilyMember (@Finite.Insert U F) V -> \exists WitnessAt[metric, family, V]) \then
+      \takefrom old: \Cast[@R.Real] ({ delta: @R.Real \where BoundAt[metric, family, F, delta] }) \by previous
+        (\fun (V: \Pow Carrier)(member: @T.FamilyMember F V) => all V (@Finite.inInsertOld U F V member)) \then
+      \let prior: BoundAt[metric, family, F, old] := \bysub(@R.Real, { delta: @R.Real \where BoundAt[metric, family, F, delta] }, old) \then
+      \takefrom head: WitnessAt[metric, family, U] \by all U (@Finite.inInsertNew U F) \then
+      \let delta: @R.Real := @Distance.min old (head).radius \then
+      \return @Logic.existsIntro[@R.Real, { delta: @R.Real \where BoundAt[metric, family, @Finite.Insert U F, delta] }] delta
+        (BoundAt[metric, family, @Finite.Insert U F, delta] {
+          positive := @Product.minPositive old (head).radius (prior).positive (head).positive,
+          lower := \fun (V: \Pow Carrier)(member: @T.FamilyMember (@Finite.Insert U F) V) => either!{member {\exists ( w: WitnessAt[metric, family, V] \where @R.Le delta (w).radius )}
+            {\fun (equal: V = U) => \idelim U = V \with W: \Pow Carrier => \exists ( w: WitnessAt[metric, family, W] \where @R.Le delta (w).radius ) \by {
+              base: @Logic.existsIntro[WitnessAt[metric, family, U], { w: WitnessAt[metric, family, U] \where @R.Le delta (w).radius }] head (@Distance.minRight old (head).radius),
+              equality: sym!{\Pow Carrier} _ _ equal
+            }}
+            {\block {
+              \fun (oldMember: @T.FamilyMember F V) \then
+              \takefrom w: \Cast[WitnessAt[metric, family, V]] ({ w: WitnessAt[metric, family, V] \where @R.Le old (w).radius }) \by (prior).lower V oldMember \then
+              \return @Logic.existsIntro[WitnessAt[metric, family, V], { w: WitnessAt[metric, family, V] \where @R.Le delta (w).radius }] w
+                (@R.leTrans delta old (w).radius (@Distance.minLeft old (head).radius) (\bysub(WitnessAt[metric, family, V], { w: WitnessAt[metric, family, V] \where @R.Le old (w).radius }, w)))
+            }}
+          },
+        })
+    });
+
+\definition ballContainedAt[metric: Metric][family: \Pow (\Pow Carrier)]: \forall (V: \Pow Carrier)(w: WitnessAt[metric, family, V])(delta: @R.Real)(x: Carrier) ->
+  @R.Le delta (w).radius -> @T.Member V x -> @T.Subset (Ball metric x delta) (w).element :=
+  \fun (V: \Pow Carrier)(w: WitnessAt[metric, family, V])(delta: @R.Real)(x: Carrier)(bound: @R.Le delta (w).radius)(inside: @T.Member V x)(y: Carrier)(near: @T.Member (Ball metric x delta) y) =>
+    (w).contained y (@R.leLtTrans ((metric).distance (w).centre y) (@Real.add ((metric).distance (w).centre x) ((metric).distance x y)) (@Real.add (w).radius (w).radius)
+      ((metric).triangle (w).centre x y)
+      (@Estimates.addLt _ _ _ _
+        (\idelim V = Ball metric (w).centre (w).radius \with U: \Pow Carrier => @T.Member U x \by { base: inside, equality: (w).same })
+        (@R.ltLeTrans ((metric).distance x y) delta (w).radius near bound)));
+\definition lebesgueAt[metric: Metric][family: \Pow (\Pow Carrier)]: @T.IsCompact (@Topology.topology metric) -> @T.IsOpenCover[@Topology.topology metric, family, @T.Whole] ->
+  \exists ( radius: @R.Real \where LebesgueRadius[metric, family, radius] ) := \block {
+  \fun (compact: @T.IsCompact (@Topology.topology metric))(original: @T.IsOpenCover[@Topology.topology metric, family, @T.Whole]) \then
+  \takefrom F: \Cast[@Finite.FiniteSubset] ({ F: @Finite.FiniteSubset \where @T.FiniteSubcover[(smallAt metric family), @T.Whole, F] }) \by compact (smallAt metric family) (coverOfSmall metric family original) \then
+  \let finite: @T.FiniteSubcover[(smallAt metric family), @T.Whole, F] := \bysub(@Finite.FiniteSubset, { F: @Finite.FiniteSubset \where @T.FiniteSubcover[(smallAt metric family), @T.Whole, F] }, F) \then
+  \takefrom delta: \Cast[@R.Real] ({ delta: @R.Real \where BoundAt[metric, family, F, delta] }) \by existsBoundAt metric family F ((finite).included) \then
+  \let bound: BoundAt[metric, family, F, delta] := \bysub(@R.Real, { delta: @R.Real \where BoundAt[metric, family, F, delta] }, delta) \then
+  \return @Logic.existsIntro[@R.Real, { radius: @R.Real \where LebesgueRadius[metric, family, radius] }] delta
+    (LebesgueRadius[metric, family, delta] {
+      positive := (bound).positive,
+      smallBalls := \fun (x: Carrier) => @T.unionMemberElim F x
+        (\exists ( U: \Pow Carrier \where @Logic.And[@T.FamilyMember family U, @T.Subset (Ball metric x delta) U] ))
+        (\block {
+          \fun (V: \Pow Carrier)(member: @Finite.Member F V)(inside: @T.Member V x) \then
+          \takefrom w: \Cast[WitnessAt[metric, family, V]] ({ w: WitnessAt[metric, family, V] \where @R.Le delta (w).radius }) \by (bound).lower V member \then
+          \return @Logic.existsIntro[\Pow Carrier, { U: \Pow Carrier \where @Logic.And[@T.FamilyMember family U, @T.Subset (Ball metric x delta) U] }] (w).element
+            (@Logic.And[_, _]::# (w).member ((ballContainedAt metric family) V w delta x (\bysub(WitnessAt[metric, family, V], { w: WitnessAt[metric, family, V] \where @R.Le delta (w).radius }, w)) inside))
+        }) ((finite).covers x (\refl(x))),
+    })
 };
 \module Cover(metric: Metric, family: \Pow (\Pow Carrier));
-\definition lebesgue: \forall (metric: Metric) -> T.IsCompact (Topology.topology metric) ->
-  \forall (family: \Pow (\Pow Carrier)) -> T.IsOpenCover[Topology.topology metric, family, T.Whole] ->
-  \exists ( radius: R.Real \where LebesgueRadius[metric, family, radius] ) :=
-  \fun (metric: Metric)(compact: T.IsCompact (Topology.topology metric))(family: \Pow (\Pow Carrier)) => Cover[metric := metric, family := family].lebesgue compact;
+\definition lebesgue: \forall (metric: Metric) -> @T.IsCompact (@Topology.topology metric) ->
+  \forall (family: \Pow (\Pow Carrier)) -> @T.IsOpenCover[@Topology.topology metric, family, @T.Whole] ->
+  \exists ( radius: @R.Real \where LebesgueRadius[metric, family, radius] ) :=
+  \fun (metric: Metric)(compact: @T.IsCompact (@Topology.topology metric))(family: \Pow (\Pow Carrier)) =>
+    lebesgueAt metric family compact;
 \module Uniform(B: \Set);
 \module TotalBounded(metric: Metric);
 \module RelativelyCompact(metric: Metric);

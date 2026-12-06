@@ -1,16 +1,64 @@
-\import \root.MetricSpace[Carrier := B] \as Other;
-\import Other.Topology[] \as OtherTopology;
-\import topology.Topology[Carrier := B] \as Target;
-\import topology.Continuity[A := Carrier, B := B] \as Maps;
-\structure Radius[metric: Metric, other: Other.Metric, f: Carrier -> B, epsilon, delta: R.Real]: \Prop := {
-  positive: R.Lt Real.zero delta,
-  close: \forall (x, y: Carrier) -> R.Lt ((metric).distance x y) delta -> R.Lt ((other).distance (f x) (f y)) epsilon,
+\import {
+  @MetricData[Carrier := B] \as Other,
+  @MetricTopology[Carrier := B] \as OtherTopology,
+  topology.Topology[Carrier := B] \as Target,
+  topology.Continuity[A := Carrier, B := B] \as Maps,
 };
-\definition UniformlyContinuous[metric: Metric][other: Other.Metric][f: Carrier -> B]: \Prop :=
-  \forall (epsilon: R.Real) -> R.Lt Real.zero epsilon -> \exists ( delta: R.Real \where Radius[metric, other, f, epsilon, delta] );
-\module At(metric: Metric, other: Other.Metric, f: Carrier -> B, epsilon: R.Real);
-\definition compactUniformlyContinuous: \forall (metric: Metric)(other: Other.Metric) -> T.IsCompact (Topology.topology metric) ->
-  \forall (f: Carrier -> B) -> Maps.Continuous (Topology.topology metric) (OtherTopology.topology other) f -> UniformlyContinuous metric other f :=
-  \fun (metric: Metric)(other: Other.Metric)(compact: T.IsCompact (Topology.topology metric))(f: Carrier -> B)
-    (continuous: Maps.Continuous (Topology.topology metric) (OtherTopology.topology other) f)(epsilon: R.Real) =>
-    At[metric := metric, other := other, f := f, epsilon := epsilon].existsRadius compact continuous;
+\structure Radius[metric: Metric, other: @Other.Metric, f: Carrier -> B, epsilon, delta: @R.Real]: \Prop := {
+  positive: @R.Lt @Real.zero delta,
+  close: \forall (x, y: Carrier) -> @R.Lt ((metric).distance x y) delta -> @R.Lt ((other).distance (f x) (f y)) epsilon,
+};
+\definition UniformlyContinuous[metric: Metric][other: @Other.Metric][f: Carrier -> B]: \Prop :=
+  \forall (epsilon: @R.Real) -> @R.Lt @Real.zero epsilon -> \exists ( delta: @R.Real \where Radius[metric, other, f, epsilon, delta] );
+\definition halfAt[metric: Metric][other: @Other.Metric][f: Carrier -> B][epsilon: @R.Real]: @R.Real := @Analysis.mul @Analysis.half epsilon;
+\definition PreimageAt[metric: Metric][other: @Other.Metric][f: Carrier -> B][epsilon: @R.Real][centre: B]: \Pow Carrier := @Maps.Preimage f (@Other.Ball other centre (halfAt metric other f epsilon));
+\definition FamilyAt[metric: Metric][other: @Other.Metric][f: Carrier -> B][epsilon: @R.Real]: \Pow (\Pow Carrier) := { U: \Pow Carrier \where \exists ( centre: B \where U = (PreimageAt metric other f epsilon) centre ) };
+\definition coverAt[metric: Metric][other: @Other.Metric][f: Carrier -> B][epsilon: @R.Real]: @Maps.Continuous (@Topology.topology metric) (@OtherTopology.topology other) f -> @R.Lt @Real.zero epsilon ->
+  @T.IsOpenCover[@Topology.topology metric, (FamilyAt metric other f epsilon), @T.Whole] :=
+  \fun (continuous: @Maps.Continuous (@Topology.topology metric) (@OtherTopology.topology other) f)(positive: @R.Lt @Real.zero epsilon) => @T.IsOpenCover[@Topology.topology metric, (FamilyAt metric other f epsilon), @T.Whole] {
+    open := \block {
+      \fun (U: \Pow Carrier)(member: @T.FamilyMember (FamilyAt metric other f epsilon) U) \then
+      \takefrom centre: \Cast[B] ({ centre: B \where U = (PreimageAt metric other f epsilon) centre }) \by member \then
+      \return \idelim (PreimageAt metric other f epsilon) centre = U \with V: \Pow Carrier => @T.IsOpenIn (@Topology.topology metric) V \by {
+        base: continuous (@Other.Ball other centre (halfAt metric other f epsilon)) (@OtherTopology.ballOpen other centre (halfAt metric other f epsilon)),
+        equality: sym!{\Pow Carrier} _ _ (\bysub(B, { centre: B \where U = (PreimageAt metric other f epsilon) centre }, centre))
+      }
+    },
+    covers := \fun (x: Carrier)(_ : @T.Member @T.Whole x) => @T.unionMemberOf (FamilyAt metric other f epsilon) ((PreimageAt metric other f epsilon) (f x)) x
+      (@Logic.existsIntro[B, { centre: B \where (PreimageAt metric other f epsilon) (f x) = (PreimageAt metric other f epsilon) centre }] (f x) (\refl((PreimageAt metric other f epsilon) (f x))))
+      (@Other.ballCenter other (f x) (halfAt metric other f epsilon) (@Estimates.halfOfPositive epsilon positive)),
+  };
+\definition estimateAt[metric: Metric][other: @Other.Metric][f: Carrier -> B][epsilon: @R.Real]: \forall (centre: B)(x, y: Carrier) -> @T.Member ((PreimageAt metric other f epsilon) centre) x -> @T.Member ((PreimageAt metric other f epsilon) centre) y ->
+  @R.Lt ((other).distance (f x) (f y)) epsilon :=
+  \fun (centre: B)(x, y: Carrier)(first: @T.Member ((PreimageAt metric other f epsilon) centre) x)(second: @T.Member ((PreimageAt metric other f epsilon) centre) y) =>
+    @R.leLtTrans ((other).distance (f x) (f y)) (@Real.add ((other).distance (f x) centre) ((other).distance centre (f y))) epsilon
+      ((other).triangle (f x) centre (f y))
+      (@R.ltReplaceRight _ (@Real.add (halfAt metric other f epsilon) (halfAt metric other f epsilon)) epsilon (@Estimates.halfTwice epsilon)
+        (@Estimates.addLt _ _ _ _
+          (@R.ltReplaceLeft ((other).distance centre (f x)) ((other).distance (f x) centre) (halfAt metric other f epsilon) ((other).symmetric centre (f x)) first) second));
+\definition existsRadiusAt[metric: Metric][other: @Other.Metric][f: Carrier -> B][epsilon: @R.Real]: @T.IsCompact (@Topology.topology metric) -> @Maps.Continuous (@Topology.topology metric) (@OtherTopology.topology other) f -> @R.Lt @Real.zero epsilon ->
+  \exists ( delta: @R.Real \where Radius[metric, other, f, epsilon, delta] ) := \block {
+  \fun (compact: @T.IsCompact (@Topology.topology metric))(continuous: @Maps.Continuous (@Topology.topology metric) (@OtherTopology.topology other) f)(positive: @R.Lt @Real.zero epsilon) \then
+  \takefrom delta: \Cast[@R.Real] ({ delta: @R.Real \where LebesgueRadius[metric, (FamilyAt metric other f epsilon), delta] }) \by lebesgue metric compact (FamilyAt metric other f epsilon) ((coverAt metric other f epsilon) continuous positive) \then
+  \let small: LebesgueRadius[metric, (FamilyAt metric other f epsilon), delta] := \bysub(@R.Real, { delta: @R.Real \where LebesgueRadius[metric, (FamilyAt metric other f epsilon), delta] }, delta) \then
+  \return @Logic.existsIntro[@R.Real, { delta: @R.Real \where Radius[metric, other, f, epsilon, delta] }] delta (Radius[metric, other, f, epsilon, delta] {
+    positive := (small).positive,
+    close := \block {
+      \fun (x, y: Carrier)(near: @R.Lt ((metric).distance x y) delta) \then
+      \takefrom U: \Cast[\Pow Carrier] ({ U: \Pow Carrier \where @Logic.And[@T.FamilyMember (FamilyAt metric other f epsilon) U, @T.Subset (Ball metric x delta) U] }) \by (small).smallBalls x \then
+      \let data: @Logic.And[@T.FamilyMember (FamilyAt metric other f epsilon) U, @T.Subset (Ball metric x delta) U] := \bysub(\Pow Carrier,
+        { U: \Pow Carrier \where @Logic.And[@T.FamilyMember (FamilyAt metric other f epsilon) U, @T.Subset (Ball metric x delta) U] }, U) \then
+      \takefrom centre: \Cast[B] ({ centre: B \where U = (PreimageAt metric other f epsilon) centre }) \by (data).left \then
+      \let same: U = (PreimageAt metric other f epsilon) centre := \bysub(B, { centre: B \where U = (PreimageAt metric other f epsilon) centre }, centre) \then
+      \return (estimateAt metric other f epsilon) centre x y
+        (\idelim U = (PreimageAt metric other f epsilon) centre \with V: \Pow Carrier => @T.Member V x \by { base: (data).right x (ballCenter metric x delta (small).positive), equality: same })
+        (\idelim U = (PreimageAt metric other f epsilon) centre \with V: \Pow Carrier => @T.Member V y \by { base: (data).right y near, equality: same })
+    },
+  })
+};
+\module At(metric: Metric, other: @Other.Metric, f: Carrier -> B, epsilon: @R.Real);
+\definition compactUniformlyContinuous: \forall (metric: Metric)(other: @Other.Metric) -> @T.IsCompact (@Topology.topology metric) ->
+  \forall (f: Carrier -> B) -> @Maps.Continuous (@Topology.topology metric) (@OtherTopology.topology other) f -> UniformlyContinuous metric other f :=
+  \fun (metric: Metric)(other: @Other.Metric)(compact: @T.IsCompact (@Topology.topology metric))(f: Carrier -> B)
+    (continuous: @Maps.Continuous (@Topology.topology metric) (@OtherTopology.topology other) f)(epsilon: @R.Real) =>
+    existsRadiusAt metric other f epsilon compact continuous;
