@@ -1,7 +1,45 @@
-\import Source.FiniteSupport[] \as SourceCoordinates;
-\import Target.FiniteSupport[] \as TargetCoordinates;
-\import std.Data[].Bool[].Classical[] \as Classical;
-\definition sourceCoordinate[i: Index][x: Source.Carrier]: family.Carrier i := ((SourceCoordinates.forward).apply x) i;
-\definition targetCoordinate[i: Index][x: Target.Carrier]: targetFamily.Carrier i := ((TargetCoordinates.forward).apply x) i;
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @IndexedDirectSumFiniteSupport[Index := Index, family := family] \as SourceCoordinates,
+  @IndexedDirectSumFiniteSupport[Index := Index, family := targetFamily] \as TargetCoordinates,
+  std.Data[].Bool[].Classical[] \as Classical,
+  @DirectSumUniversalTerms[Index := Index, family := family] \as Extension,
+};
+\use { @ImportedEquality.eq_reason_in };
+\definition sourceCoordinate[i: Index][x: @Source.Carrier]: family.Carrier i := (@SourceCoordinates.forward.apply x) i;
+\definition targetCoordinate[i: Index][x: @Target.Carrier]: targetFamily.Carrier i := (@TargetCoordinates.forward.apply x) i;
+\definition targetCarrier[i: Index]: \Set := targetFamily.Carrier i;
+\definition targetSpaceAt[i: Index]: Space (targetCarrier i) := targetFamily.space i;
+\definition lhsAt[i: Index]: LinearMap @Source.Carrier (targetCarrier i) @Source.space (targetSpaceAt i) :=
+  composeLinear @Source.Carrier @Target.Carrier (targetCarrier i) @Source.space @Target.space (targetSpaceAt i)
+    (@TargetCoordinates.evaluateAt i) (map f);
+\definition rhsAt[i: Index]: LinearMap @Source.Carrier (targetCarrier i) @Source.space (targetSpaceAt i) :=
+  composeLinear @Source.Carrier (family.Carrier i) (targetCarrier i) @Source.space (family.space i) (targetSpaceAt i)
+    (f i) (@SourceCoordinates.evaluateAt i);
+\definition PropertyAt[i: Index][j: Index]: \Prop := \forall (x: family.Carrier j) ->
+  (lhsAt i).apply ((@Source.injection j).apply x) = (rhsAt i).apply ((@Source.injection j).apply x);
+\definition ownAt[i: Index]: PropertyAt i i := \fun (x: family.Carrier i) => eq_reason_in!{{targetCarrier i} _
+  "=" _ "by" { congr!{@Target.Carrier {targetCarrier i}} (targetCoordinate i) _ _ (onInjection f i x) }
+  "=" _ "by" { @TargetCoordinates.atOwn i ((f i).apply x) }
+  "=" _ "by" { sym!{{targetCarrier i}} _ _ (congr!{{family.Carrier i} {targetCarrier i}} ((f i).apply) _ _ (@SourceCoordinates.atOwn i x)) }
+};
+\definition otherAt[i: Index]: \forall (j: Index) -> @Logic.Not (j = i) -> PropertyAt i j :=
+  \fun (j: Index)(different: @Logic.Not (j = i))(x: family.Carrier j) => eq_reason_in!{{targetCarrier i} _
+    "=" _ "by" { congr!{@Target.Carrier {targetCarrier i}} (targetCoordinate i) _ _ (onInjection f j x) }
+    "=" _ "by" { @TargetCoordinates.atOther j i ((f j).apply x) different }
+    "=" _ "by" { sym!{{targetCarrier i}} _ _ (trans!{{targetCarrier i}} _ _ _
+      (congr!{{family.Carrier i} {targetCarrier i}} ((f i).apply) _ _ (@SourceCoordinates.atOther j i x different))
+      (linearPreservesZero (family.Carrier i) (targetCarrier i) (family.space i) (targetSpaceAt i) (f i))) }
+  };
+\definition onGeneratorsAt[i: Index]: \forall (j: Index) -> PropertyAt i j := \fun (j: Index) => @Logic.orElim (j = i) (@Logic.Not (j = i)) (PropertyAt i j) (@Classical.excludedMiddle (j = i))
+  (\fun (same: j = i) => \idelim i = j \with k: Index => PropertyAt i k \by { base: ownAt i, equality: sym!{{Index}} _ _ same })
+  (otherAt i j);
+\definition equationAt[i: Index]: lhsAt i = rhsAt i :=
+  @Extension.ext (targetCarrier i) (targetSpaceAt i) (lhsAt i) (rhsAt i) (onGeneratorsAt i);
+\definition coordinateLaw: \forall (i: Index)(x: @Source.Carrier) -> targetCoordinate i ((map f).apply x) = (f i).apply (sourceCoordinate i x) :=
+  \fun (i: Index)(x: @Source.Carrier) =>
+    congr!{{LinearMap @Source.Carrier (targetCarrier i) @Source.space (targetSpaceAt i)} {targetCarrier i}}
+      (\fun (h: LinearMap @Source.Carrier (targetCarrier i) @Source.space (targetSpaceAt i)) => h.apply x)
+      (lhsAt i) (rhsAt i) (equationAt i);
+\definition law: _ := coordinateLaw;
 \module At(i: Index);
-\definition law: \forall (i: Index)(x: Source.Carrier) -> targetCoordinate i ((map f).apply x) = (f i).apply (sourceCoordinate i x) := \fun (i: Index) => At[i := i].law;

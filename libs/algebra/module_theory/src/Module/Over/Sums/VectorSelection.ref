@@ -1,0 +1,84 @@
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @Coordinates[I := I].Kronecker[] \as Kronecker,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @ImportedEquality.eq_reason_in, @Logic.either };
+\definition zeroScalar[V: \Set][space: Space V][x: V]: space.smul ring.zero x = space.zero :=
+  cancelModuleLeft (bundle V space) (space.smul ring.zero x) (space.smul ring.zero x) space.zero
+    (eq_reason_in!{V _
+      "=" _ "by" { sym!{V} _ _ (space.scalarAdd ring.zero ring.zero x) }
+      "=" _ "by" { congr!{R V} (\fun (a: R) => space.smul a x) _ _ (@Basis.addZeroLeft ring.zero) }
+      "=" _ "by" { sym!{V} _ _ (space.additive.group.monoid.rightIdentity (space.smul ring.zero x)) }
+    });
+\definition absentAt[V: \Set][space: Space V]: \forall (indices: @Lists.List[I]) (i: I) -> @Logic.Not (\In[I] (keys indices) i) ->
+  \forall (f: I -> V) -> (vectorSum V space) indices (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j)) = space.zero :=
+  \induction (indices: @Lists.List[I]) \return \forall (i: I) -> @Logic.Not (\In[I] (keys indices) i) ->
+    \forall (f: I -> V) -> (vectorSum V space) indices (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j)) = space.zero \with {
+      | nil: \fun (i: I) (outside: _) (f: _) => \refl(space.zero)
+      | cons: \fun (j: I) (tail: @Lists.List[I]) (ih: _) (i: I) (outside: _) (f: _) =>
+        trans!{V} _ _ _ (congr!{V V V} space.add _ _ _ _
+          (trans!{V} _ _ _ (congr!{R V} (\fun (a: R) => space.smul a (f j)) _ _
+            (@Kronecker.different i j (\fun (equal: i = j) => outside (@Logic.Or[_, _]::left equal)))) (zeroScalar V space (f j)))
+          (ih i (\fun (member: _) => outside (@Logic.Or[_, _]::right member)) f)) (space.additive.group.monoid.leftIdentity space.zero)
+    };
+\definition extractAt[V: \Set][space: Space V]: \forall (indices: @Lists.List[I]) -> Distinct indices ->
+  \forall (i: I) -> \In[I] (keys indices) i -> \forall (f: I -> V) ->
+  (vectorSum V space) indices (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j)) = f i :=
+  \fun (indices: _) (distinct: Distinct indices) => distinct
+    (\fun (indices: @Lists.List[I]) => \forall (i: I) -> \In[I] (keys indices) i -> \forall (f: I -> V) ->
+      (vectorSum V space) indices (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j)) = f i)
+    (\fun (i: I) (empty: @Logic.False) (f: _) => @Logic.falseElim (space.zero = f i) empty)
+    (\fun (j: I) (tail: @Lists.List[I]) (fresh: @Logic.Not (\In[I] (keys tail) j)) (ih: _) (i: I)
+      (member: @Logic.Or[i = j, \In[I] (keys tail) i]) (f: _) =>
+      either!{{(@Classical.excludedMiddle (i = j))} {(vectorSum V space) (@Lists.List[I]::cons j tail) (\fun (k: I) => space.smul (@Kronecker.delta i k) (f k)) = f i}
+        {\fun (equal: i = j) => \block {
+          \let outside: @Logic.Not (\In[I] (keys tail) i) := \fun (inTail: _) => fresh
+            (\idelim i = j \with k: I => \In[I] (keys tail) k \by { base: inTail, equality: equal }) \then
+          \return eq_reason_in!{V _
+            "=" _ "by" { congr!{V V V} space.add _ _ _ _
+            (trans!{V} _ _ _ (congr!{R V} (\fun (a: R) => space.smul a (f j)) _ _ (@Kronecker.equal i j equal)) (space.scalarOne (f j)))
+            ((absentAt V space) tail i outside f) }
+            "=" _ "by" { space.additive.group.monoid.rightIdentity (f j) }
+            "=" _ "by" { congr!{I V} f _ _ (sym!{I} _ _ equal) }
+          }
+        }}
+        {\fun (different: @Logic.Not (i = j)) => \block {
+          \let inTail: \In[I] (keys tail) i := either!{member {\In[I] (keys tail) i}
+            {\fun (equal: _) => @Logic.falseElim (\In[I] (keys tail) i) (different equal)}
+            {\fun (old: _) => old}
+          } \then
+          \return trans!{V} _ _ _ (congr!{V V V} space.add _ _ _ _
+            (trans!{V} _ _ _ (congr!{R V} (\fun (a: R) => space.smul a (f j)) _ _ (@Kronecker.different i j different)) (zeroScalar V space (f j)))
+            (ih i inTail f)) (space.additive.group.monoid.leftIdentity (f i))
+        }}
+      });
+
+\definition normalizeAt[V: \Set][space: Space V]: \forall (i: I)(f: I -> V) ->
+  (\forall (j: I) -> @Logic.Not (i = j) -> f j = space.zero) ->
+  \forall (j: I) -> f j = space.smul (@Kronecker.delta i j) (f j) :=
+  \fun (i: I)(f: I -> V)(outside: \forall (j: I) -> @Logic.Not (i = j) -> f j = space.zero)(j: I) =>
+    either!{{(@Classical.excludedMiddle (i = j))} {f j = space.smul (@Kronecker.delta i j) (f j)}
+      {\fun (same: i = j) => sym!{V} _ _ (trans!{V} _ _ _
+        (congr!{R V} (\fun (a: R) => space.smul a (f j)) _ _ (@Kronecker.equal i j same))
+        (space.scalarOne (f j)))}
+      {\fun (ne: @Logic.Not (i = j)) => trans!{V} (f j) space.zero _
+        (outside j ne)
+        (sym!{V} _ space.zero (trans!{V} _ _ _
+          (congr!{R V} (\fun (a: R) => space.smul a (f j)) _ _ (@Kronecker.different i j ne))
+          (zeroScalar V space (f j))))}
+    };
+\definition selectAt[V: \Set][space: Space V]: \forall (indices: @Lists.List[I]) -> Distinct indices ->
+  \forall (i: I) -> \In[I] (keys indices) i -> \forall (f: I -> V) ->
+  (\forall (j: I) -> @Logic.Not (i = j) -> f j = space.zero) -> (vectorSum V space) indices f = f i :=
+  \fun (indices: @Lists.List[I])(distinct: Distinct indices)(i: I)(member: _)(f: I -> V)(outside: _) =>
+    trans!{V} ((vectorSum V space) indices f) ((vectorSum V space) indices (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j))) (f i)
+      (vectorCongruent V space indices f (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j)) ((normalizeAt V space) i f outside))
+      ((extractAt V space) indices distinct i member f);
+\definition selectAbsentAt[V: \Set][space: Space V]: \forall (indices: @Lists.List[I])(i: I) ->
+  @Logic.Not (\In[I] (keys indices) i) -> \forall (f: I -> V) ->
+  (\forall (j: I) -> @Logic.Not (i = j) -> f j = space.zero) -> (vectorSum V space) indices f = space.zero :=
+  \fun (indices: @Lists.List[I])(i: I)(missing: _)(f: I -> V)(outside: _) =>
+    trans!{V} ((vectorSum V space) indices f) ((vectorSum V space) indices (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j))) space.zero
+      (vectorCongruent V space indices f (\fun (j: I) => space.smul (@Kronecker.delta i j) (f j)) ((normalizeAt V space) i f outside))
+      ((absentAt V space) indices i missing f);
