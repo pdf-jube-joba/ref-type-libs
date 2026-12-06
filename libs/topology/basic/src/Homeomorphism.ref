@@ -6,7 +6,7 @@
   @HomeomorphismTypes[A := A, B := B] \as Types,
   std.Logic[].Equality[] \as Equality,
 };
-\use { @Equality.trans, @Equality.congr };
+\use { @Equality.trans, @Equality.congr, @Equality.sym };
 
 \definition Data: \Set := @Types.Data;
 \definition Laws[source: @Source.Topology, target: @Target.Topology, data: Data]: \Prop := @Types.Laws[source, target, data];
@@ -52,5 +52,41 @@
         ((@After.laws middle target g).backwardContinuous) ((laws source middle f).backwardContinuous),
     };
 }
+
+\definition quotientInjective[f: A -> B]: \Prop := \forall (x, y: A) -> f x = f y -> x = y;
+\definition quotientOnto[f: A -> B]: \Prop := \forall (y: B) -> \exists ( x: A \where f x = y );
+\definition quotientValues[f: A -> B][y: B]: \Pow A := { x: A \where f x = y };
+\definition quotientValue[f: A -> B][y: B]: \Set := \Cast[A] ((quotientValues f) y);
+\definition quotientUnique[f: A -> B]: (quotientInjective f) -> \forall (y: B)(x, z: (quotientValue f) y) -> x = z :=
+  \fun (injective: (quotientInjective f))(y: B)(x, z: (quotientValue f) y) => injective x z
+    (trans!{B} _ _ _ (\bysub(A, (quotientValues f) y, x)) (sym!{B} _ _ (\bysub(A, (quotientValues f) y, z))));
+\definition quotientInverse[f: A -> B][injective: (quotientInjective f)][onto: (quotientOnto f)][y: B]: (quotientValue f) y :=
+  \choice (quotientValue f) y \by { existence: onto y, uniqueness: (quotientUnique f) injective y };
+\definition quotientRightInverse[f: A -> B]: \forall (injective: (quotientInjective f))(onto: (quotientOnto f))(y: B) -> f ((quotientInverse f) injective onto y) = y :=
+  \fun (injective: (quotientInjective f))(onto: (quotientOnto f))(y: B) => \bysub(A, (quotientValues f) y, (quotientInverse f) injective onto y);
+\definition quotientLeftInverse[f: A -> B]: \forall (injective: (quotientInjective f))(onto: (quotientOnto f))(x: A) -> (quotientInverse f) injective onto (f x) = x :=
+  \fun (injective: (quotientInjective f))(onto: (quotientOnto f))(x: A) => injective _ x ((quotientRightInverse f) injective onto (f x));
+\definition quotientReflectsOpen[f: A -> B][source: @Source.Topology][target: @Target.Topology]: \Prop :=
+  \forall (V: \Pow B) -> @Source.IsOpenIn source (@Forward.Preimage f V) -> @Target.IsOpenIn target V;
+\definition quotientBackwardContinuous[f: A -> B]: \forall (source: @Source.Topology)(target: @Target.Topology)(injective: (quotientInjective f))(onto: (quotientOnto f)) ->
+  (quotientReflectsOpen f) source target -> @Backward.Continuous target source (\fun (y: B) => (quotientInverse f) injective onto y) :=
+  \fun (source: _)(target: _)(injective: (quotientInjective f))(onto: (quotientOnto f))(reflects: _)(U: \Pow A)(open: @Source.IsOpenIn source U) =>
+    reflects (@Backward.Preimage (\fun (y: B) => (quotientInverse f) injective onto y) U)
+      (\idelim U = @Forward.Preimage f (@Backward.Preimage (\fun (y: B) => (quotientInverse f) injective onto y) U)
+        \with W: \Pow A => @Source.IsOpenIn source W \by {
+          base: open,
+          equality: \axiom:setext(U, @Forward.Preimage f (@Backward.Preimage (\fun (y: B) => (quotientInverse f) injective onto y) U),
+            \fun (x: A)(member: @Source.Member U x) => \idelim x = (quotientInverse f) injective onto (f x)
+              \with z: A => @Source.Member U z \by { base: member, equality: sym!{A} _ _ ((quotientLeftInverse f) injective onto x) },
+            \fun (x: A)(member: @Source.Member U ((quotientInverse f) injective onto (f x))) => \idelim (quotientInverse f) injective onto (f x) = x
+              \with z: A => @Source.Member U z \by { base: member, equality: (quotientLeftInverse f) injective onto x })
+        });
+\definition homeomorphismOfQuotient[f: A -> B][source: @Source.Topology][target: @Target.Topology][injective: (quotientInjective f)][onto: (quotientOnto f)]
+  [continuous: @Forward.Continuous source target f][reflects: (quotientReflectsOpen f) source target]: Homeomorphism[source, target] :=
+  Homeomorphism[source, target] {
+    forward := f, backward := \fun (y: B) => (quotientInverse f) injective onto y,
+    leftInverse := (quotientLeftInverse f) injective onto, rightInverse := (quotientRightInverse f) injective onto,
+    forwardContinuous := continuous, backwardContinuous := (quotientBackwardContinuous f) source target injective onto reflects,
+  };
 
 \module OfQuotient(f: A -> B);
