@@ -1,27 +1,53 @@
-\import \parent.SignedTranspose[C := C] \as Signed;
-\import \parent.Transpose[C := C] \as Transposed;
-\import \parent.Total[C := C] \as Source;
-\import \parent.Total[C := Signed.complex] \as Middle;
-\import \parent.Total[C := Transposed.complex] \as Target;
-\import Signed.Permutation[] \as Permutation;
+\import {
+  @SignedTransposeTerms[C := C] \as Signed,
+  @Transpose[C := C] \as Transposed,
+  @Total[C := C] \as Source,
+  @Total[C := @Signed.complex] \as Middle,
+  @Total[C := @Transposed.complex] \as Target,
+  @SignedTransposePermutation[C := C] \as Permutation,
+  @SwapConjugation[C := C] \as Conjugation,
+  @Map[C := @Signed.complex, D := @Transposed.complex] \as Maps,
+  @Maps.Inverse[f := @Conjugation.map] \as Inverse,
+  @Inverse.With[g := \into[@Inverse.Data](@Conjugation.linearAt, { m: @Inverse.Data \where @Inverse.Laws[m] }) \by {
+    @Inverse.Laws[@Conjugation.linearAt] { left := @Conjugation.involutiveAt, right := @Conjugation.involutiveAt }
+  }] \as Change,
+  @Chains.Map[C := @Middle.complex, D := @Target.complex].Composition[B := @Source.complex] \as Forward,
+  @Chains.Map[C := @Middle.complex, D := @Source.complex].Composition[B := @Target.complex] \as Backward,
+  @Chains.Map[C := @Source.complex, D := @Target.complex] \as ForwardMap,
+  @Chains.Map[C := @Target.complex, D := @Source.complex] \as BackwardMap,
+  @Chains.Isomorphism[C := @Source.complex, D := @Target.complex] \as Iso,
+  @GradedTerms[C := C] \as SD,
+  @GradedTerms[C := @Signed.complex] \as MD,
+  @GradedTerms[C := @Transposed.complex] \as TD,
+  @TotalMapTerms[C := @Signed.complex, D := @Transposed.complex] \as ChangeTerms,
+  @TotalDifferentialTerms[C := C] \as Signs,
+};
 \module Conjugate;
-\import Chains.Map[C := Middle.complex, D := Target.complex].Composition[B := Source.complex] \as Forward;
-\import Chains.Map[C := Middle.complex, D := Source.complex].Composition[B := Target.complex] \as Backward;
-\definition forward: Chains.Map[C := Source.complex, D := Target.complex].Map := Forward.compose Conjugate[].forward Permutation.forward;
-\definition backward: Chains.Map[C := Target.complex, D := Source.complex].Map := Backward.compose Permutation.backward Conjugate[].backward;
-\definition leftInverse: \forall (n: Nat.Nat^)(x: Source.Carrier n) -> backward.apply n (forward.apply n x) = x :=
-  \fun (n: Nat.Nat^)(x: Source.Carrier n) => trans!{{Source.Carrier n}} _ _ _
-    (congr!{{Middle.Carrier n} {Source.Carrier n}} (Permutation.backward.apply n) _ _
-      (Conjugate[].leftInverse n (Permutation.forward.apply n x)))
-    (Permutation.isomorphism.leftInverse n x);
-\definition rightInverse: \forall (n: Nat.Nat^)(x: Target.Carrier n) -> forward.apply n (backward.apply n x) = x :=
-  \fun (n: Nat.Nat^)(x: Target.Carrier n) => trans!{{Target.Carrier n}} _ _ _
-    (congr!{{Middle.Carrier n} {Target.Carrier n}} ((Conjugate[].forward).apply n) _ _
-      (Permutation.isomorphism.rightInverse n ((Conjugate[].backward).apply n x)))
-    (Conjugate[].rightInverse n x);
-\definition isomorphism: Chains.Isomorphism[C := Source.complex, D := Target.complex].Isomorphism :=
-  Chains.Isomorphism[C := Source.complex, D := Target.complex].Isomorphism {
+\definition forward: @ForwardMap.Map := @Forward.compose @Change.totalForward @Permutation.forward;
+\definition backward: @BackwardMap.Map := @Backward.compose @Permutation.backward @Change.totalBackward;
+\definition leftInverse: \forall (n: @Nat.Nat^)(x: @Source.Carrier n) -> backward.apply n (forward.apply n x) = x :=
+  \fun (n: @Nat.Nat^)(x: @Source.Carrier n) => trans!{{@Source.Carrier n}} _ _ _
+    (congr!{{@Middle.Carrier n} {@Source.Carrier n}} (@Permutation.backward.apply n) _ _
+      (@Change.leftInverse n (@Permutation.forward.apply n x)))
+    (@Permutation.isomorphism.leftInverse n x);
+\definition rightInverse: \forall (n: @Nat.Nat^)(x: @Target.Carrier n) -> forward.apply n (backward.apply n x) = x :=
+  \fun (n: @Nat.Nat^)(x: @Target.Carrier n) => trans!{{@Target.Carrier n}} _ _ _
+    (congr!{{@Middle.Carrier n} {@Target.Carrier n}} ((@Change.totalForward).apply n) _ _
+      (@Permutation.isomorphism.rightInverse n ((@Change.totalBackward).apply n x)))
+    (@Change.rightInverse n x);
+\definition isomorphism: @Iso.Isomorphism :=
+  @Iso.Isomorphism {
     forward := forward, backward := backward, leftInverse := leftInverse, rightInverse := rightInverse,
   };
-\definition index[n: Nat.Nat^][i: Index n]: Index n := Permutation.index n i;
-\module Degree(n: Nat.Nat^);
+\definition index[n: @Nat.Nat^][i: Index n]: Index n := @Permutation.index n i;
+\definition onInjection[n: @Nat.Nat^][i: Index n]: \forall (x: C.family.Carrier i.first i.second) ->
+  forward.apply n ((@SD.injection n i).apply x) =
+    (@TD.injection n (index n i)).apply ((@Signs.sign (@Signs.entry i.first i.second) (@Arithmetic.mul i.first i.second)).apply x) :=
+  \fun (x: C.family.Carrier i.first i.second) => eq_reason_in!{{@TD.Carrier n} _
+    "=" _ "by" { congr!{{@MD.Carrier n} {@TD.Carrier n}} (@Change.totalForward.apply n) _ _ (@Permutation.onInjection n i x) }
+    "=" _ "by" { @ChangeTerms.mapOnInjection @Conjugation.map n (index n i) x }
+    "=" _ "by" { congr!{{C.family.Carrier i.first i.second} {@TD.Carrier n}} ((@TD.injection n (index n i)).apply) _ _
+      (congr!{@Nat.Nat^ {C.family.Carrier i.first i.second}}
+        (\fun (k: @Nat.Nat^) => (@Signs.sign (@Signs.entry i.first i.second) k).apply x) _ _ (@Natural.mulComm i.second i.first)) }
+  };
+\module Degree(n: @Nat.Nat^);
