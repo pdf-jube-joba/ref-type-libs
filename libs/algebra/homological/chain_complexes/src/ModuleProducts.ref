@@ -1,0 +1,75 @@
+\import {
+  std.Alg[].Ring[] \as Ring,
+  std.Alg[].Monoid[] \as Monoid,
+  std.Alg[].Alg[] \as Alg,
+  std.Logic[].Equality[] \as Equality,
+  std.Data[].Pair[] \as Pair,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr };
+
+\definition Product[V, W: \Set]: \Set := @Pair.Times^[V, W];
+\definition eta[V, W: \Set]: \forall (p: Product V W) -> @Pair.pair V W (@Pair.first V W p) (@Pair.second V W p) = p :=
+  \induction (p: Product V W) \return @Pair.pair V W (@Pair.first V W p) (@Pair.second V W p) = p \with {
+    | pair: \fun (x: V)(y: W) => \refl(@Pair.pair V W x y)
+  };
+\definition ext[V, W: \Set][p, q: Product V W]
+  [sameFirst: @Pair.first V W p = @Pair.first V W q][sameSecond: @Pair.second V W p = @Pair.second V W q]: p = q :=
+  trans!{{Product V W}} p (@Pair.pair V W (@Pair.first V W p) (@Pair.second V W p)) q
+    (sym!{{Product V W}} (@Pair.pair V W (@Pair.first V W p) (@Pair.second V W p)) p (eta V W p))
+    (trans!{{Product V W}} (@Pair.pair V W (@Pair.first V W p) (@Pair.second V W p))
+      (@Pair.pair V W (@Pair.first V W q) (@Pair.second V W q)) q
+      (congr!{V W {Product V W}} (@Pair.pair V W) (@Pair.first V W p) (@Pair.first V W q)
+        (@Pair.second V W p) (@Pair.second V W q) sameFirst sameSecond)
+      (eta V W q));
+
+\module Over(R: \Set, ring: @Ring.Ring[R]) {
+  \import { module_theory.Module[].Over[R := R, ring := ring] \as Modules };
+
+  \definition Carrier[A, B: @Modules.Bundle]: \Set := Product A.Carrier B.Carrier;
+  \definition make[A, B: @Modules.Bundle]: A.Carrier -> B.Carrier -> Carrier A B := @Pair.pair A.Carrier B.Carrier;
+  \definition first[A, B: @Modules.Bundle]: Carrier A B -> A.Carrier := @Pair.first A.Carrier B.Carrier;
+  \definition second[A, B: @Modules.Bundle]: Carrier A B -> B.Carrier := @Pair.second A.Carrier B.Carrier;
+  \definition zero[A, B: @Modules.Bundle]: Carrier A B := make A B A.space.zero B.space.zero;
+  \definition add[A, B: @Modules.Bundle][p, q: Carrier A B]: Carrier A B :=
+    make A B (A.space.add (first A B p) (first A B q)) (B.space.add (second A B p) (second A B q));
+  \definition neg[A, B: @Modules.Bundle][p: Carrier A B]: Carrier A B :=
+    make A B (A.space.neg (first A B p)) (B.space.neg (second A B p));
+  \definition smul[A, B: @Modules.Bundle][a: R][p: Carrier A B]: Carrier A B :=
+    make A B (A.space.smul a (first A B p)) (B.space.smul a (second A B p));
+  \definition pairExt[A, B: @Modules.Bundle][p, q: Carrier A B]
+    [sameFirst: first A B p = first A B q][sameSecond: second A B p = second A B q]: p = q :=
+    ext A.Carrier B.Carrier p q sameFirst sameSecond;
+  \definition additive[A, B: @Modules.Bundle]: @Alg.CommutativeGroupLaws[(Carrier A B), @Alg.CommutativeGroupData[(Carrier A B)]::# (@Alg.GroupData[(Carrier A B)]::# (zero A B) (add A B) (neg A B))] :=
+    @Alg.CommutativeGroupLaws[(Carrier A B), @Alg.CommutativeGroupData[(Carrier A B)]::# (@Alg.GroupData[(Carrier A B)]::# (zero A B) (add A B) (neg A B))] {
+      group := @Alg.GroupLaws[(Carrier A B), @Alg.GroupData[(Carrier A B)]::# (zero A B) (add A B) (neg A B)] {
+        monoid := @Monoid.MonoidLaws[(Carrier A B), @Monoid.MonoidData[(Carrier A B)]::# (zero A B) (add A B)] {
+          leftIdentity := \fun (p: Carrier A B) => pairExt A B (add A B (zero A B) p) p
+            (A.space.additive.group.monoid.leftIdentity (first A B p)) (B.space.additive.group.monoid.leftIdentity (second A B p)),
+          rightIdentity := \fun (p: Carrier A B) => pairExt A B (add A B p (zero A B)) p
+            (A.space.additive.group.monoid.rightIdentity (first A B p)) (B.space.additive.group.monoid.rightIdentity (second A B p)),
+          associative := \fun (p, q, t: Carrier A B) => pairExt A B (add A B (add A B p q) t) (add A B p (add A B q t))
+            (A.space.additive.group.monoid.associative (first A B p) (first A B q) (first A B t))
+            (B.space.additive.group.monoid.associative (second A B p) (second A B q) (second A B t)),
+        },
+        leftInverse := \fun (p: Carrier A B) => pairExt A B (add A B (neg A B p) p) (zero A B)
+          (A.space.additive.group.leftInverse (first A B p)) (B.space.additive.group.leftInverse (second A B p)),
+        rightInverse := \fun (p: Carrier A B) => pairExt A B (add A B p (neg A B p)) (zero A B)
+          (A.space.additive.group.rightInverse (first A B p)) (B.space.additive.group.rightInverse (second A B p)),
+      },
+      commutative := \fun (p, q: Carrier A B) => pairExt A B (add A B p q) (add A B q p)
+        (A.space.additive.commutative (first A B p) (first A B q)) (B.space.additive.commutative (second A B p) (second A B q)),
+    };
+  \definition space[A, B: @Modules.Bundle]: @Modules.Space (Carrier A B) :=
+    @Ring.RingModule[R, (Carrier A B), ring] {
+      zero := zero A B, add := add A B, neg := neg A B, smul := smul A B, additive := additive A B,
+      scalarOne := \fun (p: Carrier A B) => pairExt A B (smul A B ring.one p) p
+        (A.space.scalarOne (first A B p)) (B.space.scalarOne (second A B p)),
+      scalarAssoc := \fun (a, b: R)(p: Carrier A B) => pairExt A B (smul A B (ring.mul a b) p) (smul A B a (smul A B b p))
+        (A.space.scalarAssoc a b (first A B p)) (B.space.scalarAssoc a b (second A B p)),
+      scalarAdd := \fun (a, b: R)(p: Carrier A B) => pairExt A B (smul A B (ring.add a b) p) (add A B (smul A B a p) (smul A B b p))
+        (A.space.scalarAdd a b (first A B p)) (B.space.scalarAdd a b (second A B p)),
+      vectorAdd := \fun (a: R)(p, q: Carrier A B) => pairExt A B (smul A B a (add A B p q)) (add A B (smul A B a p) (smul A B a q))
+        (A.space.vectorAdd a (first A B p) (first A B q)) (B.space.vectorAdd a (second A B p) (second A B q)),
+    };
+  \definition bundle[A, B: @Modules.Bundle]: @Modules.Bundle := @Modules.bundle (Carrier A B) (space A B);
+}
