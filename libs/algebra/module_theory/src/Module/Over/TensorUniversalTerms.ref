@@ -1,5 +1,5 @@
 \import {
-  algebra.QuotientTerms[] \as LiftTerms,
+  @IndexedTensorMaps[] \as Indexed,
   @TensorSpace[V := V, W := W, left := left, right := right] \as Core,
   @TensorExpressions[V := V, W := W, left := left, right := right] \as Expressions,
   algebra.Quotient[A := @Expressions.Expression, relation := @Expressions.Related] \as Quotient,
@@ -22,71 +22,15 @@
 \definition plusClass: _ := @Core.plusClass;
 \definition negativeClass: _ := @Core.negativeClass;
 \definition scaleClass: _ := @Core.scaleClass;
-\definition respects[U: \Set][target: Space U]: \forall (f: V -> W -> U) -> BilinearLaws[U, target, f] -> @LiftTerms.liftRespects Expression Related U (evaluate U target f) :=
-  \fun (f: _) (laws: _) (x, y: Expression) (related: Related x y) => related U target f laws;
-\definition descend[U: \Set][target: Space U][f: V -> W -> U] [laws: BilinearLaws[U, target, f]]: Carrier -> U :=
-  @LiftTerms.liftApply Expression Related U equivalence (evaluate U target f) (respects U target f laws);
-\definition onClass[U: \Set][target: Space U]: \forall (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) (x: Expression) -> descend U target f laws (class x) = evaluate U target f x :=
-  \fun (f: _) (laws: _) => @LiftTerms.liftOnClass Expression Related U equivalence (evaluate U target f) (respects U target f laws);
-\definition onTensor[U: \Set][target: Space U]: \forall (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) (x: V) (y: W) -> descend U target f laws (tensor x y) = f x y :=
-  \fun (f: _) (laws: _) (x: V) (y: W) => onClass U target f laws (Expression::tensor x y);
-\definition preservesAdd[U: \Set][target: Space U]: \forall (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) (x, y: Carrier) ->
-  descend U target f laws (plus x y) = target.add (descend U target f laws x) (descend U target f laws y) :=
-  \fun (f: _) (laws: _) => @Q.induction
-    (\fun (x: Carrier) => \forall (y: Carrier) -> descend U target f laws (plus x y) = target.add (descend U target f laws x) (descend U target f laws y))
-    (\fun (x: Expression) => @Q.induction
-      (\fun (y: Carrier) => descend U target f laws (plus (class x) y) = target.add (descend U target f laws (class x)) (descend U target f laws y))
-      (\fun (y: Expression) => eq_reason!{
-        {descend U target f laws (plus (class x) (class y))}
-        "=" {descend U target f laws (class (Expression::sum x y))} "by" {congr!{Carrier U} (descend U target f laws) _ _ (plusClass x y)}
-        "=" {target.add (evaluate U target f x) (evaluate U target f y)} "by" {onClass U target f laws (Expression::sum x y)}
-        "=" {target.add (descend U target f laws (class x)) (descend U target f laws (class y))} "by" {congr!{U U U} (target.add) _ _ _ _
-          (sym!{U} _ _ (onClass U target f laws x)) (sym!{U} _ _ (onClass U target f laws y))}
-      }));
-\definition preservesScale[U: \Set][target: Space U]: \forall (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) (a: R) (x: Carrier) ->
-  descend U target f laws (scale a x) = target.smul a (descend U target f laws x) :=
-  \fun (f: _) (laws: _) (a: R) => @Q.induction
-    (\fun (x: Carrier) => descend U target f laws (scale a x) = target.smul a (descend U target f laws x))
-    (\fun (x: Expression) => eq_reason!{
-      {descend U target f laws (scale a (class x))}
-      "=" {descend U target f laws (class (Expression::scale a x))} "by" {congr!{Carrier U} (descend U target f laws) _ _ (scaleClass a x)}
-      "=" {target.smul a (evaluate U target f x)} "by" {onClass U target f laws (Expression::scale a x)}
-      "=" {target.smul a (descend U target f laws (class x))} "by" {congr!{U U} (target.smul a) _ _ (sym!{U} _ _ (onClass U target f laws x))}
-    });
-\definition map[U: \Set][target: Space U][f: V -> W -> U] [laws: BilinearLaws[U, target, f]]: (LinearMap Carrier U space target) :=
-  mapBetween (Bundle { Carrier := Carrier, space := space }) (Bundle { Carrier := U, space := target })
-    (descend U target f laws) (preservesAdd U target f laws) (preservesScale U target f laws);
-\definition expressionUnique[U: \Set][target: Space U]: \forall (f: V -> W -> U) (h: (LinearMap Carrier U space target)) ->
-  (\forall (x: V) (y: W) -> h.apply (tensor x y) = f x y) ->
-  \forall (x: Expression) -> h.apply (class x) = evaluate U target f x :=
-  \fun (f: _) (h: (LinearMap Carrier U space target)) (agrees: _) =>
-    \induction (expression: Expression) \return h.apply (class expression) = evaluate U target f expression \with {
-      | zero: linearPreservesZero Carrier U space target h
-      | tensor: agrees
-      | sum: \fun (x: Expression) (ihx: _) (y: Expression) (ihy: _) => eq_reason_in!{U _
-        "=" _ "by" { congr!{Carrier U} (h.apply) _ _ (sym!{Carrier} _ _ (plusClass x y)) }
-        "=" _ "by" { h.addition (class x) (class y) }
-        "=" _ "by" { congr!{U U U} (target.add) _ _ _ _ ihx ihy }
-      }
-      | negative: \fun (x: Expression) (ih: _) => eq_reason_in!{U _
-        "=" _ "by" { congr!{Carrier U} (h.apply) _ _ (sym!{Carrier} _ _ (negativeClass x)) }
-        "=" _ "by" { linearPreservesNegative Carrier U space target h (class x) }
-        "=" _ "by" { congr!{U U} (target.neg) _ _ ih }
-      }
-      | scale: \fun (a: R) (x: Expression) (ih: _) => eq_reason_in!{U _
-        "=" _ "by" { congr!{Carrier U} (h.apply) _ _ (sym!{Carrier} _ _ (scaleClass a x)) }
-        "=" _ "by" { h.scalar a (class x) }
-        "=" _ "by" { congr!{U U} (target.smul a) _ _ ih }
-      }
-    };
-\definition unique[U: \Set][target: Space U]: \forall (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) (h: (LinearMap Carrier U space target)) ->
-  (\forall (x: V) (y: W) -> h.apply (tensor x y) = f x y) -> h.apply = descend U target f laws :=
-  \fun (f: _) (laws: _) (h: (LinearMap Carrier U space target)) (agrees: _) => \axiom:funext(h.apply, descend U target f laws,
-    @Q.induction (\fun (x: Carrier) => h.apply x = descend U target f laws x)
-      (\fun (x: Expression) => trans!{U} _ _ _ (expressionUnique U target f h agrees x) (sym!{U} _ _ (onClass U target f laws x))));
-\definition ext[U: \Set][target: Space U]: \forall (f, g: (LinearMap Carrier U space target)) -> (\forall (x: V)(y: W) -> f.apply (tensor x y) = g.apply (tensor x y)) -> f = g :=
-  \fun (f, g: (LinearMap Carrier U space target))(agrees: _) => linearDataExt Carrier U space target f g (\axiom:funext(f.apply, g.apply,
-    @Q.induction (\fun (q: Carrier) => f.apply q = g.apply q)
-      (\fun (x: Expression) => trans!{U} _ _ _ (expressionUnique U target (\fun (v: V)(w: W) => g.apply (tensor v w)) f agrees x)
-        (sym!{U} _ _ (expressionUnique U target (\fun (v: V)(w: W) => g.apply (tensor v w)) g
-          (\fun (v: V)(w: W) => \refl(g.apply (tensor v w))) x)))));
+\definition respects: _ := @Indexed.respects V W left right;
+\definition descend[U: \Set][target: Space U][f: V -> W -> U][laws: BilinearLaws[U, target, f]]: Carrier -> U :=
+  @Indexed.descend V W left right U target f laws;
+\definition onClass: _ := @Indexed.onClass V W left right;
+\definition onTensor: _ := @Indexed.onTensor V W left right;
+\definition preservesAdd: _ := @Indexed.preservesAdd V W left right;
+\definition preservesScale: _ := @Indexed.preservesScale V W left right;
+\definition map[U: \Set][target: Space U][f: V -> W -> U][laws: BilinearLaws[U, target, f]]: LinearMap Carrier U space target :=
+  @Indexed.map V W left right U target f laws;
+\definition expressionUnique: _ := @Indexed.expressionUnique V W left right;
+\definition unique: _ := @Indexed.unique V W left right;
+\definition ext: _ := @Indexed.ext V W left right;

@@ -1,9 +1,6 @@
 \import {
   @TensorExpressions[V := V, W := W, left := left, right := right] \as Expressions,
-  std.Alg[].Monoid[] \as Monoid,
-  std.Set[].Quotient[A := @Expressions.Expression, Equivalent := @Expressions.Related] \as Q,
-  algebra.Quotient[A := @Expressions.Expression, relation := @Expressions.Related] \as Quotient,
-  @Quotient.Operations[] \as Operations,
+  @IndexedTensorCore[] \as Indexed,
 };
 \definition one: R := @Expressions.one;
 \definition mul: R -> R -> R := @Expressions.mul;
@@ -24,85 +21,24 @@
 \definition scalarAssocRule: _ := @Expressions.scalarAssocRule;
 \definition scalarAddRule: _ := @Expressions.scalarAddRule;
 \definition vectorAddRule: _ := @Expressions.vectorAddRule;
-\definition Carrier: \Set := @Q.Carrier;
-\definition class: Expression -> Carrier := @Q.class;
-\definition origin: Carrier := class Expression::zero;
-\definition plus: Carrier -> Carrier -> Carrier := @Operations.binary equivalence Expression::sum sumRespects;
-\definition negative: Carrier -> Carrier := @Operations.unary equivalence Expression::negative negativeRespects;
-\definition scale[a: R]: Carrier -> Carrier := @Operations.unary equivalence (Expression::scale a) (scaleRespects a);
-\definition tensor[x: V] [y: W]: Carrier := class (Expression::tensor x y);
-\definition plusClass: \forall (x, y: Expression) -> plus (class x) (class y) = class (Expression::sum x y) :=
-  @Operations.binaryClass equivalence Expression::sum sumRespects;
-\definition negativeClass: \forall (x: Expression) -> negative (class x) = class (Expression::negative x) :=
-  @Operations.unaryClass equivalence Expression::negative negativeRespects;
-\definition scaleClass: \forall (a: R) (x: Expression) -> scale a (class x) = class (Expression::scale a x) :=
-  \fun (a: R) => @Operations.unaryClass equivalence (Expression::scale a) (scaleRespects a);
-\definition zeroLeft: \forall (x: Carrier) -> plus origin x = x := @Operations.leftIdentity equivalence Expression::sum sumRespects Expression::zero zeroRule;
-\definition plusComm: \forall (x, y: Carrier) -> plus x y = plus y x := @Operations.commutative equivalence Expression::sum sumRespects commutativeRule;
-\definition plusAssoc: \forall (x, y, z: Carrier) -> plus (plus x y) z = plus x (plus y z) := @Operations.associative equivalence Expression::sum sumRespects associativeRule;
-\definition inverseLeft: \forall (x: Carrier) -> plus (negative x) x = origin := @Operations.inverseLeft equivalence Expression::sum sumRespects Expression::negative negativeRespects Expression::zero inverseRule;
-\definition scaleOne: \forall (x: Carrier) -> scale one x = x :=
-  @Q.induction (\fun (x: Carrier) => scale one x = x) (\fun (x: Expression) => trans!{Carrier} _ _ _
-    (scaleClass one x) (@Quotient.classRelated equivalence _ _ (oneRule x)));
-\definition scaleAssoc: \forall (a, b: R) (x: Carrier) -> scale (mul a b) x = scale a (scale b x) :=
-  \fun (a, b: R) => @Q.induction (\fun (x: Carrier) => scale (mul a b) x = scale a (scale b x))
-    (\fun (x: Expression) => eq_reason!{
-      {scale (mul a b) (class x)} "=" {class (Expression::scale (mul a b) x)} "by" {scaleClass (mul a b) x}
-      "=" {class (Expression::scale a (Expression::scale b x))} "by" {@Quotient.classRelated equivalence _ _ (scalarAssocRule a b x)}
-      "=" {scale a (class (Expression::scale b x))} "by" {sym!{Carrier} _ _ (scaleClass a (Expression::scale b x))}
-      "=" {scale a (scale b (class x))} "by" {congr!{Carrier Carrier} (scale a) _ _ (sym!{Carrier} _ _ (scaleClass b x))}
-    });
-\definition scaleAdd: \forall (a, b: R) (x: Carrier) -> scale (add a b) x = plus (scale a x) (scale b x) :=
-  \fun (a, b: R) => @Q.induction (\fun (x: Carrier) => scale (add a b) x = plus (scale a x) (scale b x))
-    (\fun (x: Expression) => eq_reason!{
-      {scale (add a b) (class x)} "=" {class (Expression::scale (add a b) x)} "by" {scaleClass (add a b) x}
-      "=" {class (Expression::sum (Expression::scale a x) (Expression::scale b x))} "by" {@Quotient.classRelated equivalence _ _ (scalarAddRule a b x)}
-      "=" {plus (class (Expression::scale a x)) (class (Expression::scale b x))} "by" {sym!{Carrier} _ _ (plusClass _ _)}
-      "=" {plus (scale a (class x)) (scale b (class x))} "by" {congr!{Carrier Carrier Carrier} plus _ _ _ _
-        (sym!{Carrier} _ _ (scaleClass a x)) (sym!{Carrier} _ _ (scaleClass b x))}
-    });
-\definition scalePlus: \forall (a: R) (x, y: Carrier) -> scale a (plus x y) = plus (scale a x) (scale a y) :=
-  \fun (a: R) => @Q.induction (\fun (x: Carrier) => \forall (y: Carrier) -> scale a (plus x y) = plus (scale a x) (scale a y))
-    (\fun (x: Expression) => @Q.induction (\fun (y: Carrier) => scale a (plus (class x) y) = plus (scale a (class x)) (scale a y))
-      (\fun (y: Expression) => eq_reason!{
-        {scale a (plus (class x) (class y))} "=" {scale a (class (Expression::sum x y))} "by" {congr!{Carrier Carrier} (scale a) _ _ (plusClass x y)}
-        "=" {class (Expression::scale a (Expression::sum x y))} "by" {scaleClass a (Expression::sum x y)}
-        "=" {class (Expression::sum (Expression::scale a x) (Expression::scale a y))} "by" {@Quotient.classRelated equivalence _ _ (vectorAddRule a x y)}
-        "=" {plus (class (Expression::scale a x)) (class (Expression::scale a y))} "by" {sym!{Carrier} _ _ (plusClass _ _)}
-        "=" {plus (scale a (class x)) (scale a (class y))} "by" {congr!{Carrier Carrier Carrier} plus _ _ _ _
-          (sym!{Carrier} _ _ (scaleClass a x)) (sym!{Carrier} _ _ (scaleClass a y))}
-      }));
-\definition space: Space Carrier := @Ring.RingModule[R, Carrier, ring] {
-  zero := origin, add := plus, neg := negative, smul := scale,
-  additive := @Alg.CommutativeGroupLaws[Carrier, @Alg.CommutativeGroupData[Carrier]::# (@Alg.GroupData[Carrier]::# origin plus negative)] {
-    group := @Alg.GroupLaws[Carrier, @Alg.GroupData[Carrier]::# origin plus negative] {
-      monoid := @Monoid.MonoidLaws[Carrier, @Monoid.MonoidData[Carrier]::# origin plus] {
-        leftIdentity := zeroLeft, rightIdentity := \fun (x: Carrier) => trans!{Carrier} _ _ _ (plusComm x origin) (zeroLeft x), associative := plusAssoc,
-      },
-      leftInverse := inverseLeft, rightInverse := \fun (x: Carrier) => trans!{Carrier} _ _ _ (plusComm x (negative x)) (inverseLeft x),
-    },
-    commutative := plusComm,
-  },
-  scalarOne := scaleOne, scalarAssoc := scaleAssoc, scalarAdd := scaleAdd, vectorAdd := scalePlus,
-};
-\definition bilinear: BilinearLaws[Carrier, space, tensor] := BilinearLaws[Carrier, space, tensor] {
-  addLeft := \fun (x, y: V) (z: W) => trans!{Carrier} _ _ _
-    (@Quotient.classRelated equivalence (Expression::tensor (left.add x y) z)
-      (Expression::sum (Expression::tensor x z) (Expression::tensor y z))
-      (\fun (U: \Set) (target: Space U) (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) => laws.addLeft x y z))
-    (sym!{Carrier} _ _ (plusClass (Expression::tensor x z) (Expression::tensor y z))),
-  addRight := \fun (x: V) (y, z: W) => trans!{Carrier} _ _ _
-    (@Quotient.classRelated equivalence (Expression::tensor x (right.add y z))
-      (Expression::sum (Expression::tensor x y) (Expression::tensor x z))
-      (\fun (U: \Set) (target: Space U) (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) => laws.addRight x y z))
-    (sym!{Carrier} _ _ (plusClass (Expression::tensor x y) (Expression::tensor x z))),
-  scaleLeft := \fun (a: R) (x: V) (y: W) => trans!{Carrier} _ _ _
-    (@Quotient.classRelated equivalence (Expression::tensor (left.smul a x) y) (Expression::scale a (Expression::tensor x y))
-      (\fun (U: \Set) (target: Space U) (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) => laws.scaleLeft a x y))
-    (sym!{Carrier} _ _ (scaleClass a (Expression::tensor x y))),
-  scaleRight := \fun (a: R) (x: V) (y: W) => trans!{Carrier} _ _ _
-    (@Quotient.classRelated equivalence (Expression::tensor x (right.smul a y)) (Expression::scale a (Expression::tensor x y))
-      (\fun (U: \Set) (target: Space U) (f: V -> W -> U) (laws: BilinearLaws[U, target, f]) => laws.scaleRight a x y))
-    (sym!{Carrier} _ _ (scaleClass a (Expression::tensor x y))),
-};
-\definition classInduction[P: Carrier -> \Prop]: (\forall (x: Expression) -> P (class x)) -> \forall (q: Carrier) -> P q := @Q.induction P;
+\definition Carrier: \Set := @Indexed.Carrier V W left right;
+\definition class: Expression -> Carrier := @Indexed.class V W left right;
+\definition origin: _ := @Indexed.origin V W left right;
+\definition plus: _ := @Indexed.plus V W left right;
+\definition negative: _ := @Indexed.negative V W left right;
+\definition scale: _ := @Indexed.scale V W left right;
+\definition tensor: _ := @Indexed.tensor V W left right;
+\definition plusClass: _ := @Indexed.plusClass V W left right;
+\definition negativeClass: _ := @Indexed.negativeClass V W left right;
+\definition scaleClass: _ := @Indexed.scaleClass V W left right;
+\definition zeroLeft: _ := @Indexed.zeroLeft V W left right;
+\definition plusComm: _ := @Indexed.plusComm V W left right;
+\definition plusAssoc: _ := @Indexed.plusAssoc V W left right;
+\definition inverseLeft: _ := @Indexed.inverseLeft V W left right;
+\definition scaleOne: _ := @Indexed.scaleOne V W left right;
+\definition scaleAssoc: _ := @Indexed.scaleAssoc V W left right;
+\definition scaleAdd: _ := @Indexed.scaleAdd V W left right;
+\definition scalePlus: _ := @Indexed.scalePlus V W left right;
+\definition space: Space Carrier := @Indexed.space V W left right;
+\definition bilinear: _ := @Indexed.bilinear V W left right;
+\definition classInduction: _ := @Indexed.classInduction V W left right;
