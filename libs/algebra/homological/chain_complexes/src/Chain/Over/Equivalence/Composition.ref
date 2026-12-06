@@ -1,17 +1,70 @@
-\import \parent.\parent.Equivalence[C := D, D := E] \as Next;
-\import \parent.\parent.Equivalence[C := C, D := E] \as Result;
-\import \parent.\parent.Map[C := D, D := E] \as AfterForward;
-\import \parent.\parent.Map[C := E, D := D] \as AfterBackward;
-\import AfterForward.Composition[B := C] \as ForwardComposition;
-\import Backward.Composition[B := E] \as BackwardComposition;
-\import AfterBackward.Composition[B := D] \as MiddleLeft;
-\import AfterForward.Composition[B := E] \as FinalRight;
-\import \parent.\parent.Map[C := D, D := D].Composition[B := C] \as BeforeLeft;
-\import \parent.\parent.Map[C := D, D := D].Composition[B := E] \as BeforeRight;
-\import \parent.\parent.Map[C := E, D := C].Composition[B := C] \as ResultLeft;
-\import \parent.\parent.Map[C := C, D := E].Composition[B := E] \as ResultRight;
-\import \parent.\parent.End[C := D] \as MiddleEnd;
-\import \parent.\parent.End[C := E] \as FinalEnd;
-\import \parent.\parent.Homotopy[C := E, D := E] \as FinalHomotopy;
-\module With(e: Equivalence, f: Next.Equivalence);
-\definition compose[e: Equivalence][f: Next.Equivalence]: Result.Equivalence := With[e := e, f := f].equivalence;
+\import {
+  @EquivalenceData[C := D, D := E] \as Next,
+  @EquivalenceData[C := C, D := E] \as Result,
+  @Map[C := D, D := E] \as AfterForward,
+  @Map[C := E, D := D] \as AfterBackward,
+  @Map[C := C, D := E] \as ResultForward,
+  @Map[C := E, D := C] \as ResultBackward,
+  @AfterForward.Composition[B := C] \as ForwardComposition,
+  @Backward.Composition[B := E] \as BackwardComposition,
+  @AfterBackward.Composition[B := D] \as MiddleLeft,
+  @AfterForward.Composition[B := E] \as FinalRight,
+  @Map[C := D, D := D].Composition[B := C] \as BeforeLeft,
+  @Map[C := D, D := D].Composition[B := E] \as BeforeRight,
+  @ResultBackward.Composition[B := C] \as ResultLeft,
+  @ResultForward.Composition[B := E] \as ResultRight,
+  @End[C := D] \as MiddleEnd,
+  @End[C := E] \as FinalEnd,
+  @Homotopy[C := E, D := E] \as FinalHomotopy,
+  @TargetHomotopy.Precompose[B := C] \as LeftBefore,
+  @Homotopy[C := C, D := D].Postcompose[E := C] \as LeftAfter,
+  @TargetHomotopy.Precompose[B := E] \as RightBefore,
+  @Homotopy[C := E, D := D].Postcompose[E := E] \as RightAfter,
+  @SourceHomotopy.Transitive[] \as LeftTransitive,
+  @FinalHomotopy.Transitive[] \as RightTransitive,
+};
+\definition forwardWith[e: Equivalence][f: @Next.Equivalence]: @ResultForward.Map :=
+  @ForwardComposition.compose f.forward e.forward;
+\definition backwardWith[e: Equivalence][f: @Next.Equivalence]: @ResultBackward.Map :=
+  @BackwardComposition.compose e.backward f.backward;
+\definition leftStepWith[e: Equivalence][f: @Next.Equivalence]:
+  @SourceHomotopy.Homotopy (@ResultLeft.compose (backwardWith e f) (forwardWith e f)) (@LeftComposition.compose e.backward e.forward) :=
+  \block {
+    \let first: @TargetHomotopy.Homotopy (@MiddleLeft.compose f.backward f.forward) @MiddleEnd.identity := @Next.leftHomotopy f \then
+    \let before: _ := @LeftBefore.homotopyWith (@MiddleLeft.compose f.backward f.forward) @MiddleEnd.identity first e.forward \then
+    \return @LeftAfter.homotopyWith
+      (@BeforeLeft.compose (@MiddleLeft.compose f.backward f.forward) e.forward)
+      (@BeforeLeft.compose @MiddleEnd.identity e.forward) before e.backward
+  };
+\definition leftWith[e: Equivalence][f: @Next.Equivalence]:
+  @SourceHomotopy.Homotopy (@ResultLeft.compose (backwardWith e f) (forwardWith e f)) @SourceEnd.identity :=
+  @LeftTransitive.homotopy (@ResultLeft.compose (backwardWith e f) (forwardWith e f))
+    (@LeftComposition.compose e.backward e.forward) @SourceEnd.identity (leftStepWith e f) (leftHomotopy e);
+\definition rightStepWith[e: Equivalence][f: @Next.Equivalence]:
+  @FinalHomotopy.Homotopy (@ResultRight.compose (forwardWith e f) (backwardWith e f)) (@FinalRight.compose f.forward f.backward) :=
+  \block {
+    \let before: _ := @RightBefore.homotopyWith (@RightComposition.compose e.forward e.backward) @MiddleEnd.identity (rightHomotopy e) f.backward \then
+    \return @RightAfter.homotopyWith
+      (@BeforeRight.compose (@RightComposition.compose e.forward e.backward) f.backward)
+      (@BeforeRight.compose @MiddleEnd.identity f.backward) before f.forward
+  };
+\definition rightWith[e: Equivalence][f: @Next.Equivalence]:
+  @FinalHomotopy.Homotopy (@ResultRight.compose (forwardWith e f) (backwardWith e f)) @FinalEnd.identity :=
+  @RightTransitive.homotopy (@ResultRight.compose (forwardWith e f) (backwardWith e f))
+    (@FinalRight.compose f.forward f.backward) @FinalEnd.identity (rightStepWith e f) (@Next.rightHomotopy f);
+\definition dataWith[e: Equivalence][f: @Next.Equivalence]: @Result.Data := @Result.Data {
+  forward := forwardWith e f,
+  backward := backwardWith e f,
+  left := leftWith e f,
+  right := rightWith e f,
+};
+\definition compose[e: Equivalence][f: @Next.Equivalence]: @Result.Equivalence :=
+  \into[@Result.Data](dataWith e f, @Result.Equivalence) \by {
+    @Result.Laws[dataWith e f] {
+      left := \bysub(@SourceHomotopy.Data, { h: @SourceHomotopy.Data \where
+        @SourceHomotopy.Laws[@ResultLeft.compose (backwardWith e f) (forwardWith e f), @SourceEnd.identity, h] }, leftWith e f),
+      right := \bysub(@FinalHomotopy.Data, { h: @FinalHomotopy.Data \where
+        @FinalHomotopy.Laws[@ResultRight.compose (forwardWith e f) (backwardWith e f), @FinalEnd.identity, h] }, rightWith e f),
+    }
+  };
+\module With(e: Equivalence, f: @Next.Equivalence);
