@@ -1,37 +1,70 @@
-\import std.Logic[].Equality[].Transport[A := Degree] \as Transport;
-\definition degree[n: Degree]: Degree := Grading.complement n p;
-\definition family: Chains.Family := Chains.Family {
+\import {
+  std.Logic[].Equality[].Transport[A := @Degrees.Degree] \as Transport,
+  @Chains.FamilyTransport[F := E.family] \as Reindex,
+  @SignedTerms[] \as Signs,
+};
+\definition degree[n: Degree]: Degree := @Grading.complement n p;
+\definition family: @Chains.Family := @Chains.Family {
   Carrier := \fun (n: Degree) => E.family.Carrier (degree n),
   space := \fun (n: Degree) => E.family.space (degree n),
 };
-\import Chains.FamilyTransport[F := E.family] \as Reindex;
+\definition entry[k: Degree]: @Modules.Bundle := @Modules.bundle (E.family.Carrier k) (E.family.space k);
+\definition rowTerm[n: Degree]: @Modules.Bundle := entry (degree n);
+\definition equalityAt[n: Degree]: previous (degree n) = degree (previous n) :=
+  sym!{Degree} _ _ (@Grading.previousComplement n p);
+\definition transportAt[n: Degree]: @Modules.MapBetween (entry (previous (degree n))) (rowTerm (previous n)) :=
+  @Reindex.forward _ _ (equalityAt n);
+\definition unsignedAt[n: Degree]: @Modules.MapBetween (rowTerm n) (rowTerm (previous n)) :=
+  @Modules.composeMaps (rowTerm n) (entry (previous (degree n))) (rowTerm (previous n))
+    (transportAt n) (@Chains.linearDifferential E (degree n));
+\definition differentialAt[n: Degree]: @Modules.MapBetween (rowTerm n) (rowTerm (previous n)) :=
+  @Modules.composeMaps (rowTerm n) (rowTerm (previous n)) (rowTerm (previous n))
+    (@Signs.signed (rowTerm (previous n)) p) (unsignedAt n);
 \module At(n: Degree) {
-  \import Chains.At[C := E, z := degree n] \as Original;
-  \definition equality: previous (degree n) = degree (previous n) := sym!{Degree} _ _ (Grading.previousComplement n p);
-  \definition transport: Modules.Hom[V := E.family.Carrier (previous (degree n)), W := family.Carrier (previous n),
-    source := E.family.space (previous (degree n)), target := family.space (previous n)].Map := Reindex.forward _ _ equality;
-  \import Modules.Hom[V := E.family.Carrier (previous (degree n)), W := family.Carrier (previous n),
-    source := E.family.space (previous (degree n)), target := family.space (previous n)].Composition[
-    U := family.Carrier n, domain := family.space n] \as Compose;
-  \definition unsigned: Modules.Hom[V := family.Carrier n, W := family.Carrier (previous n),
-    source := family.space n, target := family.space (previous n)].Map := Compose.compose transport Original.differential;
-  \import \parent.\parent.Sign[V := family.Carrier (previous n), space := family.space (previous n)] \as Sign;
-  \import Modules.Hom[V := family.Carrier (previous n), W := family.Carrier (previous n),
-    source := family.space (previous n), target := family.space (previous n)].Composition[
-    U := family.Carrier n, domain := family.space n] \as Signed;
-  \definition differential: Modules.Hom[V := family.Carrier n, W := family.Carrier (previous n),
-    source := family.space n, target := family.space (previous n)].Map := Signed.compose (Sign.map p) unsigned;
+  \definition equality: _ := equalityAt n;
+  \definition transport: _ := transportAt n;
+  \definition unsigned: _ := unsignedAt n;
+  \definition differential: _ := differentialAt n;
 }
+\definition unsignedZeroAt[n: Degree]: \forall (x: family.Carrier n) -> (unsignedAt (previous n)).apply ((unsignedAt n).apply x) = (family.space (previous (previous n))).zero :=
+  \fun (x: family.Carrier n) => eq_reason_in!{{family.Carrier (previous (previous n))} _
+    "=" _ "by" { congr!{{E.family.Carrier (previous (degree (previous n)))} {family.Carrier (previous (previous n))}}
+      ((transportAt (previous n)).apply) _ _
+      (sym!{{E.family.Carrier (previous (degree (previous n)))}} _ _
+        (@Transport.natural E.family.Carrier (\fun (k: Degree) => E.family.Carrier (previous k)) (E.differential.apply)
+          (previous (degree n)) (degree (previous n)) (equalityAt n) (E.differential.apply (degree n) x))) }
+    "=" _ "by" { congr!{{E.family.Carrier (previous (previous (degree n)))} {family.Carrier (previous (previous n))}}
+        (\fun (v: E.family.Carrier (previous (previous (degree n)))) => (transportAt (previous n)).apply
+          (@Transport.cast (\fun (k: Degree) => E.family.Carrier (previous k))
+            (previous (degree n)) (degree (previous n)) (equalityAt n) v)) _ _ (E.laws.squareZero (degree n) x) }
+    "=" _ "by" { congr!{{E.family.Carrier (previous (degree (previous n)))} {family.Carrier (previous (previous n))}}
+          ((transportAt (previous n)).apply) _ _
+          (@Transport.pointNatural (\fun (k: Degree) => E.family.Carrier (previous k))
+            (\fun (k: Degree) => (E.family.space (previous k)).zero)
+            (previous (degree n)) (degree (previous n)) (equalityAt n)) }
+    "=" _ "by" { @Modules.mapPreservesZero (entry (previous (degree (previous n)))) (rowTerm (previous (previous n))) (transportAt (previous n)) }
+  };
+\definition squareZeroAt[n: Degree]: \forall (x: family.Carrier n) -> (differentialAt (previous n)).apply ((differentialAt n).apply x) = (family.space (previous (previous n))).zero :=
+  \fun (x: family.Carrier n) => eq_reason_in!{{family.Carrier (previous (previous n))} _
+    "=" _ "by" { congr!{{family.Carrier (previous (previous n))} {family.Carrier (previous (previous n))}} ((@Signs.signed (rowTerm (previous (previous n))) p).apply) _ _
+      (@Signs.naturality (rowTerm (previous n)) (rowTerm (previous (previous n))) (unsignedAt (previous n)) p ((unsignedAt n).apply x)) }
+    "=" _ "by" { @Signs.involutive (rowTerm (previous (previous n))) p ((unsignedAt (previous n)).apply ((unsignedAt n).apply x)) }
+    "=" _ "by" { unsignedZeroAt n x }
+  };
 \module Square(n: Degree);
-\definition differential: Chains.DifferentialData[family] := Chains.DifferentialData[family] {
-  apply := \fun (n: Degree) => (At[n := n].differential).apply,
+\definition differential: @Chains.DifferentialData[family] := @Chains.DifferentialData[family] {
+  apply := \fun (n: Degree) => (differentialAt n).apply,
 };
-\definition complex: Chains.Complex := Chains.Complex {
+\definition complex: @Chains.Complex := @Chains.Complex {
   family := family, differential := differential,
-  laws := Chains.DifferentialLaws[family, differential] {
-    addition := \fun (n: Degree) => (At[n := n].differential).addition,
-    scalar := \fun (n: Degree) => (At[n := n].differential).scalar,
-    squareZero := \fun (n: Degree) => Square[n := n].zero,
+  laws := @Chains.DifferentialLaws[family, differential] {
+    addition := \fun (n: Degree) => (differentialAt n).addition,
+    scalar := \fun (n: Degree) => (differentialAt n).scalar,
+    squareZero := \fun (n: Degree) => squareZeroAt n,
   },
 };
+\module Result { \definition chain: @Chains.Complex := complex; }
+\module HomologyCoordinates(n: Degree);
+\module HomologyCycles(n: Degree);
+\module HomologyPrior(n: Degree);
 \module Homology(n: Degree);
