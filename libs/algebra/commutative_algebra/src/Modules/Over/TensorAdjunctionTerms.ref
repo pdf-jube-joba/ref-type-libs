@@ -1,0 +1,47 @@
+\import {
+  @HomSpaceTerms[] \as Hom,
+  @Modules.IndexedTensorMaps[] \as Tensor,
+  @Modules.IndexedTensorCore[] \as Core,
+};
+\definition bundle[P, Q: @Modules.Bundle]: @Modules.Bundle := @Tensor.tensorBundle P Q;
+\definition rightLinear[P, Q: @Modules.Bundle][leftValue: P.Carrier]: @Modules.MapBetween Q (bundle P Q) :=
+  @Modules.mapBetween Q (bundle P Q) (@Tensor.pureTensor P Q leftValue)
+    ((@Core.bilinear P.Carrier Q.Carrier P.space Q.space).addRight leftValue)
+    (\fun (a: R)(y: Q.Carrier) => (@Core.bilinear P.Carrier Q.Carrier P.space Q.space).scaleRight a leftValue y);
+\definition inner[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U]: \Set := @Hom.carrier Q.Carrier U Q.space target;
+\definition innerSpace[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U]: @Modules.Space (inner P Q U target) := @Hom.space Q.Carrier U Q.space target;
+\definition curried[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U]: \Set := @Modules.LinearMap P.Carrier (inner P Q U target) P.space (innerSpace P Q U target);
+\definition uncurried[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U]: \Set := @Modules.LinearMap (bundle P Q).Carrier U (bundle P Q).space target;
+\definition curryValue[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: uncurried P Q U target][x: P.Carrier]: inner P Q U target :=
+  @Modules.composeLinear Q.Carrier (bundle P Q).Carrier U Q.space (bundle P Q).space target f (rightLinear P Q x);
+\definition curryAddition[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: uncurried P Q U target][x, y: P.Carrier]:
+  curryValue P Q U target f (P.space.add x y) = @Hom.add Q.Carrier U Q.space target (curryValue P Q U target f x) (curryValue P Q U target f y) :=
+  @Modules.linearExt Q.Carrier U Q.space target
+    (curryValue P Q U target f (P.space.add x y)) (@Hom.add Q.Carrier U Q.space target (curryValue P Q U target f x) (curryValue P Q U target f y))
+    (\fun (z: Q.Carrier) => trans!{U} _ _ _
+      (congr!{{(bundle P Q).Carrier} U} (f.apply) _ _ ((@Core.bilinear P.Carrier Q.Carrier P.space Q.space).addLeft x y z))
+      (f.addition (@Tensor.pureTensor P Q x z) (@Tensor.pureTensor P Q y z)));
+\definition curryScalar[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: uncurried P Q U target][a: R][x: P.Carrier]:
+  curryValue P Q U target f (P.space.smul a x) = @Hom.scale Q.Carrier U Q.space target a (curryValue P Q U target f x) :=
+  @Modules.linearExt Q.Carrier U Q.space target
+    (curryValue P Q U target f (P.space.smul a x)) (@Hom.scale Q.Carrier U Q.space target a (curryValue P Q U target f x))
+    (\fun (y: Q.Carrier) => trans!{U} _ _ _
+      (congr!{{(bundle P Q).Carrier} U} (f.apply) _ _ ((@Core.bilinear P.Carrier Q.Carrier P.space Q.space).scaleLeft a x y))
+      (f.scalar a (@Tensor.pureTensor P Q x y)));
+\definition curry[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: uncurried P Q U target]: curried P Q U target :=
+  @Modules.mapBetween (@Modules.bundle P.Carrier P.space) (@Modules.bundle (inner P Q U target) (innerSpace P Q U target))
+    (curryValue P Q U target f) (curryAddition P Q U target f) (curryScalar P Q U target f);
+\definition values[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: curried P Q U target][x: P.Carrier][y: Q.Carrier]: U :=
+  (f.apply x).apply y;
+\definition bilinear[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: curried P Q U target]: @Modules.TensorBilinearLaws[P.Carrier, Q.Carrier, P.space, Q.space, U, target, (values P Q U target f)] :=
+  @Modules.TensorBilinearLaws[P.Carrier, Q.Carrier, P.space, Q.space, U, target, (values P Q U target f)] {
+    addLeft := \fun (x, y: P.Carrier)(z: Q.Carrier) => congr!{{inner P Q U target} U} (\fun (g: inner P Q U target) => g.apply z) _ _ (f.addition x y),
+    addRight := \fun (x: P.Carrier)(y, z: Q.Carrier) => (f.apply x).addition y z,
+    scaleLeft := \fun (a: R)(x: P.Carrier)(y: Q.Carrier) => congr!{{inner P Q U target} U} (\fun (g: inner P Q U target) => g.apply y) _ _ (f.scalar a x),
+    scaleRight := \fun (a: R)(x: P.Carrier)(y: Q.Carrier) => (f.apply x).scalar a y,
+  };
+\definition uncurry[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: curried P Q U target]: uncurried P Q U target :=
+  @Tensor.map P.Carrier Q.Carrier P.space Q.space U target (values P Q U target f) (bilinear P Q U target f);
+\definition onTensor[P, Q: @Modules.Bundle][U: \Set][target: @Modules.Space U][f: curried P Q U target][x: P.Carrier][y: Q.Carrier]:
+  (uncurry P Q U target f).apply (@Tensor.pureTensor P Q x y) = values P Q U target f x y :=
+  @Tensor.onTensor P.Carrier Q.Carrier P.space Q.space U target (values P Q U target f) (bilinear P Q U target f) x y;
