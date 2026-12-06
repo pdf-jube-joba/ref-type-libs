@@ -1,22 +1,91 @@
-\definition ambient: Homotopies.Homotopy f g := (h).homotopy;
-\definition left: Chains.Map[C := Source.complex, D := Target.complex].Map := Left.map (h).left;
-\definition right: Chains.Map[C := Source.complex, D := Target.complex].Map := Right.map (h).right;
-\module At(k: Degree);
-\import Chains.Homotopy[C := Source.complex, D := Target.complex] \as QuotientHomotopies;
-\definition data: QuotientHomotopies.Data := QuotientHomotopies.Data { apply := \fun (k: Degree) => (At[k := k].map).apply };
-\module Shifted(k: Degree);
-\module Equation(k: Degree);
-\definition homotopy: QuotientHomotopies.Homotopy left right := \into[QuotientHomotopies.Data](data, QuotientHomotopies.Homotopy left right) \by {
-  QuotientHomotopies.Laws[left, right, data] {
-    addition := \fun (k: Degree) => (At[k := k].map).addition,
-    scalar := \fun (k: Degree) => (At[k := k].map).scalar,
-    equation := \fun (k: Degree) => Equation[k := k].law,
+\import {
+  @Homotopy[C := @Source.complex, D := @Target.complex] \as QuotientHomotopies,
+  @Prior[C := D1] \as AmbientPrior,
+  @Prior[C := @Target.complex] \as QuotientPrior,
+  @Map[C := D1, D := @Target.complex] \as Projection,
+  @Modules.QuotientTerms[] \as QuotientLaws,
+};
+\use { @Equality.eq_reason_in };
+\definition ambient: @Homotopies.Homotopy f g := h.homotopy;
+\definition left: mapType @Source.complex @Target.complex := @Left.map h.left;
+\definition right: mapType @Source.complex @Target.complex := @Right.map h.right;
+\definition sourceBundle[k: Degree]: @Modules.Bundle := @Modules.bundle (D.family.Carrier k) (D.family.space k);
+\definition targetBundle[k: Degree]: @Modules.Bundle := @Modules.bundle (D1.family.Carrier (next k)) (D1.family.space (next k));
+\definition linearAt[k: Degree]: @Modules.MapBetween (sourceBundle k) (targetBundle k) :=
+  @Modules.mapBetween (sourceBundle k) (targetBundle k) (ambient.apply k) (ambient.addition k) (ambient.scalar k);
+\definition targetQuotient[k: Degree]: @Modules.Bundle := @Modules.bundle (@Target.Carrier (next k)) (@Target.space (next k));
+\definition rawAt[k: Degree]: @Modules.MapBetween (sourceBundle k) (targetQuotient k) :=
+  @Modules.composeMaps (sourceBundle k) (targetBundle k) (targetQuotient k)
+    (@TargetTerms.projectionAt b (next k)) (linearAt k);
+\definition vanishesAt[k: Degree]: @QuotientLaws.Vanishes (D.family.Carrier k) (D.family.space k)
+  (@SourceTerms.imageAt a k) (@Target.Carrier (next k)) (@Target.space (next k)) (rawAt k) :=
+  \fun (x: D.family.Carrier k)(member: \In[D.family.Carrier k] (@SourceTerms.imageAt a k).carrier x) =>
+    @QuotientLaws.classZero (D1.family.Carrier (next k)) (D1.family.space (next k))
+      (@TargetTerms.imageAt b (next k)) (ambient.apply k x) (h.preserves k x member);
+\definition mapAt[k: Degree]: @Modules.LinearMap (@Source.Carrier k) (@Target.Carrier (next k)) (@Source.space k) (@Target.space (next k)) :=
+  @QuotientLaws.descend (D.family.Carrier k) (D.family.space k) (@SourceTerms.imageAt a k)
+    (@Target.Carrier (next k)) (@Target.space (next k)) (rawAt k) (vanishesAt k);
+\definition onClassAt[k: Degree][x: D.family.Carrier k]:
+  (mapAt k).apply (@SourceTerms.classAt a k x) = @TargetTerms.classAt b (next k) (ambient.apply k x) :=
+  @QuotientLaws.descendOnClass (D.family.Carrier k) (D.family.space k) (@SourceTerms.imageAt a k)
+    (@Target.Carrier (next k)) (@Target.space (next k)) (rawAt k) (vanishesAt k) x;
+\definition data: @QuotientHomotopies.Data := @QuotientHomotopies.Data { apply := \fun (k: Degree) => (mapAt k).apply };
+\definition shiftAtOnClass[k: Degree]: \forall (x: D.family.Carrier (previous k)) ->
+  @QuotientHomotopies.shifted data k (@SourceTerms.classAt a (previous k) x) = @TargetTerms.classAt b k (@Homotopies.shifted ambient k x) :=
+  \fun (x: D.family.Carrier (previous k)) => trans!{{@Target.Carrier k}} _ _ _
+    (congr!{{@Target.Carrier (next (previous k))} {@Target.Carrier k}}
+      (@DegreeTransport.cast @Target.family.Carrier (next (previous k)) k (nextPrevious k)) _ _ (onClassAt (previous k) x))
+    (@DegreeTransport.natural D1.family.Carrier @Target.family.Carrier ((@Target.projection).apply)
+      (next (previous k)) k (nextPrevious k) (ambient.apply (previous k) x));
+\definition differenceAt[k: Degree][q: @Source.Carrier k]: @Target.Carrier k :=
+  (@Target.space k).add ((left).apply k q) ((@Target.space k).neg ((right).apply k q));
+\definition originalDifferenceAt[k: Degree][x: D.family.Carrier k]: D1.family.Carrier k :=
+  (D1.family.space k).add ((f).apply k x) ((D1.family.space k).neg ((g).apply k x));
+\definition differenceOnClassAt[k: Degree]: \forall (x: D.family.Carrier k) -> differenceAt k (@SourceTerms.classAt a k x) = @TargetTerms.classAt b k (originalDifferenceAt k x) :=
+  \fun (x: D.family.Carrier k) => trans!{{@Target.Carrier k}} _ _ _
+    (congr!{{@Target.Carrier k} {@Target.Carrier k} {@Target.Carrier k}} ((@Target.space k).add) _ _ _ _
+      (@Left.onClassAt k h.left x)
+      (congr!{{@Target.Carrier k} {@Target.Carrier k}} ((@Target.space k).neg) _ _ (@Right.onClassAt k h.right x)))
+    (sym!{{@Target.Carrier k}} _ _ (@Modules.linearPreservesDifference (D1.family.Carrier k) (@Target.Carrier k) (D1.family.space k) (@Target.space k) (@TargetTerms.projectionAt b k) ((f).apply k x) ((g).apply k x)));
+\definition sumAt[k: Degree][q: @Source.Carrier k]: @Target.Carrier k :=
+  (@Target.space k).add (@QuotientPrior.value k ((data).apply k q)) (@QuotientHomotopies.shifted data k ((@Source.differential).apply k q));
+\definition originalSumAt[k: Degree][x: D.family.Carrier k]: D1.family.Carrier k :=
+  (D1.family.space k).add (@AmbientPrior.value k ((ambient).apply k x)) (@Homotopies.shifted ambient k ((D.differential).apply k x));
+\definition priorOnClassAt[k: Degree]: \forall (x: D.family.Carrier k) -> @QuotientPrior.value k ((data).apply k (@SourceTerms.classAt a k x)) = @TargetTerms.classAt b k (@AmbientPrior.value k ((ambient).apply k x)) :=
+  \fun (x: D.family.Carrier k) => trans!{{@Target.Carrier k}} _ _ _
+    (congr!{{@Target.Carrier (next k)} {@Target.Carrier k}} (@QuotientPrior.value k) _ _ (onClassAt k x))
+    (@Projection.priorCommutes k @Target.projection ((ambient).apply k x));
+\definition shiftedOnClassAt[k: Degree]: \forall (x: D.family.Carrier k) ->
+  @QuotientHomotopies.shifted data k ((@Source.differential).apply k (@SourceTerms.classAt a k x)) = @TargetTerms.classAt b k (@Homotopies.shifted ambient k ((D.differential).apply k x)) :=
+  \fun (x: D.family.Carrier k) => trans!{{@Target.Carrier k}} _ _ _
+    (congr!{{@Source.Carrier (previous k)} {@Target.Carrier k}} (@QuotientHomotopies.shifted data k) _ _ (@SourceTerms.onClassAt a k x))
+    (shiftAtOnClass k ((D.differential).apply k x));
+\definition sumOnClassAt[k: Degree]: \forall (x: D.family.Carrier k) -> sumAt k (@SourceTerms.classAt a k x) = @TargetTerms.classAt b k (originalSumAt k x) :=
+  \fun (x: D.family.Carrier k) => trans!{{@Target.Carrier k}} _ _ _
+    (congr!{{@Target.Carrier k} {@Target.Carrier k} {@Target.Carrier k}} ((@Target.space k).add) _ _ _ _ (priorOnClassAt k x) (shiftedOnClassAt k x))
+    (sym!{{@Target.Carrier k}} _ _ ((@TargetTerms.projectionAt b k).addition (@AmbientPrior.value k ((ambient).apply k x)) (@Homotopies.shifted ambient k ((D.differential).apply k x))));
+\definition lawAt[k: Degree]: \forall (q: @Source.Carrier k) -> differenceAt k q = sumAt k q :=
+  @SourceTerms.inductionAt a k (\fun (q: @Source.Carrier k) => differenceAt k q = sumAt k q)
+    (\fun (x: D.family.Carrier k) => eq_reason_in!{{@Target.Carrier k} _
+      "=" _ "by" { differenceOnClassAt k x }
+      "=" _ "by" { congr!{{D1.family.Carrier k} {@Target.Carrier k}} (@TargetTerms.classAt b k) _ _ ((ambient).equation k x) }
+      "=" _ "by" { sym!{{@Target.Carrier k}} _ _ (sumOnClassAt k x) }
+    });
+\definition homotopy: @QuotientHomotopies.Homotopy left right := \into[@QuotientHomotopies.Data](data, @QuotientHomotopies.Homotopy left right) \by {
+  @QuotientHomotopies.Laws[left, right, data] {
+    addition := \fun (k: Degree) => (mapAt k).addition,
+    scalar := \fun (k: Degree) => (mapAt k).scalar,
+    equation := lawAt,
   }
 };
+\module At(k: Degree);
+\module Shifted(k: Degree);
+\module Equation(k: Degree);
 \module Homology(k: Degree) {
-  \import Chains.At[C := Source.complex, z := k] \as SourceH;
-  \import Chains.At[C := Target.complex, z := k] \as TargetH;
-  \import Chains.Map[C := Source.complex, D := Target.complex].At[k := k] \as Maps;
-  \definition law: \forall (q: SourceH.Homology) -> (Maps.induced left).apply q = (Maps.induced right).apply q :=
-    QuotientHomotopies.At[k := k].onHomology left right homotopy;
+  \import {
+    @Map[C := @Source.complex, D := @Target.complex].At[k := k] \as Maps,
+    @QuotientHomotopies.At[k := k] \as AtHomotopy,
+  };
+  \definition law: \forall (q: homology @Source.complex k) -> (@Maps.induced left).apply q = (@Maps.induced right).apply q :=
+    @AtHomotopy.onHomology left right homotopy;
 }
