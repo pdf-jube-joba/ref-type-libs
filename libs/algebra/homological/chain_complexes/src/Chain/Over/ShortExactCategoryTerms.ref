@@ -1,0 +1,108 @@
+\import {
+  category.Category[] \as Cat,
+  category.Functor[] \as Functors,
+  category.Natural[] \as Natural,
+  @ConnectingNaturality[] \as Naturality,
+  @ModuleCategory[] \as ModuleCategory,
+};
+\use { @Equality.eq_reason_in };
+\definition leftCarrier[x: Index][k: Degree]: \Set := complexCarrier (A x) k;
+\definition middleCarrier[x: Index][k: Degree]: \Set := complexCarrier (B x) k;
+\definition rightCarrier[x: Index][k: Degree]: \Set := complexCarrier (C x) k;
+\structure Data[x, y: Index]: \Set := { left: (mapType (A x) (A y)), middle: (mapType (B x) (B y)), right: (mapType (C x) (C y)) };
+\structure Laws[x, y: Index, f: Data[x, y]]: \Prop := {
+  left: \forall (k: Degree)(u: leftCarrier x k) -> f.middle.apply k (((sequences x).inclusion).apply k u) = ((sequences y).inclusion).apply k (f.left.apply k u),
+  right: \forall (k: Degree)(u: middleCarrier x k) -> ((sequences y).projection).apply k (f.middle.apply k u) = f.right.apply k (((sequences x).projection).apply k u),
+};
+\definition Hom[x, y: Index]: \Set := \Cast[Data[x, y]] ({ f: Data[x, y] \where Laws[x, y, f] });
+\definition dataExt[x, y: Index]: \forall (f, g: Data[x, y]) -> f.left = g.left -> f.middle = g.middle -> f.right = g.right -> f = g :=
+  \induction (f: Data[x, y]) \return \forall (g: Data[x, y]) -> f.left = g.left -> f.middle = g.middle -> f.right = g.right -> f = g \with {
+    | # : \fun (a: (mapType (A x) (A y)))(b: (mapType (B x) (B y)))(c: (mapType (C x) (C y))) =>
+      \induction (g: Data[x, y]) \return a = g.left -> b = g.middle -> c = g.right -> Data[x, y]::# a b c = g \with {
+        | # : \fun (a1: (mapType (A x) (A y)))(b1: (mapType (B x) (B y)))(c1: (mapType (C x) (C y)))(ea: a = a1)(eb: b = b1)(ec: c = c1) =>
+          eq_reason_in!{{Data[x, y]} _
+            "=" _ "by" { congr!{{(mapType (A x) (A y))} {Data[x, y]}} (\fun (u: (mapType (A x) (A y))) => Data[x, y]::# u b c) _ _ ea }
+            "=" _ "by" { congr!{{(mapType (B x) (B y))} {Data[x, y]}} (\fun (u: (mapType (B x) (B y))) => Data[x, y]::# a1 u c) _ _ eb }
+            "=" _ "by" { congr!{{(mapType (C x) (C y))} {Data[x, y]}} (\fun (u: (mapType (C x) (C y))) => Data[x, y]::# a1 b1 u) _ _ ec }
+          }
+      }
+  };
+\definition ext[x, y: Index]: \forall (f, g: (Hom x y)) -> f.left = g.left -> f.middle = g.middle -> f.right = g.right -> f = g :=
+  \fun (f, g: (Hom x y)) => dataExt x y f g;
+\definition leftExt[x, y: Index]: \forall (f, g: (Hom x y)) -> (\forall (k: Degree)(u: leftCarrier x k) -> f.left.apply k u = g.left.apply k u) -> f.left = g.left :=
+  \fun (f, g: (Hom x y)) => mapExt (A x) (A y) f.left g.left;
+\definition middleExt[x, y: Index]: \forall (f, g: (Hom x y)) -> (\forall (k: Degree)(u: middleCarrier x k) -> f.middle.apply k u = g.middle.apply k u) -> f.middle = g.middle :=
+  \fun (f, g: (Hom x y)) => mapExt (B x) (B y) f.middle g.middle;
+\definition rightExt[x, y: Index]: \forall (f, g: (Hom x y)) -> (\forall (k: Degree)(u: rightCarrier x k) -> f.right.apply k u = g.right.apply k u) -> f.right = g.right :=
+  \fun (f, g: (Hom x y)) => mapExt (C x) (C y) f.right g.right;
+\definition commutative[x, y: Index][f: (Hom x y)]: Laws[x, y, f] := \bysub(Data[x, y], { f: Data[x, y] \where Laws[x, y, f] }, f);
+
+\definition identityData[x: Index]: Data[x, x] := Data[x, x] {
+  left := identityMap (A x), middle := identityMap (B x), right := identityMap (C x),
+};
+\definition identityLaws[x: Index]: Laws[x, x, (identityData x)] := Laws[x, x, (identityData x)] {
+  left := \fun (k: Degree)(u: leftCarrier x k) => \refl(((sequences x).inclusion).apply k u),
+  right := \fun (k: Degree)(u: middleCarrier x k) => \refl(((sequences x).projection).apply k u),
+};
+\definition identity[x: Index]: Hom x x := \into[Data[x, x]](identityData x, { f: Data[x, x] \where Laws[x, x, f] }) \by { identityLaws x };
+\definition compositionData[x, y, destination: Index][g: Hom y destination][f: Hom x y]: Data[x, destination] := Data[x, destination] {
+  left := composeMap (A x) (A y) (A destination) g.left f.left,
+  middle := composeMap (B x) (B y) (B destination) g.middle f.middle,
+  right := composeMap (C x) (C y) (C destination) g.right f.right,
+};
+\definition compositionLaws[x, y, destination: Index]: \forall (g: Hom y destination)(f: Hom x y) -> Laws[x, destination, (compositionData x y destination g f)] :=
+  \fun (g: Hom y destination)(f: Hom x y) => Laws[x, destination, (compositionData x y destination g f)] {
+    left := \fun (k: Degree)(u: leftCarrier x k) => trans!{{middleCarrier destination k}} _ _ _
+      (congr!{{middleCarrier y k} {middleCarrier destination k}} (g.middle.apply k) _ _ ((commutative x y f).left k u))
+      ((commutative y destination g).left k (f.left.apply k u)),
+    right := \fun (k: Degree)(u: middleCarrier x k) => trans!{{rightCarrier destination k}} _ _ _
+      ((commutative y destination g).right k (f.middle.apply k u))
+      (congr!{{rightCarrier y k} {rightCarrier destination k}} (g.right.apply k) _ _ ((commutative x y f).right k u)),
+  };
+\definition compose[x, y, destination: Index][g: Hom y destination][f: Hom x y]: Hom x destination := \into[Data[x, destination]](compositionData x y destination g f, { f: Data[x, destination] \where Laws[x, destination, f] }) \by { compositionLaws x y destination g f };
+\definition data: @Cat.CategoryData[Index, Hom] := @Cat.CategoryData[Index, Hom] { identity := identity, compose := compose };
+\definition laws: @Cat.CategoryLaws[Index, Hom, data] := @Cat.CategoryLaws[Index, Hom, data] {
+  leftIdentity := \fun (x, y: Index)(f: Hom x y) => ext x y (compose x y y (identity y) f) f
+    (leftExt x y (compose x y y (identity y) f) f (\fun (k: Degree)(u: leftCarrier x k) => \refl(f.left.apply k u)))
+    (middleExt x y (compose x y y (identity y) f) f (\fun (k: Degree)(u: middleCarrier x k) => \refl(f.middle.apply k u)))
+    (rightExt x y (compose x y y (identity y) f) f (\fun (k: Degree)(u: rightCarrier x k) => \refl(f.right.apply k u))),
+  rightIdentity := \fun (x, y: Index)(f: Hom x y) => ext x y (compose x x y f (identity x)) f
+    (leftExt x y (compose x x y f (identity x)) f (\fun (k: Degree)(u: leftCarrier x k) => \refl(f.left.apply k u)))
+    (middleExt x y (compose x x y f (identity x)) f (\fun (k: Degree)(u: middleCarrier x k) => \refl(f.middle.apply k u)))
+    (rightExt x y (compose x x y f (identity x)) f (\fun (k: Degree)(u: rightCarrier x k) => \refl(f.right.apply k u))),
+  associative := \fun (w, x, y, destination: Index)(h: Hom y destination)(g: Hom x y)(f: Hom w x) =>
+    ext w destination (compose w y destination h (compose w x y g f)) (compose w x destination (compose x y destination h g) f)
+      (leftExt w destination (compose w y destination h (compose w x y g f)) (compose w x destination (compose x y destination h g) f) (\fun (k: Degree)(u: leftCarrier w k) => \refl(h.left.apply k (g.left.apply k (f.left.apply k u)))))
+      (middleExt w destination (compose w y destination h (compose w x y g f)) (compose w x destination (compose x y destination h g) f) (\fun (k: Degree)(u: middleCarrier w k) => \refl(h.middle.apply k (g.middle.apply k (f.middle.apply k u)))))
+      (rightExt w destination (compose w y destination h (compose w x y g f)) (compose w x destination (compose x y destination h g) f) (\fun (k: Degree)(u: rightCarrier w k) => \refl(h.right.apply k (g.right.apply k (f.right.apply k u))))),
+};
+\definition category: @Cat.Category := @Cat.Category { Object := Index, Hom := Hom, structure := data, laws := laws };
+\definition diagram[x, y: Index][f: Hom x y]:
+  @Naturality.Commutative[(A x), (B x), (C x), (A y), (B y), (C y), (sequences x), (sequences y), f.left, f.middle, f.right] :=
+  @Naturality.Commutative[(A x), (B x), (C x), (A y), (B y), (C y), (sequences x), (sequences y), f.left, f.middle, f.right] {
+    left := (commutative x y f).left, right := (commutative x y f).right,
+  };
+\module At(x, y: Index) {
+  \definition Data: \Set := Data[x, y];
+  \definition Laws[f: Data]: \Prop := Laws[x, y, f];
+  \definition Hom: \Set := Hom x y;
+  \definition dataExt: _ := dataExt x y;
+  \definition ext: _ := ext x y;
+  \definition leftExt: _ := leftExt x y;
+  \definition middleExt: _ := middleExt x y;
+  \definition rightExt: _ := rightExt x y;
+  \definition commutative[f: Hom]: Laws[f] := commutative x y f;
+  \definition diagram[f: Hom]: @Naturality.Commutative[(A x), (B x), (C x), (A y), (B y), (C y), (sequences x), (sequences y), f.left, f.middle, f.right] := diagram x y f;
+}
+\module Identity(x: Index) {
+  \definition data: Data[x, x] := identityData x;
+  \definition laws: Laws[x, x, data] := identityLaws x;
+  \definition map: Hom x x := identity x;
+}
+\module Composition(x, y, destination: Index) {
+  \definition data[g: Hom y destination][f: Hom x y]: Data[x, destination] := compositionData x y destination g f;
+  \definition laws: _ := compositionLaws x y destination;
+  \definition map: _ := compose x y destination;
+}
+\module DegreeFamily(k: Degree);
+\module Degree(k: Degree);
