@@ -1,29 +1,119 @@
-\import std.Data[].Pair[] \as Pair;
-\import topological_constructions.Product[A := X, B := Carrier] \as Product;
-\import topological_constructions.Product[A := X, B := A] \as LeftProduct;
-\import topological_constructions.Product[A := X, B := B] \as RightProduct;
-\import topology.Topology[Carrier := Product.CarrierSet] \as Domain;
-\import topology.Topology[Carrier := D] \as Range;
-\import \parent.Universal[C := D] \as Copair;
-\definition productTopology: Domain.Topology := Product.topology factor (topology left right);
-\definition apply[f: LeftProduct.CarrierSet -> D][g: RightProduct.CarrierSet -> D][p: Product.CarrierSet]: D :=
-  Copair.copair (\fun (a: A) => f (Pair.pair X A (Pair.first X Carrier p) a))
-    (\fun (b: B) => g (Pair.pair X B (Pair.first X Carrier p) b)) (Pair.second X Carrier p);
-\module LeftBranch(f: LeftProduct.CarrierSet -> D, g: RightProduct.CarrierSet -> D,
-  continuous: topology.Continuity[A := LeftProduct.CarrierSet, B := D].Continuous (LeftProduct.topology factor left) target f);
-\module RightBranch(f: LeftProduct.CarrierSet -> D, g: RightProduct.CarrierSet -> D,
-  continuous: topology.Continuity[A := RightProduct.CarrierSet, B := D].Continuous (RightProduct.topology factor right) target g);
-\definition continuous: \forall (f: LeftProduct.CarrierSet -> D)(g: RightProduct.CarrierSet -> D) ->
-  topology.Continuity[A := LeftProduct.CarrierSet, B := D].Continuous (LeftProduct.topology factor left) target f ->
-  topology.Continuity[A := RightProduct.CarrierSet, B := D].Continuous (RightProduct.topology factor right) target g ->
-  topology.Continuity[A := Product.CarrierSet, B := D].Continuous productTopology target (apply f g) :=
-  \fun (f: _)(g: _)(fc: _)(gc: _)(U: \Pow D)(open: Range.IsOpenIn target U) =>
-    Domain.openOfNeighborhoods productTopology ({ p: Product.CarrierSet \where \In[D] U (apply f g p) })
-      (\induction (p: Product.CarrierSet) \return \In[D] U (apply f g p) ->
-        \exists ( V: \Pow Product.CarrierSet \where Domain.OpenNeighborhood[productTopology, p, { q: Product.CarrierSet \where \In[D] U (apply f g q) }, V] ) \with {
-        | pair: \fun (x: X) => \induction (s: Carrier) \return \In[D] U (apply f g (Pair.pair X Carrier x s)) ->
-          \exists ( V: \Pow Product.CarrierSet \where Domain.OpenNeighborhood[productTopology, Pair.pair X Carrier x s, { q: Product.CarrierSet \where \In[D] U (apply f g q) }, V] ) \with {
-          | inl: \fun (a: A) => LeftBranch[f := f, g := g, continuous := fc].neighborhood U open x a
-          | inr: \fun (b: B) => RightBranch[f := f, g := g, continuous := gc].neighborhood U open x b
+\import {
+  std.Data[].Pair[] \as Pair,
+  @Product[A := X, B := @Sum.Sum[A, B]] \as Product,
+  @Product[A := X, B := A] \as LeftProduct,
+  @Product[A := X, B := B] \as RightProduct,
+  topology.Topology[Carrier := @Product.CarrierSet] \as Domain,
+  topology.Topology[Carrier := D] \as Range,
+  @Universal[C := D] \as Copair,
+  topology.Continuity[A := @LeftProduct.CarrierSet, B := D] \as LeftProductContinuity,
+  topology.Continuity[A := @RightProduct.CarrierSet, B := D] \as RightProductContinuity,
+  topology.Continuity[A := @Product.CarrierSet, B := D] \as ProductContinuity,
+  @LeftProduct.Compactness[] \as LeftRectangles,
+  @RightProduct.Compactness[] \as RightRectangles,
+  @Product.Universal[X := @Product.CarrierSet] \as ProductBasis,
+};
+\definition productTopology: @Domain.Topology := @Product.topology factor (topology left right);
+\definition apply[f: @LeftProduct.CarrierSet -> D][g: @RightProduct.CarrierSet -> D][p: @Product.CarrierSet]: D :=
+  @Copair.copair (\fun (a: A) => f (@Pair.pair X A (@Pair.first X Carrier p) a))
+    (\fun (b: B) => g (@Pair.pair X B (@Pair.first X Carrier p) b)) (@Pair.second X Carrier p);
+\definition leftMember[V: \Pow A]: Carrier -> \Prop := \induction (s: Carrier) \return \Prop \with {
+  | inl: \fun (a: A) => \In[A] V a
+  | inr: \fun (b: B) => @Logic.False
+};
+\definition leftImage[V: \Pow A]: \Pow Carrier := { s: Carrier \where leftMember V s };
+\definition leftHerePreimage[V: \Pow A]: @LeftMaps.Preimage inl (leftImage V) = V :=
+  \axiom:setext(@LeftMaps.Preimage inl (leftImage V), V, \fun (x: A)(p: _) => p, \fun (x: A)(p: _) => p);
+\definition leftOtherPreimage[V: \Pow A]: @RightMaps.Preimage inr (leftImage V) = @Right.Empty :=
+  \axiom:setext(@RightMaps.Preimage inr (leftImage V), @Right.Empty, \fun (x: B)(p: _) => p, \fun (x: B)(p: _) => p);
+\definition leftHereOpen[V: \Pow A][open: @Left.IsOpenIn left V]: @Left.IsOpenIn left (@LeftMaps.Preimage inl (leftImage V)) :=
+  @LeftMaps.openTransport left V (@LeftMaps.Preimage inl (leftImage V)) (sym!{\Pow A} _ _ (leftHerePreimage V)) open;
+\definition leftOtherOpen[V: \Pow A]: @Right.IsOpenIn right (@RightMaps.Preimage inr (leftImage V)) :=
+  @RightMaps.openTransport right @Right.Empty (@RightMaps.Preimage inr (leftImage V)) (sym!{\Pow B} _ _ (leftOtherPreimage V)) ((@Right.topologyLaws right).emptyOpen);
+\definition leftImageOpen: \forall (V: \Pow A) -> @Left.IsOpenIn left V -> @Space.IsOpenIn (topology left right) (leftImage V) :=
+  \fun (V: _)(open: _) => @Logic.And[_, _]::# (leftHereOpen V open) (leftOtherOpen V);
+\definition leftWithin[f: @LeftProduct.CarrierSet -> D][g: @RightProduct.CarrierSet -> D][U: \Pow X][V: \Pow A][W: \Pow D]:
+  (\forall (x: X)(a: A) -> \In[X] U x -> \In[A] V a -> \In[D] W (f (@Pair.pair X A x a))) ->
+  \forall (p: @Product.CarrierSet) -> \In[@Product.CarrierSet] (@Product.Rectangle U (leftImage V)) p -> \In[D] W (apply f g p) :=
+  \fun (local: _) => \induction (p: @Product.CarrierSet) \return
+    \In[@Product.CarrierSet] (@Product.Rectangle U (leftImage V)) p -> \In[D] W (apply f g p) \with {
+    | pair: \fun (x: X) => \induction (s: Carrier) \return
+      \In[@Product.CarrierSet] (@Product.Rectangle U (leftImage V)) (@Pair.pair X Carrier x s) -> \In[D] W (apply f g (@Pair.pair X Carrier x s)) \with {
+      | inl: \fun (a: A)(inside: @Logic.And[\In[X] U x, leftMember V (inl a)]) => local x a inside.left inside.right
+      | inr: \fun (b: B)(inside: @Logic.And[\In[X] U x, leftMember V (inr b)]) => @Logic.falseElim _ inside.right
+    }
+  };
+\definition leftNeighborhood[f: @LeftProduct.CarrierSet -> D][g: @RightProduct.CarrierSet -> D][fc: @LeftProductContinuity.Continuous (@LeftProduct.topology factor left) target f]: \forall (U: \Pow D) -> @Range.IsOpenIn target U -> \forall (x: X)(a: A) -> \In[D] U (f (@Pair.pair X A x a)) ->
+  \exists ( V: \Pow @Product.CarrierSet \where @Domain.OpenNeighborhood[productTopology, @Pair.pair X Carrier x (inl a), { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] ) := \block {
+  \fun (U: _)(open: _)(x: X)(a: A)(inside: _) \then
+  \takefrom rectangle: @LeftRectangles.Neighborhood[factor, left, @Pair.pair X A x a, { p: @LeftProduct.CarrierSet \where \In[D] U (f p) }]
+    \by @LeftRectangles.rectangleNeighborhoods factor left ({ p: @LeftProduct.CarrierSet \where \In[D] U (f p) }) (fc U open) (@Pair.pair X A x a) inside \then
+  \let V: \Pow @Product.CarrierSet := @Product.Rectangle rectangle.leftSet (leftImage rectangle.rightSet) \then
+  \return @Logic.existsIntro[\Pow @Product.CarrierSet, { V: \Pow @Product.CarrierSet \where @Domain.OpenNeighborhood[productTopology, @Pair.pair X Carrier x (inl a), { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] }] V
+    (@Domain.OpenNeighborhood[productTopology, @Pair.pair X Carrier x (inl a), { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] {
+      open := @Domain.generatedBasisOpen (@Product.Basis factor (topology left right)) V
+        (@ProductBasis.rectangleBasisMember factor (topology left right) rectangle.leftSet (leftImage rectangle.rightSet) rectangle.leftOpen (leftImageOpen rectangle.rightSet rectangle.rightOpen)),
+      contains := @Logic.And[_, _]::# rectangle.leftContains rectangle.rightContains,
+      within := (leftWithin f g) rectangle.leftSet rectangle.rightSet U (\fun (t: X)(b: A)(ti: _)(bi: _) => rectangle.within (@Pair.pair X A t b) (@Logic.And[_, _]::# ti bi)),
+    })
+};
+
+\definition rightMember[V: \Pow B]: Carrier -> \Prop := \induction (s: Carrier) \return \Prop \with {
+  | inl: \fun (a: A) => @Logic.False
+  | inr: \fun (b: B) => \In[B] V b
+};
+\definition rightImage[V: \Pow B]: \Pow Carrier := { s: Carrier \where rightMember V s };
+\definition rightHerePreimage[V: \Pow B]: @RightMaps.Preimage inr (rightImage V) = V :=
+  \axiom:setext(@RightMaps.Preimage inr (rightImage V), V, \fun (x: B)(p: _) => p, \fun (x: B)(p: _) => p);
+\definition rightOtherPreimage[V: \Pow B]: @LeftMaps.Preimage inl (rightImage V) = @Left.Empty :=
+  \axiom:setext(@LeftMaps.Preimage inl (rightImage V), @Left.Empty, \fun (x: A)(p: _) => p, \fun (x: A)(p: _) => p);
+\definition rightHereOpen[V: \Pow B][open: @Right.IsOpenIn right V]: @Right.IsOpenIn right (@RightMaps.Preimage inr (rightImage V)) :=
+  @RightMaps.openTransport right V (@RightMaps.Preimage inr (rightImage V)) (sym!{\Pow B} _ _ (rightHerePreimage V)) open;
+\definition rightOtherOpen[V: \Pow B]: @Left.IsOpenIn left (@LeftMaps.Preimage inl (rightImage V)) :=
+  @LeftMaps.openTransport left @Left.Empty (@LeftMaps.Preimage inl (rightImage V)) (sym!{\Pow A} _ _ (rightOtherPreimage V)) ((@Left.topologyLaws left).emptyOpen);
+\definition rightImageOpen: \forall (V: \Pow B) -> @Right.IsOpenIn right V -> @Space.IsOpenIn (topology left right) (rightImage V) :=
+  \fun (V: _)(open: _) => @Logic.And[_, _]::# (rightOtherOpen V) (rightHereOpen V open);
+\definition rightWithin[f: @LeftProduct.CarrierSet -> D][g: @RightProduct.CarrierSet -> D][U: \Pow X][V: \Pow B][W: \Pow D]:
+  (\forall (x: X)(a: B) -> \In[X] U x -> \In[B] V a -> \In[D] W (g (@Pair.pair X B x a))) ->
+  \forall (p: @Product.CarrierSet) -> \In[@Product.CarrierSet] (@Product.Rectangle U (rightImage V)) p -> \In[D] W (apply f g p) :=
+  \fun (local: _) => \induction (p: @Product.CarrierSet) \return
+    \In[@Product.CarrierSet] (@Product.Rectangle U (rightImage V)) p -> \In[D] W (apply f g p) \with {
+    | pair: \fun (x: X) => \induction (s: Carrier) \return
+      \In[@Product.CarrierSet] (@Product.Rectangle U (rightImage V)) (@Pair.pair X Carrier x s) -> \In[D] W (apply f g (@Pair.pair X Carrier x s)) \with {
+      | inl: \fun (b: A)(inside: @Logic.And[\In[X] U x, rightMember V (inl b)]) => @Logic.falseElim _ inside.right
+      | inr: \fun (a: B)(inside: @Logic.And[\In[X] U x, rightMember V (inr a)]) => local x a inside.left inside.right
+    }
+  };
+\definition rightNeighborhood[f: @LeftProduct.CarrierSet -> D][g: @RightProduct.CarrierSet -> D][gc: @RightProductContinuity.Continuous (@RightProduct.topology factor right) target g]: \forall (U: \Pow D) -> @Range.IsOpenIn target U -> \forall (x: X)(a: B) -> \In[D] U (g (@Pair.pair X B x a)) ->
+  \exists ( V: \Pow @Product.CarrierSet \where @Domain.OpenNeighborhood[productTopology, @Pair.pair X Carrier x (inr a), { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] ) := \block {
+  \fun (U: _)(open: _)(x: X)(a: B)(inside: _) \then
+  \takefrom rectangle: @RightRectangles.Neighborhood[factor, right, @Pair.pair X B x a, { p: @RightProduct.CarrierSet \where \In[D] U (g p) }]
+    \by @RightRectangles.rectangleNeighborhoods factor right ({ p: @RightProduct.CarrierSet \where \In[D] U (g p) }) (gc U open) (@Pair.pair X B x a) inside \then
+  \let V: \Pow @Product.CarrierSet := @Product.Rectangle rectangle.leftSet (rightImage rectangle.rightSet) \then
+  \return @Logic.existsIntro[\Pow @Product.CarrierSet, { V: \Pow @Product.CarrierSet \where @Domain.OpenNeighborhood[productTopology, @Pair.pair X Carrier x (inr a), { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] }] V
+    (@Domain.OpenNeighborhood[productTopology, @Pair.pair X Carrier x (inr a), { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] {
+      open := @Domain.generatedBasisOpen (@Product.Basis factor (topology left right)) V
+        (@ProductBasis.rectangleBasisMember factor (topology left right) rectangle.leftSet (rightImage rectangle.rightSet) rectangle.leftOpen (rightImageOpen rectangle.rightSet rectangle.rightOpen)),
+      contains := @Logic.And[_, _]::# rectangle.leftContains rectangle.rightContains,
+      within := (rightWithin f g) rectangle.leftSet rectangle.rightSet U (\fun (t: X)(b: B)(ti: _)(bi: _) => rectangle.within (@Pair.pair X B t b) (@Logic.And[_, _]::# ti bi)),
+    })
+};
+
+\module LeftBranch(f: @LeftProduct.CarrierSet -> D, g: @RightProduct.CarrierSet -> D,
+  continuous: @LeftProductContinuity.Continuous (@LeftProduct.topology factor left) target f);
+\module RightBranch(f: @LeftProduct.CarrierSet -> D, g: @RightProduct.CarrierSet -> D,
+  continuous: @RightProductContinuity.Continuous (@RightProduct.topology factor right) target g);
+\definition continuous: \forall (f: @LeftProduct.CarrierSet -> D)(g: @RightProduct.CarrierSet -> D) ->
+  @LeftProductContinuity.Continuous (@LeftProduct.topology factor left) target f ->
+  @RightProductContinuity.Continuous (@RightProduct.topology factor right) target g ->
+  @ProductContinuity.Continuous productTopology target (apply f g) :=
+  \fun (f: _)(g: _)(fc: _)(gc: _)(U: \Pow D)(open: @Range.IsOpenIn target U) =>
+    @Domain.openOfNeighborhoods productTopology ({ p: @Product.CarrierSet \where \In[D] U (apply f g p) })
+      (\induction (p: @Product.CarrierSet) \return \In[D] U (apply f g p) ->
+        \exists ( V: \Pow @Product.CarrierSet \where @Domain.OpenNeighborhood[productTopology, p, { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] ) \with {
+        | pair: \fun (x: X) => \induction (s: Carrier) \return \In[D] U (apply f g (@Pair.pair X Carrier x s)) ->
+          \exists ( V: \Pow @Product.CarrierSet \where @Domain.OpenNeighborhood[productTopology, @Pair.pair X Carrier x s, { q: @Product.CarrierSet \where \In[D] U (apply f g q) }, V] ) \with {
+          | inl: \fun (a: A) => leftNeighborhood f g fc U open x a
+          | inr: \fun (b: B) => rightNeighborhood f g gc U open x b
         }
       });
