@@ -1,0 +1,82 @@
+\import {
+  @Tensor[C := C, D := D] \as Original,
+  @Tensor[C := D, D := C] \as Opposite,
+  @Transpose[C := @Original.complex] \as Transposed,
+  @Swap[C := @Original.complex] \as Koszul,
+  @TensorSymmetry[C := C, D := D] \as Symmetry,
+  @Total[C := @Original.complex] \as Source,
+  @Total[C := @Transposed.complex] \as Middle,
+  @Total[C := @Opposite.complex] \as Target,
+  @Chains.Map[C := @Middle.complex, D := @Target.complex].Composition[B := @Source.complex] \as Forward,
+  @Chains.Map[C := @Middle.complex, D := @Source.complex].Composition[B := @Target.complex] \as Backward,
+  @Chains.Map[C := @Source.complex, D := @Target.complex] \as ImportedMap,
+  @Chains.Map[C := @Target.complex, D := @Source.complex] \as ImportedMap2,
+  @Chains.Isomorphism[C := @Source.complex, D := @Target.complex] \as ImportedIsomorphism,
+  @TotalDifferentialTerms[C := @Original.complex] \as SS,
+  @TotalDifferentialTerms[C := @Opposite.complex] \as TS,
+  @TotalSquareTerms[C := @Original.complex] \as SignLaws,
+  @GradedTerms[C := @Original.complex] \as SD,
+  @GradedTerms[C := @Transposed.complex] \as MD,
+  @GradedTerms[C := @Opposite.complex] \as TD,
+  @TensorSymmetryTerms[C := C, D := D] \as SymmetryTerms,
+  @TotalMapTerms[C := @Transposed.complex, D := @Opposite.complex] \as SymmetryMap,
+  @SignedTransposePermutation[C := @Original.complex] \as Permutation,
+  @TensorFlipTerms[] \as Flip,
+};
+\definition forward: @ImportedMap.Map := @Forward.compose @Symmetry.totalForward @Koszul.forward;
+\definition backward: @ImportedMap2.Map := @Backward.compose @Koszul.backward @Symmetry.totalBackward;
+\definition leftInverse: \forall (n: @Nat.Nat^)(x: @Source.Carrier n) -> backward.apply n (forward.apply n x) = x :=
+  \fun (n: @Nat.Nat^)(x: @Source.Carrier n) => trans!{{@Source.Carrier n}} _ _ _
+    (congr!{{@Middle.Carrier n} {@Source.Carrier n}} (@Koszul.backward.apply n) _ _
+      (@Symmetry.leftInverse n (@Koszul.forward.apply n x)))
+    (@Koszul.leftInverse n x);
+\definition rightInverse: \forall (n: @Nat.Nat^)(x: @Target.Carrier n) -> forward.apply n (backward.apply n x) = x :=
+  \fun (n: @Nat.Nat^)(x: @Target.Carrier n) => trans!{{@Target.Carrier n}} _ _ _
+    (congr!{{@Middle.Carrier n} {@Target.Carrier n}} (@Symmetry.totalForward.apply n) _ _
+      (@Koszul.rightInverse n (@Symmetry.totalBackward.apply n x)))
+    (@Symmetry.rightInverse n x);
+\definition isomorphism: @ImportedIsomorphism.Isomorphism :=
+  @ImportedIsomorphism.Isomorphism {
+    forward := forward, backward := backward, leftInverse := leftInverse, rightInverse := rightInverse,
+  };
+\definition index[n: @Nat.Nat^][i: Index n]: Index n := @Koszul.index n i;
+\definition termMap[p, q: @Nat.Nat^]: @Modules.MapBetween (@Original.term p q) (@Opposite.term q p) :=
+  @Modules.composeMaps (@Original.term p q) (@Opposite.term q p) (@Opposite.term q p)
+    (@TS.sign (@Opposite.term q p) (@Arithmetic.mul p q)) (@SymmetryTerms.forwardAt q p);
+\definition termNaturality[p, q: @Nat.Nat^]: \forall (x: @Original.Carrier p q) ->
+  (@SymmetryTerms.forwardAt q p).apply ((@SS.sign (@Original.term p q) (@Arithmetic.mul p q)).apply x) = (termMap p q).apply x :=
+  @SignLaws.signNaturality (@Original.term p q) (@Opposite.term q p) (@SymmetryTerms.forwardAt q p) (@Arithmetic.mul p q);
+\definition termOnTensor[p, q: @Nat.Nat^]: \forall (x: C.family.Carrier p)(y: D.family.Carrier q) ->
+  (termMap p q).apply (@Original.pure p q x y) =
+    (@TS.sign (@Opposite.term q p) (@Arithmetic.mul p q)).apply (@Opposite.pure q p y x) :=
+  \fun (x: C.family.Carrier p)(y: D.family.Carrier q) =>
+    congr!{{@Opposite.Carrier q p} {@Opposite.Carrier q p}} ((@TS.sign (@Opposite.term q p) (@Arithmetic.mul p q)).apply) _ _
+      (@Flip.onTensor (@Original.first p) (@Original.second q) x y);
+\definition termTwice[p, q: @Nat.Nat^]: \forall (x: @Original.Carrier p q) ->
+  (@SS.sign (@Original.term p q) (@Arithmetic.mul q p)).apply
+    ((@SymmetryTerms.backwardAt q p).apply ((termMap p q).apply x)) = x :=
+  \fun (x: @Original.Carrier p q) => eq_reason_in!{{@Original.Carrier p q} _
+    "=" _ "by" { congr!{{@Original.Carrier p q} {@Original.Carrier p q}} ((@SS.sign (@Original.term p q) (@Arithmetic.mul q p)).apply) _ _
+      (@SignLaws.signNaturality (@Opposite.term q p) (@Original.term p q) (@SymmetryTerms.backwardAt q p) (@Arithmetic.mul p q) ((@SymmetryTerms.forwardAt q p).apply x)) }
+    "=" _ "by" { congr!{@Nat.Nat^ {@Original.Carrier p q}}
+      (\fun (k: @Nat.Nat^) => (@SS.sign (@Original.term p q) k).apply ((@SS.sign (@Original.term p q) (@Arithmetic.mul p q)).apply
+        ((@SymmetryTerms.backwardAt q p).apply ((@SymmetryTerms.forwardAt q p).apply x)))) _ _ (@Natural.mulComm q p) }
+    "=" _ "by" { @SignLaws.signInvolutive (@Original.term p q) (@Arithmetic.mul p q)
+      ((@SymmetryTerms.backwardAt q p).apply ((@SymmetryTerms.forwardAt q p).apply x)) }
+    "=" _ "by" { @SymmetryTerms.leftAt q p x }
+  };
+\definition onInjection[n: @Nat.Nat^][i: Index n]: \forall (x: @Original.Carrier i.first i.second) ->
+  forward.apply n ((@SD.injection n i).apply x) = (@TD.injection n (index n i)).apply ((termMap i.first i.second).apply x) :=
+  \fun (x: @Original.Carrier i.first i.second) => eq_reason_in!{{@TD.Carrier n} _
+    "=" _ "by" { congr!{{@MD.Carrier n} {@TD.Carrier n}} (@Symmetry.totalForward.apply n) _ _ (@Koszul.onInjection n i x) }
+    "=" _ "by" { @SymmetryMap.mapOnInjection @Symmetry.map n (index n i)
+      ((@SS.sign (@Original.term i.first i.second) (@Arithmetic.mul i.first i.second)).apply x) }
+    "=" _ "by" { congr!{{@Opposite.Carrier i.second i.first} {@TD.Carrier n}} ((@TD.injection n (index n i)).apply) _ _ (termNaturality i.first i.second x) }
+  };
+\definition onTensor[n: @Nat.Nat^][i: Index n]: \forall (x: C.family.Carrier i.first)(y: D.family.Carrier i.second) ->
+  forward.apply n ((@SD.injection n i).apply (@Original.pure i.first i.second x y)) =
+    (@TD.injection n (index n i)).apply ((@TS.sign (@Opposite.term i.second i.first) (@Arithmetic.mul i.first i.second)).apply (@Opposite.pure i.second i.first y x)) :=
+  \fun (x: C.family.Carrier i.first)(y: D.family.Carrier i.second) => trans!{{@TD.Carrier n}} _ _ _
+    (onInjection n i (@Original.pure i.first i.second x y))
+    (congr!{{@Opposite.Carrier i.second i.first} {@TD.Carrier n}} ((@TD.injection n (index n i)).apply) _ _ (termOnTensor i.first i.second x y));
+\definition twiceIndex[n: @Nat.Nat^][i: Index n]: index n (index n i) = i := @Permutation.twice n i;
