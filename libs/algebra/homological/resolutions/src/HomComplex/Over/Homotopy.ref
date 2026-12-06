@@ -1,21 +1,100 @@
-\import \parent.On[P := Q, N := N] \as Source;
-\import \parent.On[P := P, N := N] \as Target;
-\import Chains.Map[C := P, D := Q] \as ChainMaps;
-\import Chains.Homotopy[C := P, D := Q] \as Homotopies;
-\import \parent.Mapping[P := P, Q := Q, N := N, L := N] \as Actions;
-\import Modules.End[V := N.Carrier, space := N.space] \as Coefficients;
-\import Cochains.Map[C := Source.complex, D := Target.complex] \as Maps;
-\definition map[f: ChainMaps.Map]: Maps.Map := Actions.On[f := f, u := Coefficients.identity].map;
-\module At(k: Nat.Nat^);
+\import {
+  @On[P := Q, N := N] \as Source,
+  @On[P := P, N := N] \as Target,
+  @Chains.Map[C := P, D := Q] \as ChainMaps,
+  @Chains.Homotopy[C := P, D := Q] \as Homotopies,
+  @Mapping[P := P, Q := Q, N := N, L := N] \as Actions,
+  @Modules.End[V := N.Carrier, space := N.space] \as Coefficients,
+  @Cochains.Map[C := @Source.complex, D := @Target.complex] \as Maps,
+  @Cochains.Homotopy[C := @Source.complex, D := @Target.complex] \as CochainHomotopy,
+  @IndexedCohomologyMap[C := @Source.complex, D := @Target.complex] \as Induced,
+};
+\definition map[f: @ChainMaps.Map]: @Maps.Map := @Actions.induced f @Coefficients.identity;
+\definition next[n: @Nat.Nat^]: @Nat.Nat^ := @Nat.Nat^::succ n;
+\definition sourceTerm[n: @Nat.Nat^]: @Modules.Bundle := @Modules.bundle (@Source.Carrier n) (@Source.space n);
+\definition targetTerm[n: @Nat.Nat^]: @Modules.Bundle := @Modules.bundle (@Target.Carrier n) (@Target.space n);
+\definition chainMap[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g]:
+  @Modules.MapBetween (@Target.originalTerm n) (@Source.originalTerm (next n)) :=
+  @Modules.mapBetween (@Target.originalTerm n) (@Source.originalTerm (next n)) (h.apply n) (h.addition n) (h.scalar n);
+\definition applyShift[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g][x: @Source.Carrier (next n)]: @Target.Carrier n :=
+  @Modules.composeMaps (@Target.originalTerm n) (@Source.originalTerm (next n)) N x (chainMap n f g h);
+\definition shift[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g]: @Modules.MapBetween (sourceTerm (next n)) (targetTerm n) :=
+  @Modules.mapBetween (sourceTerm (next n)) (targetTerm n) (applyShift n f g h)
+    (\fun (x, z: @Source.Carrier (next n)) => @Target.extAt n
+      (applyShift n f g h ((@Source.space (next n)).add x z)) ((@Target.space n).add (applyShift n f g h x) (applyShift n f g h z))
+      (\fun (y: P.family.Carrier n) => \refl(N.space.add (x.apply (h.apply n y)) (z.apply (h.apply n y)))))
+    (\fun (a: R)(x: @Source.Carrier (next n)) => @Target.extAt n
+      (applyShift n f g h ((@Source.space (next n)).smul a x)) ((@Target.space n).smul a (applyShift n f g h x))
+      (\fun (y: P.family.Carrier n) => \refl(N.space.smul a (x.apply (h.apply n y)))));
+\definition differenceAt[n: @Nat.Nat^][f, g: @ChainMaps.Map][x: @Source.Carrier n]: @Target.Carrier n :=
+  (@Target.space n).add ((map f).apply n x) ((@Target.space n).neg ((map g).apply n x));
+\definition evaluated[n: @Nat.Nat^][f, g: @ChainMaps.Map][x: @Source.Carrier n][y: P.family.Carrier n]:
+  (differenceAt n f g x).apply y = x.apply ((Q.family.space n).add (f.apply n y) ((Q.family.space n).neg (g.apply n y))) :=
+  sym!{N.Carrier} _ _ (@Modules.linearPreservesDifference (Q.family.Carrier n) N.Carrier (Q.family.space n) N.space x (f.apply n y) (g.apply n y));
+\definition zeroLaw[f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g][x: @Source.Carrier @Nat.Nat^::zero]:
+  differenceAt @Nat.Nat^::zero f g x = (shift @Nat.Nat^::zero f g h).apply (@Source.apply @Nat.Nat^::zero x) :=
+  @Target.extAt @Nat.Nat^::zero
+    (differenceAt @Nat.Nat^::zero f g x) ((shift @Nat.Nat^::zero f g h).apply (@Source.apply @Nat.Nat^::zero x))
+    (\fun (y: P.family.Carrier @Nat.Nat^::zero) => trans!{N.Carrier} _ _ _ (evaluated @Nat.Nat^::zero f g x y)
+      (congr!{{Q.family.Carrier @Nat.Nat^::zero} N.Carrier} x.apply _ _ (h.zeroEquation y)));
+\definition positiveLaw[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g][x: @Source.Carrier (next n)]:
+  differenceAt (next n) f g x = (@Target.space (next n)).add (@Target.apply n ((shift n f g h).apply x))
+    ((shift (next n) f g h).apply (@Source.apply (next n) x)) :=
+  @Target.extAt (next n) (differenceAt (next n) f g x)
+    ((@Target.space (next n)).add (@Target.apply n ((shift n f g h).apply x)) ((shift (next n) f g h).apply (@Source.apply (next n) x)))
+    (\fun (y: P.family.Carrier (next n)) => eq_reason_in!{N.Carrier _
+      "=" _ "by" { evaluated (next n) f g x y }
+      "=" _ "by" { congr!{{Q.family.Carrier (next n)} N.Carrier} x.apply _ _ (h.successorEquation n y) }
+      "=" _ "by" { x.addition (Q.differential.apply (next n) (h.apply (next n) y)) (h.apply n (P.differential.apply n y)) }
+      "=" _ "by" { N.space.additive.commutative (x.apply (Q.differential.apply (next n) (h.apply (next n) y))) (x.apply (h.apply n (P.differential.apply n y))) }
+    });
+\definition homotopyData[f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g]: @CochainHomotopy.Data :=
+  \fun (n: @Nat.Nat^) => shift n f g h;
+\definition homotopyLaws[f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g]: @CochainHomotopy.Laws[(map f), (map g), (homotopyData f g h)] :=
+  @CochainHomotopy.Laws[(map f), (map g), (homotopyData f g h)] {
+    degreeZero := zeroLaw f g h, positive := \fun (n: @Nat.Nat^) => positiveLaw n f g h,
+  };
+\definition nativeHomotopy[f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g]: @CochainHomotopy.Homotopy (map f) (map g) :=
+  \into[@CochainHomotopy.Data](homotopyData f g h, @CochainHomotopy.Homotopy (map f) (map g)) \by { homotopyLaws f g h };
+\definition closed[n: @Nat.Nat^][x: @Cochains.cycleCarrier @Source.complex n]:
+  @Source.apply n x = (@Source.space (next n)).zero :=
+  \bysub(@Source.Carrier n, { y: @Source.Carrier n \where @Source.apply n y = (@Source.space (next n)).zero }, x);
+\definition vanishRight[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g][x: @Cochains.cycleCarrier @Source.complex n]:
+  (shift n f g h).apply (@Source.apply n x) = (@Target.space n).zero :=
+  trans!{{@Target.Carrier n}} _ _ _
+    (congr!{{@Source.Carrier (next n)} {@Target.Carrier n}} ((shift n f g h).apply) _ _ (closed n x))
+    (@Modules.mapPreservesZero (sourceTerm (next n)) (targetTerm n) (shift n f g h));
+\definition positiveWitness[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g][x: @Cochains.cycleCarrier @Source.complex (next n)]:
+  @Target.apply n ((shift n f g h).apply x) = differenceAt (next n) f g x :=
+  sym!{{@Target.Carrier (next n)}} _ _ (trans!{{@Target.Carrier (next n)}} _ _ _ (positiveLaw n f g h x)
+    (trans!{{@Target.Carrier (next n)}} _ _ _
+      (congr!{{@Target.Carrier (next n)} {@Target.Carrier (next n)}} ((@Target.space (next n)).add (@Target.apply n ((shift n f g h).apply x))) _ _
+        (vanishRight (next n) f g h x))
+      ((@Target.space (next n)).additive.group.monoid.rightIdentity (@Target.apply n ((shift n f g h).apply x)))));
+\definition BoundaryAt[f, g: @ChainMaps.Map][k: @Nat.Nat^]: \Prop :=
+  \forall (x: @Cochains.cycleCarrier @Source.complex k) ->
+    \In[@Target.Carrier k] (@Cochains.cochainBoundaries @Target.complex k) (differenceAt k f g x);
+\definition zeroBoundary[f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g]
+  [x: @Cochains.cycleCarrier @Source.complex @Nat.Nat^::zero]:
+  differenceAt @Nat.Nat^::zero f g x = (@Target.space @Nat.Nat^::zero).zero :=
+  trans!{{@Target.Carrier @Nat.Nat^::zero}}
+    (differenceAt @Nat.Nat^::zero f g x)
+    ((shift @Nat.Nat^::zero f g h).apply (@Source.apply @Nat.Nat^::zero x))
+    ((@Target.space @Nat.Nat^::zero).zero)
+    (zeroLaw f g h x) (vanishRight @Nat.Nat^::zero f g h x);
+\definition boundaryAt[n: @Nat.Nat^][f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g]: BoundaryAt f g n :=
+  (\induction (k: @Nat.Nat^) \return BoundaryAt f g k \with {
+      | zero: zeroBoundary f g h
+      | succ: \fun (k: @Nat.Nat^)(before: BoundaryAt f g k)
+          (x: @Cochains.cycleCarrier @Source.complex (next k)) =>
+          @Logic.existsIntro[@Target.Carrier k, { y: @Target.Carrier k \where @Target.apply k y = differenceAt (next k) f g x }]
+            ((shift k f g h).apply x) (positiveWitness k f g h x)
+    }) n;
+\module At(k: @Nat.Nat^);
 \module Zero;
-\module Positive(n: Nat.Nat^);
+\module Positive(n: @Nat.Nat^);
 \module Native;
-\definition onCohomology: \forall (f, g: ChainMaps.Map)(h: Homotopies.Homotopy f g)(k: Nat.Nat^)(q: Cochains.At[C := Source.complex, k := k].Cohomology) ->
-  (Maps.At[k := k].induced (map f)).apply q = (Maps.At[k := k].induced (map g)).apply q :=
-  \fun (f, g: ChainMaps.Map)(h: Homotopies.Homotopy f g) =>
-    \induction (k: Nat.Nat^) \return \forall (q: Cochains.At[C := Source.complex, k := k].Cohomology) ->
-      (Maps.At[k := k].induced (map f)).apply q = (Maps.At[k := k].induced (map g)).apply q \with {
-        | zero: Zero[].onCohomology f g h
-        | succ: \fun (n: Nat.Nat^)(before: \forall (q: Cochains.At[C := Source.complex, k := n].Cohomology) ->
-            (Maps.At[k := n].induced (map f)).apply q = (Maps.At[k := n].induced (map g)).apply q) => Positive[n := n].onCohomology f g h
-      };
+\definition onCohomology[f, g: @ChainMaps.Map][h: @Homotopies.Homotopy f g][k: @Nat.Nat^]:
+  \forall (q: @Cochains.cohomology @Source.complex k) ->
+    (@Induced.inducedLinearAt k (map f)).apply q = (@Induced.inducedLinearAt k (map g)).apply q :=
+  @Induced.equalityAt k (map f) (map g) (boundaryAt k f g h);
