@@ -1,0 +1,112 @@
+\import {
+  @GradedTerms[C := C] \as Grade,
+  @CoordinateTerms[C := C] \as Coordinates,
+  @TotalDifferentialTerms[C := C] \as Terms,
+  std.Data[].List[] \as Lists,
+  std.Data[].FinSet[] \as Enumeration,
+  @Enumeration.Enumeration[] \as Distinct,
+};
+\use { @Logic.either };
+\definition IndexList[n: @Nat.Nat^]: \Set := @Lists.List[Index n];
+\definition sum[n: @Nat.Nat^]: IndexList n -> @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n) :=
+  \induction (xs: IndexList n) \return @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n) \with {
+    | nil: @Modules.zeroMapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)
+    | cons: \fun (j: Index n)(tail: IndexList n)(previous: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)) =>
+      @Terms.addMaps (@Grade.bundleAt n) (@Grade.bundleAt n) (@Coordinates.retraction n j) previous
+  };
+\definition retractionOnOwn[n: @Nat.Nat^][i: Index n][x: C.family.Carrier i.first i.second]:
+  (@Coordinates.retraction n i).apply ((@Grade.injection n i).apply x) = (@Grade.injection n i).apply x :=
+  congr!{{C.family.Carrier i.first i.second} {@Grade.Carrier n}} ((@Grade.injection n i).apply) _ _ (@Coordinates.own n i x);
+\definition retractionOnOther[n: @Nat.Nat^][i, j: Index n][x: C.family.Carrier i.first i.second][different: @Logic.Not (i = j)]:
+  (@Coordinates.retraction n j).apply ((@Grade.injection n i).apply x) = (@Grade.space n).zero :=
+  trans!{{@Grade.Carrier n}} _ _ _
+    (congr!{{C.family.Carrier j.first j.second} {@Grade.Carrier n}} ((@Grade.injection n j).apply) _ _ (@Coordinates.other n i j x different))
+    (@Modules.mapPreservesZero (@Coordinates.entry n j) (@Grade.bundleAt n) (@Grade.injection n j));
+\definition Missing[n: @Nat.Nat^][xs: IndexList n]: \Prop :=
+  \forall (i: Index n)(x: C.family.Carrier i.first i.second) -> @Logic.Not (@Lists.listOccurs (Index n) i xs) ->
+  (sum n xs).apply ((@Grade.injection n i).apply x) = (@Grade.space n).zero;
+\definition missing[n: @Nat.Nat^]: \forall (xs: IndexList n) -> Missing n xs :=
+  \induction (xs: IndexList n) \return Missing n xs \with {
+    | nil: \fun (i: Index n)(x: C.family.Carrier i.first i.second)(outside: _) => \refl((@Grade.space n).zero)
+    | cons: \fun (j: Index n)(tail: IndexList n)(previous: Missing n tail)
+      (i: Index n)(x: C.family.Carrier i.first i.second)(outside: @Logic.Not (@Lists.listOccurs (Index n) i (@Lists.List[Index n]::cons j tail))) => eq_reason_in!{{@Grade.Carrier n} _
+        "=" _ "by" { congr!{{@Grade.Carrier n} {@Grade.Carrier n} {@Grade.Carrier n}} ((@Grade.space n).add) _ _ _ _
+          (retractionOnOther n i j x (\fun (equal: i = j) => outside (@Logic.Or[i = j, @Lists.listOccurs (Index n) i tail]::left equal)))
+          (previous i x (\fun (member: @Lists.listOccurs (Index n) i tail) => outside (@Logic.Or[i = j, @Lists.listOccurs (Index n) i tail]::right member))) }
+        "=" _ "by" { (@Grade.space n).additive.group.monoid.leftIdentity ((@Grade.space n).zero) }
+      }
+  };
+\definition Present[n: @Nat.Nat^][xs: IndexList n]: \Prop :=
+  \forall (i: Index n) -> @Lists.listOccurs (Index n) i xs -> \forall (x: C.family.Carrier i.first i.second) ->
+  (sum n xs).apply ((@Grade.injection n i).apply x) = (@Grade.injection n i).apply x;
+\definition presentStep[n: @Nat.Nat^][j: Index n][tail: IndexList n]
+  [fresh: @Logic.Not (@Lists.listOccurs (Index n) j tail)][previous: Present n tail]: Present n (@Lists.List[Index n]::cons j tail) :=
+  \fun (i: Index n)(member: _) => either!{member
+    {\forall (x: C.family.Carrier i.first i.second) -> (sum n (@Lists.List[Index n]::cons j tail)).apply ((@Grade.injection n i).apply x) = (@Grade.injection n i).apply x}
+    {\fun (equal: i = j) => \idelim j = i \with k: Index n =>
+      \forall (x: C.family.Carrier k.first k.second) -> (sum n (@Lists.List[Index n]::cons j tail)).apply ((@Grade.injection n k).apply x) = (@Grade.injection n k).apply x \by {
+        base: \fun (x: C.family.Carrier j.first j.second) => eq_reason_in!{{@Grade.Carrier n} _
+          "=" _ "by" { congr!{{@Grade.Carrier n} {@Grade.Carrier n} {@Grade.Carrier n}} ((@Grade.space n).add) _ _ _ _
+            (retractionOnOwn n j x) (missing n tail j x fresh) }
+          "=" _ "by" { (@Grade.space n).additive.group.monoid.rightIdentity ((@Grade.injection n j).apply x) }
+        }, equality: sym!{Pair} _ _ equal
+      }}
+    {\fun (inTail: @Lists.listOccurs (Index n) i tail)(x: C.family.Carrier i.first i.second) => eq_reason_in!{{@Grade.Carrier n} _
+      "=" _ "by" { congr!{{@Grade.Carrier n} {@Grade.Carrier n} {@Grade.Carrier n}} ((@Grade.space n).add) _ _ _ _
+        (retractionOnOther n i j x (\fun (equal: i = j) => fresh
+          (\idelim i = j \with k: Index n => @Lists.listOccurs (Index n) k tail \by { base: inTail, equality: equal })))
+        (previous i inTail x) }
+      "=" _ "by" { (@Grade.space n).additive.group.monoid.leftIdentity ((@Grade.injection n i).apply x) }
+    }}};
+\definition present[n: @Nat.Nat^][xs: IndexList n][distinct: @Lists.listDistinct (Index n) xs]: Present n xs :=
+  distinct (Present n) (\fun (i: Index n)(outside: @Logic.False) =>
+    @Logic.falseElim (\forall (x: C.family.Carrier i.first i.second) ->
+      (sum n (@Lists.List[Index n]::nil)).apply ((@Grade.injection n i).apply x) = (@Grade.injection n i).apply x) outside)
+    (\fun (j: Index n)(tail: IndexList n) => presentStep n j tail);
+\definition indices[n: @Nat.Nat^]: IndexList n :=
+  @Lists.map (@Finite.Fin (@Nat.Nat^::succ n)) (Index n) (fromFinite n) (@Enumeration.elements (@Nat.Nat^::succ n));
+\definition indexDistinct[n: @Nat.Nat^]: @Lists.listDistinct (Index n) (indices n) :=
+  @Lists.mappedDistinct (@Finite.Fin (@Nat.Nat^::succ n)) (Index n) (fromFinite n)
+    (\fun (i, j: @Finite.Fin (@Nat.Nat^::succ n))(equal: fromFinite n i = fromFinite n j) => trans!{{@Finite.Fin (@Nat.Nat^::succ n)}} _ _ _
+      (sym!{{@Finite.Fin (@Nat.Nat^::succ n)}} _ _ (finiteIndexRightInverse n i))
+      (trans!{{@Finite.Fin (@Nat.Nat^::succ n)}} _ _ _
+        (congr!{{Index n} {@Finite.Fin (@Nat.Nat^::succ n)}} (finiteIndex n) _ _ equal) (finiteIndexRightInverse n j)))
+    (@Enumeration.elements (@Nat.Nat^::succ n)) (@Distinct.distinct (@Nat.Nat^::succ n));
+\definition mappedOccurs[n: @Nat.Nat^][i: @Finite.Fin (@Nat.Nat^::succ n)]:
+  \forall (xs: @Lists.List[@Finite.Fin (@Nat.Nat^::succ n)]) -> @Enumeration.Occurs (@Nat.Nat^::succ n) i xs ->
+    @Lists.listOccurs (Index n) (fromFinite n i) (@Lists.map (@Finite.Fin (@Nat.Nat^::succ n)) (Index n) (fromFinite n) xs) :=
+  \induction (xs: @Lists.List[@Finite.Fin (@Nat.Nat^::succ n)]) \return @Enumeration.Occurs (@Nat.Nat^::succ n) i xs ->
+    @Lists.listOccurs (Index n) (fromFinite n i) (@Lists.map (@Finite.Fin (@Nat.Nat^::succ n)) (Index n) (fromFinite n) xs) \with {
+    | nil: \fun (outside: @Logic.False) => outside
+    | cons: \fun (j: @Finite.Fin (@Nat.Nat^::succ n))(tail: @Lists.List[@Finite.Fin (@Nat.Nat^::succ n)])(previous: _)(member: _) =>
+      either!{member
+        {@Lists.listOccurs (Index n) (fromFinite n i) (@Lists.map (@Finite.Fin (@Nat.Nat^::succ n)) (Index n) (fromFinite n) (@Lists.List[@Finite.Fin (@Nat.Nat^::succ n)]::cons j tail))}
+        {\fun (equal: i = j) => @Logic.Or[_, _]::left (congr!{{@Finite.Fin (@Nat.Nat^::succ n)} {Index n}} (fromFinite n) _ _ equal)}
+        {\fun (inTail: @Enumeration.Occurs (@Nat.Nat^::succ n) i tail) => @Logic.Or[_, _]::right (previous inTail)}}
+  };
+\definition indexOccurs[n: @Nat.Nat^][i: Index n]: @Lists.listOccurs (Index n) i (indices n) :=
+  \idelim fromFinite n (finiteIndex n i) = i \with j: Index n => @Lists.listOccurs (Index n) j (indices n) \by {
+    base: mappedOccurs n (finiteIndex n i) (@Enumeration.elements (@Nat.Nat^::succ n)) (@Enumeration.exhaustive (@Nat.Nat^::succ n) (finiteIndex n i)),
+    equality: finiteIndexLeftInverse n i
+  };
+\definition reconstruction[n: @Nat.Nat^]: sum n (indices n) = @Coordinates.identity n :=
+  @Grade.ext n (@Grade.Carrier n) (@Grade.space n) (sum n (indices n)) (@Coordinates.identity n)
+    (\fun (i: Index n) => present n (indices n) (indexDistinct n) i (indexOccurs n i));
+\definition sumCongruence[n: @Nat.Nat^][x, y: @Grade.Carrier n]
+  [equal: \forall (i: Index n) -> @Coordinates.coordinate n i x = @Coordinates.coordinate n i y]:
+  \forall (xs: IndexList n) -> (sum n xs).apply x = (sum n xs).apply y :=
+  \induction (xs: IndexList n) \return (sum n xs).apply x = (sum n xs).apply y \with {
+    | nil: \refl((@Grade.space n).zero)
+    | cons: \fun (j: Index n)(tail: IndexList n)(previous: _) =>
+      congr!{{@Grade.Carrier n} {@Grade.Carrier n} {@Grade.Carrier n}} ((@Grade.space n).add) _ _ _ _
+        (congr!{{C.family.Carrier j.first j.second} {@Grade.Carrier n}} ((@Grade.injection n j).apply) _ _ (equal j)) previous
+  };
+\definition ext[n: @Nat.Nat^][x, y: @Grade.Carrier n]:
+  (\forall (i: Index n) -> @Coordinates.coordinate n i x = @Coordinates.coordinate n i y) -> x = y :=
+  \fun (equal: _) => eq_reason_in!{{@Grade.Carrier n} x
+    "=" _ "by" { sym!{{@Grade.Carrier n}} _ _ (congr!{{@Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)} {@Grade.Carrier n}}
+      (\fun (f: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)) => f.apply x) _ _ (reconstruction n)) }
+    "=" _ "by" { sumCongruence n x y equal (indices n) }
+    "=" y "by" { congr!{{@Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)} {@Grade.Carrier n}}
+      (\fun (f: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)) => f.apply y) _ _ (reconstruction n) }
+  };
