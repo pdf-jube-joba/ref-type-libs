@@ -1,14 +1,87 @@
+\import {
+  @Connections[f := f] \as Formulas,
+  @Exact.ConnectingPoint[] \as Connecting,
+  @Exact.IndexedExactness[] \as Exactness,
+  @IndexedHomology[C := D] \as HD,
+  @IndexedHomology[C := @Shifted.complex] \as HS,
+  @MapBasis[C := D, D := @Terms.complex] \as Inclusions,
+  @MapBasis[C := @Terms.complex, D := @Shifted.complex] \as Projections,
+  @MapBasis[C := C, D := D] \as Given,
+  @Modules.ExactFiveTerms[] \as Five,
+};
+\use { @Equality.eq_reason_in };
+\definition a[k: Degree]: @Modules.Bundle := @HS.homologyBundle k;
+\definition b[k: Degree]: @Modules.Bundle := @HD.homologyBundle (previous k);
+\definition c[k: Degree]: @Modules.Bundle := @Indexed.homologyBundle (previous k);
+\definition d[k: Degree]: @Modules.Bundle := @HS.homologyBundle (previous k);
+\definition e[k: Degree]: @Modules.Bundle := @HD.homologyBundle (previous (previous k));
+\definition fiveData[k: Degree]: @Five.Data[(a k), (b k), (c k), (d k), (e k)] :=
+  @Five.Data[(a k), (b k), (c k), (d k), (e k)] {
+    first := @Connecting.connecting sequence k,
+    second := @Inclusions.inducedLinearAt (previous k) inclusion,
+    third := @Projections.inducedLinearAt (previous k) projection,
+    last := @Connecting.connecting sequence (previous k),
+  };
+\definition fiveLaws[k: Degree]: @Five.Laws[(a k), (b k), (c k), (d k), (e k), (fiveData k)] :=
+  @Five.Laws[(a k), (b k), (c k), (d k), (e k), (fiveData k)] {
+    zeroB := @Exactness.connectingInclusionZero sequence k,
+    zeroC := @Exactness.inclusionProjectionZero sequence (previous k),
+    zeroD := @Exactness.projectionConnectingZero sequence (previous k),
+    kernelB := @Exactness.exactAtALower sequence k,
+    kernelC := @Exactness.exactAtB sequence (previous k),
+    kernelD := @Exactness.exactAtC sequence (previous k),
+  };
+\definition five[k: Degree]: @Five.Sequence (a k) (b k) (c k) (d k) (e k) :=
+  \into[@Five.Data[(a k), (b k), (c k), (d k), (e k)]]
+    (fiveData k, { t: @Five.Data[(a k), (b k), (c k), (d k), (e k)] \where @Five.Laws[(a k), (b k), (c k), (d k), (e k), t] })
+    \by { fiveLaws k };
+\definition vanishing[k: Degree]: @ChainMaps.QuasiIsomorphism f ->
+  \forall (q: (c k).Carrier) -> q = (c k).space.zero := \block {
+    \fun (quasi: @ChainMaps.QuasiIsomorphism f)(q: (c k).Carrier) \then
+    \let s: @Five.Sequence (a k) (b k) (c k) (d k) (e k) := five k \then
+    \let killed: s.third.apply q = (d k).space.zero :=
+      @Formulas.injective (previous k) (quasi (previous (previous k))) (s.third.apply q) (d k).space.zero
+        (trans!{{(e k).Carrier}} _ _ _ (s.zeroD q)
+          (sym!{{(e k).Carrier}} _ _ (@Modules.mapPreservesZero (d k) (e k) s.last))) \then
+    \takefrom y: \Cast[(b k).Carrier] ({ y: (b k).Carrier \where s.second.apply y = q }) \by s.kernelC q killed \then
+    \takefrom x: \Cast[(a k).Carrier] ({ x: (a k).Carrier \where s.first.apply x = y }) \by @Formulas.onto k (quasi (previous k)) y \then
+    \return eq_reason_in!{{(c k).Carrier} q
+      "=" { s.second.apply y } "by" { sym!{{(c k).Carrier}} _ _ (\bysub((b k).Carrier, { y: (b k).Carrier \where s.second.apply y = q }, y)) }
+      "=" { s.second.apply (s.first.apply x) }
+      "by" { congr!{{(b k).Carrier} {(c k).Carrier}} s.second.apply _ _
+        (sym!{{(b k).Carrier}} _ _ (\bysub((a k).Carrier, { x: (a k).Carrier \where s.first.apply x = y }, x))) }
+      "=" _ "by" { s.zeroB x }
+    }
+  };
+\definition onto[k: Degree]: Acyclic -> \forall (q: (b k).Carrier) ->
+  \exists (x: homology C (previous k) \where (@Given.inducedLinearAt (previous k) f).apply x = q) :=
+  \fun (acyclic: Acyclic) => @Formulas.originalOnto k
+    (\fun (q: (b k).Carrier) => (five k).kernelB q (acyclic (previous k) ((five k).second.apply q)));
+\definition lastKernel[k: Degree]: Acyclic -> \forall (q: (d k).Carrier) ->
+  (five k).last.apply q = (e k).space.zero -> q = (d k).space.zero := \block {
+    \fun (acyclic: Acyclic)(q: (d k).Carrier)(killed: _) \then
+    \let s: @Five.Sequence (a k) (b k) (c k) (d k) (e k) := five k \then
+    \takefrom y: \Cast[(c k).Carrier] ({ y: (c k).Carrier \where s.third.apply y = q }) \by s.kernelD q killed \then
+    \return eq_reason_in!{{(d k).Carrier} q
+      "=" { s.third.apply y } "by" { sym!{{(d k).Carrier}} _ _ (\bysub((c k).Carrier, { y: (c k).Carrier \where s.third.apply y = q }, y)) }
+      "=" { s.third.apply (c k).space.zero } "by" { congr!{{(c k).Carrier} {(d k).Carrier}} s.third.apply _ _ (acyclic (previous k) y) }
+      "=" _ "by" { @Modules.mapPreservesZero (c k) (d k) s.third }
+    }
+  };
+\definition bijectiveAt[k: Degree]: Acyclic -> @Given.Bijective[(previous (previous k)), f] :=
+  \fun (acyclic: Acyclic) => @Given.fromLinearBijective (previous (previous k)) f
+    (@Formulas.originalInjective (previous k) (@Five.injectiveOfZeroKernel (d k) (e k) (five k).last (lastKernel k acyclic)))
+    (onto (previous k) acyclic);
 \module At(k: Degree);
-\definition acyclic: ChainMaps.QuasiIsomorphism f -> Acyclic := \fun (quasi: ChainMaps.QuasiIsomorphism f)(z: Degree) =>
-  \idelim previous (next z) = z \with k: Degree => \forall (q: \parent.\parent.\parent.At[C := complex, z := k].Homology) ->
-    q = \parent.\parent.\parent.At[C := complex, z := k].zeroClass \by {
-      base: At[k := next z].vanishing quasi, equality: previousNext z
-    };
-\definition quasiIsomorphism: Acyclic -> ChainMaps.QuasiIsomorphism f :=
+\definition acyclic: @ChainMaps.QuasiIsomorphism f -> Acyclic :=
+  \fun (quasi: @ChainMaps.QuasiIsomorphism f)(z: Degree) =>
+    \idelim previous (next z) = z \with k: Degree => \forall (q: homology complex k) -> q = (@Indexed.homologySpace k).zero
+      \by { base: vanishing (next z) quasi, equality: previousNext z };
+\definition quasiIsomorphism: Acyclic -> @ChainMaps.QuasiIsomorphism f :=
   \fun (acyclic: Acyclic)(z: Degree) => \idelim previous (next z) = z
-    \with k: Degree => ChainMaps.At[k := k].Bijective[f] \by {
+    \with k: Degree => @Given.Bijective[k, f] \by {
       base: \idelim previous (next (next z)) = next z
-        \with k: Degree => ChainMaps.At[k := previous k].Bijective[f] \by {
-          base: At[k := next (next z)].bijective acyclic, equality: previousNext (next z)
+        \with k: Degree => @Given.Bijective[(previous k), f] \by {
+          base: bijectiveAt (next (next z)) acyclic, equality: previousNext (next z)
         }, equality: previousNext z
     };
