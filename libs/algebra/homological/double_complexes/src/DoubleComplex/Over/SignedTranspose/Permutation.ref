@@ -1,40 +1,206 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\import \parent.\parent.Total[C := C] \as Source;
-\import \parent.\parent.Total[C := complex] \as Target;
-\import \parent.\parent.Coordinates[C := C] \as SourceCoordinates;
-\import \parent.\parent.Coordinates[C := complex] \as TargetCoordinates;
+\import {
+  @SignedTransposeTerms[C := C] \as Transposed,
+  @Total[C := C] \as Source,
+  @Total[C := @Transposed.complex] \as Target,
+  @GradedTerms[C := C] \as SG,
+  @GradedTerms[C := @Transposed.complex] \as TG,
+  @TotalDifferentialTerms[C := C] \as SD,
+  @TotalDifferentialTerms[C := @Transposed.complex] \as TD,
+  @TotalSquareTerms[C := C] \as Signs,
+  @CoordinateTerms[C := C] \as SC,
+  @CoordinateTerms[C := @Transposed.complex] \as TC,
+  @Chains.Map[C := @Source.complex, D := @Target.complex] \as Forward,
+  @Chains.Map[C := @Target.complex, D := @Source.complex] \as Backward,
+  @Chains.Isomorphism[C := @Source.complex, D := @Target.complex] \as Iso,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @Logic.either };
 \definition swapPair[i: Pair]: Pair := Pair { first := i.second, second := i.first };
-\definition index[n: Nat.Nat^][i: Index n]: Index n := \into[Pair](swapPair i,
-  { j: Pair \where Arithmetic.add j.first j.second = n }) \by {
-    trans!{Nat.Nat^} _ _ _ (Natural.addComm i.second i.first) (degree n i)
+\definition index[n: @Nat.Nat^][i: Index n]: Index n := \into[Pair](swapPair i,
+  { j: Pair \where @Arithmetic.add j.first j.second = n }) \by {
+    trans!{{@Nat.Nat^}} _ _ _ (@Natural.addComm i.second i.first) (degree n i)
   };
-\definition twice: \forall (n: Nat.Nat^)(i: Index n) -> index n (index n i) = i :=
-  \fun (n: Nat.Nat^)(i: Index n) => pairRebuild i;
-\definition indexInjective: \forall (n: Nat.Nat^)(i, j: Index n) -> index n i = index n j -> i = j :=
-  \fun (n: Nat.Nat^)(i, j: Index n)(same: index n i = index n j) => eq_reason_in!{Pair _
+\definition twice[n: @Nat.Nat^][i: Index n]: index n (index n i) = i := pairRebuild i;
+\definition indexInjective[n: @Nat.Nat^][i, j: Index n][same: index n i = index n j]: i = j :=
+  eq_reason_in!{Pair _
     "=" _ "by" { sym!{Pair} _ _ (twice n i) }
     "=" _ "by" { congr!{Pair Pair} swapPair _ _ same }
     "=" _ "by" { twice n j }
   };
-\module Degree(n: Nat.Nat^);
-\module Step(n: Nat.Nat^);
-\import Chains.Map[C := Source.complex, D := Target.complex] \as Forward;
-\import Chains.Map[C := Target.complex, D := Source.complex] \as Backward;
-\definition forward: Forward.Map := Forward.Map {
-  apply := \fun (n: Nat.Nat^) => (Degree[n := n].forward).apply,
-  addition := \fun (n: Nat.Nat^) => (Degree[n := n].forward).addition,
-  scalar := \fun (n: Nat.Nat^) => (Degree[n := n].forward).scalar,
-  commutes := \fun (n: Nat.Nat^) => Step[n := n].commutes,
+\definition topIndex[n: @Nat.Nat^][i: Pair][closed: @Arithmetic.add i.first i.second = n]: Index n :=
+  \into[Pair](i, { j: Pair \where @Arithmetic.add j.first j.second = n }) \by { closed };
+\definition components[n: @Nat.Nat^]: \forall (i: Index n) -> @Modules.MapBetween (@SC.entry n i) (@TG.bundleAt n) :=
+  \fun (i: Index n) => @TG.injection n (index n i);
+\definition inverseComponents[n: @Nat.Nat^]: \forall (i: Index n) -> @Modules.MapBetween (@TC.entry n i) (@SG.bundleAt n) :=
+  \fun (i: Index n) => @SG.injection n (index n i);
+\definition forwardAt[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt n) (@TG.bundleAt n) :=
+  @SG.extension n (@TG.Carrier n) (@TG.space n) (components n);
+\definition backwardAt[n: @Nat.Nat^]: @Modules.MapBetween (@TG.bundleAt n) (@SG.bundleAt n) :=
+  @TG.extension n (@SG.Carrier n) (@SG.space n) (inverseComponents n);
+\definition onInjection[n: @Nat.Nat^]: \forall (i: Index n)(x: C.family.Carrier i.first i.second) ->
+  (forwardAt n).apply ((@SG.injection n i).apply x) = (@TG.injection n (index n i)).apply x :=
+  @SG.onInjection n (@TG.Carrier n) (@TG.space n) (components n);
+\definition inverseOnInjection[n: @Nat.Nat^]: \forall (i: Index n)(x: C.family.Carrier i.second i.first) ->
+  (backwardAt n).apply ((@TG.injection n i).apply x) = (@SG.injection n (index n i)).apply x :=
+  @TG.onInjection n (@SG.Carrier n) (@SG.space n) (inverseComponents n);
+\definition leftComposite[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt n) (@SG.bundleAt n) :=
+  @Modules.composeMaps (@SG.bundleAt n) (@TG.bundleAt n) (@SG.bundleAt n) (backwardAt n) (forwardAt n);
+\definition leftIdentity[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt n) (@SG.bundleAt n) :=
+  @Modules.identityLinear (@SG.Carrier n) (@SG.space n);
+\definition leftOnPair[n: @Nat.Nat^]: \forall (i: Pair)(closed: @Arithmetic.add i.first i.second = n)(x: C.family.Carrier i.first i.second) ->
+  (leftComposite n).apply ((@SG.injection n (topIndex n i closed)).apply x) = (@SG.injection n (topIndex n i closed)).apply x :=
+  \induction (i: Pair) \return \forall (closed: @Arithmetic.add i.first i.second = n)(x: C.family.Carrier i.first i.second) ->
+    (leftComposite n).apply ((@SG.injection n (topIndex n i closed)).apply x) = (@SG.injection n (topIndex n i closed)).apply x \with {
+    | # : \fun (p, q: @Nat.Nat^)(closed: @Arithmetic.add p q = n)(x: C.family.Carrier p q) => \block {
+      \let j: Index n := topIndex n (Pair::# p q) closed \then
+      \return trans!{{@SG.Carrier n}} _ _ _
+        (congr!{{@TG.Carrier n} {@SG.Carrier n}} ((backwardAt n).apply) _ _ (onInjection n j x))
+        (inverseOnInjection n (index n j) x)
+    }
+  };
+\definition leftEquality[n: @Nat.Nat^]: leftComposite n = leftIdentity n :=
+  @SG.ext n (@SG.Carrier n) (@SG.space n) (leftComposite n) (leftIdentity n)
+    (\fun (i: Index n) => leftOnPair n i (degree n i));
+\definition leftAt[n: @Nat.Nat^][x: @SG.Carrier n]: (backwardAt n).apply ((forwardAt n).apply x) = x :=
+  congr!{{@Modules.MapBetween (@SG.bundleAt n) (@SG.bundleAt n)} {@SG.Carrier n}} (\fun (g: @Modules.MapBetween (@SG.bundleAt n) (@SG.bundleAt n)) => g.apply x) _ _ (leftEquality n);
+\definition rightComposite[n: @Nat.Nat^]: @Modules.MapBetween (@TG.bundleAt n) (@TG.bundleAt n) :=
+  @Modules.composeMaps (@TG.bundleAt n) (@SG.bundleAt n) (@TG.bundleAt n) (forwardAt n) (backwardAt n);
+\definition rightIdentity[n: @Nat.Nat^]: @Modules.MapBetween (@TG.bundleAt n) (@TG.bundleAt n) :=
+  @Modules.identityLinear (@TG.Carrier n) (@TG.space n);
+\definition rightOnPair[n: @Nat.Nat^]: \forall (i: Pair)(closed: @Arithmetic.add i.first i.second = n)(x: C.family.Carrier i.second i.first) ->
+  (rightComposite n).apply ((@TG.injection n (topIndex n i closed)).apply x) = (@TG.injection n (topIndex n i closed)).apply x :=
+  \induction (i: Pair) \return \forall (closed: @Arithmetic.add i.first i.second = n)(x: C.family.Carrier i.second i.first) ->
+    (rightComposite n).apply ((@TG.injection n (topIndex n i closed)).apply x) = (@TG.injection n (topIndex n i closed)).apply x \with {
+    | # : \fun (p, q: @Nat.Nat^)(closed: @Arithmetic.add p q = n)(x: C.family.Carrier q p) => \block {
+      \let j: Index n := topIndex n (Pair::# p q) closed \then
+      \return trans!{{@TG.Carrier n}} _ _ _
+        (congr!{{@SG.Carrier n} {@TG.Carrier n}} ((forwardAt n).apply) _ _ (inverseOnInjection n j x))
+        (onInjection n (index n j) x)
+    }
+  };
+\definition rightEquality[n: @Nat.Nat^]: rightComposite n = rightIdentity n :=
+  @TG.ext n (@TG.Carrier n) (@TG.space n) (rightComposite n) (rightIdentity n)
+    (\fun (i: Index n) => rightOnPair n i (degree n i));
+\definition rightAt[n: @Nat.Nat^][x: @TG.Carrier n]: (forwardAt n).apply ((backwardAt n).apply x) = x :=
+  congr!{{@Modules.MapBetween (@TG.bundleAt n) (@TG.bundleAt n)} {@TG.Carrier n}} (\fun (g: @Modules.MapBetween (@TG.bundleAt n) (@TG.bundleAt n)) => g.apply x) _ _ (rightEquality n);
+\definition coordinateAfter[n: @Nat.Nat^][i: Index n]: @Modules.MapBetween (@SG.bundleAt n) (@SC.entry n i) :=
+  @Modules.composeMaps (@SG.bundleAt n) (@TG.bundleAt n) (@SC.entry n i) (@TC.evaluate n (index n i)) (forwardAt n);
+\definition coordinateAgreement[n: @Nat.Nat^][i, j: Index n]: \forall (x: C.family.Carrier j.first j.second) ->
+  (coordinateAfter n i).apply ((@SG.injection n j).apply x) = @SC.coordinate n i ((@SG.injection n j).apply x) :=
+  either!{{(@Classical.excludedMiddle (j = i))}
+    {\forall (x: C.family.Carrier j.first j.second) ->
+      (coordinateAfter n i).apply ((@SG.injection n j).apply x) = @SC.coordinate n i ((@SG.injection n j).apply x)}
+    {\fun (same: j = i) => \idelim i = j \with k: Index n =>
+      \forall (x: C.family.Carrier k.first k.second) ->
+        (coordinateAfter n i).apply ((@SG.injection n k).apply x) = @SC.coordinate n i ((@SG.injection n k).apply x) \by {
+        base: \fun (x: C.family.Carrier i.first i.second) => eq_reason_in!{{C.family.Carrier i.first i.second} _
+          "=" _ "by" { congr!{{@TG.Carrier n} {C.family.Carrier i.first i.second}} (@TC.coordinate n (index n i)) _ _ (onInjection n i x) }
+          "=" _ "by" { @TC.own n (index n i) x }
+          "=" _ "by" { sym!{{C.family.Carrier i.first i.second}} _ _ (@SC.own n i x) }
+        },
+        equality: sym!{Pair} _ _ same
+      }}
+    {\fun (different: @Logic.Not (j = i))(x: C.family.Carrier j.first j.second) => eq_reason_in!{{C.family.Carrier i.first i.second} _
+      "=" _ "by" { congr!{{@TG.Carrier n} {C.family.Carrier i.first i.second}} (@TC.coordinate n (index n i)) _ _ (onInjection n j x) }
+      "=" _ "by" { @TC.other n (index n j) (index n i) x (\fun (same: index n j = index n i) => different (indexInjective n j i same)) }
+      "=" _ "by" { sym!{{C.family.Carrier i.first i.second}} _ _ (@SC.other n j i x different) }
+    }}};
+\definition coordinateEquality[n: @Nat.Nat^][i: Index n]: coordinateAfter n i = @SC.evaluate n i :=
+  @SG.ext n (C.family.Carrier i.first i.second) (C.family.space i.first i.second)
+    (coordinateAfter n i) (@SC.evaluate n i) (\fun (j: Index n) => coordinateAgreement n i j);
+\definition coordinateFormula[n: @Nat.Nat^][i: Index n][x: @SG.Carrier n]:
+  @TC.coordinate n (index n i) ((forwardAt n).apply x) = @SC.coordinate n i x :=
+  congr!{{@Modules.MapBetween (@SG.bundleAt n) (@SC.entry n i)} {C.family.Carrier i.first i.second}}
+    (\fun (f: @Modules.MapBetween (@SG.bundleAt n) (@SC.entry n i)) => f.apply x) _ _ (coordinateEquality n i);
+\module Degree(n: @Nat.Nat^);
+\definition horizontalMatchProperty[n, p: @Nat.Nat^]: \Prop :=
+  \forall (q: Second (@Nat.Nat^::succ n) p)(x: C.family.Carrier p q) ->
+    (@TD.verticalComponents n (index (@Nat.Nat^::succ n) (topIndex (@Nat.Nat^::succ n) (Pair::# p q) (secondDegree (@Nat.Nat^::succ n) p q)))).apply x = (forwardAt n).apply ((@SD.horizontalComponents n (topIndex (@Nat.Nat^::succ n) (Pair::# p q) (secondDegree (@Nat.Nat^::succ n) p q))).apply x);
+\definition horizontalMatchSucc[n, p: @Nat.Nat^][q: Second (@Nat.Nat^::succ n) (@Nat.Nat^::succ p)][x: C.family.Carrier (@Nat.Nat^::succ p) q]:
+  (@TD.verticalComponents n (index (@Nat.Nat^::succ n) (topIndex (@Nat.Nat^::succ n) (Pair::# (@Nat.Nat^::succ p) q) (secondDegree (@Nat.Nat^::succ n) (@Nat.Nat^::succ p) q)))).apply x =
+    (forwardAt n).apply ((@SD.horizontalComponents n (topIndex (@Nat.Nat^::succ n) (Pair::# (@Nat.Nat^::succ p) q) (secondDegree (@Nat.Nat^::succ n) (@Nat.Nat^::succ p) q))).apply x) :=
+  \block {
+    \let lower: Index n := topIndex n (Pair::# p q) (secondDegree n p (@SD.lowerSecond n p q)) \then
+    \let image: C.family.Carrier p q := (C.differential.horizontal p q).apply x \then
+    \return trans!{{@TG.Carrier n}} _ _ _
+      (congr!{{C.family.Carrier p q} {@TG.Carrier n}} ((@TG.injection n (index n lower)).apply) _ _ (@Signs.signInvolutive (@SD.entry p q) q image))
+      (sym!{{@TG.Carrier n}} _ _ (onInjection n lower image))
+  };
+\definition horizontalMatch[n: @Nat.Nat^]: \forall (p: @Nat.Nat^) -> horizontalMatchProperty n p :=
+  \induction (p: @Nat.Nat^) \return horizontalMatchProperty n p \with {
+    | zero: \fun (q: Second (@Nat.Nat^::succ n) @Nat.Nat^::zero)(x: C.family.Carrier @Nat.Nat^::zero q) =>
+      sym!{{@TG.Carrier n}} _ _ (@Modules.mapPreservesZero (@SG.bundleAt n) (@TG.bundleAt n) (forwardAt n))
+    | succ: \fun (p: @Nat.Nat^)(previous: _)(q: Second (@Nat.Nat^::succ n) (@Nat.Nat^::succ p))(x: C.family.Carrier (@Nat.Nat^::succ p) q) =>
+      horizontalMatchSucc n p q x
+  };
+\definition verticalMatchProperty[n, q: @Nat.Nat^]: \Prop :=
+  \forall (p: First (@Nat.Nat^::succ n) q)(x: C.family.Carrier p q) ->
+    (@TD.horizontalComponents n (index (@Nat.Nat^::succ n) (topIndex (@Nat.Nat^::succ n) (Pair::# p q) (firstDegree (@Nat.Nat^::succ n) q p)))).apply x = (forwardAt n).apply ((@SD.verticalComponents n (topIndex (@Nat.Nat^::succ n) (Pair::# p q) (firstDegree (@Nat.Nat^::succ n) q p))).apply x);
+\definition verticalMatchSucc[n, q: @Nat.Nat^][p: First (@Nat.Nat^::succ n) (@Nat.Nat^::succ q)][x: C.family.Carrier p (@Nat.Nat^::succ q)]:
+  (@TD.horizontalComponents n (index (@Nat.Nat^::succ n) (topIndex (@Nat.Nat^::succ n) (Pair::# p (@Nat.Nat^::succ q)) (firstDegree (@Nat.Nat^::succ n) (@Nat.Nat^::succ q) p)))).apply x =
+    (forwardAt n).apply ((@SD.verticalComponents n (topIndex (@Nat.Nat^::succ n) (Pair::# p (@Nat.Nat^::succ q)) (firstDegree (@Nat.Nat^::succ n) (@Nat.Nat^::succ q) p))).apply x) :=
+  \block {
+    \let lower: Index n := topIndex n (Pair::# p q) (firstDegree n q (@SD.lowerFirst n q p)) \then
+    \let image: C.family.Carrier p q := (@SD.sign (@SD.entry p q) p).apply ((C.differential.vertical p q).apply x) \then
+    \return sym!{{@TG.Carrier n}} _ _ (onInjection n lower image)
+  };
+\definition verticalMatch[n: @Nat.Nat^]: \forall (q: @Nat.Nat^) -> verticalMatchProperty n q :=
+  \induction (q: @Nat.Nat^) \return verticalMatchProperty n q \with {
+    | zero: \fun (p: First (@Nat.Nat^::succ n) @Nat.Nat^::zero)(x: C.family.Carrier p @Nat.Nat^::zero) =>
+      sym!{{@TG.Carrier n}} _ _ (@Modules.mapPreservesZero (@SG.bundleAt n) (@TG.bundleAt n) (forwardAt n))
+    | succ: \fun (q: @Nat.Nat^)(previous: _)(p: First (@Nat.Nat^::succ n) (@Nat.Nat^::succ q))(x: C.family.Carrier p (@Nat.Nat^::succ q)) =>
+      verticalMatchSucc n q p x
+  };
+\definition preceding[n: @Nat.Nat^][i: Index (@Nat.Nat^::succ n)]:
+  \forall (x: C.family.Carrier i.first i.second) ->
+    (@TD.differential n).apply ((forwardAt (@Nat.Nat^::succ n)).apply ((@SG.injection (@Nat.Nat^::succ n) i).apply x)) =
+      (forwardAt n).apply ((@SD.differential n).apply ((@SG.injection (@Nat.Nat^::succ n) i).apply x)) :=
+  \fun (x: C.family.Carrier i.first i.second) => eq_reason_in!{{@TG.Carrier n} _
+    "=" _ "by" { congr!{{@TG.Carrier (@Nat.Nat^::succ n)} {@TG.Carrier n}} ((@TD.differential n).apply) _ _ (onInjection (@Nat.Nat^::succ n) i x) }
+    "=" _ "by" { @TD.onInjection n (index (@Nat.Nat^::succ n) i) x }
+    "=" _ "by" { (@TG.space n).additive.commutative
+      ((@TD.horizontalComponents n (index (@Nat.Nat^::succ n) i)).apply x) ((@TD.verticalComponents n (index (@Nat.Nat^::succ n) i)).apply x) }
+    "=" _ "by" { congr!{{@TG.Carrier n} {@TG.Carrier n} {@TG.Carrier n}} ((@TG.space n).add) _ _ _ _
+      (horizontalMatch n i.first (@SD.secondIndex (@Nat.Nat^::succ n) i) x)
+      (verticalMatch n i.second (@SD.firstIndex (@Nat.Nat^::succ n) i) x) }
+    "=" _ "by" { sym!{{@TG.Carrier n}} _ _
+      ((forwardAt n).addition ((@SD.horizontalComponents n i).apply x) ((@SD.verticalComponents n i).apply x)) }
+    "=" _ "by" { congr!{{@SG.Carrier n} {@TG.Carrier n}} ((forwardAt n).apply) _ _
+      (sym!{{@SG.Carrier n}} _ _ (@SD.onInjection n i x)) }
+  };
+\definition after[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (@Nat.Nat^::succ n)) (@TG.bundleAt n) :=
+  @Modules.composeMaps (@SG.bundleAt (@Nat.Nat^::succ n)) (@TG.bundleAt (@Nat.Nat^::succ n)) (@TG.bundleAt n)
+    (@TD.differential n) (forwardAt (@Nat.Nat^::succ n));
+\definition before[n: @Nat.Nat^]: @Modules.MapBetween (@SG.bundleAt (@Nat.Nat^::succ n)) (@TG.bundleAt n) :=
+  @Modules.composeMaps (@SG.bundleAt (@Nat.Nat^::succ n)) (@SG.bundleAt n) (@TG.bundleAt n)
+    (forwardAt n) (@SD.differential n);
+\definition commutesEquality[n: @Nat.Nat^]: after n = before n :=
+  @SG.ext (@Nat.Nat^::succ n) (@TG.Carrier n) (@TG.space n) (after n) (before n) (\fun (i: Index (@Nat.Nat^::succ n)) => preceding n i);
+\definition commutesAt[n: @Nat.Nat^][x: @SG.Carrier (@Nat.Nat^::succ n)]: (after n).apply x = (before n).apply x :=
+  congr!{{@Modules.MapBetween (@SG.bundleAt (@Nat.Nat^::succ n)) (@TG.bundleAt n)} {@TG.Carrier n}}
+    (\fun (h: @Modules.MapBetween (@SG.bundleAt (@Nat.Nat^::succ n)) (@TG.bundleAt n)) => h.apply x) _ _ (commutesEquality n);
+\definition backwardCommutesAt[n: @Nat.Nat^][y: @TG.Carrier (@Nat.Nat^::succ n)]:
+  @Source.differential.apply n ((backwardAt (@Nat.Nat^::succ n)).apply y) = (backwardAt n).apply (@Target.differential.apply n y) :=
+  eq_reason_in!{{@SG.Carrier n} _
+    "=" _ "by" { sym!{{@SG.Carrier n}} _ _ (leftAt n (@Source.differential.apply n ((backwardAt (@Nat.Nat^::succ n)).apply y))) }
+    "=" _ "by" { congr!{{@TG.Carrier n} {@SG.Carrier n}} ((backwardAt n).apply) _ _
+      (sym!{{@TG.Carrier n}} _ _ (commutesAt n ((backwardAt (@Nat.Nat^::succ n)).apply y))) }
+    "=" _ "by" { congr!{{@TG.Carrier (@Nat.Nat^::succ n)} {@SG.Carrier n}}
+      (\fun (z: @TG.Carrier (@Nat.Nat^::succ n)) => (backwardAt n).apply (@Target.differential.apply n z)) _ _ (rightAt (@Nat.Nat^::succ n) y) }
+  };
+\module Step(n: @Nat.Nat^);
+\definition forward: @Forward.Map := @Forward.Map {
+  apply := \fun (n: @Nat.Nat^) => (forwardAt n).apply,
+  addition := \fun (n: @Nat.Nat^) => (forwardAt n).addition,
+  scalar := \fun (n: @Nat.Nat^) => (forwardAt n).scalar,
+  commutes := commutesAt,
 };
-\definition backward: Backward.Map := Backward.Map {
-  apply := \fun (n: Nat.Nat^) => (Degree[n := n].backward).apply,
-  addition := \fun (n: Nat.Nat^) => (Degree[n := n].backward).addition,
-  scalar := \fun (n: Nat.Nat^) => (Degree[n := n].backward).scalar,
-  commutes := \fun (n: Nat.Nat^) => Step[n := n].backwardCommutes,
+\definition backward: @Backward.Map := @Backward.Map {
+  apply := \fun (n: @Nat.Nat^) => (backwardAt n).apply,
+  addition := \fun (n: @Nat.Nat^) => (backwardAt n).addition,
+  scalar := \fun (n: @Nat.Nat^) => (backwardAt n).scalar,
+  commutes := backwardCommutesAt,
 };
-\import Chains.Isomorphism[C := Source.complex, D := Target.complex] \as Iso;
-\definition isomorphism: Iso.Isomorphism := Iso.Isomorphism {
-  forward := forward, backward := backward,
-  leftInverse := \fun (n: Nat.Nat^) => Degree[n := n].leftInverse,
-  rightInverse := \fun (n: Nat.Nat^) => Degree[n := n].rightInverse,
+\definition isomorphism: @Iso.Isomorphism := @Iso.Isomorphism {
+  forward := forward, backward := backward, leftInverse := leftAt, rightInverse := rightAt,
 };
