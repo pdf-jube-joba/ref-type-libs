@@ -1,0 +1,72 @@
+\import {
+  std.Logic[].Equality[] \as GradingEquality,
+  @Universal[A := @BaseAlgebra.Carrier, target := @Presented.ring] \as UniversalMap,
+  @Presented.Universal[K := @BaseAlgebra.Carrier, target := @Presented.ring] \as CoefficientMaps,
+  algebra.Hom[A := K, B := @BaseAlgebra.Carrier] \as Coefficients,
+  algebra.Hom[A := @BaseAlgebra.Carrier, B := @BaseAlgebra.Carrier] \as Hom,
+  algebra.Group[].Of[Carrier := @BaseAlgebra.Carrier, group := @Ring.additiveGroup @BaseAlgebra.Carrier @Presented.ring] \as Sum,
+  algebra.Groups[].Units[A := @BaseAlgebra.Carrier, ring := @Presented.ring] \as Units,
+};
+\use { @GradingEquality.eq_reason_in };
+\definition coefficientMap: @CoefficientMaps.CoefficientMap := \into[@Coefficients.RingMap @Linear.ring ring](@Presented.coefficientMap, @CoefficientMaps.CoefficientMap) \by { @Presented.central };
+\definition representation: @UniversalMap.Representation := @UniversalMap.Representation {
+  coefficients := coefficientMap,
+  vectors := \fun (v: V) => neg (iota v),
+  zero := trans!{Carrier} _ _ _ (congr!{Carrier Carrier} neg _ _ injection.preservesZero) @Sum.negZero,
+  addition := \fun (u, v: V) => trans!{Carrier} _ _ _ (congr!{Carrier Carrier} neg _ _ (injection.preservesAdd u v)) (@Sum.negAdd (iota u) (iota v)),
+  scalar := \fun (a: K)(v: V) => trans!{Carrier} _ _ _ (congr!{Carrier Carrier} neg _ _ (injection.preservesScale a v))
+    (sym!{Carrier} _ _ (@Units.mulNeg (scalar a) (iota v))),
+  square := \fun (v: V) => eq_reason_in!{Carrier _
+    "=" _ "by" { @Units.negMul (iota v) (neg (iota v)) }
+    "=" _ "by" { congr!{Carrier Carrier} neg _ _ (@Units.mulNeg (iota v) (iota v)) }
+    "=" _ "by" { @Sum.negNeg (mul (iota v) (iota v)) }
+    "=" _ "by" { cliffordRelation v }
+  },
+};
+\definition map: @Hom.RingMap ring ring := @UniversalMap.extension representation;
+\definition onVector: \forall (v: V) -> map (iota v) = neg (iota v) := @UniversalMap.onVector representation;
+\definition onScalar: \forall (a: K) -> map (scalar a) = scalar a := @UniversalMap.onScalar representation;
+\definition laws: @Hom.SemiringLaws[@Ring.ringAsSemiring Carrier ring, @Ring.ringAsSemiring Carrier ring, map] :=
+  @Hom.semiringLaws (@Ring.ringAsSemiring Carrier ring) (@Ring.ringAsSemiring Carrier ring) map;
+\definition onNegative: \forall (x: Carrier) -> map (neg x) = neg (map x) := \fun (x: Carrier) => @Sum.inverseUnique (map x) (map (neg x))
+  (eq_reason_in!{Carrier _
+    "=" _ "by" { sym!{Carrier} _ _ (laws.add (neg x) x) }
+    "=" _ "by" { congr!{Carrier Carrier} map _ _ (@Sum.inverseLeft x) }
+    "=" _ "by" laws.zero
+  });
+\definition identityRepresentation: @UniversalMap.Representation := @UniversalMap.Representation {
+  coefficients := coefficientMap, vectors := iota,
+  zero := injection.preservesZero, addition := injection.preservesAdd,
+  scalar := injection.preservesScale, square := cliffordRelation,
+};
+\definition identity: @Hom.RingMap ring ring := \into[Carrier -> Carrier]((\fun (x: Carrier) => x), @Hom.RingMap ring ring) \by {
+  @Hom.SemiringLaws[@Ring.ringAsSemiring Carrier ring, @Ring.ringAsSemiring Carrier ring, (\fun (x: Carrier) => x)] {
+    zero := \refl(zero), one := \refl(one), add := \fun (x, y: Carrier) => \refl(add x y), mul := \fun (x, y: Carrier) => \refl(mul x y),
+  }
+};
+\definition double: @Hom.RingMap ring ring := \into[Carrier -> Carrier]((\fun (x: Carrier) => map (map x)), @Hom.RingMap ring ring) \by {
+  @Hom.SemiringLaws[@Ring.ringAsSemiring Carrier ring, @Ring.ringAsSemiring Carrier ring, (\fun (x: Carrier) => map (map x))] {
+    zero := trans!{Carrier} _ _ _ (congr!{Carrier Carrier} map _ _ laws.zero) laws.zero,
+    one := trans!{Carrier} _ _ _ (congr!{Carrier Carrier} map _ _ laws.one) laws.one,
+    add := \fun (x, y: Carrier) => trans!{Carrier} _ _ _ (congr!{Carrier Carrier} map _ _ (laws.add x y)) (laws.add (map x) (map y)),
+    mul := \fun (x, y: Carrier) => trans!{Carrier} _ _ _ (congr!{Carrier Carrier} map _ _ (laws.mul x y)) (laws.mul (map x) (map y)),
+  }
+};
+\definition doubleScalar: \forall (a: K) -> double (scalar a) = scalar a := \fun (a: K) =>
+  trans!{Carrier} _ _ _ (congr!{Carrier Carrier} map _ _ (onScalar a)) (onScalar a);
+\definition doubleVector: \forall (v: V) -> double (iota v) = iota v := \fun (v: V) =>
+  eq_reason_in!{Carrier _
+    "=" _ "by" { congr!{Carrier Carrier} map _ _ (onVector v) }
+    "=" _ "by" { onNegative (iota v) }
+    "=" _ "by" { congr!{Carrier Carrier} neg _ _ (onVector v) }
+    "=" _ "by" { @Sum.negNeg (iota v) }
+  };
+\definition doubleIdentity: double = identity := trans!{{@Hom.RingMap ring ring}} _ _ _ (@UniversalMap.unique identityRepresentation double doubleScalar doubleVector)
+  (sym!{{@Hom.RingMap ring ring}} _ _ (@UniversalMap.unique identityRepresentation identity (\fun (a: K) => \refl(scalar a)) (\fun (v: V) => \refl(iota v))));
+\definition involutive: \forall (x: Carrier) -> map (map x) = x := \fun (x: Carrier) =>
+  congr!{{@Hom.RingMap ring ring} Carrier} (\fun (h: @Hom.RingMap ring ring) => h x) _ _ doubleIdentity;
+\definition injective: \forall (x, y: Carrier) -> map x = map y -> x = y := \fun (x, y: Carrier)(same: _) => eq_reason_in!{Carrier _
+  "=" _ "by" { sym!{Carrier} _ _ (involutive x) }
+  "=" _ "by" { congr!{Carrier Carrier} map _ _ same }
+  "=" _ "by" { involutive y }
+};
