@@ -1,18 +1,99 @@
+\import {
+  dedekind_reals.DedekindReal[] \as R,
+  @R.Arithmetic[].Def[] \as Arithmetic,
+  @R.Arithmetic[].Prop[] \as Laws,
+  real.Analysis[].Distance[] \as Metric,
+  std.Logic[].Proposition[] \as Logic,
+  std.Data[].Nat[] \as N,
+  std.Data[].FinSet[] \as Fin,
+  std.Data[].Bool[] \as Bool,
+  @N.Basic[].Def[] \as NatOp,
+  @N.Basic[].Prop[] \as Bounds,
+  std.Data[].List[] \as Lists,
+  topological_algebra.Euclidean[].Dimension[n := @N.Nat^::zero].Def[] \as Geometry,
+};
+\definition Scalar: \Set := @R.Real;
+\definition indexedPoint[n: @N.Nat^]: \Set := @Fin.Fin n -> Scalar;
+\definition indexedDistance[n: @N.Nat^][x, y: indexedPoint n]: Scalar :=
+  @Geometry.finiteMax n (\fun (i: @Fin.Fin n) => @Arithmetic.sub (x i) (y i));
+\definition indexedReplace[n: @N.Nat^][x: indexedPoint n][i: @Fin.Fin n][t: Scalar]: indexedPoint n :=
+  \fun (j: @Fin.Fin n) => @Bool.ite Scalar (@NatOp.eqb (@Fin.value n j) (@Fin.value n i)) t (x j);
+\structure IndexedOpenData[n: @N.Nat^]: \Set := {
+  points: \Pow (indexedPoint n),
+};
+\structure IndexedBallInside[n: @N.Nat^, points: \Pow (indexedPoint n), a: indexedPoint n, radius: Scalar]: \Prop := {
+  positive: @R.Lt @Arithmetic.zero radius,
+  included: \forall (x: indexedPoint n) -> @R.Lt (indexedDistance n x a) radius -> \In[indexedPoint n] points x,
+};
+\definition indexedIsOpen[n: @N.Nat^][points: \Pow (indexedPoint n)]: \Prop :=
+  \forall (a: indexedPoint n) -> \In[indexedPoint n] points a -> \exists ( radius: Scalar \where IndexedBallInside[n, points, a, radius] );
+\structure IndexedOpenLaws[n: @N.Nat^, data: IndexedOpenData[n]]: \Prop := {
+  open: indexedIsOpen n data.points,
+};
+\definition indexedOpen[n: @N.Nat^]: \Set := \Cast[IndexedOpenData[n]] ({ data: IndexedOpenData[n] \where IndexedOpenLaws[n, data] });
+\definition indexedCarrier[n: @N.Nat^][U: indexedOpen n]: \Set := \Cast[indexedPoint n] (U.points);
+\definition indexedScalarFunction[n: @N.Nat^][U: indexedOpen n]: \Set := indexedCarrier n U -> Scalar;
+\structure IndexedContinuityControl[n: @N.Nat^, U: indexedOpen n, f: indexedScalarFunction n U, a: indexedCarrier n U, epsilon, delta: Scalar]: \Prop := {
+  positive: @R.Lt @Arithmetic.zero delta,
+  estimate: \forall (x: indexedCarrier n U) -> @R.Lt (indexedDistance n x a) delta -> @R.Lt (@Metric.distance (f x) (f a)) epsilon,
+};
+\definition indexedContinuousAt[n: @N.Nat^][U: indexedOpen n][f: indexedScalarFunction n U][a: indexedCarrier n U]: \Prop :=
+  \forall (epsilon: Scalar) -> @R.Lt @Arithmetic.zero epsilon -> \exists ( delta: Scalar \where IndexedContinuityControl[n, U, f, a, epsilon, delta] );
+\definition indexedContinuousOn[n: @N.Nat^][U: indexedOpen n][f: indexedScalarFunction n U]: \Prop :=
+  \forall (a: indexedCarrier n U) -> indexedContinuousAt n U f a;
+\structure IndexedPartialControl[n: @N.Nat^, U: indexedOpen n, f: indexedScalarFunction n U, a: indexedCarrier n U, i: @Fin.Fin n, d, epsilon, delta: Scalar]: \Prop := {
+  positive: @R.Lt @Arithmetic.zero delta,
+  estimate: \forall (t: Scalar)(x: indexedCarrier n U) -> x = indexedReplace n a i t -> @Logic.Not (t = a i) ->
+    @R.Lt (@Metric.distance t (a i)) delta ->
+    @R.Lt (@Metric.distance (@Laws.fieldMul (@Arithmetic.sub (f x) (f a)) (@Laws.fieldInv (@Arithmetic.sub t (a i)))) d) epsilon,
+};
+\definition indexedPartialDerivativeAt[n: @N.Nat^][U: indexedOpen n][f: indexedScalarFunction n U][i: @Fin.Fin n][a: indexedCarrier n U][d: Scalar]: \Prop :=
+  \forall (epsilon: Scalar) -> @R.Lt @Arithmetic.zero epsilon -> \exists ( delta: Scalar \where IndexedPartialControl[n, U, f, a, i, d, epsilon, delta] );
+\definition indexedPartialDerivative[n: @N.Nat^][U: indexedOpen n][f: indexedScalarFunction n U][i: @Fin.Fin n][d: indexedScalarFunction n U]: \Prop :=
+  \forall (a: indexedCarrier n U) -> indexedPartialDerivativeAt n U f i a (d a);
+\definition indexedDirections[n: @N.Nat^]: \Set := @Lists.List[@Fin.Fin n];
+\definition indexedPartialFamily[n: @N.Nat^][U: indexedOpen n]: \Set := indexedDirections n -> indexedScalarFunction n U;
+\definition indexedOrder[n: @N.Nat^][directions: indexedDirections n]: @N.Nat^ := @Lists.length (@Fin.Fin n) directions;
+\structure IndexedPartialFamilyLaws[n: @N.Nat^, U: indexedOpen n, f: indexedScalarFunction n U, k: @N.Nat^, derivatives: indexedPartialFamily n U]: \Prop := {
+  function: derivatives @Lists.List[@Fin.Fin n]::nil = f,
+  derivative: \forall (directions: indexedDirections n) -> @Bounds.Lt (indexedOrder n directions) k ->
+    \forall (i: @Fin.Fin n) -> indexedPartialDerivative n U (derivatives directions) i (derivatives (@Lists.List[@Fin.Fin n]::cons i directions)),
+};
+\structure IndexedContDiffLaws[n: @N.Nat^, U: indexedOpen n, f: indexedScalarFunction n U, k: @N.Nat^, derivatives: indexedPartialFamily n U]: \Prop := {
+  partials: IndexedPartialFamilyLaws[n, U, f, k, derivatives],
+  continuous: \forall (directions: indexedDirections n) -> @Bounds.Le (indexedOrder n directions) k -> indexedContinuousOn n U (derivatives directions),
+};
+\definition indexedContDiffOn[n: @N.Nat^][U: indexedOpen n][k: @N.Nat^][f: indexedScalarFunction n U]: \Prop :=
+  \exists ( derivatives: indexedPartialFamily n U \where IndexedContDiffLaws[n, U, f, k, derivatives] );
+\definition indexedSmoothOn[n: @N.Nat^][U: indexedOpen n][f: indexedScalarFunction n U]: \Prop :=
+  \forall (k: @N.Nat^) -> indexedContDiffOn n U k f;
+\structure IndexedMapData[n, m: @N.Nat^, U: indexedOpen n, V: indexedOpen m]: \Set := {
+  apply: indexedCarrier n U -> indexedCarrier m V,
+};
+\structure IndexedMapLaws[n, m: @N.Nat^, U: indexedOpen n, V: indexedOpen m, data: IndexedMapData[n, m, U, V]]: \Prop := {
+  smooth: \forall (i: @Fin.Fin m) -> indexedSmoothOn n U (\fun (x: indexedCarrier n U) => data.apply x i),
+};
+\definition indexedMap[n, m: @N.Nat^][U: indexedOpen n][V: indexedOpen m]: \Set :=
+  \Cast[IndexedMapData[n, m, U, V]] ({ data: IndexedMapData[n, m, U, V] \where IndexedMapLaws[n, m, U, V, data] });
+\definition indexedApply[n, m: @N.Nat^][U: indexedOpen n][V: indexedOpen m][f: indexedMap n m U V]:
+  indexedCarrier n U -> indexedCarrier m V := f.apply;
+\module OpenTerms;
+\module MapTerms;
 \module Real;
-\module Maps(n, m: std.Data[].Nat[].Nat^);
-\module Diffeomorphism(n, m: std.Data[].Nat[].Nat^);
-\module Vector(n, m: std.Data[].Nat[].Nat^);
-\module Identity(n: std.Data[].Nat[].Nat^);
-\module Scaling(n: std.Data[].Nat[].Nat^);
-\module Translation(n: std.Data[].Nat[].Nat^);
-\module Blocks(n, m: std.Data[].Nat[].Nat^);
-\module Curves(n: std.Data[].Nat[].Nat^, U: \root.Real[].Multivariable[n := \root.Real[].OneDimension[].dimension].Open[].OpenSet,
-  V: \root.Real[].Multivariable[n := n].Open[].OpenSet, f: \root.Maps[n := \root.Real[].OneDimension[].dimension, m := n].Map U V);
-\module Multilinear(n, d: std.Data[].Nat[].Nat^);
-\module LinearFamily(n, m, p, q: std.Data[].Nat[].Nat^);
-\module MatrixFamily(d, p, q: std.Data[].Nat[].Nat^);
-\module SmoothCoordinates(d, q: std.Data[].Nat[].Nat^);
-\module GramSchmidt(d, q: std.Data[].Nat[].Nat^);
-\module ProjectionFrames(d, q: std.Data[].Nat[].Nat^);
-\module InverseFamily(d, r: std.Data[].Nat[].Nat^);
-\module LinearMap(n, m: std.Data[].Nat[].Nat^);
+\module Maps(n, m: @N.Nat^);
+\module Diffeomorphism(n, m: @N.Nat^);
+\module Vector(n, m: @N.Nat^);
+\module Identity(n: @N.Nat^);
+\module Scaling(n: @N.Nat^);
+\module Translation(n: @N.Nat^);
+\module Blocks(n, m: @N.Nat^);
+\module Curves(n: @N.Nat^, U: indexedOpen (@N.Nat^::succ @N.Nat^::zero),
+  V: indexedOpen n, f: indexedMap (@N.Nat^::succ @N.Nat^::zero) n U V);
+\module Multilinear(n, d: @N.Nat^);
+\module LinearFamily(n, m, p, q: @N.Nat^);
+\module MatrixFamily(d, p, q: @N.Nat^);
+\module SmoothCoordinates(d, q: @N.Nat^);
+\module GramSchmidt(d, q: @N.Nat^);
+\module ProjectionFrames(d, q: @N.Nat^);
+\module InverseFamily(d, r: @N.Nat^);
+\module LinearMap(n, m: @N.Nat^);
