@@ -1,65 +1,184 @@
-\import std.Data[].Nat[] \as N;
-\import N.Basic[].Def[] \as Nat;
-\import N.Basic[].Program[] \as NatPrograms;
-\import N.Basic[].ProgramProp[] \as NatCorrespondence;
-\import std.Arithmetic[].Int[] \as I;
-\import std.Program[] \as Programs;
-\import integer_matrices.IntegerMatrix[m := N.Nat^::zero, n := N.Nat^::zero] \as Matrices;
-\definition Runtime: \VType := Matrices.Runtime;
-\import integer_matrices.Smith[] \as Smith;
-\import Smith.Diagonalize[] \as Diagonalize;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.trans;
-\use Equality.sym;
-\use Equality.congr;
-\definition shiftColumns[offset: N.Nat^][a: Runtime^]: Runtime^ := \fun (i, j: N.Nat^) => a i (Nat.add offset j);
-\definition shiftRows[offset: N.Nat^][a: Runtime^]: Runtime^ := \fun (i, j: N.Nat^) => a (Nat.add offset i) j;
-\definition additionProgram: \U(N.Nat -> N.Nat -> N.Nat) := NatPrograms.add;
+\import {
+  std.Data[].Nat[] \as N,
+  @N.Basic[].Def[] \as Nat,
+  @N.Basic[].Program[] \as NatPrograms,
+  @N.Basic[].ProgramProp[] \as NatCorrespondence,
+  std.Arithmetic[].Int[] \as I,
+  std.Program[] \as Programs,
+  integer_matrices.IntegerMatrix[m := @N.Nat^::zero, n := @N.Nat^::zero] \as Matrices,
+  integer_matrices.Smith[] \as Smith,
+  @Smith.Diagonalize[] \as Diagonalize,
+  std.Logic[].Equality[] \as Equality,
+  @Matrices.Product[k := @N.Nat^::zero] \as MatrixProduct,
+};
+\use { @Equality.trans, @Equality.sym, @Equality.congr, @Equality.eq_reason_in };
+\definition Runtime: \VType := @Matrices.Runtime;
+\definition shiftColumns[offset: @N.Nat^][a: Runtime^]: Runtime^ := \fun (i, j: @N.Nat^) => a i (@Nat.add offset j);
+\definition shiftRows[offset: @N.Nat^][a: Runtime^]: Runtime^ := \fun (i, j: @N.Nat^) => a (@Nat.add offset i) j;
+\definition additionProgram: \U(@N.Nat -> @N.Nat -> @N.Nat) := @NatPrograms.add;
+\definition columnsT: \VType := \U(@N.Nat -> Runtime -> Runtime);
+\definition columnsImplementation: columnsT := \thunk (\cfun (offset: @N.Nat) => \return(\thunk (\cfun (a: Runtime) =>
+  \return(\thunk (\cfun (i: @N.Nat) => \return(\thunk (\cfun (j: @N.Nat) => \program {
+    \bind add: \U(@N.Nat -> @N.Nat) <- (\force additionProgram) offset \then
+    \bind shifted: @N.Nat <- (\force add) j \then
+    \bind row: \U(@N.Nat -> @I.Int) <- (\force a) i \then
+    \bind value: @I.Int <- (\force row) shifted \then
+    \return value
+  })))))));
+\definition columnsCoherence: columnsImplementation^ = shiftColumns := \axiom:funext(columnsImplementation^, shiftColumns,
+  \fun (offset: @N.Nat^) => \axiom:funext(columnsImplementation^ offset, shiftColumns offset,
+    \fun (a: Runtime^) => \axiom:funext(columnsImplementation^ offset a, shiftColumns offset a,
+      \fun (i: @N.Nat^) => \axiom:funext(columnsImplementation^ offset a i, shiftColumns offset a i,
+        \fun (j: @N.Nat^) => congr!{@N.Nat^ @I.Int^} (a i) (additionProgram^ offset j) (@Nat.add offset j)
+          (congr!{@NatCorrespondence.Add.T^ @N.Nat^} (\fun (f: @NatCorrespondence.Add.T^) => f offset j)
+            additionProgram^ @Nat.add @NatCorrespondence.Add.coherence)))));
 \module Columns;
-\definition ColumnShift: Programs.Correspondence := Programs.Correspondence {
-  T := Columns[].T, program := Columns[].program, specification := shiftColumns, coherence := Columns[].coherence,
+\definition ColumnShift: @Programs.Correspondence := @Programs.Correspondence {
+  T := columnsT, program := columnsImplementation, specification := shiftColumns, coherence := columnsCoherence,
 };
+\definition rowsT: \VType := \U(@N.Nat -> Runtime -> Runtime);
+\definition rowsImplementation: rowsT := \thunk (\cfun (offset: @N.Nat) => \return(\thunk (\cfun (a: Runtime) =>
+  \return(\thunk (\cfun (i: @N.Nat) => \return(\thunk (\cfun (j: @N.Nat) => \program {
+    \bind add: \U(@N.Nat -> @N.Nat) <- (\force additionProgram) offset \then
+    \bind shifted: @N.Nat <- (\force add) i \then
+    \bind row: \U(@N.Nat -> @I.Int) <- (\force a) shifted \then
+    \bind value: @I.Int <- (\force row) j \then
+    \return value
+  })))))));
+\definition rowsCoherence: rowsImplementation^ = shiftRows := \axiom:funext(rowsImplementation^, shiftRows,
+  \fun (offset: @N.Nat^) => \axiom:funext(rowsImplementation^ offset, shiftRows offset,
+    \fun (a: Runtime^) => \axiom:funext(rowsImplementation^ offset a, shiftRows offset a,
+      \fun (i: @N.Nat^) => \axiom:funext(rowsImplementation^ offset a i, shiftRows offset a i,
+        \fun (j: @N.Nat^) => congr!{@N.Nat^ @I.Int^} (\fun (x: @N.Nat^) => a x j) (additionProgram^ offset i) (@Nat.add offset i)
+          (congr!{@NatCorrespondence.Add.T^ @N.Nat^} (\fun (f: @NatCorrespondence.Add.T^) => f offset i)
+            additionProgram^ @Nat.add @NatCorrespondence.Add.coherence)))));
 \module Rows;
-\definition RowShift: Programs.Correspondence := Programs.Correspondence {
-  T := Rows[].T, program := Rows[].program, specification := shiftRows, coherence := Rows[].coherence,
+\definition RowShift: @Programs.Correspondence := @Programs.Correspondence {
+  T := rowsT, program := rowsImplementation, specification := shiftRows, coherence := rowsCoherence,
 };
+\definition readRankT: \VType := \U(@Smith.SmithResult -> @N.Nat);
+\definition readRankProgram: readRankT := \thunk (\cfun (result: @Smith.SmithResult) => \match result \in @Smith.SmithResult \with {
+  | result rank a history frame: \return rank
+});
+\definition readRankMatches: \forall (result: @Smith.SmithResult^) -> readRankProgram^ result = @Diagonalize.rank result :=
+  \induction (result: @Smith.SmithResult^) \return readRankProgram^ result = @Diagonalize.rank result \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: @Smith.History^)(frame: @Smith.BasisChange^) => \refl(rank)
+  };
+\definition readRankCoherence: readRankProgram^ = @Diagonalize.rank := \axiom:funext(readRankProgram^, @Diagonalize.rank, readRankMatches);
 \module ReadRank;
+\definition readRightT: \VType := \U(@Smith.SmithResult -> Runtime);
+\definition readRightProgram: readRightT := \thunk (\cfun (result: @Smith.SmithResult) => \match result \in @Smith.SmithResult \with {
+  | result rank a history frame: \match frame \in @Smith.BasisChange \with { | frame u v ui vi: \return v }
+});
+\definition readRightMatches: \forall (result: @Smith.SmithResult^) -> readRightProgram^ result = @Diagonalize.right result :=
+  \induction (result: @Smith.SmithResult^) \return readRightProgram^ result = @Diagonalize.right result \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: @Smith.History^) => \induction (frame: @Smith.BasisChange^) \return readRightProgram^ (@Smith.SmithResult^::result rank a history frame) = @Diagonalize.right (@Smith.SmithResult^::result rank a history frame) \with {
+        | frame: \fun (u, v, ui, vi: Runtime^) => \refl(v)
+      }
+  };
+\definition readRightCoherence: readRightProgram^ = @Diagonalize.right := \axiom:funext(readRightProgram^, @Diagonalize.right, readRightMatches);
 \module ReadRight;
+\definition readInverseT: \VType := \U(@Smith.SmithResult -> Runtime);
+\definition readInverseProgram: readInverseT := \thunk (\cfun (result: @Smith.SmithResult) => \match result \in @Smith.SmithResult \with {
+  | result rank a history frame: \match frame \in @Smith.BasisChange \with { | frame u v ui vi: \return vi }
+});
+\definition readInverseMatches: \forall (result: @Smith.SmithResult^) -> readInverseProgram^ result = @Diagonalize.rightInverse result :=
+  \induction (result: @Smith.SmithResult^) \return readInverseProgram^ result = @Diagonalize.rightInverse result \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: @Smith.History^) => \induction (frame: @Smith.BasisChange^) \return readInverseProgram^ (@Smith.SmithResult^::result rank a history frame) = @Diagonalize.rightInverse (@Smith.SmithResult^::result rank a history frame) \with {
+        | frame: \fun (u, v, ui, vi: Runtime^) => \refl(vi)
+      }
+  };
+\definition readInverseCoherence: readInverseProgram^ = @Diagonalize.rightInverse := \axiom:funext(readInverseProgram^, @Diagonalize.rightInverse, readInverseMatches);
 \module ReadInverse;
 \definition columnsProgram: ColumnShift.T := ColumnShift.program;
 \definition rowsProgram: RowShift.T := RowShift.program;
-\definition rankProgram: ReadRank[].T := ReadRank[].program;
-\definition rightProgram: ReadRight[].T := ReadRight[].program;
-\definition inverseProgram: ReadInverse[].T := ReadInverse[].program;
-\definition basis[result: Smith.SmithResult^]: Runtime^ := shiftColumns (Diagonalize.rank result) (Diagonalize.right result);
-\definition coordinates[result: Smith.SmithResult^]: Runtime^ := shiftRows (Diagonalize.rank result) (Diagonalize.rightInverse result);
+\definition rankProgram: readRankT := readRankProgram;
+\definition rightProgram: readRightT := readRightProgram;
+\definition inverseProgram: readInverseT := readInverseProgram;
+\definition basis[result: @Smith.SmithResult^]: Runtime^ := shiftColumns (@Diagonalize.rank result) (@Diagonalize.right result);
+\definition coordinates[result: @Smith.SmithResult^]: Runtime^ := shiftRows (@Diagonalize.rank result) (@Diagonalize.rightInverse result);
+\definition basisImplementationT: \VType := \U(@Smith.SmithResult -> Runtime);
+\definition basisImplementationProgram: basisImplementationT := \thunk (\cfun (result: @Smith.SmithResult) => \program {
+  \bind rank: @N.Nat <- (\force rankProgram) result \then
+  \bind matrix: Runtime <- (\force rightProgram) result \then
+  \bind shift: \U(Runtime -> Runtime) <- (\force columnsProgram) rank \then
+  \bind value: Runtime <- (\force shift) matrix \then
+  \return value
+});
+\definition basisImplementationMatches: \forall (result: @Smith.SmithResult^) -> basisImplementationProgram^ result = basis result :=
+  \fun (result: @Smith.SmithResult^) => eq_reason_in!{Runtime^ _
+    "=" _ "by" { congr!{ColumnShift.T^ Runtime^} (\fun (f: ColumnShift.T^) => f (rankProgram^ result) (rightProgram^ result))
+      columnsProgram^ shiftColumns ColumnShift.coherence }
+    "=" _ "by" { congr!{@N.Nat^ Runtime^} (\fun (k: @N.Nat^) => shiftColumns k (rightProgram^ result))
+        (rankProgram^ result) (@Diagonalize.rank result) (readRankMatches result) }
+    "=" _ "by" { congr!{Runtime^ Runtime^} (shiftColumns (@Diagonalize.rank result)) (rightProgram^ result) (@Diagonalize.right result) (readRightMatches result) }
+  };
+\definition basisImplementationCoherence: basisImplementationProgram^ = basis := \axiom:funext(basisImplementationProgram^, basis, basisImplementationMatches);
 \module BasisImplementation;
-\definition Basis: Programs.Correspondence := Programs.Correspondence {
-  T := BasisImplementation[].T, program := BasisImplementation[].program, specification := basis, coherence := BasisImplementation[].coherence,
+\definition Basis: @Programs.Correspondence := @Programs.Correspondence {
+  T := basisImplementationT, program := basisImplementationProgram, specification := basis, coherence := basisImplementationCoherence,
 };
+\definition coordinatesImplementationT: \VType := \U(@Smith.SmithResult -> Runtime);
+\definition coordinatesImplementationProgram: coordinatesImplementationT := \thunk (\cfun (result: @Smith.SmithResult) => \program {
+  \bind rank: @N.Nat <- (\force rankProgram) result \then
+  \bind matrix: Runtime <- (\force inverseProgram) result \then
+  \bind shift: \U(Runtime -> Runtime) <- (\force rowsProgram) rank \then
+  \bind value: Runtime <- (\force shift) matrix \then
+  \return value
+});
+\definition coordinatesImplementationMatches: \forall (result: @Smith.SmithResult^) -> coordinatesImplementationProgram^ result = coordinates result :=
+  \fun (result: @Smith.SmithResult^) => eq_reason_in!{Runtime^ _
+    "=" _ "by" { congr!{RowShift.T^ Runtime^} (\fun (f: RowShift.T^) => f (rankProgram^ result) (inverseProgram^ result))
+      rowsProgram^ shiftRows RowShift.coherence }
+    "=" _ "by" { congr!{@N.Nat^ Runtime^} (\fun (k: @N.Nat^) => shiftRows k (inverseProgram^ result))
+        (rankProgram^ result) (@Diagonalize.rank result) (readRankMatches result) }
+    "=" _ "by" { congr!{Runtime^ Runtime^} (shiftRows (@Diagonalize.rank result)) (inverseProgram^ result) (@Diagonalize.rightInverse result) (readInverseMatches result) }
+  };
+\definition coordinatesImplementationCoherence: coordinatesImplementationProgram^ = coordinates := \axiom:funext(coordinatesImplementationProgram^, coordinates, coordinatesImplementationMatches);
 \module CoordinatesImplementation;
-\definition Coordinates: Programs.Correspondence := Programs.Correspondence {
-  T := CoordinatesImplementation[].T, program := CoordinatesImplementation[].program, specification := coordinates, coherence := CoordinatesImplementation[].coherence,
+\definition Coordinates: @Programs.Correspondence := @Programs.Correspondence {
+  T := coordinatesImplementationT, program := coordinatesImplementationProgram, specification := coordinates, coherence := coordinatesImplementationCoherence,
 };
+\definition readLeftT: \VType := \U(@Smith.SmithResult -> Runtime);
+\definition readLeftProgram: readLeftT := \thunk (\cfun (result: @Smith.SmithResult) => \match result \in @Smith.SmithResult \with {
+  | result rank a history frame: \match frame \in @Smith.BasisChange \with { | frame u v ui vi: \return u }
+});
+\definition readLeftMatches: \forall (result: @Smith.SmithResult^) -> readLeftProgram^ result = @Diagonalize.left result :=
+  \induction (result: @Smith.SmithResult^) \return readLeftProgram^ result = @Diagonalize.left result \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: @Smith.History^) => \induction (frame: @Smith.BasisChange^) \return readLeftProgram^ (@Smith.SmithResult^::result rank a history frame) = @Diagonalize.left (@Smith.SmithResult^::result rank a history frame) \with {
+        | frame: \fun (u, v, ui, vi: Runtime^) => \refl(u)
+      }
+  };
+\definition readLeftCoherence: readLeftProgram^ = @Diagonalize.left := \axiom:funext(readLeftProgram^, @Diagonalize.left, readLeftMatches);
 \module ReadLeft;
+\definition readLeftInverseT: \VType := \U(@Smith.SmithResult -> Runtime);
+\definition readLeftInverseProgram: readLeftInverseT := \thunk (\cfun (result: @Smith.SmithResult) => \match result \in @Smith.SmithResult \with {
+  | result rank a history frame: \match frame \in @Smith.BasisChange \with { | frame u v ui vi: \return ui }
+});
+\definition readLeftInverseMatches: \forall (result: @Smith.SmithResult^) -> readLeftInverseProgram^ result = @Diagonalize.leftInverse result :=
+  \induction (result: @Smith.SmithResult^) \return readLeftInverseProgram^ result = @Diagonalize.leftInverse result \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: @Smith.History^) => \induction (frame: @Smith.BasisChange^) \return readLeftInverseProgram^ (@Smith.SmithResult^::result rank a history frame) = @Diagonalize.leftInverse (@Smith.SmithResult^::result rank a history frame) \with {
+        | frame: \fun (u, v, ui, vi: Runtime^) => \refl(ui)
+      }
+  };
+\definition readLeftInverseCoherence: readLeftInverseProgram^ = @Diagonalize.leftInverse := \axiom:funext(readLeftInverseProgram^, @Diagonalize.leftInverse, readLeftInverseMatches);
 \module ReadLeftInverse;
-\definition Rank: Programs.Correspondence := Programs.Correspondence {
-  T := ReadRank[].T, program := ReadRank[].program, specification := Diagonalize.rank, coherence := ReadRank[].coherence,
+\definition Rank: @Programs.Correspondence := @Programs.Correspondence {
+  T := readRankT, program := readRankProgram, specification := @Diagonalize.rank, coherence := readRankCoherence,
 };
-\definition Right: Programs.Correspondence := Programs.Correspondence {
-  T := ReadRight[].T, program := ReadRight[].program, specification := Diagonalize.right, coherence := ReadRight[].coherence,
+\definition Right: @Programs.Correspondence := @Programs.Correspondence {
+  T := readRightT, program := readRightProgram, specification := @Diagonalize.right, coherence := readRightCoherence,
 };
-\definition InverseRight: Programs.Correspondence := Programs.Correspondence {
-  T := ReadInverse[].T, program := ReadInverse[].program, specification := Diagonalize.rightInverse, coherence := ReadInverse[].coherence,
+\definition InverseRight: @Programs.Correspondence := @Programs.Correspondence {
+  T := readInverseT, program := readInverseProgram, specification := @Diagonalize.rightInverse, coherence := readInverseCoherence,
 };
-\definition Left: Programs.Correspondence := Programs.Correspondence {
-  T := ReadLeft[].T, program := ReadLeft[].program, specification := Diagonalize.left, coherence := ReadLeft[].coherence,
+\definition Left: @Programs.Correspondence := @Programs.Correspondence {
+  T := readLeftT, program := readLeftProgram, specification := @Diagonalize.left, coherence := readLeftCoherence,
 };
-\definition InverseLeft: Programs.Correspondence := Programs.Correspondence {
-  T := ReadLeftInverse[].T, program := ReadLeftInverse[].program, specification := Diagonalize.leftInverse, coherence := ReadLeftInverse[].coherence,
+\definition InverseLeft: @Programs.Correspondence := @Programs.Correspondence {
+  T := readLeftInverseT, program := readLeftInverseProgram, specification := @Diagonalize.leftInverse, coherence := readLeftInverseCoherence,
 };
-\import Matrices.Product[k := N.Nat^::zero] \as MatrixProduct;
-\definition rowsMultiply: \forall (count, offset: N.Nat^)(a, b: Runtime^) ->
-  MatrixProduct.Multiply.program^ count (RowShift.program^ offset a) b =
-  RowShift.program^ offset (MatrixProduct.Multiply.program^ count a b) :=
-  \fun (count, offset: N.Nat^)(a, b: Runtime^) => \refl(MatrixProduct.Multiply.program^ count (RowShift.program^ offset a) b);
+\definition rowsMultiply: \forall (count, offset: @N.Nat^)(a, b: Runtime^) ->
+  @MatrixProduct.Multiply.program^ count (RowShift.program^ offset a) b =
+  RowShift.program^ offset (@MatrixProduct.Multiply.program^ count a b) :=
+  \fun (count, offset: @N.Nat^)(a, b: Runtime^) => \refl(@MatrixProduct.Multiply.program^ count (RowShift.program^ offset a) b);
