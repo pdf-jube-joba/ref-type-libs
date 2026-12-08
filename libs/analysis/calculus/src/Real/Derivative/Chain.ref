@@ -1,82 +1,109 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\import \parent.Def[] \as Def;
-\import \parent.Operations[] \as Operations;
-\import \parent.\parent.Limit[].Operations[] \as Limits;
-\import std.Data[].Bool[].Classical[] \as Classical;
-\use Logic.either;
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @Def[] \as Def,
+  @Operations[] \as Operations,
+  @Limit[].Operations[] \as Limits,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @ImportedEquality.eq_reason_in, @Logic.either };
 
+\definition ExtensionValues[f: Real -> Real][a, d, x: Real]: \Pow Real :=
+  { y: Real \where @Logic.Or[@Logic.And[x = a, y = d], @Logic.And[@Logic.Not (x = a), y = @Def.slope f a x]] };
+\definition ExtensionValue[f: Real -> Real][a, d, x: Real]: \Set := \Cast[Real] (ExtensionValues f a d x);
+\definition extensionExists[f: Real -> Real][a, d, x: Real]: \exists ExtensionValue f a d x :=
+  either!{{(@Classical.excludedMiddle (x = a))} {\exists ExtensionValue f a d x}
+    {\fun (proof: _) => \exact(\into[Real](d, ExtensionValues f a d x) \by {
+      @Logic.Or[_, _]::left (@Logic.And[_, _]::# proof (\refl(d))) }, ExtensionValue f a d x)}
+    {\fun (proof: _) => \exact(\into[Real](@Def.slope f a x, ExtensionValues f a d x) \by {
+      @Logic.Or[_, _]::right (@Logic.And[_, _]::# proof (\refl(@Def.slope f a x))) }, ExtensionValue f a d x)}
+  };
+\definition extensionUnique[f: Real -> Real][a, d, x: Real]: \forall (u, v: ExtensionValue f a d x) -> u = v :=
+  \fun (u, v: ExtensionValue f a d x) =>
+    either!{{(\bysub(Real, ExtensionValues f a d x, u))} {u = v}
+      {\fun (left: @Logic.And[x = a, u = d]) => either!{{(\bysub(Real, ExtensionValues f a d x, v))} {u = v}
+        {\fun (right: @Logic.And[x = a, v = d]) => trans!{Real} _ _ _ left.right (sym!{Real} _ _ right.right)}
+        {\fun (right: @Logic.And[@Logic.Not (x = a), v = @Def.slope f a x]) => @Logic.falseElim (u = v) (right.left left.left)}
+      }}
+      {\fun (left: @Logic.And[@Logic.Not (x = a), u = @Def.slope f a x]) => either!{{(\bysub(Real, ExtensionValues f a d x, v))} {u = v}
+        {\fun (right: @Logic.And[x = a, v = d]) => @Logic.falseElim (u = v) (left.left right.left)}
+        {\fun (right: @Logic.And[@Logic.Not (x = a), v = @Def.slope f a x]) => trans!{Real} _ _ _ left.right (sym!{Real} _ _ right.right)}
+      }}
+    };
+\definition extended[f: Real -> Real][a, d, x: Real]: Real :=
+  \choice ExtensionValue f a d x \by { existence: extensionExists f a d x, uniqueness: extensionUnique f a d x };
+\definition atCenter[f: Real -> Real][a, d, x: Real]: x = a -> extended f a d x = d :=
+  \fun (proof: x = a) => sym!{Real} _ _
+    (\choiceeq \into[Real](d, ExtensionValues f a d x) \by {
+      @Logic.Or[_, _]::left (@Logic.And[_, _]::# proof (\refl(d))) }
+      \of ExtensionValue f a d x \by { existence: extensionExists f a d x, uniqueness: extensionUnique f a d x });
+\definition center: \forall (f: Real -> Real)(a, d: Real) -> extended f a d a = d :=
+  \fun (f: Real -> Real)(a, d: Real) => atCenter f a d a (\refl(a));
+\definition away: \forall (f: Real -> Real)(a, d, x: Real) -> @Logic.Not (x = a) -> extended f a d x = @Def.slope f a x :=
+  \fun (f: Real -> Real)(a, d, x: Real)(proof: @Logic.Not (x = a)) => sym!{Real} _ _
+    (\choiceeq \into[Real](@Def.slope f a x, ExtensionValues f a d x) \by {
+      @Logic.Or[_, _]::right (@Logic.And[_, _]::# proof (\refl(@Def.slope f a x))) }
+      \of ExtensionValue f a d x \by { existence: extensionExists f a d x, uniqueness: extensionUnique f a d x });
 \module Extension(f: Real -> Real, a, d, x: Real) {
-  \import Classical.Cases[A := Real, P := x = a] \as Cases;
-  \definition value: Real := Cases.select d (Def.slope f a x);
-  \definition atCenter: x = a -> value = d := Cases.whenTrue d (Def.slope f a x);
-  \definition away: Logic.Not (x = a) -> value = Def.slope f a x := Cases.whenFalse d (Def.slope f a x);
+  \definition value: Real := extended f a d x;
+  \definition atCenter: x = a -> value = d := atCenter f a d x;
+  \definition away: @Logic.Not (x = a) -> value = @Def.slope f a x := away f a d x;
 }
 
-\definition extended[f: Real -> Real][a, d: Real]: Real -> Real :=
-  \fun (x: Real) => Extension[f := f, a := a, d := d, x := x].value;
-
-\definition center: \forall (f: Real -> Real)(a, d: Real) -> extended f a d a = d :=
-  \fun (f: _)(a, d: _) => Extension[f := f, a := a, d := d, x := a].atCenter (\refl(a));
-
-\definition away: \forall (f: Real -> Real)(a, d, x: Real) ->
-  Logic.Not (x = a) -> extended f a d x = Def.slope f a x :=
-  \fun (f: _)(a, d, x: _) => Extension[f := f, a := a, d := d, x := x].away;
-
 \definition extensionLimit: \forall (f: Real -> Real)(a, d: Real) ->
-  Def.HasDerivativeAt f a d -> Limit.HasLimitAt (extended f a d) a d :=
-  \fun (f: _)(a, d: _) => LimitLaws.puncturedCongruentLimit (Def.slope f a) (extended f a d)
+  @Def.HasDerivativeAt f a d -> @Limit.HasLimitAt (extended f a d) a d :=
+  \fun (f: _)(a, d: _) => @LimitLaws.puncturedCongruentLimit (@Def.slope f a) (extended f a d)
     a d (\fun (x: _)(different: _) => sym!{Real} _ _ (away f a d x different));
 
 \definition extensionContinuous: \forall (f: Real -> Real)(a, d: Real) ->
-  Def.HasDerivativeAt f a d -> Limit.ContinuousAt (extended f a d) a :=
+  @Def.HasDerivativeAt f a d -> @Limit.ContinuousAt (extended f a d) a :=
   \fun (f: _)(a, d: _)(derivative: _) => \idelim d = extended f a d a \with l: Real =>
-    Limit.HasLimitAt (extended f a d) a l \by {
+    @Limit.HasLimitAt (extended f a d) a l \by {
       base: extensionLimit f a d derivative,
       equality: sym!{Real} _ _ (center f a d)
     };
 
 \definition increment: \forall (f: Real -> Real)(a, d, x: Real) ->
   mul (extended f a d x) (sub x a) = sub (f x) (f a) :=
-  \fun (f: _)(a, d, x: _) => either!{{(Classical.excludedMiddle (x = a))} {mul (extended f a d x) (sub x a) = sub (f x) (f a)}
+  \fun (f: _)(a, d, x: _) => either!{{(@Classical.excludedMiddle (x = a))} {mul (extended f a d x) (sub x a) = sub (f x) (f a)}
     {\fun (same: _) => \idelim a = x \with y: Real =>
       mul (extended f a d y) (sub y a) = sub (f y) (f a) \by {
         base: eq_reason_in!{Real _
-          "=" _ "by" { congr!{Real Real} (mul (extended f a d a)) _ _ (Laws.subSelf a) }
-          "=" _ "by" { Laws.fieldMulZeroRight _ }
-          "=" _ "by" { sym!{Real} _ _ (Laws.subSelf (f a)) }
+          "=" _ "by" { congr!{Real Real} (mul (extended f a d a)) _ _ (@Laws.subSelf a) }
+          "=" _ "by" { @Laws.fieldMulZeroRight _ }
+          "=" _ "by" { sym!{Real} _ _ (@Laws.subSelf (f a)) }
         },
         equality: sym!{Real} _ _ same
       }}
     {\fun (different: _) => trans!{Real} _ _ _
       (congr!{Real Real} (\fun (t: _) => mul t (sub x a)) _ _ (away f a d x different))
-      (Operations.slopeIncrement f a x different)}
+      (@Operations.slopeIncrement f a x different)}
   };
 
 \definition slope: \forall (f, g: Real -> Real)(a, e, x: Real) ->
-  Def.slope (\fun (y: Real) => g (f y)) a x =
-  mul (extended g (f a) e (f x)) (Def.slope f a x) :=
+  @Def.slope (\fun (y: Real) => g (f y)) a x =
+  mul (extended g (f a) e (f x)) (@Def.slope f a x) :=
   \fun (f, g: _)(a, e, x: _) => eq_reason!{
-    {Def.slope (\fun (y: Real) => g (f y)) a x}
+    {@Def.slope (\fun (y: Real) => g (f y)) a x}
     "=" {mul (mul (extended g (f a) e (f x)) (sub (f x) (f a))) (inv (sub x a))}
     "by" {congr!{Real Real} (\fun (t: _) => mul t (inv (sub x a))) _ _
       (sym!{Real} _ _ (increment g (f a) e (f x)))}
-    "=" {mul (extended g (f a) e (f x)) (Def.slope f a x)}
-    "by" {Laws.fieldMulAssoc _ _ _}
+    "=" {mul (extended g (f a) e (f x)) (@Def.slope f a x)}
+    "by" {@Laws.fieldMulAssoc _ _ _}
   };
 
 \definition derivative: \forall (f, g: Real -> Real)(a, d, e: Real) ->
-  Def.HasDerivativeAt f a d -> Def.HasDerivativeAt g (f a) e ->
-  Def.HasDerivativeAt (\fun (x: Real) => g (f x)) a (mul e d) :=
+  @Def.HasDerivativeAt f a d -> @Def.HasDerivativeAt g (f a) e ->
+  @Def.HasDerivativeAt (\fun (x: Real) => g (f x)) a (mul e d) :=
   \fun (f, g: _)(a, d, e: _)(inner: _)(outer: _) =>
-    LimitLaws.congruentLimit
-      (\fun (x: Real) => mul (extended g (f a) e (f x)) (Def.slope f a x))
-      (Def.slope (\fun (x: Real) => g (f x)) a)
+    @LimitLaws.congruentLimit
+      (\fun (x: Real) => mul (extended g (f a) e (f x)) (@Def.slope f a x))
+      (@Def.slope (\fun (x: Real) => g (f x)) a)
       (\fun (x: _) => sym!{Real} _ _ (slope f g a e x)) a (mul e d)
-      (Limits.mulLimit (\fun (x: Real) => extended g (f a) e (f x)) (Def.slope f a)
+      (@Limits.mulLimit (\fun (x: Real) => extended g (f a) e (f x)) (@Def.slope f a)
         a e d
         (\idelim extended g (f a) e (f a) = e \with l: Real =>
-          Limit.HasLimitAt (\fun (x: Real) => extended g (f a) e (f x)) a l \by {
-            base: Limits.composeLimit f (extended g (f a) e) a (f a)
-              (Operations.continuousOfDerivative f a d inner) (extensionContinuous g (f a) e outer),
+          @Limit.HasLimitAt (\fun (x: Real) => extended g (f a) e (f x)) a l \by {
+            base: @Limits.composeLimit f (extended g (f a) e) a (f a)
+              (@Operations.continuousOfDerivative f a d inner) (extensionContinuous g (f a) e outer),
             equality: center g (f a) e
           }) inner);
