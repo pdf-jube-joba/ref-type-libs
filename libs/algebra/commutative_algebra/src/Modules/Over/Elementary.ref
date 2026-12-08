@@ -11,10 +11,100 @@
   @Matrix[m := n, n := n] \as Square,
   @Square.Invertible[] \as Invertible,
   @Modules.Coordinates[I := ((@Finite.Fin n))].Kronecker[] \as Kronecker,
+  @HomSpace[V := (@Coordinates.Carrier), W := (@Coordinates.Carrier), source := ((@Coordinates.space \of (@Modules.Space @Coordinates.Carrier))), target := ((@Coordinates.space \of (@Modules.Space @Coordinates.Carrier)))] \as HomSpace,
+  std.Data[].Bool[] \as B,
+  @N.Basic[].Def[] \as Nat,
+  @Modules.Laws[V := R, space := @Modules.scalarModule] \as ScalarValues,
 };
 \definition Index: \Set := @Finite.Fin n;
 \definition Vector: \Set := @Coordinates.Carrier;
 \definition space: @Modules.Space Vector := @Coordinates.space;
+\definition swapMap[i, j: Index]: @Maps.Map := @Maps.Map {
+  apply := \fun (v: Vector)(k: Index) => v ((@Finite.transposeApply n i j) k),
+  addition := \fun (v, w: Vector) => \axiom:funext((\fun (k: Index) => ordinaryRing.add (v ((@Finite.transposeApply n i j) k)) (w ((@Finite.transposeApply n i j) k))),
+    (\fun (k: Index) => ordinaryRing.add (v ((@Finite.transposeApply n i j) k)) (w ((@Finite.transposeApply n i j) k))), \fun (k: Index) => \refl(ordinaryRing.add (v ((@Finite.transposeApply n i j) k)) (w ((@Finite.transposeApply n i j) k)))),
+  scalar := \fun (a: R)(v: Vector) => \axiom:funext((\fun (k: Index) => ordinaryRing.mul a (v ((@Finite.transposeApply n i j) k))),
+    (\fun (k: Index) => ordinaryRing.mul a (v ((@Finite.transposeApply n i j) k))), \fun (k: Index) => \refl(ordinaryRing.mul a (v ((@Finite.transposeApply n i j) k)))),
+};
+\definition swapInverse[i, j: Index]: \forall (v: Vector) -> (swapMap i j).apply ((swapMap i j).apply v) = v :=
+  \fun (v: Vector) => \axiom:funext((swapMap i j).apply ((swapMap i j).apply v), v,
+    \fun (k: Index) => congr!{Index R} v _ _ ((@Finite.transposeInvolution n i j) k));
+\definition swapIsomorphism[i, j: Index]: @Iso.Isomorphism := @Iso.Isomorphism {
+  forward := (swapMap i j), backward := (swapMap i j), leftInverse := (swapInverse i j), rightInverse := (swapInverse i j),
+};
+\definition swapMatrix[i, j: Index]: @Square.Matrix := @Square.entries (swapMap i j);
+\definition swapCertificate[i, j: Index]: @Invertible.Inverse (swapMatrix i j) := @Invertible.fromIsomorphism (swapIsomorphism i j);
 \module Swap(i, j: Index);
+\definition shearCoefficient[i, j: Index]: @Maps.Map := @Maps.Map {
+  apply := \fun (v: Vector) => space.smul (v j) (@Coordinates.basis i),
+  addition := \fun (v, w: Vector) => space.scalarAdd (v j) (w j) (@Coordinates.basis i),
+  scalar := \fun (a: R)(v: Vector) => space.scalarAssoc a (v j) (@Coordinates.basis i),
+};
+\definition shearMap[i, j: Index][a: R]: @Maps.Map := @Maps.plus @End.identity (@HomSpace.scale a (shearCoefficient i j));
+\definition shearDistinct[i, j: Index]: \Prop := @Logic.Not (i = j);
+\definition shearSlot[i, j: Index]: \forall (a: R) -> (shearDistinct i j) -> \forall (v: Vector) -> ((shearMap i j) a).apply v j = v j :=
+  \fun (a: R)(distinct: (shearDistinct i j))(v: Vector) => trans!{R} _ _ _
+    (congr!{R R} (ordinaryRing.add (v j)) _ _
+      (trans!{R} _ _ _
+        (congr!{R R} (ordinaryRing.mul a) _ _
+          (trans!{R} _ _ _
+            (congr!{R R} (ordinaryRing.mul (v j)) _ _ (@Kronecker.different j i (\fun (equal: j = i) => distinct (sym!{Index} j i equal))))
+            ((ordinaryRing.semiring).zeroAbsorbsRight (v j))))
+        ((ordinaryRing.semiring).zeroAbsorbsRight a)))
+    (@Scalars.zeroRight (v j));
+\definition shearInverse[i, j: Index]: \forall (a: R) -> (shearDistinct i j) -> \forall (v: Vector) -> ((shearMap i j) (ordinaryRing.neg a)).apply (((shearMap i j) a).apply v) = v :=
+  \fun (a: R)(distinct: (shearDistinct i j))(v: Vector) => eq_reason!{{((shearMap i j) (ordinaryRing.neg a)).apply (((shearMap i j) a).apply v)}
+    "=" {@Values.add (((shearMap i j) a).apply v) (@Values.scale (ordinaryRing.neg a) (@Values.scale (v j) (@Coordinates.basis i)))} "by" {
+      congr!{R Vector} (\fun (b: R) => @Values.add (((shearMap i j) a).apply v) (@Values.scale (ordinaryRing.neg a) (@Values.scale b (@Coordinates.basis i)))) _ _ ((shearSlot i j) a distinct v)}
+    "=" {@Values.add (@Values.add v (@Values.scale a (@Values.scale (v j) (@Coordinates.basis i))))
+      (@Values.neg (@Values.scale a (@Values.scale (v j) (@Coordinates.basis i))))} "by" {
+        congr!{Vector Vector} (@Values.add (((shearMap i j) a).apply v)) _ _ (@Values.negScalar a (@Values.scale (v j) (@Coordinates.basis i)))}
+    "=" {@Values.add v (@Values.add (@Values.scale a (@Values.scale (v j) (@Coordinates.basis i)))
+      (@Values.neg (@Values.scale a (@Values.scale (v j) (@Coordinates.basis i)))))} "by" {
+        @Group.assoc v (@Values.scale a (@Values.scale (v j) (@Coordinates.basis i))) (@Values.neg (@Values.scale a (@Values.scale (v j) (@Coordinates.basis i))))}
+    "=" {@Values.add v @Values.zero} "by" {
+      congr!{Vector Vector} (@Values.add v) _ _ (@Group.inverseRight (@Values.scale a (@Values.scale (v j) (@Coordinates.basis i))))}
+    "=" {v} "by" {@Group.zeroRight v}};
+\definition shearReverse[i, j: Index]: \forall (a: R) -> (shearDistinct i j) -> \forall (v: Vector) -> ((shearMap i j) a).apply (((shearMap i j) (ordinaryRing.neg a)).apply v) = v :=
+  \fun (a: R)(distinct: (shearDistinct i j))(v: Vector) => trans!{Vector} _ _ _
+    (congr!{R Vector} (\fun (b: R) => ((shearMap i j) b).apply (((shearMap i j) (ordinaryRing.neg a)).apply v)) _ _ (sym!{R} _ _ (@Scalars.negNeg a)))
+    ((shearInverse i j) (ordinaryRing.neg a) distinct v);
+\definition shearIsomorphism[i, j: Index][a: R][distinct: (shearDistinct i j)]: @Iso.Isomorphism := @Iso.Isomorphism {
+  forward := (shearMap i j) a, backward := (shearMap i j) (ordinaryRing.neg a),
+  leftInverse := (shearInverse i j) a distinct, rightInverse := (shearReverse i j) a distinct,
+};
+\definition shearMatrix[i, j: Index][a: R]: @Square.Matrix := @Square.entries ((shearMap i j) a);
+\definition shearCertificate[i, j: Index][a: R][distinct: (shearDistinct i j)]: @Invertible.Inverse ((shearMatrix i j) a) := @Invertible.fromIsomorphism ((shearIsomorphism i j) a distinct);
+\definition shearExistence[i, j: Index]: \forall (a: R) -> (shearDistinct i j) -> \exists @Invertible.Inverse ((shearMatrix i j) a) :=
+  \fun (a: R)(distinct: (shearDistinct i j)) => \exact((shearCertificate i j) a distinct, @Invertible.Inverse ((shearMatrix i j) a));
 \module Shear(i, j: Index);
+\definition negateValue[i: Index][test: @B.Bool^][a: R]: R := @B.ite R test (ordinaryRing.neg a) a;
+\definition negateApply[i: Index][v: Vector]: Vector := \fun (k: Index) => (negateValue i) (@Nat.eqb k i) (v k);
+\definition negateAdditionChoice[i: Index]: \forall (test: @B.Bool^)(a, b: R) -> (negateValue i) test (ordinaryRing.add a b) = ordinaryRing.add ((negateValue i) test a) ((negateValue i) test b) :=
+  \induction (test: @B.Bool^) \return \forall (a, b: R) -> (negateValue i) test (ordinaryRing.add a b) = ordinaryRing.add ((negateValue i) test a) ((negateValue i) test b) \with {
+    | false: \fun (a, b: R) => \refl(ordinaryRing.add a b)
+    | true: @Scalars.negAdd
+  };
+\definition negateScalarChoice[i: Index]: \forall (test: @B.Bool^)(a, b: R) -> (negateValue i) test (ordinaryRing.mul a b) = ordinaryRing.mul a ((negateValue i) test b) :=
+  \induction (test: @B.Bool^) \return \forall (a, b: R) -> (negateValue i) test (ordinaryRing.mul a b) = ordinaryRing.mul a ((negateValue i) test b) \with {
+    | false: \fun (a, b: R) => \refl(ordinaryRing.mul a b)
+    | true: \fun (a, b: R) => sym!{R} _ _ (@ScalarValues.scaleNeg a b)
+  };
+\definition negateInverseChoice[i: Index]: \forall (test: @B.Bool^)(a: R) -> (negateValue i) test ((negateValue i) test a) = a :=
+  \induction (test: @B.Bool^) \return \forall (a: R) -> (negateValue i) test ((negateValue i) test a) = a \with {
+    | false: \fun (a: R) => \refl(a)
+    | true: @Scalars.negNeg
+  };
+\definition negateMap[i: Index]: @Maps.Map := @Maps.Map {
+  apply := (negateApply i),
+  addition := \fun (v, w: Vector) => \axiom:funext((negateApply i) (space.add v w), space.add ((negateApply i) v) ((negateApply i) w),
+    \fun (k: Index) => (negateAdditionChoice i) (@Nat.eqb k i) (v k) (w k)),
+  scalar := \fun (a: R)(v: Vector) => \axiom:funext((negateApply i) (space.smul a v), space.smul a ((negateApply i) v),
+    \fun (k: Index) => (negateScalarChoice i) (@Nat.eqb k i) a (v k)),
+};
+\definition negateInverse[i: Index]: \forall (v: Vector) -> (negateApply i) ((negateApply i) v) = v :=
+  \fun (v: Vector) => \axiom:funext((negateApply i) ((negateApply i) v), v, \fun (k: Index) => (negateInverseChoice i) (@Nat.eqb k i) (v k));
+\definition negateIsomorphism[i: Index]: @Iso.Isomorphism := @Iso.Isomorphism { forward := (negateMap i), backward := (negateMap i), leftInverse := (negateInverse i), rightInverse := (negateInverse i) };
+\definition negateMatrix[i: Index]: @Square.Matrix := @Square.entries (negateMap i);
+\definition negateCertificate[i: Index]: @Invertible.Inverse (negateMatrix i) := @Invertible.fromIsomorphism (negateIsomorphism i);
 \module Negate(i: Index);
