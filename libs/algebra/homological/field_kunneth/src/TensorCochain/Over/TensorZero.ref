@@ -1,27 +1,81 @@
-\import Cochains.ZeroDifferential[family := left] \as Left;
-\import Cochains.ZeroDifferential[family := right] \as Right;
-\import \parent.Tensor[C := Left.complex, D := Right.complex] \as Tensor;
-\import \parent.Total[C := Tensor.complex] \as Total;
-\module Step(n: Nat.Nat^);
-\definition differentialZero: \forall (n: Nat.Nat^)(x: Total.family.Carrier n) ->
-  Total.differential.apply n x = (Total.family.space (Nat.Nat^::succ n)).zero :=
-  \fun (n: Nat.Nat^) => Step[n := n].zero;
-\import Cochains.ZeroCriterion[C := Total.complex] \as Criterion;
-\module At(n: Nat.Nat^) {
-  \import Cochains.At[C := Total.complex, k := n] \as H;
-  \import Criterion.At[n := n] \as Comparison;
-  \definition isomorphism: Modules.Isomorphism[V := Total.family.Carrier n, W := H.Cohomology,
-    source := Total.family.space n, target := H.cohomologySpace].Isomorphism := Comparison.termIsomorphism differentialZero;
-  \import Cochains.ZeroDifferential[family := Total.family] \as Z;
-  \import Cochains.At[C := Z.complex, k := n] \as ZH;
-  \import Cochains.Map[C := Z.complex, D := Total.complex].At[k := n] \as Induced;
-  \definition zeroCycle[x: Total.family.Carrier n]: ZH.CycleCarrier :=
-    ZH.cycle x (\refl((Total.family.space (Nat.Nat^::succ n)).zero));
-  \definition onTerm: \forall (x: Total.family.Carrier n) ->
-    isomorphism.forward.apply x = H.classOf (H.cycle x (differentialZero n x)) :=
-    \fun (x: Total.family.Carrier n) => trans!{H.Cohomology} _ _ _
-      (Induced.onClass (Criterion.forward differentialZero) (zeroCycle x))
-      (H.equalClass
-        ((Induced.cyclesMap (Criterion.forward differentialZero)).apply (zeroCycle x))
-        (H.cycle x (differentialZero n x)) (\refl(x)));
+\import {
+  @Cochains.ZeroDifferential[family := left] \as Left,
+  @Cochains.ZeroDifferential[family := right] \as Right,
+  @TensorBasis[C := @Left.complex, D := @Right.complex] \as Tensor,
+  @Total[C := @Tensor.complex] \as Total,
+  @TotalGrade[C := @Tensor.complex] \as Grade,
+  @TotalStep[C := @Tensor.complex] \as Terms,
+  @SignedTerms[] \as Signs,
+  @Modules.IndexedTensorMaps[] \as TensorOps,
+  @Cochains.ZeroCriterion[C := @Total.complex] \as Criterion,
+  @Cochains.ZeroDifferential[family := @Total.family] \as Z,
+};
+\definition componentsZero[n: @Nat.Nat^][i: @Degrees.Index n]: @Modules.MapBetween (@Tensor.term i.first i.second) (@Grade.bundleAt (next n)) :=
+  @Modules.zeroMapBetween (@Tensor.term i.first i.second) (@Grade.bundleAt (next n));
+\definition horizontalComponent[n: @Nat.Nat^][i: @Degrees.Index n]: @Terms.horizontalComponents n i = componentsZero n i :=
+  @TensorOps.tensorExt (@Tensor.first i.first) (@Tensor.second i.second) (@Grade.bundleAt (next n)) _ _
+    (\fun (x: left.Carrier i.first)(y: right.Carrier i.second) => eq_reason_in!{{@Grade.Carrier (next n)} _
+      "=" _ "by" { congr!{{@Tensor.Carrier (next i.first) i.second} {@Grade.Carrier (next n)}}
+        ((@Grade.injection (next n) (@Terms.horizontalIndex n i)).apply) _ _ (@Tensor.horizontalOnTensorAt i.first i.second x y) }
+      "=" _ "by" { congr!{{@Tensor.Carrier (next i.first) i.second} {@Grade.Carrier (next n)}}
+        ((@Grade.injection (next n) (@Terms.horizontalIndex n i)).apply) _ _ (@Tensor.tensorZeroLeft (next i.first) i.second y) }
+      "=" _ "by" { @Modules.mapPreservesZero (@Tensor.term (next i.first) i.second) (@Grade.bundleAt (next n))
+        (@Grade.injection (next n) (@Terms.horizontalIndex n i)) }
+    });
+\definition verticalSigned[n: @Nat.Nat^][i: @Degrees.Index n]: @Modules.MapBetween (@Tensor.term i.first (next i.second)) (@Grade.bundleAt (next n)) :=
+  @Modules.composeMaps (@Tensor.term i.first (next i.second)) (@Tensor.term i.first (next i.second)) (@Grade.bundleAt (next n))
+    (@Grade.injection (next n) (@Terms.verticalIndex n i)) (@Signs.natural (@Tensor.term i.first (next i.second)) i.first);
+\definition verticalComponent[n: @Nat.Nat^][i: @Degrees.Index n]: @Terms.verticalComponents n i = componentsZero n i :=
+  @TensorOps.tensorExt (@Tensor.first i.first) (@Tensor.second i.second) (@Grade.bundleAt (next n)) _ _
+    (\fun (x: left.Carrier i.first)(y: right.Carrier i.second) => eq_reason_in!{{@Grade.Carrier (next n)} _
+      "=" _ "by" { congr!{{@Tensor.Carrier i.first (next i.second)} {@Grade.Carrier (next n)}}
+        ((verticalSigned n i).apply) _ _ (@Tensor.verticalOnTensorAt i.first i.second x y) }
+      "=" _ "by" { congr!{{@Tensor.Carrier i.first (next i.second)} {@Grade.Carrier (next n)}}
+        ((verticalSigned n i).apply) _ _ (@Tensor.tensorZeroRight i.first (next i.second) x) }
+      "=" _ "by" { @Modules.mapPreservesZero (@Tensor.term i.first (next i.second)) (@Grade.bundleAt (next n)) (verticalSigned n i) }
+    });
+\definition horizontalOn[n: @Nat.Nat^][i: @Degrees.Index n]: \forall (x: @Tensor.Carrier i.first i.second) ->
+  (@Terms.horizontal n).apply ((@Grade.injection n i).apply x) = (@Grade.space (next n)).zero :=
+  \fun (x: @Tensor.Carrier i.first i.second) => trans!{{@Grade.Carrier (next n)}} _ _ _ (@Terms.horizontalOnInjection n i x)
+    (congr!{{@Modules.MapBetween (@Tensor.term i.first i.second) (@Grade.bundleAt (next n))} {@Grade.Carrier (next n)}}
+      (\fun (f: @Modules.MapBetween (@Tensor.term i.first i.second) (@Grade.bundleAt (next n))) => f.apply x) _ _ (horizontalComponent n i));
+\definition verticalOn[n: @Nat.Nat^][i: @Degrees.Index n]: \forall (x: @Tensor.Carrier i.first i.second) ->
+  (@Terms.vertical n).apply ((@Grade.injection n i).apply x) = (@Grade.space (next n)).zero :=
+  \fun (x: @Tensor.Carrier i.first i.second) => trans!{{@Grade.Carrier (next n)}} _ _ _ (@Terms.verticalOnInjection n i x)
+    (congr!{{@Modules.MapBetween (@Tensor.term i.first i.second) (@Grade.bundleAt (next n))} {@Grade.Carrier (next n)}}
+      (\fun (f: @Modules.MapBetween (@Tensor.term i.first i.second) (@Grade.bundleAt (next n))) => f.apply x) _ _ (verticalComponent n i));
+\definition zeroMap[n: @Nat.Nat^]: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt (next n)) :=
+  @Modules.zeroMapBetween (@Grade.bundleAt n) (@Grade.bundleAt (next n));
+\definition horizontalZero[n: @Nat.Nat^]: @Terms.horizontal n = zeroMap n :=
+  @Grade.ext n (@Grade.Carrier (next n)) (@Grade.space (next n)) _ _ (horizontalOn n);
+\definition verticalZero[n: @Nat.Nat^]: @Terms.vertical n = zeroMap n :=
+  @Grade.ext n (@Grade.Carrier (next n)) (@Grade.space (next n)) _ _ (verticalOn n);
+\definition differentialZero: \forall (n: @Nat.Nat^)(x: @Total.family.Carrier n) ->
+  @Total.differential.apply n x = (@Total.family.space (next n)).zero :=
+  \fun (n: @Nat.Nat^)(x: @Grade.Carrier n) => trans!{{@Grade.Carrier (next n)}} _ _ _
+    (congr!{{@Grade.Carrier (next n)} {@Grade.Carrier (next n)} {@Grade.Carrier (next n)}} ((@Grade.space (next n)).add) _ _ _ _
+      (congr!{{@Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt (next n))} {@Grade.Carrier (next n)}}
+        (\fun (f: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt (next n))) => f.apply x) _ _ (horizontalZero n))
+      (congr!{{@Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt (next n))} {@Grade.Carrier (next n)}}
+        (\fun (f: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt (next n))) => f.apply x) _ _ (verticalZero n)))
+    (sym!{{@Grade.Carrier (next n)}} _ _ (@Modules.zeroTwice (@Grade.bundleAt (next n))));
+\module Step(n: @Nat.Nat^);
+\module At(n: @Nat.Nat^) {
+  \import {
+    @Cochains.At[C := @Total.complex, k := n] \as H,
+    @Criterion.At[n := n] \as Comparison,
+    @Modules.Isomorphism[V := @Total.family.Carrier n, W := @H.Cohomology, source := @Total.family.space n, target := @H.cohomologySpace] \as Iso,
+    @Cochains.At[C := @Z.complex, k := n] \as ZH,
+    @Cochains.Map[C := @Z.complex, D := @Total.complex].At[k := n] \as Induced,
+  };
+  \definition isomorphism: @Iso.Isomorphism := @Comparison.termIsomorphism differentialZero;
+  \definition zeroCycle[x: @Total.family.Carrier n]: @ZH.CycleCarrier :=
+    @ZH.cycle x (\refl((@Total.family.space (next n)).zero));
+  \definition onTerm: \forall (x: @Total.family.Carrier n) ->
+    isomorphism.forward.apply x = @H.classOf (@H.cycle x (differentialZero n x)) :=
+    \fun (x: @Total.family.Carrier n) => trans!{@H.Cohomology} _ _ _
+      (@Induced.onClass (@Criterion.forward differentialZero) (zeroCycle x))
+      (@H.equalClass
+        ((@Induced.cyclesMap (@Criterion.forward differentialZero)).apply (zeroCycle x))
+        (@H.cycle x (differentialZero n x)) (\refl(x)));
 }
