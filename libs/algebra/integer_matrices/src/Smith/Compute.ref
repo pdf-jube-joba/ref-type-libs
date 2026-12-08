@@ -1,121 +1,309 @@
-\import N.Basic[].Def[] \as Nat;
-\import N.Basic[].Prop[] \as Bounds;
-\import B.Prop[] \as BoolLaws;
-\import std.Logic[].Proposition[] \as Logic;
-\import \parent.Pivot[] \as Pivot;
-\import \parent.Round[] \as Round;
-\import \parent.Measure[] \as Measure;
-\inductive State: \VType := | active: N.Nat -> N.Nat -> N.Nat -> Runtime -> History -> State;
-\inductive Output: \VType := | result: N.Nat -> Runtime -> History -> Output;
-\definition afterAttempt[rows, cols, k: N.Nat^]: Attempt^ -> \RunStep[State^, Output^] :=
-  \induction (current: Attempt^) \return \RunStep[State^, Output^] \with {
-    | attempt: \fun (a: Runtime^)(history: History^)(changed: B.Bool^) =>
-        B.ite (\RunStep[State^, Output^]) changed (\continue[State^, Output^](State^::active rows cols k a history))
-          (\continue[State^, Output^](State^::active rows cols (N.Nat^::succ k) a history))
+\import {
+  @ComputeBasis[] \as Basis,
+  @N.Induction[].Termination[State := @Basis.State^, Output := @Basis.Output^,
+    step := @Basis.step, primary := @Basis.primary, secondary := @Basis.secondary] \as MeasureTermination,
+  std.Logic[].Termination[State := @Basis.State^, Output := @Basis.Output^, step := @Basis.step] \as CoreTermination,
+  @N.Basic[].Def[] \as Nat,
+  @N.Basic[].Prop[] \as Bounds,
+  @B.Prop[] \as BoolLaws,
+  std.Logic[].Proposition[] \as Logic,
+  @Pivot[] \as Pivot,
+  @Round[] \as Round,
+  @Measure[] \as Measure,
+  std.Arithmetic[].ExtendedEuclid[].Signed[] \as Signed,
+  @N.Order[].Prop[] \as Order,
+  @IntegerMatrix[m := @N.Nat^::zero, n := @N.Nat^::zero].Search[] \as ZeroTest,
+  std.Logic[].Equality[] \as implementationImportedEquality,
+  @N.Basic[].Program[] \as implementationNative,
+  @N.Basic[].ProgramProp[] \as implementationNatCorrespondence,
+};
+\use { @implementationImportedEquality.eq_reason_in };
+\definition State: \VType := @Basis.State;
+\definition Output: \VType := @Basis.Output;
+\definition afterAttempt[rows, cols, k: @N.Nat^]: Attempt^ -> \RunStep[@Basis.State^, @Basis.Output^] := @Basis.afterAttempt rows cols k;
+\definition selected[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: @Pivot.Selection^ -> \RunStep[@Basis.State^, @Basis.Output^] :=
+  @Basis.selected rows cols k a history;
+\definition within[rows, cols, k: @N.Nat^]: @B.Bool^ := @Basis.within rows cols k;
+\definition step: @Basis.State^ -> \RunStep[@Basis.State^, @Basis.Output^] := @Basis.step;
+\definition primary: @Basis.State^ -> @N.Nat^ := @Basis.primary;
+\definition secondary: @Basis.State^ -> @N.Nat^ := @Basis.secondary;
+\definition readyResult[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: Attempt^ := @Round.round rows cols k (attemptMatrix current) (attemptHistory current);
+\definition readyPivotRetained[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Pivot.Ready[rows, cols, k, a, history, current] -> @I.IsZero.specification (a k k) = @B.Bool^::false -> attemptMatrix current k k = a k k :=
+  \fun (laws: _)(notZero: _) => congr!{Attempt^ @I.Int^} (\fun (current: Attempt^) => attemptMatrix current k k) current (Attempt^::attempt a history @B.Bool^::false) (laws.retained notZero);
+\definition readyAbsoluteLess[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Pivot.Ready[rows, cols, k, a, history, current] -> attemptReduced (readyResult rows cols k a history current) = @B.Bool^::true -> @Bounds.Lt (@Signed.absolute (attemptMatrix (readyResult rows cols k a history current) k k)) (@Measure.inner rows cols k a) := \block {
+  \fun (laws: @Pivot.Ready[rows, cols, k, a, history, current])(changed: _) \then
+  \let smaller: @Bounds.Lt (@Signed.absolute (attemptMatrix (readyResult rows cols k a history current) k k)) (@Signed.absolute (attemptMatrix current k k)) :=
+    @Round.smaller rows cols k (attemptMatrix current) (attemptHistory current) laws.nonzero changed \then
+  \return @B.cases
+    (\fun (test: @B.Bool^) => @I.IsZero.specification (a k k) = test -> @Bounds.Lt (@Signed.absolute (attemptMatrix (readyResult rows cols k a history current) k k)) (@Measure.inner rows cols k a))
+    (\fun (notZero: _) => \idelim @Signed.absolute (attemptMatrix current k k) = @Measure.inner rows cols k a \with bound: @N.Nat^ => @Bounds.Lt (@Signed.absolute (attemptMatrix (readyResult rows cols k a history current) k k)) bound \by {
+      base: smaller, equality: trans!{@N.Nat^} (@Signed.absolute (attemptMatrix current k k)) (@Signed.absolute (a k k)) (@Measure.inner rows cols k a)
+        (congr!{@I.Int^ @N.Nat^} @Signed.absolute (attemptMatrix current k k) (a k k) ((readyPivotRetained rows cols k a history current) laws notZero))
+        (sym!{@N.Nat^} (@Measure.inner rows cols k a) (@Signed.absolute (a k k)) (@Measure.nonzeroInner rows cols k a (@ZeroTest.nonzeroOfFalse (a k k) notZero)))
+    })
+    (\fun (zero: _) => @Order.ltTrans (@Signed.absolute (attemptMatrix (readyResult rows cols k a history current) k k)) (@Signed.absolute (attemptMatrix current k k)) (@Measure.inner rows cols k a) smaller (laws.located zero))
+    (@I.IsZero.specification (a k k)) (\refl(@I.IsZero.specification (a k k)))
+};
+\definition readyLaw[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Pivot.Ready[rows, cols, k, a, history, current] -> attemptReduced (readyResult rows cols k a history current) = @B.Bool^::true -> @Bounds.Lt (@Measure.inner rows cols k (attemptMatrix (readyResult rows cols k a history current))) (@Measure.inner rows cols k a) :=
+  \fun (laws: @Pivot.Ready[rows, cols, k, a, history, current])(changed: _) => \idelim @Signed.absolute (attemptMatrix (readyResult rows cols k a history current) k k) = @Measure.inner rows cols k (attemptMatrix (readyResult rows cols k a history current))
+    \with value: @N.Nat^ => @Bounds.Lt value (@Measure.inner rows cols k a) \by {
+    base: (readyAbsoluteLess rows cols k a history current) laws changed,
+    equality: sym!{@N.Nat^} (@Measure.inner rows cols k (attemptMatrix (readyResult rows cols k a history current))) (@Signed.absolute (attemptMatrix (readyResult rows cols k a history current) k k))
+      (@Measure.nonzeroInner rows cols k (attemptMatrix (readyResult rows cols k a history current)) (@Round.nonzero rows cols k (attemptMatrix current) (attemptHistory current) laws.nonzero))
   };
-\definition selected[rows, cols, k: N.Nat^][a: Runtime^][history: History^]: Pivot.Selection^ -> \RunStep[State^, Output^] :=
-  \induction (selection: Pivot.Selection^) \return \RunStep[State^, Output^] \with {
-    | missing: \finish[State^, Output^](Output^::result k a history)
-    | ready: \fun (current: Attempt^) => afterAttempt rows cols k (Round.round rows cols k (attemptMatrix current) (attemptHistory current))
+\module ReadyDecrease(rows, cols, k: @N.Nat^, a: Runtime^, history: History^, current: Attempt^);
+\definition readyDecrease: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(current: Attempt^) -> @Pivot.Ready[rows, cols, k, a, history, current] ->
+  attemptReduced (@Round.round rows cols k (attemptMatrix current) (attemptHistory current)) = @B.Bool^::true ->
+  @Bounds.Lt (@Measure.inner rows cols k (attemptMatrix (@Round.round rows cols k (attemptMatrix current) (attemptHistory current)))) (@Measure.inner rows cols k a) :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(current: Attempt^) => readyLaw rows cols k a history current;
+\definition afterDescription: \forall (rows, cols, k: @N.Nat^)(current: Attempt^) -> afterAttempt rows cols k current =
+  @B.ite (\RunStep[@Basis.State^, @Basis.Output^]) (attemptReduced current)
+    (\continue[@Basis.State^, @Basis.Output^](@Basis.State^::active rows cols k (attemptMatrix current) (attemptHistory current)))
+    (\continue[@Basis.State^, @Basis.Output^](@Basis.State^::active rows cols (@N.Nat^::succ k) (attemptMatrix current) (attemptHistory current))) :=
+  \fun (rows, cols, k: @N.Nat^) => \induction (current: Attempt^) \return afterAttempt rows cols k current =
+    @B.ite (\RunStep[@Basis.State^, @Basis.Output^]) (attemptReduced current)
+      (\continue[@Basis.State^, @Basis.Output^](@Basis.State^::active rows cols k (attemptMatrix current) (attemptHistory current)))
+      (\continue[@Basis.State^, @Basis.Output^](@Basis.State^::active rows cols (@N.Nat^::succ k) (attemptMatrix current) (attemptHistory current))) \with {
+    | attempt: \fun (a: Runtime^)(history: History^)(changed: @B.Bool^) => \refl(afterAttempt rows cols k (Attempt^::attempt a history changed))
   };
-\definition within[rows, cols, k: N.Nat^]: B.Bool^ := B.And.specification (Nat.ltb k rows) (Nat.ltb k cols);
-\definition step: State^ -> \RunStep[State^, Output^] := \induction (state: State^) \return \RunStep[State^, Output^] \with {
-  | active: \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) => B.ite (\RunStep[State^, Output^]) (within rows cols k)
-      (selected rows cols k a history (Pivot.prepare rows cols k a history)) (\finish[State^, Output^](Output^::result k a history))
-};
-\definition primary: State^ -> N.Nat^ := \induction (state: State^) \return N.Nat^ \with {
-  | active: \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) => Nat.sub rows k
-};
-\definition secondary: State^ -> N.Nat^ := \induction (state: State^) \return N.Nat^ \with {
-  | active: \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) => Measure.inner rows cols k a
-};
 
-\import std.Arithmetic[].ExtendedEuclid[].Signed[] \as Signed;
-\import N.Order[].Prop[] \as Order;
-\import integer_matrices.IntegerMatrix[m := N.Nat^::zero, n := N.Nat^::zero].Search[] \as ZeroTest;
-\module ReadyDecrease(rows, cols, k: N.Nat^, a: Runtime^, history: History^, current: Attempt^);
-\definition readyDecrease: \forall (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^)(current: Attempt^) -> Pivot.Ready[rows, cols, k, a, history, current] ->
-  attemptReduced (Round.round rows cols k (attemptMatrix current) (attemptHistory current)) = B.Bool^::true ->
-  Bounds.Lt (Measure.inner rows cols k (attemptMatrix (Round.round rows cols k (attemptMatrix current) (attemptHistory current)))) (Measure.inner rows cols k a) :=
-  \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^)(current: Attempt^) => ReadyDecrease[rows := rows, cols := cols, k := k, a := a, history := history, current := current].law;
-\definition afterDescription: \forall (rows, cols, k: N.Nat^)(current: Attempt^) -> afterAttempt rows cols k current =
-  B.ite (\RunStep[State^, Output^]) (attemptReduced current)
-    (\continue[State^, Output^](State^::active rows cols k (attemptMatrix current) (attemptHistory current)))
-    (\continue[State^, Output^](State^::active rows cols (N.Nat^::succ k) (attemptMatrix current) (attemptHistory current))) :=
-  \fun (rows, cols, k: N.Nat^) => \induction (current: Attempt^) \return afterAttempt rows cols k current =
-    B.ite (\RunStep[State^, Output^]) (attemptReduced current)
-      (\continue[State^, Output^](State^::active rows cols k (attemptMatrix current) (attemptHistory current)))
-      (\continue[State^, Output^](State^::active rows cols (N.Nat^::succ k) (attemptMatrix current) (attemptHistory current))) \with {
-    | attempt: \fun (a: Runtime^)(history: History^)(changed: B.Bool^) => \refl(afterAttempt rows cols k (Attempt^::attempt a history changed))
+\definition continuationOriginal[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Basis.State^ := @Basis.State^::active rows cols k a history;
+\definition continuationResult[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: Attempt^ := @Round.round rows cols k (attemptMatrix current) (attemptHistory current);
+\definition continuationStaying[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Basis.State^ := @Basis.State^::active rows cols k (attemptMatrix (continuationResult rows cols k a history current)) (attemptHistory (continuationResult rows cols k a history current));
+\definition continuationAdvancing[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Basis.State^ := @Basis.State^::active rows cols (@N.Nat^::succ k) (attemptMatrix (continuationResult rows cols k a history current)) (attemptHistory (continuationResult rows cols k a history current));
+\definition continuationSameLess[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Pivot.Ready[rows, cols, k, a, history, current] -> attemptReduced (continuationResult rows cols k a history current) = @B.Bool^::true -> @MeasureTermination.Less (continuationStaying rows cols k a history current) (continuationOriginal rows cols k a history current) :=
+  \fun (laws: _)(changed: _) => @Logic.Or[_, _]::right (@MeasureTermination.SamePrimary[(continuationStaying rows cols k a history current), (continuationOriginal rows cols k a history current)] {
+    primary := \refl(@Nat.sub rows k), secondary := readyDecrease rows cols k a history current laws changed,
+  });
+\definition continuationAdvanceLess[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Bounds.Lt k rows -> @MeasureTermination.Less (continuationAdvancing rows cols k a history current) (continuationOriginal rows cols k a history current) :=
+  \fun (bound: _) => @Logic.Or[_, _]::left (@Bounds.subDecrease k rows bound);
+\definition continuationSameEdge[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Pivot.Ready[rows, cols, k, a, history, current] -> attemptReduced (continuationResult rows cols k a history current) = @B.Bool^::true -> \forall (target: @Basis.State^) -> \continue[@Basis.State^, @Basis.Output^]((continuationStaying rows cols k a history current)) = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (continuationOriginal rows cols k a history current) :=
+  \fun (laws: _)(changed: _)(target: @Basis.State^)(edge: _) => \idelim (continuationStaying rows cols k a history current) = target \with next: @Basis.State^ => @MeasureTermination.Less next (continuationOriginal rows cols k a history current) \by {
+    base: (continuationSameLess rows cols k a history current) laws changed, equality: @CoreTermination.continueInjective (continuationStaying rows cols k a history current) target edge
   };
-\import N.Induction[].Termination[State := State^, Output := Output^, step := step, primary := primary, secondary := secondary] \as MeasureTermination;
-\import std.Logic[].Termination[State := State^, Output := Output^, step := step] \as CoreTermination;
-\module Continuation(rows, cols, k: N.Nat^, a: Runtime^, history: History^, current: Attempt^);
+\definition continuationAdvanceEdge[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Bounds.Lt k rows -> \forall (target: @Basis.State^) -> \continue[@Basis.State^, @Basis.Output^]((continuationAdvancing rows cols k a history current)) = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (continuationOriginal rows cols k a history current) :=
+  \fun (bound: _)(target: @Basis.State^)(edge: _) => \idelim (continuationAdvancing rows cols k a history current) = target \with next: @Basis.State^ => @MeasureTermination.Less next (continuationOriginal rows cols k a history current) \by {
+    base: (continuationAdvanceLess rows cols k a history current) bound, equality: @CoreTermination.continueInjective (continuationAdvancing rows cols k a history current) target edge
+  };
+\definition continuationChoice[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Pivot.Ready[rows, cols, k, a, history, current] -> @Bounds.Lt k rows -> \forall (target: @Basis.State^) ->
+  @B.ite (\RunStep[@Basis.State^, @Basis.Output^]) (attemptReduced (continuationResult rows cols k a history current)) (\continue[@Basis.State^, @Basis.Output^]((continuationStaying rows cols k a history current))) (\continue[@Basis.State^, @Basis.Output^]((continuationAdvancing rows cols k a history current))) = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (continuationOriginal rows cols k a history current) :=
+  \fun (laws: _)(bound: _)(target: @Basis.State^) => @B.cases
+    (\fun (test: @B.Bool^) => attemptReduced (continuationResult rows cols k a history current) = test -> @B.ite (\RunStep[@Basis.State^, @Basis.Output^]) test (\continue[@Basis.State^, @Basis.Output^]((continuationStaying rows cols k a history current))) (\continue[@Basis.State^, @Basis.Output^]((continuationAdvancing rows cols k a history current))) = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (continuationOriginal rows cols k a history current))
+    (\fun (unchanged: _) => (continuationAdvanceEdge rows cols k a history current) bound target)
+    (\fun (changed: _) => (continuationSameEdge rows cols k a history current) laws changed target)
+    (attemptReduced (continuationResult rows cols k a history current)) (\refl(attemptReduced (continuationResult rows cols k a history current)));
+\definition continuationLaw[rows, cols, k: @N.Nat^][a: Runtime^][history: History^][current: Attempt^]: @Pivot.Ready[rows, cols, k, a, history, current] -> @Bounds.Lt k rows -> \forall (target: @Basis.State^) -> afterAttempt rows cols k (continuationResult rows cols k a history current) = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (continuationOriginal rows cols k a history current) :=
+  \fun (laws: _)(bound: _)(target: @Basis.State^) => \idelim
+    @B.ite (\RunStep[@Basis.State^, @Basis.Output^]) (attemptReduced (continuationResult rows cols k a history current)) (\continue[@Basis.State^, @Basis.Output^]((continuationStaying rows cols k a history current))) (\continue[@Basis.State^, @Basis.Output^]((continuationAdvancing rows cols k a history current))) = afterAttempt rows cols k (continuationResult rows cols k a history current)
+    \with action: \RunStep[@Basis.State^, @Basis.Output^] => action = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (continuationOriginal rows cols k a history current) \by {
+    base: (continuationChoice rows cols k a history current) laws bound target,
+    equality: sym!{{\RunStep[@Basis.State^, @Basis.Output^]}} _ _ (afterDescription rows cols k (continuationResult rows cols k a history current))
+  };
+\module Continuation(rows, cols, k: @N.Nat^, a: Runtime^, history: History^, current: Attempt^);
+\definition terminationSelections: \forall (selection: @Pivot.Selection^)(rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> @Bounds.Lt k rows -> @Pivot.Laws rows cols k a history selection ->
+  \forall (target: @Basis.State^) -> selected rows cols k a history selection = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (@Basis.State^::active rows cols k a history) :=
+  \induction (selection: @Pivot.Selection^) \return \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> @Bounds.Lt k rows -> @Pivot.Laws rows cols k a history selection ->
+    \forall (target: @Basis.State^) -> selected rows cols k a history selection = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (@Basis.State^::active rows cols k a history) \with {
+    | missing: \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(bound: _)(laws: _)(target: @Basis.State^)(edge: _) => @CoreTermination.finishNeContinue (@Basis.Output^::result k a history) target edge (@MeasureTermination.Less target (@Basis.State^::active rows cols k a history))
+    | ready: \fun (current: Attempt^)(rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(bound: _)(laws: _) =>
+        continuationLaw rows cols k a history current laws bound
+  };
+\definition terminationDescending: @MeasureTermination.Descending := \induction (state: @Basis.State^) \return \forall (target: @Basis.State^) -> step state = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target state \with {
+  | active: \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(target: @Basis.State^) => @B.cases
+      (\fun (test: @B.Bool^) => within rows cols k = test ->
+        @B.ite (\RunStep[@Basis.State^, @Basis.Output^]) test (selected rows cols k a history (@Pivot.prepare rows cols k a history)) (\finish[@Basis.State^, @Basis.Output^](@Basis.Output^::result k a history)) = \continue[@Basis.State^, @Basis.Output^](target) -> @MeasureTermination.Less target (@Basis.State^::active rows cols k a history))
+      (\fun (outside: _)(edge: _) => @CoreTermination.finishNeContinue (@Basis.Output^::result k a history) target edge (@MeasureTermination.Less target (@Basis.State^::active rows cols k a history)))
+      (\fun (inside: _) => terminationSelections (@Pivot.prepare rows cols k a history) rows cols k a history
+        (@BoolLaws.andTrueLeft (@Nat.ltb k rows) (@Nat.ltb k cols) inside)
+        (@Pivot.prepared rows cols k a history (@BoolLaws.andTrueLeft (@Nat.ltb k rows) (@Nat.ltb k cols) inside) (@BoolLaws.andTrueRight (@Nat.ltb k rows) (@Nat.ltb k cols) inside)) target)
+      (within rows cols k) (\refl(within rows cols k))
+};
+\definition terminationTerminates: \forall (state: @Basis.State^) -> @CoreTermination.Holds state := @MeasureTermination.terminates terminationDescending;
 \module Termination;
-\inductive AfterState: \VType := | after: N.Nat -> N.Nat -> N.Nat -> Attempt -> AfterState;
-\definition after: AfterState^ -> \RunStep[State^, Output^] := \induction (state: AfterState^) \return \RunStep[State^, Output^] \with {
-  | after: \fun (rows, cols, k: N.Nat^)(current: Attempt^) => afterAttempt rows cols k current
+\inductive AfterState: \VType := | after: @N.Nat -> @N.Nat -> @N.Nat -> Attempt -> AfterState;
+\definition after: AfterState^ -> \RunStep[@Basis.State^, @Basis.Output^] := \induction (state: AfterState^) \return \RunStep[@Basis.State^, @Basis.Output^] \with {
+  | after: \fun (rows, cols, k: @N.Nat^)(current: Attempt^) => afterAttempt rows cols k current
 };
+\definition afterImplementationT: \VType := \U(AfterState ~> \F(\RunStep[@Basis.State, @Basis.Output]));
+\definition afterImplementationProgram: afterImplementationT := \thunk (\cfun (state: AfterState) => \match state \in AfterState \with {
+  | after rows cols k current: \match current \in Attempt \with {
+      | attempt a history changed: \match changed \in @B.Bool \with {
+          | false: \return(\continue[@Basis.State, @Basis.Output](@Basis.State::active rows cols (@N.Nat::succ k) a history))
+          | true: \return(\continue[@Basis.State, @Basis.Output](@Basis.State::active rows cols k a history))
+        }
+    }
+});
+\definition afterImplementationOnAttempt: \forall (rows, cols, k: @N.Nat^)(current: Attempt^) -> afterImplementationProgram^ (AfterState^::after rows cols k current) = afterAttempt rows cols k current :=
+  \fun (rows, cols, k: @N.Nat^) => \induction (current: Attempt^) \return afterImplementationProgram^ (AfterState^::after rows cols k current) = afterAttempt rows cols k current \with {
+    | attempt: \fun (a: Runtime^)(history: History^) => @B.cases
+        (\fun (changed: @B.Bool^) => afterImplementationProgram^ (AfterState^::after rows cols k (Attempt^::attempt a history changed)) = afterAttempt rows cols k (Attempt^::attempt a history changed))
+        (\refl(\continue[@Basis.State^, @Basis.Output^](@Basis.State^::active rows cols (@N.Nat^::succ k) a history)))
+        (\refl(\continue[@Basis.State^, @Basis.Output^](@Basis.State^::active rows cols k a history)))
+  };
+\definition afterImplementationMatches: \forall (state: AfterState^) -> afterImplementationProgram^ state = after state := \induction (state: AfterState^) \return afterImplementationProgram^ state = after state \with {
+  | after: afterImplementationOnAttempt
+};
+\definition afterImplementationCoherence: afterImplementationProgram^ = after := \axiom:funext(afterImplementationProgram^, after, afterImplementationMatches);
 \module AfterImplementation;
-\definition After: Programs.Correspondence := Programs.Correspondence {
-  T := AfterImplementation[].T, program := AfterImplementation[].program, specification := after, coherence := AfterImplementation[].coherence,
+\definition After: @Programs.Correspondence := @Programs.Correspondence {
+  T := afterImplementationT, program := afterImplementationProgram, specification := after, coherence := afterImplementationCoherence,
 };
-\inductive SelectionState: \VType := | selected: N.Nat -> N.Nat -> N.Nat -> Runtime -> History -> Pivot.Selection -> SelectionState;
-\definition selection: SelectionState^ -> \RunStep[State^, Output^] := \induction (state: SelectionState^) \return \RunStep[State^, Output^] \with {
-  | selected: \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^)(prepared: Pivot.Selection^) => selected rows cols k a history prepared
+\inductive SelectionState: \VType := | selected: @N.Nat -> @N.Nat -> @N.Nat -> Runtime -> History -> @Pivot.Selection -> SelectionState;
+\definition selection: SelectionState^ -> \RunStep[@Basis.State^, @Basis.Output^] := \induction (state: SelectionState^) \return \RunStep[@Basis.State^, @Basis.Output^] \with {
+  | selected: \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(prepared: @Pivot.Selection^) => selected rows cols k a history prepared
 };
-\definition roundProgram: Round.Perform.T := Round.Perform.program;
+\definition roundProgram: @Round.Perform.T := @Round.Perform.program;
 \definition afterProgram: After.T := After.program;
-\module SelectionImplementation;
-\definition Selection: Programs.Correspondence := Programs.Correspondence {
-  T := SelectionImplementation[].T, program := SelectionImplementation[].program, specification := selection, coherence := SelectionImplementation[].coherence,
+\definition selectionImplementationT: \VType := \U(SelectionState ~> \F(\RunStep[@Basis.State, @Basis.Output]));
+\definition selectionImplementationProgram: selectionImplementationT := \thunk (\cfun (state: SelectionState) => \match state \in SelectionState \with {
+  | selected rows cols k original history prepared: \match prepared \in @Pivot.Selection \with {
+      | missing: \return(\finish[@Basis.State, @Basis.Output](@Basis.Output::result k original history))
+      | ready current: \match current \in Attempt \with {
+          | attempt a trace changed: \program {
+              \bind columns: \U(@N.Nat -> @N.Nat -> Runtime -> History -> Attempt) <- (\force roundProgram) rows \then
+              \bind pivots: \U(@N.Nat -> Runtime -> History -> Attempt) <- (\force columns) cols \then
+              \bind matrices: \U(Runtime -> History -> Attempt) <- (\force pivots) k \then
+              \bind histories: \U(History -> Attempt) <- (\force matrices) a \then
+              \bind reduced: Attempt <- (\force histories) trace \then
+              \bind result: \RunStep[@Basis.State, @Basis.Output] <- (\force afterProgram) (AfterState::after rows cols k reduced) \then
+              \return result
+            }
+        }
+    }
+});
+\definition selectionImplementationOnAttempt: \forall (rows, cols, k: @N.Nat^)(original: Runtime^)(history: History^)(current: Attempt^) ->
+  selectionImplementationProgram^ (SelectionState^::selected rows cols k original history (@Pivot.Selection^::ready current)) = selected rows cols k original history (@Pivot.Selection^::ready current) :=
+  \fun (rows, cols, k: @N.Nat^)(original: Runtime^)(history: History^) => \induction (current: Attempt^) \return
+    selectionImplementationProgram^ (SelectionState^::selected rows cols k original history (@Pivot.Selection^::ready current)) = selected rows cols k original history (@Pivot.Selection^::ready current) \with {
+    | attempt: \fun (a: Runtime^)(trace: History^)(changed: @B.Bool^) =>
+      trans!{{\RunStep[@Basis.State^, @Basis.Output^]}} _ _ _
+        (congr!{After.T^ {\RunStep[@Basis.State^, @Basis.Output^]}} (\fun (f: After.T^) => f (AfterState^::after rows cols k (roundProgram^ rows cols k a trace))) afterProgram^ after After.coherence)
+        (congr!{@Round.Perform.T^ {\RunStep[@Basis.State^, @Basis.Output^]}} (\fun (f: @Round.Perform.T^) => afterAttempt rows cols k (f rows cols k a trace)) roundProgram^ @Round.round @Round.Perform.coherence)
+  };
+\definition selectionImplementationOnSelection: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(prepared: @Pivot.Selection^) -> selectionImplementationProgram^ (SelectionState^::selected rows cols k a history prepared) = selected rows cols k a history prepared :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) => \induction (prepared: @Pivot.Selection^) \return selectionImplementationProgram^ (SelectionState^::selected rows cols k a history prepared) = selected rows cols k a history prepared \with {
+    | missing: \refl(\finish[@Basis.State^, @Basis.Output^](@Basis.Output^::result k a history))
+    | ready: selectionImplementationOnAttempt rows cols k a history
+  };
+\definition selectionImplementationMatches: \forall (state: SelectionState^) -> selectionImplementationProgram^ state = selection state := \induction (state: SelectionState^) \return selectionImplementationProgram^ state = selection state \with {
+  | selected: selectionImplementationOnSelection
 };
-\inductive GateState: \VType := | gate: B.Bool -> State -> GateState;
-\definition gate: GateState^ -> \RunStep[State^, Output^] := \induction (gate: GateState^) \return \RunStep[State^, Output^] \with {
-  | gate: \fun (inside: B.Bool^) => \induction (state: State^) \return \RunStep[State^, Output^] \with {
-      | active: \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) => B.ite (\RunStep[State^, Output^]) inside
-          (selected rows cols k a history (Pivot.prepare rows cols k a history)) (\finish[State^, Output^](Output^::result k a history))
+\definition selectionImplementationCoherence: selectionImplementationProgram^ = selection := \axiom:funext(selectionImplementationProgram^, selection, selectionImplementationMatches);
+\module SelectionImplementation;
+\definition Selection: @Programs.Correspondence := @Programs.Correspondence {
+  T := selectionImplementationT, program := selectionImplementationProgram, specification := selection, coherence := selectionImplementationCoherence,
+};
+\inductive GateState: \VType := | gate: @B.Bool -> @Basis.State -> GateState;
+\definition gate: GateState^ -> \RunStep[@Basis.State^, @Basis.Output^] := \induction (gate: GateState^) \return \RunStep[@Basis.State^, @Basis.Output^] \with {
+  | gate: \fun (inside: @B.Bool^) => \induction (state: @Basis.State^) \return \RunStep[@Basis.State^, @Basis.Output^] \with {
+      | active: \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) => @B.ite (\RunStep[@Basis.State^, @Basis.Output^]) inside
+          (selected rows cols k a history (@Pivot.prepare rows cols k a history)) (\finish[@Basis.State^, @Basis.Output^](@Basis.Output^::result k a history))
     }
 };
-\definition prepareProgram: Pivot.Prepare.T := Pivot.Prepare.program;
+\definition prepareProgram: @Pivot.Prepare.T := @Pivot.Prepare.program;
 \definition selectionProgram: Selection.T := Selection.program;
+\definition gateImplementationT: \VType := \U(GateState ~> \F(\RunStep[@Basis.State, @Basis.Output]));
+\definition gateImplementationProgram: gateImplementationT := \thunk (\cfun (gate: GateState) => \match gate \in GateState \with {
+  | gate inside original: \match original \in @Basis.State \with {
+      | active rows cols k a history: \match inside \in @B.Bool \with {
+          | false: \return(\finish[@Basis.State, @Basis.Output](@Basis.Output::result k a history))
+          | true: \program {
+              \bind columns: \U(@N.Nat -> @N.Nat -> Runtime -> History -> @Pivot.Selection) <- (\force prepareProgram) rows \then
+              \bind pivots: \U(@N.Nat -> Runtime -> History -> @Pivot.Selection) <- (\force columns) cols \then
+              \bind matrices: \U(Runtime -> History -> @Pivot.Selection) <- (\force pivots) k \then
+              \bind histories: \U(History -> @Pivot.Selection) <- (\force matrices) a \then
+              \bind prepared: @Pivot.Selection <- (\force histories) history \then
+              \bind result: \RunStep[@Basis.State, @Basis.Output] <- (\force selectionProgram) (SelectionState::selected rows cols k a history prepared) \then
+              \return result
+            }
+        }
+    }
+});
+\definition gateImplementationOnState: \forall (original: @Basis.State^)(inside: @B.Bool^) -> gateImplementationProgram^ (GateState^::gate inside original) = gate (GateState^::gate inside original) :=
+  \induction (original: @Basis.State^) \return \forall (inside: @B.Bool^) -> gateImplementationProgram^ (GateState^::gate inside original) = gate (GateState^::gate inside original) \with {
+    | active: \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) => @B.cases
+        (\fun (inside: @B.Bool^) => gateImplementationProgram^ (GateState^::gate inside (@Basis.State^::active rows cols k a history)) = gate (GateState^::gate inside (@Basis.State^::active rows cols k a history)))
+        (\refl(\finish[@Basis.State^, @Basis.Output^](@Basis.Output^::result k a history)))
+        (trans!{{\RunStep[@Basis.State^, @Basis.Output^]}} _ _ _
+          (congr!{Selection.T^ {\RunStep[@Basis.State^, @Basis.Output^]}} (\fun (f: Selection.T^) => f (SelectionState^::selected rows cols k a history (prepareProgram^ rows cols k a history))) selectionProgram^ selection Selection.coherence)
+          (congr!{@Pivot.Prepare.T^ {\RunStep[@Basis.State^, @Basis.Output^]}} (\fun (f: @Pivot.Prepare.T^) => selected rows cols k a history (f rows cols k a history)) prepareProgram^ @Pivot.prepare @Pivot.Prepare.coherence))
+  };
+\definition gateImplementationMatches: \forall (state: GateState^) -> gateImplementationProgram^ state = gate state := \induction (state: GateState^) \return gateImplementationProgram^ state = gate state \with {
+  | gate: \fun (inside: @B.Bool^)(original: @Basis.State^) => gateImplementationOnState original inside
+};
+\definition gateImplementationCoherence: gateImplementationProgram^ = gate := \axiom:funext(gateImplementationProgram^, gate, gateImplementationMatches);
 \module GateImplementation;
-\definition Gate: Programs.Correspondence := Programs.Correspondence {
-  T := GateImplementation[].T, program := GateImplementation[].program, specification := gate, coherence := GateImplementation[].coherence,
+\definition Gate: @Programs.Correspondence := @Programs.Correspondence {
+  T := gateImplementationT, program := gateImplementationProgram, specification := gate, coherence := gateImplementationCoherence,
 };
 \definition gateProgram: Gate.T := Gate.program;
-\module Implementation;
-\definition Step: Programs.Correspondence := Programs.Correspondence {
-  T := Implementation[].T, program := Implementation[].program, specification := step, coherence := Implementation[].coherence,
-};
-\definition certificate: \forall (state: State^) -> Programs.Terminates State^ Output^ Step.program^ state :=
-  \fun (state: State^) => \idelim step = Step.program^ \with transition: (State^ -> \RunStep[State^, Output^]) => Programs.Terminates State^ Output^ transition state \by {
-    base: Termination[].terminates state, equality: sym!{{State^ -> \RunStep[State^, Output^]}} Step.program^ step Step.coherence
+\definition implementationT: \VType := \U(@Basis.State ~> \F(\RunStep[@Basis.State, @Basis.Output]));
+\definition implementationProgram: implementationT := \thunk (\cfun (state: @Basis.State) => \match state \in @Basis.State \with {
+  | active rows cols k a history: \program {
+      \bind lower: \U(@N.Nat -> @B.Bool) <- (\force @implementationNative.ltb) k \then
+      \bind rowBound: @B.Bool <- (\force lower) rows \then
+      \bind columnBound: @B.Bool <- (\force lower) cols \then
+      \bind and: \U(@B.Bool -> @B.Bool) <- (\force @B.And.program) rowBound \then
+      \bind inside: @B.Bool <- (\force and) columnBound \then
+      \bind result: \RunStep[@Basis.State, @Basis.Output] <- (\force gateProgram) (GateState::gate inside state) \then
+      \return result
+    }
+});
+\definition implementationWithOperations[gate: Gate.T^][and: @B.And.T^][less: @implementationNatCorrespondence.Ltb.T^][rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: \RunStep[@Basis.State^, @Basis.Output^] :=
+  gate (GateState^::gate (and (less k rows) (less k cols)) (@Basis.State^::active rows cols k a history));
+\definition implementationStage1[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: \RunStep[@Basis.State^, @Basis.Output^] := implementationWithOperations gate @B.And.program^ @implementationNative.ltb^ rows cols k a history;
+\definition implementationStage2[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: \RunStep[@Basis.State^, @Basis.Output^] := implementationWithOperations gate @B.And.specification @implementationNative.ltb^ rows cols k a history;
+\definition implementationOnState: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> implementationProgram^ (@Basis.State^::active rows cols k a history) = step (@Basis.State^::active rows cols k a history) :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) => eq_reason_in!{{\RunStep[@Basis.State^, @Basis.Output^]} { implementationProgram^ (@Basis.State^::active rows cols k a history) }
+    "=" { implementationStage1 rows cols k a history } "by" { congr!{Gate.T^ {\RunStep[@Basis.State^, @Basis.Output^]}} (\fun (f: Gate.T^) => implementationWithOperations f @B.And.program^ @implementationNative.ltb^ rows cols k a history) gateProgram^ gate Gate.coherence }
+    "=" { implementationStage2 rows cols k a history } "by" { congr!{@B.And.T^ {\RunStep[@Basis.State^, @Basis.Output^]}} (\fun (f: @B.And.T^) => implementationWithOperations gate f @implementationNative.ltb^ rows cols k a history) @B.And.program^ @B.And.specification @B.And.coherence }
+    "=" { step (@Basis.State^::active rows cols k a history) } "by" { congr!{@implementationNatCorrespondence.Ltb.T^ {\RunStep[@Basis.State^, @Basis.Output^]}} (\fun (f: @implementationNatCorrespondence.Ltb.T^) => implementationWithOperations gate @B.And.specification f rows cols k a history) @implementationNative.ltb^ @Nat.ltb @implementationNatCorrespondence.Ltb.coherence }
   };
-\definition Evaluate: Programs.Machine := Programs.Machine {
-  State := State, Output := Output, step := Step.program, terminates := certificate,
+\definition implementationMatches: \forall (state: @Basis.State^) -> implementationProgram^ state = step state := \induction (state: @Basis.State^) \return implementationProgram^ state = step state \with {
+  | active: implementationOnState
 };
-\definition runProgram: \U(N.Nat -> N.Nat -> Runtime -> Output) := \thunk (\cfun (rows: N.Nat) => \return(\thunk (\cfun (cols: N.Nat) => \return(\thunk (\cfun (a: Runtime) =>
-  (\force Evaluate.run) (State::active rows cols N.Nat::zero a History::empty))))));
-\definition outputMatrix: Output^ -> Runtime^ := \induction (result: Output^) \return Runtime^ \with {
-  | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^) => a
+\definition implementationCoherence: implementationProgram^ = step := \axiom:funext(implementationProgram^, step, implementationMatches);
+\module Implementation;
+\definition Step: @Programs.Correspondence := @Programs.Correspondence {
+  T := implementationT, program := implementationProgram, specification := step, coherence := implementationCoherence,
 };
-\definition outputHistory: Output^ -> History^ := \induction (result: Output^) \return History^ \with {
-  | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^) => history
+\definition certificate: \forall (state: @Basis.State^) -> @Programs.Terminates @Basis.State^ @Basis.Output^ Step.program^ state :=
+  \fun (state: @Basis.State^) => \idelim step = Step.program^ \with transition: (@Basis.State^ -> \RunStep[@Basis.State^, @Basis.Output^]) => @Programs.Terminates @Basis.State^ @Basis.Output^ transition state \by {
+    base: terminationTerminates state, equality: sym!{{@Basis.State^ -> \RunStep[@Basis.State^, @Basis.Output^]}} Step.program^ step Step.coherence
+  };
+\definition Evaluate: @Programs.Machine := @Programs.Machine {
+  State := @Basis.State, Output := @Basis.Output, step := Step.program, terminates := certificate,
 };
-\definition execute[state: State^]: Output^ := \run[State^, Output^](step, state) \by { Termination[].terminates state };
-\module Agreement(state: State^);
-\definition runMatches: \forall (state: State^) -> Evaluate.run^ state = execute state := \fun (state: State^) => Agreement[state := state].law;
-\definition executeInitial[rows, cols: N.Nat^][a: Runtime^]: Output^ := execute (State^::active rows cols N.Nat^::zero a History^::empty);
-\definition Run: Programs.Correspondence := Programs.Correspondence {
-  T := \U(N.Nat -> N.Nat -> Runtime -> Output), program := runProgram, specification := executeInitial,
+\definition runProgram: \U(@N.Nat -> @N.Nat -> Runtime -> @Basis.Output) := \thunk (\cfun (rows: @N.Nat) => \return(\thunk (\cfun (cols: @N.Nat) => \return(\thunk (\cfun (a: Runtime) =>
+  (\force Evaluate.run) (@Basis.State::active rows cols @N.Nat::zero a History::empty))))));
+\definition outputMatrix: @Basis.Output^ -> Runtime^ := \induction (result: @Basis.Output^) \return Runtime^ \with {
+  | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^) => a
+};
+\definition outputHistory: @Basis.Output^ -> History^ := \induction (result: @Basis.Output^) \return History^ \with {
+  | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^) => history
+};
+\definition execute[state: @Basis.State^]: @Basis.Output^ := \run[@Basis.State^, @Basis.Output^](step, state) \by { terminationTerminates state };
+\definition agreementTransport[state: @Basis.State^]: \forall (transition: Step.T^) -> step = transition -> \forall (proof: @Programs.Terminates @Basis.State^ @Basis.Output^ transition state) ->
+  \run[@Basis.State^, @Basis.Output^](transition, state) \by { proof } = execute state :=
+  \fun (transition: Step.T^)(equal: step = transition) => \idelim step = transition \with action: Step.T^ =>
+    \forall (proof: @Programs.Terminates @Basis.State^ @Basis.Output^ action state) -> \run[@Basis.State^, @Basis.Output^](action, state) \by { proof } = execute state \by {
+    base: \fun (proof: @Programs.Terminates @Basis.State^ @Basis.Output^ step state) => \refl(execute state), equality: equal
+  };
+\definition agreementLaw[state: @Basis.State^]: Evaluate.run^ state = execute state := (agreementTransport state) Step.program^ (sym!{Step.T^} Step.program^ step Step.coherence) (certificate state);
+\module Agreement(state: @Basis.State^);
+\definition runMatches: \forall (state: @Basis.State^) -> Evaluate.run^ state = execute state := \fun (state: @Basis.State^) => agreementLaw state;
+\definition executeInitial[rows, cols: @N.Nat^][a: Runtime^]: @Basis.Output^ := execute (@Basis.State^::active rows cols @N.Nat^::zero a History^::empty);
+\definition Run: @Programs.Correspondence := @Programs.Correspondence {
+  T := \U(@N.Nat -> @N.Nat -> Runtime -> @Basis.Output), program := runProgram, specification := executeInitial,
   coherence := \axiom:funext(runProgram^, executeInitial,
-    \fun (rows: N.Nat^) => \axiom:funext(runProgram^ rows, executeInitial rows,
-      \fun (cols: N.Nat^) => \axiom:funext(runProgram^ rows cols, executeInitial rows cols,
-        \fun (a: Runtime^) => runMatches (State^::active rows cols N.Nat^::zero a History^::empty)))),
+    \fun (rows: @N.Nat^) => \axiom:funext(runProgram^ rows, executeInitial rows,
+      \fun (cols: @N.Nat^) => \axiom:funext(runProgram^ rows cols, executeInitial rows cols,
+        \fun (a: Runtime^) => runMatches (@Basis.State^::active rows cols @N.Nat^::zero a History^::empty)))),
 };
-\definition outputRank: Output^ -> N.Nat^ := \induction (result: Output^) \return N.Nat^ \with {
-  | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^) => rank
+\definition outputRank: @Basis.Output^ -> @N.Nat^ := \induction (result: @Basis.Output^) \return @N.Nat^ \with {
+  | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^) => rank
 };
-\module Invariants(m, n: N.Nat^, original: Runtime^);
-\module Diagonalization(m, n: N.Nat^, original: Runtime^);
+\module InvariantData(m, n: @N.Nat^, original: Runtime^);
+\module Invariants(m, n: @N.Nat^, original: Runtime^);
+\module DiagonalizationData(m, n: @N.Nat^, original: Runtime^);
+\module Diagonalization(m, n: @N.Nat^, original: Runtime^);
