@@ -1,0 +1,70 @@
+\import {
+  @TensorCoefficientDescent[] \as Descent,
+  @Modules.IndexedTensorMaps[] \as Tensor,
+  @Modules.QuotientTerms[] \as Quotients,
+  @Modules.SubmoduleTerms[] \as Submodules,
+  @Modules.ShortExactTerms[] \as Sequences,
+  std.Logic[].Equality[] \as Equalities,
+};
+\use { @Equalities.eq_reason_in };
+
+\definition image[P, A, B: @Modules.Bundle][i: @Modules.MapBetween A B]:
+  @Modules.submoduleType (@Tensor.tensorBundle P B).Carrier (@Tensor.tensorBundle P B).space :=
+  @Submodules.image (@Tensor.tensorBundle P A).Carrier (@Tensor.tensorBundle P B).Carrier
+    (@Tensor.tensorBundle P A).space (@Tensor.tensorBundle P B).space (@Descent.coefficientMap P A B i);
+\definition quotientCarrier[P, A, B: @Modules.Bundle][i: @Modules.MapBetween A B]: \Set :=
+  @Quotients.Carrier (@Tensor.tensorBundle P B).Carrier (@Tensor.tensorBundle P B).space (image P A B i);
+\definition quotientSpace[P, A, B: @Modules.Bundle][i: @Modules.MapBetween A B]: @Modules.Space (quotientCarrier P A B i) :=
+  @Quotients.moduleSpace (@Tensor.tensorBundle P B).Carrier (@Tensor.tensorBundle P B).space (image P A B i);
+\definition quotientBundle[P, A, B: @Modules.Bundle][i: @Modules.MapBetween A B]: @Modules.Bundle :=
+  @Modules.bundle (quotientCarrier P A B i) (quotientSpace P A B i);
+\definition quotientProjection[P, A, B: @Modules.Bundle][i: @Modules.MapBetween A B]:
+  @Modules.MapBetween (@Tensor.tensorBundle P B) (quotientBundle P A B i) :=
+  @Quotients.projection (@Tensor.tensorBundle P B).Carrier (@Tensor.tensorBundle P B).space (image P A B i);
+\definition imagePoint[P, A, B: @Modules.Bundle][i: @Modules.MapBetween A B][x: P.Carrier][a: A.Carrier][b: B.Carrier]
+  [equal: i.apply a = b]:
+  \In[(@Tensor.tensorBundle P B).Carrier] (image P A B i).carrier (@Tensor.pureTensor P B x b) :=
+  @Logic.existsIntro[(@Tensor.tensorBundle P A).Carrier, { v: (@Tensor.tensorBundle P A).Carrier \where
+    (@Descent.coefficientMap P A B i).apply v = @Tensor.pureTensor P B x b }]
+    (@Tensor.pureTensor P A x a)
+    (trans!{{(@Tensor.tensorBundle P B).Carrier}} _ _ _ (@Descent.onCoefficient P A B i x a)
+      (congr!{B.Carrier {(@Tensor.tensorBundle P B).Carrier}} (@Tensor.pureTensor P B x) _ _ equal));
+\definition OriginalExact[A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][q: @Modules.MapBetween B C]: \Prop :=
+  \forall (b: B.Carrier) -> q.apply b = C.space.zero -> \exists ( a: A.Carrier \where i.apply a = b );
+\definition kills[P, A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][q: @Modules.MapBetween B C]:
+  OriginalExact A B C i q -> @Descent.Kills P B C (quotientBundle P A B i) q (quotientProjection P A B i) := \block {
+  \fun (exact: OriginalExact A B C i q)(b: B.Carrier)(closed: q.apply b = C.space.zero)(x: P.Carrier) \then
+  \takefrom a: \Cast[A.Carrier] ({ a: A.Carrier \where i.apply a = b }) \by exact b closed \then
+  \return @Quotients.classZero (@Tensor.tensorBundle P B).Carrier (@Tensor.tensorBundle P B).space
+    (image P A B i) (@Tensor.pureTensor P B x b)
+    (imagePoint P A B i x a b (\bysub(A.Carrier, { a: A.Carrier \where i.apply a = b }, a)))
+};
+\definition quotientFactor[P, A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][q: @Modules.MapBetween B C]
+  [onto: @Modules.Surjective B C q][exact: OriginalExact A B C i q]:
+  @Modules.MapBetween (@Tensor.tensorBundle P C) (quotientBundle P A B i) :=
+  @Descent.descend P B C (quotientBundle P A B i) q (quotientProjection P A B i) onto (kills P A B C i q exact);
+\definition factorAt[P, A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][q: @Modules.MapBetween B C]
+  [onto: @Modules.Surjective B C q][exact: OriginalExact A B C i q][v: (@Tensor.tensorBundle P B).Carrier]:
+  (quotientFactor P A B C i q onto exact).apply ((@Descent.coefficientMap P B C q).apply v) =
+    (quotientProjection P A B i).apply v :=
+  congr!{{@Modules.MapBetween (@Tensor.tensorBundle P B) (quotientBundle P A B i)} {quotientCarrier P A B i}}
+    (\fun (h: @Modules.MapBetween (@Tensor.tensorBundle P B) (quotientBundle P A B i)) => h.apply v) _ _
+    (@Descent.factor P B C (quotientBundle P A B i) q (quotientProjection P A B i) onto (kills P A B C i q exact));
+\definition exact[P, A, B, C: @Modules.Bundle][i: @Modules.MapBetween A B][q: @Modules.MapBetween B C]
+  [onto: @Modules.Surjective B C q][original: OriginalExact A B C i q]:
+  OriginalExact (@Tensor.tensorBundle P A) (@Tensor.tensorBundle P B) (@Tensor.tensorBundle P C)
+    (@Descent.coefficientMap P A B i) (@Descent.coefficientMap P B C q) :=
+  \fun (v: (@Tensor.tensorBundle P B).Carrier)
+    (closed: (@Descent.coefficientMap P B C q).apply v = (@Tensor.tensorBundle P C).space.zero) =>
+    @Quotients.zeroClassMember (@Tensor.tensorBundle P B).Carrier (@Tensor.tensorBundle P B).space (image P A B i) v
+      (eq_reason_in!{{quotientCarrier P A B i} _
+        "=" _ "by" { sym!{{quotientCarrier P A B i}} _ _ (factorAt P A B C i q onto original v) }
+        "=" _ "by" { congr!{{(@Tensor.tensorBundle P C).Carrier} {quotientCarrier P A B i}}
+          ((quotientFactor P A B C i q onto original).apply) _ _ closed }
+        "=" _ "by" { @Modules.mapPreservesZero (@Tensor.tensorBundle P C) (quotientBundle P A B i)
+          (quotientFactor P A B C i q onto original) }
+      });
+\definition kernelImage[P, A, B, C: @Modules.Bundle][sequence: @Sequences.Sequence A B C]:
+  OriginalExact (@Tensor.tensorBundle P A) (@Tensor.tensorBundle P B) (@Tensor.tensorBundle P C)
+    (@Descent.coefficientMap P A B sequence.inclusion) (@Descent.coefficientMap P B C sequence.projection) :=
+  exact P A B C sequence.inclusion sequence.projection sequence.onto sequence.kernelImage;

@@ -1,0 +1,129 @@
+\import {
+  @Modules.DirectSumTerms[] \as Direct,
+  @Modules.FreeTerms[] \as Free,
+  @Modules.IndexedTensorMaps[] \as Tensor,
+  @Modules.IndexedTensorCore[] \as Core,
+  @HomSpaceTerms[] \as Hom,
+  @TensorCoefficientDescent[] \as Coefficients,
+  std.Logic[].Equality[] \as Equalities,
+};
+\use { @Equalities.eq_reason_in };
+
+\definition free: @Modules.Bundle := @Free.bundle Generators;
+\definition tensorBundle[A: @Modules.Bundle]: @Modules.Bundle := @Tensor.tensorBundle free A;
+\definition generator[s: Generators]: free.Carrier := @Free.generator Generators s;
+\definition pure[A: @Modules.Bundle][s: Generators][x: A.Carrier]: (tensorBundle A).Carrier :=
+  @Tensor.pureTensor free A (generator s) x;
+
+\definition mapAt[A, U: @Modules.Bundle][f: @Modules.MapBetween (tensorBundle A) U][x: A.Carrier]: @Modules.MapBetween free U :=
+  @Modules.composeMaps free (tensorBundle A) U f (@Coefficients.leftAt free A x);
+\definition basisValues[A, U: @Modules.Bundle][f: @Modules.MapBetween (tensorBundle A) U][x: A.Carrier][s: Generators]: U.Carrier :=
+  f.apply (pure A s x);
+\definition basisPoint[A, U: @Modules.Bundle][f, g: @Modules.MapBetween (tensorBundle A) U]
+  [agreement: \forall (s: Generators)(x: A.Carrier) -> f.apply (pure A s x) = g.apply (pure A s x)]
+  [x: A.Carrier][v: free.Carrier]:
+  f.apply (@Tensor.pureTensor free A v x) = g.apply (@Tensor.pureTensor free A v x) :=
+  congr!{{free.Carrier -> U.Carrier} U.Carrier} (\fun (h: free.Carrier -> U.Carrier) => h v)
+    (mapAt A U f x).apply (mapAt A U g x).apply
+    (trans!{{free.Carrier -> U.Carrier}} _ _ _
+      (@Free.unique Generators U.Carrier U.space (basisValues A U f x) (mapAt A U f x)
+        (\fun (s: Generators) => \refl(basisValues A U f x s)))
+      (sym!{{free.Carrier -> U.Carrier}} _ _
+        (@Free.unique Generators U.Carrier U.space (basisValues A U f x) (mapAt A U g x)
+          (\fun (s: Generators) => sym!{U.Carrier} _ _ (agreement s x)))));
+\definition ext[A, U: @Modules.Bundle][f, g: @Modules.MapBetween (tensorBundle A) U]:
+  (\forall (s: Generators)(x: A.Carrier) -> f.apply (pure A s x) = g.apply (pure A s x)) -> f = g :=
+  \fun (agreement: \forall (s: Generators)(x: A.Carrier) -> f.apply (pure A s x) = g.apply (pure A s x)) =>
+    @Tensor.tensorExt free A U f g (\fun (v: free.Carrier)(x: A.Carrier) => basisPoint A U f g agreement x v);
+
+\definition homBundle[A: @Modules.Bundle]: @Modules.Bundle :=
+  @Modules.bundle (@Hom.carrier A.Carrier (sumBundle A).Carrier A.space (sumBundle A).space)
+    (@Hom.space A.Carrier (sumBundle A).Carrier A.space (sumBundle A).space);
+\definition curried[A: @Modules.Bundle]: @Modules.MapBetween free (homBundle A) :=
+  @Free.extension Generators (homBundle A).Carrier (homBundle A).space (injection A);
+\definition values[A: @Modules.Bundle][v: free.Carrier][a: A.Carrier]: (sumBundle A).Carrier :=
+  ((curried A).apply v).apply a;
+\definition laws[A: @Modules.Bundle]:
+  @Modules.TensorBilinearLaws[free.Carrier, A.Carrier, free.space, A.space, (sumBundle A).Carrier, (sumBundle A).space, (values A)] :=
+  @Modules.TensorBilinearLaws[free.Carrier, A.Carrier, free.space, A.space, (sumBundle A).Carrier, (sumBundle A).space, (values A)] {
+    addLeft := \fun (v, w: free.Carrier)(a: A.Carrier) =>
+      congr!{{(homBundle A).Carrier} {(sumBundle A).Carrier}} (\fun (h: (homBundle A).Carrier) => h.apply a) _ _ ((curried A).addition v w),
+    addRight := \fun (v: free.Carrier)(a, b: A.Carrier) => ((curried A).apply v).addition a b,
+    scaleLeft := \fun (k: R)(v: free.Carrier)(a: A.Carrier) =>
+      congr!{{(homBundle A).Carrier} {(sumBundle A).Carrier}} (\fun (h: (homBundle A).Carrier) => h.apply a) _ _ ((curried A).scalar k v),
+    scaleRight := \fun (k: R)(v: free.Carrier)(a: A.Carrier) => ((curried A).apply v).scalar k a,
+  };
+\definition forward[A: @Modules.Bundle]: @Modules.MapBetween (tensorBundle A) (sumBundle A) :=
+  @Tensor.map free.Carrier A.Carrier free.space A.space (sumBundle A).Carrier (sumBundle A).space (values A) (laws A);
+\definition forwardOnBasis[A: @Modules.Bundle][s: Generators][x: A.Carrier]:
+  (forward A).apply (pure A s x) = (injection A s).apply x :=
+  eq_reason_in!{{(sumBundle A).Carrier} _
+    "=" _ "by" { @Tensor.onTensor free.Carrier A.Carrier free.space A.space (sumBundle A).Carrier (sumBundle A).space
+      (values A) (laws A) (generator s) x }
+    "=" _ "by" { congr!{{(homBundle A).Carrier} {(sumBundle A).Carrier}}
+      (\fun (h: (homBundle A).Carrier) => h.apply x) _ _
+      (@Free.onGenerator Generators (homBundle A).Carrier (homBundle A).space (injection A) s) }
+  };
+\definition backwardComponent[A: @Modules.Bundle][s: Generators]: @Modules.MapBetween A (tensorBundle A) :=
+  @Modules.mapBetween A (tensorBundle A) (pure A s)
+    ((@Core.bilinear free.Carrier A.Carrier free.space A.space).addRight (generator s))
+    (\fun (k: R)(x: A.Carrier) => (@Core.bilinear free.Carrier A.Carrier free.space A.space).scaleRight k (generator s) x);
+\definition backward[A: @Modules.Bundle]: @Modules.MapBetween (sumBundle A) (tensorBundle A) :=
+  @Direct.extension Generators (family A) (tensorBundle A).Carrier (tensorBundle A).space (backwardComponent A);
+\definition backwardOnInjection[A: @Modules.Bundle][s: Generators][x: A.Carrier]:
+  (backward A).apply ((injection A s).apply x) = pure A s x :=
+  @Direct.onInjection Generators (family A) (tensorBundle A).Carrier (tensorBundle A).space (backwardComponent A) s x;
+\definition composite[A: @Modules.Bundle]: @Modules.MapBetween (tensorBundle A) (tensorBundle A) :=
+  @Modules.composeMaps (tensorBundle A) (sumBundle A) (tensorBundle A) (backward A) (forward A);
+\definition leftEquality[A: @Modules.Bundle]:
+  composite A = @Modules.identityLinear (tensorBundle A).Carrier (tensorBundle A).space :=
+  ext A (tensorBundle A) (composite A) (@Modules.identityLinear (tensorBundle A).Carrier (tensorBundle A).space)
+    (\fun (s: Generators)(x: A.Carrier) => trans!{{(tensorBundle A).Carrier}} _ _ _
+      (congr!{{(sumBundle A).Carrier} {(tensorBundle A).Carrier}} ((backward A).apply) _ _ (forwardOnBasis A s x))
+      (backwardOnInjection A s x));
+\definition leftInverse[A: @Modules.Bundle][x: (tensorBundle A).Carrier]: (backward A).apply ((forward A).apply x) = x :=
+  congr!{{@Modules.MapBetween (tensorBundle A) (tensorBundle A)} {(tensorBundle A).Carrier}}
+    (\fun (f: @Modules.MapBetween (tensorBundle A) (tensorBundle A)) => f.apply x) _ _ (leftEquality A);
+
+\definition tensorCoordinate[A: @Modules.Bundle][i: Generators]: @Modules.MapBetween (tensorBundle A) A :=
+  @Modules.composeMaps (tensorBundle A) (sumBundle A) A (coordinate A i) (forward A);
+\definition coordinateOnBasis[A: @Modules.Bundle][i, j: Generators][x: A.Carrier]:
+  (tensorCoordinate A i).apply (pure A j x) = A.space.smul (scalarAt j i) x :=
+  trans!{A.Carrier} _ _ _
+    (congr!{{(sumBundle A).Carrier} A.Carrier} ((coordinate A i).apply) _ _ (forwardOnBasis A j x))
+    (directCoordinateOnInjection A i j x);
+\definition leftComparison[A, B: @Modules.Bundle][f: @Modules.MapBetween A B][i: Generators]: @Modules.MapBetween (tensorBundle A) B :=
+  @Modules.composeMaps (tensorBundle A) (tensorBundle B) B (tensorCoordinate B i) (@Coefficients.coefficientMap free A B f);
+\definition rightComparison[A, B: @Modules.Bundle][f: @Modules.MapBetween A B][i: Generators]: @Modules.MapBetween (tensorBundle A) B :=
+  @Modules.composeMaps (tensorBundle A) A B f (tensorCoordinate A i);
+\definition comparison[A, B: @Modules.Bundle][f: @Modules.MapBetween A B][i: Generators]:
+  leftComparison A B f i = rightComparison A B f i :=
+  ext A B (leftComparison A B f i) (rightComparison A B f i)
+    (\fun (j: Generators)(x: A.Carrier) => eq_reason_in!{B.Carrier _
+      "=" _ "by" { congr!{{(tensorBundle B).Carrier} B.Carrier} ((tensorCoordinate B i).apply) _ _
+        (@Coefficients.onCoefficient free A B f (generator j) x) }
+      "=" _ "by" { coordinateOnBasis B i j (f.apply x) }
+      "=" _ "by" { sym!{B.Carrier} _ _ (f.scalar (scalarAt j i) x) }
+      "=" _ "by" { sym!{B.Carrier} _ _ (congr!{A.Carrier B.Carrier} (f.apply) _ _ (coordinateOnBasis A i j x)) }
+    });
+\definition commutes[A, B: @Modules.Bundle][f: @Modules.MapBetween A B][i: Generators][x: (tensorBundle A).Carrier]:
+  (tensorCoordinate B i).apply ((@Coefficients.coefficientMap free A B f).apply x) = f.apply ((tensorCoordinate A i).apply x) :=
+  congr!{{@Modules.MapBetween (tensorBundle A) B} B.Carrier}
+    (\fun (h: @Modules.MapBetween (tensorBundle A) B) => h.apply x) _ _ (comparison A B f i);
+\definition injective[A, B: @Modules.Bundle][f: @Modules.MapBetween A B]:
+  @Modules.Injective A B f -> @Modules.Injective (tensorBundle A) (tensorBundle B) (@Coefficients.coefficientMap free A B f) :=
+  \fun (injects: @Modules.Injective A B f)(x, y: (tensorBundle A).Carrier)
+    (equal: (@Coefficients.coefficientMap free A B f).apply x = (@Coefficients.coefficientMap free A B f).apply y) =>
+    eq_reason_in!{{(tensorBundle A).Carrier} x
+      "=" _ "by" { sym!{{(tensorBundle A).Carrier}} _ _ (leftInverse A x) }
+      "=" _ "by" { congr!{{(sumBundle A).Carrier} {(tensorBundle A).Carrier}} ((backward A).apply) _ _
+        (separated A ((forward A).apply x) ((forward A).apply y)
+          (\fun (i: Generators) => injects ((tensorCoordinate A i).apply x) ((tensorCoordinate A i).apply y)
+            (eq_reason_in!{B.Carrier _
+              "=" _ "by" { sym!{B.Carrier} _ _ (commutes A B f i x) }
+              "=" _ "by" { congr!{{(tensorBundle B).Carrier} B.Carrier} ((tensorCoordinate B i).apply) _ _ equal }
+              "=" _ "by" { commutes A B f i y }
+            }))) }
+      "=" _ "by" { leftInverse A y }
+    };
+\module Projective;

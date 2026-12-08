@@ -1,0 +1,172 @@
+\import {
+  @Modules.DirectSumTerms[] \as Sums,
+  @Modules.PresentationTerms[] \as Presentations,
+  @Modules.Sums[I := Generators] \as FiniteSums,
+  @FiniteSums.VectorSelection[] \as Selection,
+  @Modules.Coordinates[I := Generators].Kronecker[] \as Kronecker,
+  @HomSpaceTerms[] \as Hom,
+  std.Data[].List[] \as Lists,
+  @Lists.Distinct[A := Generators].Cover[] \as Covers,
+  @Lists.Membership[A := Generators].Append[] \as Membership,
+  std.Set[].QuotientCore[] \as Quotients,
+  std.Logic[].Equality[] \as Equalities,
+};
+\use { @Equalities.eq_reason_in };
+
+\definition family[A: @Modules.Bundle]: @Modules.Family[Generators] :=
+  @Modules.Family[Generators] { Carrier := \fun (i: Generators) => A.Carrier, space := \fun (i: Generators) => A.space };
+\definition bundle[A: @Modules.Bundle]: @Modules.Bundle := @Sums.bundleAt Generators (family A);
+\definition injection[A: @Modules.Bundle][i: Generators]: @Modules.MapBetween A (bundle A) := @Sums.injection Generators (family A) i;
+\definition scalarAt[i, j: Generators]: R := @Kronecker.delta i j;
+\definition component[A: @Modules.Bundle][i, j: Generators]: @Modules.MapBetween A A :=
+  @Hom.scale A.Carrier A.Carrier A.space A.space (@Kronecker.delta j i) (@Modules.identityLinear A.Carrier A.space);
+\definition coordinate[A: @Modules.Bundle][i: Generators]: @Modules.MapBetween (bundle A) A :=
+  @Sums.extension Generators (family A) A.Carrier A.space (component A i);
+\definition directCoordinateOnInjection[A: @Modules.Bundle][i, j: Generators][x: A.Carrier]:
+  (coordinate A i).apply ((injection A j).apply x) = A.space.smul (@Kronecker.delta j i) x :=
+  @Sums.onInjection Generators (family A) A.Carrier A.space (component A i) j x;
+\definition onOwn[A: @Modules.Bundle][i: Generators][x: A.Carrier]:
+  (coordinate A i).apply ((injection A i).apply x) = x :=
+  eq_reason_in!{A.Carrier _
+    "=" _ "by" { directCoordinateOnInjection A i i x }
+    "=" _ "by" { congr!{R A.Carrier} (\fun (a: R) => A.space.smul a x) _ _ (@Kronecker.equal i i (\refl(i))) }
+    "=" _ "by" { A.space.scalarOne x }
+  };
+\definition onOther[A: @Modules.Bundle][i, j: Generators][x: A.Carrier][ne: @Logic.Not (j = i)]:
+  (coordinate A i).apply ((injection A j).apply x) = A.space.zero :=
+  eq_reason_in!{A.Carrier _
+    "=" _ "by" { directCoordinateOnInjection A i j x }
+    "=" _ "by" { congr!{R A.Carrier} (\fun (a: R) => A.space.smul a x) _ _ (@Kronecker.different j i ne) }
+    "=" _ "by" { @Selection.zeroScalar A.Carrier A.space x }
+  };
+
+\definition restrictedMap[A: @Modules.Bundle][i: Generators]: @Modules.MapBetween (bundle A) (bundle A) :=
+  @Modules.composeMaps (bundle A) A (bundle A) (injection A i) (coordinate A i);
+\definition endBundle[A: @Modules.Bundle]: @Modules.Bundle :=
+  @Modules.bundle (@Hom.carrier (bundle A).Carrier (bundle A).Carrier (bundle A).space (bundle A).space)
+    (@Hom.space (bundle A).Carrier (bundle A).Carrier (bundle A).space (bundle A).space);
+\definition projection[A: @Modules.Bundle][indices: @Lists.List[Generators]]: @Modules.MapBetween (bundle A) (bundle A) :=
+  @FiniteSums.vectorSum (endBundle A).Carrier (endBundle A).space indices (restrictedMap A);
+\definition evaluate[A: @Modules.Bundle][point: (bundle A).Carrier]: @Modules.MapBetween (endBundle A) (bundle A) :=
+  @Modules.mapBetween (endBundle A) (bundle A)
+    (\fun (f: (endBundle A).Carrier) => f.apply point)
+    (\fun (f, g: (endBundle A).Carrier) => \refl((bundle A).space.add (f.apply point) (g.apply point)))
+    (\fun (a: R)(f: (endBundle A).Carrier) => \refl((bundle A).space.smul a (f.apply point)));
+\definition projectionAt[A: @Modules.Bundle][indices: @Lists.List[Generators]][x: (bundle A).Carrier]:
+  (projection A indices).apply x =
+    @FiniteSums.vectorSum (bundle A).Carrier (bundle A).space indices (\fun (coordinateIndex: Generators) => (restrictedMap A coordinateIndex).apply x) :=
+  @FiniteSums.vectorMapLaw (endBundle A).Carrier (bundle A).Carrier (endBundle A).space (bundle A).space
+    (evaluate A x) indices (restrictedMap A);
+\definition fixesInjection[A: @Modules.Bundle][indices: @Lists.List[Generators]][distinct: @FiniteSums.Distinct indices]
+  [sourceIndex: Generators][member: \In[Generators] (@FiniteSums.keys indices) sourceIndex][x: A.Carrier]:
+  (projection A indices).apply ((injection A sourceIndex).apply x) = (injection A sourceIndex).apply x :=
+  eq_reason_in!{{(bundle A).Carrier} _
+    "=" _ "by" { projectionAt A indices ((injection A sourceIndex).apply x) }
+    "=" _ "by" { @Selection.selectAt (bundle A).Carrier (bundle A).space indices distinct sourceIndex member
+      (\fun (j: Generators) => (restrictedMap A j).apply ((injection A sourceIndex).apply x))
+      (\fun (j: Generators)(different: @Logic.Not (sourceIndex = j)) => trans!{{(bundle A).Carrier}} _ _ _
+        (congr!{A.Carrier {(bundle A).Carrier}} ((injection A j).apply) _ _ (onOther A j sourceIndex x different))
+        (@Modules.mapPreservesZero A (bundle A) (injection A j))) }
+    "=" _ "by" { congr!{A.Carrier {(bundle A).Carrier}} ((injection A sourceIndex).apply) _ _ (onOwn A sourceIndex x) }
+  };
+\definition Generator[A: @Modules.Bundle]: \Set := @Sums.Generator Generators (family A);
+\definition Expression[A: @Modules.Bundle]: \Set := @Modules.PresentationExpression[Generator A];
+\definition relation[A: @Modules.Bundle]: Expression A -> Expression A -> \Prop := @Sums.Relation Generators (family A);
+\definition equivalent[A: @Modules.Bundle]: Expression A -> Expression A -> \Prop :=
+  @Presentations.Equivalent (Generator A) (relation A);
+\definition class[A: @Modules.Bundle]: Expression A -> (bundle A).Carrier :=
+  @Sums.class Generators (family A);
+\definition label[A: @Modules.Bundle]: Generator A -> Generators :=
+  \induction (g: @Modules.DirectSumGenerator[Generators, (family A).Carrier]) \return Generators \with {
+    | at: \fun (i: Generators)(x: A.Carrier) => i
+  };
+\definition labels[A: @Modules.Bundle]: Expression A -> @Lists.List[Generators] :=
+  \induction (e: @Modules.PresentationExpression[Generator A]) \return @Lists.List[Generators] \with {
+    | zero: @Lists.List[Generators]::nil
+    | generator: \fun (g: Generator A) => @Lists.List[Generators]::cons (label A g) @Lists.List[Generators]::nil
+    | sum: \fun (e: Expression A)(left: @Lists.List[Generators])(f: Expression A)(right: @Lists.List[Generators]) => @Lists.append Generators left right
+    | negative: \fun (e: Expression A)(before: @Lists.List[Generators]) => before
+    | scale: \fun (a: R)(e: Expression A)(before: @Lists.List[Generators]) => before
+  };
+\definition Included[xs, ys: @Lists.List[Generators]]: \Prop :=
+  \forall (i: Generators) -> \In[Generators] (@FiniteSums.keys xs) i -> \In[Generators] (@FiniteSums.keys ys) i;
+\definition Fixed[A: @Modules.Bundle][e: Expression A]: \Prop :=
+  \forall (indices: @Lists.List[Generators]) -> @FiniteSums.Distinct indices -> Included (labels A e) indices ->
+    (projection A indices).apply (class A e) = class A e;
+\definition fixesZero[A: @Modules.Bundle]: Fixed A @Modules.PresentationExpression[Generator A]::zero :=
+  \fun (indices: @Lists.List[Generators])(distinct: @FiniteSums.Distinct indices)(included: Included @Lists.List[Generators]::nil indices) =>
+    @Modules.mapPreservesZero (bundle A) (bundle A) (projection A indices);
+\definition fixesGenerator[A: @Modules.Bundle]: \forall (g: Generator A) -> Fixed A (@Modules.PresentationExpression[Generator A]::generator g) :=
+  \induction (g: @Modules.DirectSumGenerator[Generators, (family A).Carrier]) \return Fixed A (@Modules.PresentationExpression[Generator A]::generator g) \with {
+    | at: \fun (i: Generators)(x: A.Carrier)(indices: @Lists.List[Generators])(distinct: @FiniteSums.Distinct indices)(included: Included (@Lists.List[Generators]::cons i @Lists.List[Generators]::nil) indices) =>
+      fixesInjection A indices distinct i (included i (@Logic.Or[i = i, \In[Generators] (@FiniteSums.keys @Lists.List[Generators]::nil) i]::left (\refl(i)))) x
+  };
+\definition fixesSum[A: @Modules.Bundle][e, f: Expression A][left: Fixed A e][right: Fixed A f]:
+  Fixed A (@Modules.PresentationExpression[Generator A]::sum e f) :=
+  \fun (indices: @Lists.List[Generators])(distinct: @FiniteSums.Distinct indices)(included: Included (@Lists.append Generators (labels A e) (labels A f)) indices) =>
+    eq_reason_in!{{(bundle A).Carrier} _
+      "=" _ "by" { congr!{{(bundle A).Carrier} {(bundle A).Carrier}} ((projection A indices).apply) _ _
+        (sym!{{(bundle A).Carrier}} _ _ (@Presentations.addClass (Generator A) (relation A) e f)) }
+      "=" _ "by" { (projection A indices).addition (class A e) (class A f) }
+      "=" _ "by" { congr!{{(bundle A).Carrier} {(bundle A).Carrier} {(bundle A).Carrier}} (bundle A).space.add _ _ _ _
+        (left indices distinct (\fun (i: Generators)(member: _) => included i (@Membership.left (labels A e) (labels A f) i member)))
+        (right indices distinct (\fun (i: Generators)(member: _) => included i (@Membership.right (labels A e) (labels A f) i member))) }
+      "=" _ "by" { @Presentations.addClass (Generator A) (relation A) e f }
+    };
+\definition fixesNegative[A: @Modules.Bundle][e: Expression A][before: Fixed A e]:
+  Fixed A (@Modules.PresentationExpression[Generator A]::negative e) :=
+  \fun (indices: @Lists.List[Generators])(distinct: @FiniteSums.Distinct indices)(included: Included (labels A e) indices) =>
+    eq_reason_in!{{(bundle A).Carrier} _
+      "=" _ "by" { congr!{{(bundle A).Carrier} {(bundle A).Carrier}} ((projection A indices).apply) _ _
+        (sym!{{(bundle A).Carrier}} _ _ (@Presentations.negClass (Generator A) (relation A) e)) }
+      "=" _ "by" { @Modules.linearPreservesNegative (bundle A).Carrier (bundle A).Carrier (bundle A).space (bundle A).space (projection A indices) (class A e) }
+      "=" _ "by" { congr!{{(bundle A).Carrier} {(bundle A).Carrier}} (bundle A).space.neg _ _ (before indices distinct included) }
+      "=" _ "by" { @Presentations.negClass (Generator A) (relation A) e }
+    };
+\definition fixesScale[A: @Modules.Bundle][a: R][e: Expression A][before: Fixed A e]:
+  Fixed A (@Modules.PresentationExpression[Generator A]::scale a e) :=
+  \fun (indices: @Lists.List[Generators])(distinct: @FiniteSums.Distinct indices)(included: Included (labels A e) indices) =>
+    eq_reason_in!{{(bundle A).Carrier} _
+      "=" _ "by" { congr!{{(bundle A).Carrier} {(bundle A).Carrier}} ((projection A indices).apply) _ _
+        (sym!{{(bundle A).Carrier}} _ _ (@Presentations.scaleClass (Generator A) (relation A) a e)) }
+      "=" _ "by" { (projection A indices).scalar a (class A e) }
+      "=" _ "by" { congr!{{(bundle A).Carrier} {(bundle A).Carrier}} ((bundle A).space.smul a) _ _ (before indices distinct included) }
+      "=" _ "by" { @Presentations.scaleClass (Generator A) (relation A) a e }
+    };
+\definition fixed[A: @Modules.Bundle]: \forall (e: Expression A) -> Fixed A e :=
+  \induction (e: @Modules.PresentationExpression[Generator A]) \return Fixed A e \with {
+    | zero: fixesZero A
+    | generator: fixesGenerator A
+    | sum: \fun (e: Expression A)(left: Fixed A e)(f: Expression A)(right: Fixed A f) => fixesSum A e f left right
+    | negative: fixesNegative A
+    | scale: fixesScale A
+  };
+\definition projectionAgrees[A: @Modules.Bundle][indices: @Lists.List[Generators]][x, y: (bundle A).Carrier]
+  [equal: \forall (i: Generators) -> (coordinate A i).apply x = (coordinate A i).apply y]:
+  (projection A indices).apply x = (projection A indices).apply y :=
+  eq_reason_in!{{(bundle A).Carrier} _
+    "=" _ "by" { projectionAt A indices x }
+    "=" _ "by" { @FiniteSums.vectorCongruent (bundle A).Carrier (bundle A).space indices
+      (\fun (i: Generators) => (restrictedMap A i).apply x) (\fun (i: Generators) => (restrictedMap A i).apply y)
+      (\fun (i: Generators) => congr!{A.Carrier {(bundle A).Carrier}} ((injection A i).apply) _ _ (equal i)) }
+    "=" _ "by" { sym!{{(bundle A).Carrier}} _ _ (projectionAt A indices y) }
+  };
+\definition separated[A: @Modules.Bundle]: \forall (x, y: (bundle A).Carrier) ->
+  (\forall (i: Generators) -> (coordinate A i).apply x = (coordinate A i).apply y) -> x = y :=
+  @Quotients.induction2 (Expression A) (equivalent A)
+    (\fun (x, y: (bundle A).Carrier) => (\forall (i: Generators) -> (coordinate A i).apply x = (coordinate A i).apply y) -> x = y)
+    (\block {
+      \fun (e, f: Expression A)(equal: \forall (i: Generators) -> (coordinate A i).apply (class A e) = (coordinate A i).apply (class A f)) \then
+      \let all: @Lists.List[Generators] := @Lists.append Generators (labels A e) (labels A f) \then
+      \takefrom xs: @Covers.Choice all \by @Covers.existence all \then
+      \let law: @Covers.Laws[all, xs] := \bysub(@Lists.List[Generators], { ys: @Lists.List[Generators] \where @Covers.Laws[all, ys] }, xs) \then
+      \let left: Included (labels A e) xs := \fun (i: Generators)(member: _) => law.toSelected i (@Membership.left (labels A e) (labels A f) i member) \then
+      \let right: Included (labels A f) xs := \fun (i: Generators)(member: _) => law.toSelected i (@Membership.right (labels A e) (labels A f) i member) \then
+      \return eq_reason_in!{{(bundle A).Carrier} _
+        "=" _ "by" { sym!{{(bundle A).Carrier}} _ _ (fixed A e xs law.distinct left) }
+        "=" _ "by" { projectionAgrees A xs (class A e) (class A f) equal }
+        "=" _ "by" { fixed A f xs law.distinct right }
+      }
+    });
+\definition sumBundle[A: @Modules.Bundle]: @Modules.Bundle := bundle A;
+\module FreeTensor;

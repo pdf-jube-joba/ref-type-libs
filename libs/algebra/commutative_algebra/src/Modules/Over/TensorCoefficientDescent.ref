@@ -1,0 +1,103 @@
+\import {
+  @HomSpaceTerms[] \as Hom,
+  @Modules.IndexedTensorMaps[] \as Tensor,
+  @Modules.IndexedTensorCore[] \as Core,
+  @Modules.SurjectiveDescentTerms[] \as Descent,
+  std.Logic[].Equality[] \as Equalities,
+};
+\use { @Equalities.eq_reason_in };
+
+\definition coefficientMap[P, A, B: @Modules.Bundle][f: @Modules.MapBetween A B]:
+  @Modules.MapBetween (@Tensor.tensorBundle P A) (@Tensor.tensorBundle P B) :=
+  @Tensor.mapTensor P A P B (@Modules.identityLinear P.Carrier P.space) f;
+\definition onCoefficient[P, A, B: @Modules.Bundle][f: @Modules.MapBetween A B][x: P.Carrier][a: A.Carrier]:
+  (coefficientMap P A B f).apply (@Tensor.pureTensor P A x a) = @Tensor.pureTensor P B x (f.apply a) :=
+  @Tensor.mapOnTensor P A P B (@Modules.identityLinear P.Carrier P.space) f x a;
+
+\definition Kills[P, B, C, U: @Modules.Bundle][q: @Modules.MapBetween B C][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U]: \Prop :=
+  \forall (y: B.Carrier) -> q.apply y = C.space.zero ->
+    \forall (x: P.Carrier) -> f.apply (@Tensor.pureTensor P B x y) = U.space.zero;
+
+\definition homBundle[P, U: @Modules.Bundle]: @Modules.Bundle :=
+  @Modules.bundle (@Hom.carrier P.Carrier U.Carrier P.space U.space) (@Hom.space P.Carrier U.Carrier P.space U.space);
+\definition leftAt[P, B: @Modules.Bundle][rightValue: B.Carrier]: @Modules.MapBetween P (@Tensor.tensorBundle P B) :=
+  @Modules.mapBetween P (@Tensor.tensorBundle P B) (\fun (x: P.Carrier) => @Tensor.pureTensor P B x rightValue)
+    (\fun (x, z: P.Carrier) => (@Core.bilinear P.Carrier B.Carrier P.space B.space).addLeft x z rightValue)
+    (\fun (a: R)(x: P.Carrier) => (@Core.bilinear P.Carrier B.Carrier P.space B.space).scaleLeft a x rightValue);
+\definition curriedValue[P, B, U: @Modules.Bundle][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U][y: B.Carrier]:
+  (homBundle P U).Carrier :=
+  @Modules.composeMaps P (@Tensor.tensorBundle P B) U f (leftAt P B y);
+\definition curriedAddition[P, B, U: @Modules.Bundle][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U][y, z: B.Carrier]:
+  curriedValue P B U f (B.space.add y z) =
+    @Hom.add P.Carrier U.Carrier P.space U.space (curriedValue P B U f y) (curriedValue P B U f z) :=
+  @Modules.linearExt P.Carrier U.Carrier P.space U.space
+    (curriedValue P B U f (B.space.add y z))
+    (@Hom.add P.Carrier U.Carrier P.space U.space (curriedValue P B U f y) (curriedValue P B U f z))
+    (\fun (x: P.Carrier) => trans!{U.Carrier}
+      (f.apply (@Tensor.pureTensor P B x (B.space.add y z)))
+      (f.apply ((@Tensor.tensorBundle P B).space.add (@Tensor.pureTensor P B x y) (@Tensor.pureTensor P B x z)))
+      (U.space.add (f.apply (@Tensor.pureTensor P B x y)) (f.apply (@Tensor.pureTensor P B x z)))
+      (congr!{{(@Tensor.tensorBundle P B).Carrier} U.Carrier} (f.apply)
+        (@Tensor.pureTensor P B x (B.space.add y z))
+        ((@Tensor.tensorBundle P B).space.add (@Tensor.pureTensor P B x y) (@Tensor.pureTensor P B x z))
+        ((@Core.bilinear P.Carrier B.Carrier P.space B.space).addRight x y z))
+      (f.addition (@Tensor.pureTensor P B x y) (@Tensor.pureTensor P B x z)));
+\definition curriedScalar[P, B, U: @Modules.Bundle][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U][a: R][y: B.Carrier]:
+  curriedValue P B U f (B.space.smul a y) =
+    @Hom.scale P.Carrier U.Carrier P.space U.space a (curriedValue P B U f y) :=
+  @Modules.linearExt P.Carrier U.Carrier P.space U.space
+    (curriedValue P B U f (B.space.smul a y))
+    (@Hom.scale P.Carrier U.Carrier P.space U.space a (curriedValue P B U f y))
+    (\fun (x: P.Carrier) => trans!{U.Carrier}
+      (f.apply (@Tensor.pureTensor P B x (B.space.smul a y)))
+      (f.apply ((@Tensor.tensorBundle P B).space.smul a (@Tensor.pureTensor P B x y)))
+      (U.space.smul a (f.apply (@Tensor.pureTensor P B x y)))
+      (congr!{{(@Tensor.tensorBundle P B).Carrier} U.Carrier} (f.apply)
+        (@Tensor.pureTensor P B x (B.space.smul a y)) ((@Tensor.tensorBundle P B).space.smul a (@Tensor.pureTensor P B x y))
+        ((@Core.bilinear P.Carrier B.Carrier P.space B.space).scaleRight a x y))
+      (f.scalar a (@Tensor.pureTensor P B x y)));
+\definition curried[P, B, U: @Modules.Bundle][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U]:
+  @Modules.MapBetween B (homBundle P U) :=
+  @Modules.mapBetween B (homBundle P U) (curriedValue P B U f) (curriedAddition P B U f) (curriedScalar P B U f);
+\definition curriedKills[P, B, C, U: @Modules.Bundle][q: @Modules.MapBetween B C][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U]:
+  Kills P B C U q f -> @Descent.descentKillsKernel B C (homBundle P U) q (curried P B U f) :=
+  \fun (kills: Kills P B C U q f)(y: B.Carrier)(closed: q.apply y = C.space.zero) =>
+    @Modules.linearExt P.Carrier U.Carrier P.space U.space
+      (curriedValue P B U f y) (@Hom.zero P.Carrier U.Carrier P.space U.space) (kills y closed);
+\definition descendCurried[P, B, C, U: @Modules.Bundle][q: @Modules.MapBetween B C][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U]
+  [onto: @Modules.Surjective B C q][kills: Kills P B C U q f]: @Modules.MapBetween C (homBundle P U) :=
+  @Descent.descentMap B C (homBundle P U) q (curried P B U f) onto (curriedKills P B C U q f kills);
+
+\definition evaluation[P, C, U: @Modules.Bundle][g: @Modules.MapBetween C (homBundle P U)][x: P.Carrier][y: C.Carrier]: U.Carrier :=
+  (g.apply y).apply x;
+\definition laws[P, C, U: @Modules.Bundle][g: @Modules.MapBetween C (homBundle P U)]:
+  @Modules.TensorBilinearLaws[P.Carrier, C.Carrier, P.space, C.space, U.Carrier, U.space, (evaluation P C U g)] :=
+  @Modules.TensorBilinearLaws[P.Carrier, C.Carrier, P.space, C.space, U.Carrier, U.space, (evaluation P C U g)] {
+    addLeft := \fun (x, z: P.Carrier)(y: C.Carrier) => (g.apply y).addition x z,
+    scaleLeft := \fun (a: R)(x: P.Carrier)(y: C.Carrier) => (g.apply y).scalar a x,
+    addRight := \fun (x: P.Carrier)(y, z: C.Carrier) =>
+      congr!{{(homBundle P U).Carrier} U.Carrier} (\fun (h: (homBundle P U).Carrier) => h.apply x) _ _ (g.addition y z),
+    scaleRight := \fun (a: R)(x: P.Carrier)(y: C.Carrier) =>
+      congr!{{(homBundle P U).Carrier} U.Carrier} (\fun (h: (homBundle P U).Carrier) => h.apply x) _ _ (g.scalar a y),
+  };
+\definition uncurry[P, C, U: @Modules.Bundle][g: @Modules.MapBetween C (homBundle P U)]:
+  @Modules.MapBetween (@Tensor.tensorBundle P C) U :=
+  @Tensor.map P.Carrier C.Carrier P.space C.space U.Carrier U.space (evaluation P C U g) (laws P C U g);
+\definition uncurryOnTensor[P, C, U: @Modules.Bundle][g: @Modules.MapBetween C (homBundle P U)][x: P.Carrier][y: C.Carrier]:
+  (uncurry P C U g).apply (@Tensor.pureTensor P C x y) = evaluation P C U g x y :=
+  @Tensor.onTensor P.Carrier C.Carrier P.space C.space U.Carrier U.space (evaluation P C U g) (laws P C U g) x y;
+\definition descend[P, B, C, U: @Modules.Bundle][q: @Modules.MapBetween B C][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U]
+  [onto: @Modules.Surjective B C q][kills: Kills P B C U q f]: @Modules.MapBetween (@Tensor.tensorBundle P C) U :=
+  uncurry P C U (descendCurried P B C U q f onto kills);
+\definition factor[P, B, C, U: @Modules.Bundle][q: @Modules.MapBetween B C][f: @Modules.MapBetween (@Tensor.tensorBundle P B) U]
+  [onto: @Modules.Surjective B C q][kills: Kills P B C U q f]:
+  @Modules.composeMaps (@Tensor.tensorBundle P B) (@Tensor.tensorBundle P C) U (descend P B C U q f onto kills) (coefficientMap P B C q) = f :=
+  @Tensor.tensorExt P B U
+    (@Modules.composeMaps (@Tensor.tensorBundle P B) (@Tensor.tensorBundle P C) U
+      (descend P B C U q f onto kills) (coefficientMap P B C q)) f (\fun (x: P.Carrier)(y: B.Carrier) =>
+    eq_reason_in!{U.Carrier _
+      "=" _ "by" { congr!{{(@Tensor.tensorBundle P C).Carrier} U.Carrier} ((descend P B C U q f onto kills).apply) _ _ (onCoefficient P B C q x y) }
+      "=" _ "by" { uncurryOnTensor P C U (descendCurried P B C U q f onto kills) x (q.apply y) }
+      "=" _ "by" { congr!{{(homBundle P U).Carrier} U.Carrier} (\fun (h: (homBundle P U).Carrier) => h.apply x) _ _
+        (@Descent.descentOnImage B C (homBundle P U) q (curried P B U f) onto (curriedKills P B C U q f kills) y) }
+    });
