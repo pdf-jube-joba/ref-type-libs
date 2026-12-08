@@ -1,6 +1,19 @@
 \import {
   @Map[C := C, D := D] \as Maps,
+  @Total[C := C] \as Source,
+  @Total[C := D] \as Target,
+  @TotalGrade[C := C] \as SourceGrade,
+  @TotalGrade[C := D] \as TargetGrade,
+  @TotalStep[C := C] \as SourceStep,
+  @TotalStep[C := D] \as TargetStep,
+  @SignedTerms[] \as Signs,
+  @Indices[] \as Bidegree,
+  @Cochains.Homotopy[C := @Source.complex, D := @Target.complex] \as Result,
+  std.Logic[].Proposition[] \as Logic,
+  @MapTotal[C := C, D := D] \as TotalMaps,
+  @Modules.QuotientTerms[] \as Additive,
 };
+\use { @Equality.eq_reason_in };
 \definition Data: \Set := \forall (p, q: @Nat.Nat^) ->
   (@Modules.LinearMap (C.family.Carrier (@Nat.Nat^::succ p) q) (D.family.Carrier p q) (C.family.space (@Nat.Nat^::succ p) q) (D.family.space p q));
 \structure Laws[f, g: @Maps.Map, h: Data]: \Prop := {
@@ -19,4 +32,299 @@
 };
 \definition Homotopy[f, g: @Maps.Map]: \Set := \Cast[Data] ({ h: Data \where Laws[f, g, h] });
 
+\definition totalLawNext[n: @Nat.Nat^]: @Nat.Nat^ := next n;
+\definition horizontalLaws[f, g: @Maps.Map][h: Homotopy f g]: Laws[f, g, h] := \bysub(Data, { h: Data \where Laws[f, g, h] }, h);
+\definition horizontalSourceAt[p, q: @Nat.Nat^]: @Modules.Bundle := @Modules.bundle (C.family.Carrier p q) (C.family.space p q);
+\definition horizontalTargetAt[p, q: @Nat.Nat^]: @Modules.Bundle := @Modules.bundle (D.family.Carrier p q) (D.family.space p q);
+\definition horizontalLower[n, p: @Nat.Nat^][q: @Degrees.Second (next n) (next p)]: @Degrees.Second n p :=
+  \into[@Nat.Nat^](q, { q: @Nat.Nat^ \where @Arithmetic.add p q = n }) \by {
+    @Natural.succInjective (@Arithmetic.add p q) n
+      (trans!{@Nat.Nat^} _ _ _ (sym!{@Nat.Nat^} _ _ (@Natural.addSuccLeft p q))
+        (@Degrees.secondDegree (next n) (next p) q))
+  };
+\definition horizontalPositiveComponent[h: Data][n, p: @Nat.Nat^][q: @Degrees.Second (next n) (next p)]:
+  @Modules.MapBetween (horizontalSourceAt (next p) q) (@TargetGrade.bundleAt n) :=
+  @Modules.composeMaps (horizontalSourceAt (next p) q) (horizontalTargetAt p q) (@TargetGrade.bundleAt n)
+    (@TargetGrade.injection n (@Degrees.index n p (horizontalLower n p q))) (h p q);
+\definition horizontalCoordinates[h: Data][n: @Nat.Nat^]: \forall (p: @Nat.Nat^)(q: @Degrees.Second (next n) p) ->
+  @Modules.MapBetween (horizontalSourceAt p q) (@TargetGrade.bundleAt n) :=
+  \induction (p: @Nat.Nat^) \return \forall (q: @Degrees.Second (next n) p) ->
+    @Modules.MapBetween (horizontalSourceAt p q) (@TargetGrade.bundleAt n) \with {
+    | zero: \fun (q: @Degrees.Second (next n) @Nat.Nat^::zero) =>
+      @Modules.zeroMapBetween (horizontalSourceAt @Nat.Nat^::zero q) (@TargetGrade.bundleAt n)
+    | succ: \fun (p: @Nat.Nat^)(previous: _)(q: @Degrees.Second (next n) (next p)) => (horizontalPositiveComponent h) n p q
+  };
+\definition horizontalSecond[n: @Nat.Nat^][i: @Source.Index (next n)]: @Degrees.Second (next n) i.first :=
+  \into[@Nat.Nat^](i.second, { q: @Nat.Nat^ \where @Arithmetic.add i.first q = next n }) \by { @Degrees.degree (next n) i };
+\definition horizontalComponent[h: Data][n: @Nat.Nat^][i: @Source.Index (next n)]:
+  @Modules.MapBetween (horizontalSourceAt i.first i.second) (@TargetGrade.bundleAt n) := (horizontalCoordinates h) n i.first (horizontalSecond n i);
+\definition horizontalMapAt[h: Data][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt n) :=
+  @SourceGrade.extension (next n) (@TargetGrade.Carrier n) (@TargetGrade.space n) ((horizontalComponent h) n);
+\definition horizontalOnInjection[h: Data][n: @Nat.Nat^][i: @Source.Index (next n)][x: C.family.Carrier i.first i.second]:
+  ((horizontalMapAt h) n).apply ((@SourceGrade.injection (next n) i).apply x) = ((horizontalComponent h) n i).apply x :=
+  @SourceGrade.onInjection (next n) (@TargetGrade.Carrier n) (@TargetGrade.space n) ((horizontalComponent h) n) i x;
+\definition totalLawDelta[f, g: @Maps.Map][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt n) (@TargetGrade.bundleAt n) :=
+  @Signs.addMaps (@SourceGrade.bundleAt n) (@TargetGrade.bundleAt n) (@TotalMaps.totalMapAt f n)
+    (@Signs.negativeMaps (@SourceGrade.bundleAt n) (@TargetGrade.bundleAt n) (@TotalMaps.totalMapAt g n));
+\definition totalLawDifference[n: @Nat.Nat^][x, y: @TargetGrade.Carrier n]: @TargetGrade.Carrier n :=
+  (@TargetGrade.space n).add x ((@TargetGrade.space n).neg y);
+\definition totalLawGen[n: @Nat.Nat^][i: @Degrees.Index n][x: C.family.Carrier i.first i.second]: @SourceGrade.Carrier n :=
+  (@SourceGrade.injection n i).apply x;
+\definition totalLawDeltaOnInjection[f, g: @Maps.Map][n: @Nat.Nat^][i: @Degrees.Index n][x: C.family.Carrier i.first i.second]:
+  ((totalLawDelta f g) n).apply (totalLawGen n i x) =
+    (@TargetGrade.injection n i).apply ((D.family.space i.first i.second).add ((f i.first i.second).apply x)
+      ((D.family.space i.first i.second).neg ((g i.first i.second).apply x))) :=
+  trans!{{@TargetGrade.Carrier n}} _ _ _
+    (congr!{{@TargetGrade.Carrier n} {@TargetGrade.Carrier n} {@TargetGrade.Carrier n}} (totalLawDifference n) _ _ _ _
+      (@TotalMaps.totalOnInjection f n i x) (@TotalMaps.totalOnInjection g n i x))
+    (sym!{{@TargetGrade.Carrier n}} _ _
+      (@Modules.linearPreservesDifference (D.family.Carrier i.first i.second) (@TargetGrade.Carrier n)
+        (D.family.space i.first i.second) (@TargetGrade.space n) (@TargetGrade.injection n i)
+        ((f i.first i.second).apply x) ((g i.first i.second).apply x)));
+\definition totalLawHorizontalBefore[h: Data][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt n) (@TargetGrade.bundleAt n) :=
+  @Modules.composeMaps (@SourceGrade.bundleAt n) (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt n)
+    ((horizontalMapAt h) n) (@SourceStep.horizontal n);
+\definition totalLawVerticalBefore[h: Data][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt n) (@TargetGrade.bundleAt n) :=
+  @Modules.composeMaps (@SourceGrade.bundleAt n) (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt n)
+    ((horizontalMapAt h) n) (@SourceStep.vertical n);
+\definition totalLawHorizontalAfter[h: Data][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n)) :=
+  @Modules.composeMaps (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt n) (@TargetGrade.bundleAt (next n))
+    (@TargetStep.horizontal n) ((horizontalMapAt h) n);
+\definition totalLawVerticalAfter[h: Data][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n)) :=
+  @Modules.composeMaps (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt n) (@TargetGrade.bundleAt (next n))
+    (@TargetStep.vertical n) ((horizontalMapAt h) n);
+\definition totalLawAsIndex[n: @Nat.Nat^][i: @Degrees.Pair][law: @Arithmetic.add i.first i.second = n]: @Degrees.Index n :=
+  \into[@Degrees.Pair](i, { j: @Degrees.Pair \where @Arithmetic.add j.first j.second = n }) \by { law };
+
+\definition totalLawHorizontalBeforeGoal[h: Data][n: @Nat.Nat^][i: @Degrees.Index n]: \Prop :=
+  \forall (x: C.family.Carrier i.first i.second) ->
+    ((totalLawHorizontalBefore h) n).apply (totalLawGen n i x) =
+      (@TargetGrade.injection n i).apply ((h i.first i.second).apply ((C.differential.horizontal i.first i.second).apply x));
+\definition totalLawHorizontalBeforeAxis[h: Data][n, p: @Nat.Nat^][q: @Degrees.Second n p]: (totalLawHorizontalBeforeGoal h) n (@Degrees.index n p q) :=
+  \fun (x: C.family.Carrier p q) => eq_reason_in!{{@TargetGrade.Carrier n} _
+    "=" _ "by" { congr!{{@SourceGrade.Carrier (next n)} {@TargetGrade.Carrier n}} ((horizontalMapAt h) n).apply _ _
+      (@SourceStep.horizontalOnInjection n (@Degrees.index n p q) x) }
+    "=" _ "by" { (horizontalOnInjection h) n (@Source.upHorizontal n (@Degrees.index n p q)) ((C.differential.horizontal p q).apply x) }
+  };
+\definition totalLawHorizontalBeforePair[h: Data][n: @Nat.Nat^]: \forall (i: @Degrees.Pair)(law: @Arithmetic.add i.first i.second = n) ->
+  (totalLawHorizontalBeforeGoal h) n (totalLawAsIndex n i law) :=
+  \induction (i: @Degrees.Pair) \return \forall (law: @Arithmetic.add i.first i.second = n) ->
+    (totalLawHorizontalBeforeGoal h) n (totalLawAsIndex n i law) \with {
+      | # : \fun (p, q: @Nat.Nat^)(law: _) => (totalLawHorizontalBeforeAxis h) n p
+        (\into[@Nat.Nat^](q, { q: @Nat.Nat^ \where @Arithmetic.add p q = n }) \by { law })
+  };
+\definition totalLawHorizontalBeforeAt[h: Data][n: @Nat.Nat^][i: @Degrees.Index n]: (totalLawHorizontalBeforeGoal h) n i :=
+  (totalLawHorizontalBeforePair h) n i (@Degrees.degree n i);
+\definition totalLawVerticalBeforeZero[h: Data][n: @Nat.Nat^][q: @Degrees.Second n @Nat.Nat^::zero][x: C.family.Carrier @Nat.Nat^::zero q]:
+  ((totalLawVerticalBefore h) n).apply (totalLawGen n (@Degrees.index n @Nat.Nat^::zero q) x) = (@TargetGrade.space n).zero :=
+  trans!{{@TargetGrade.Carrier n}} _ _ _
+    (congr!{{@SourceGrade.Carrier (next n)} {@TargetGrade.Carrier n}} ((horizontalMapAt h) n).apply _ _
+      (@SourceStep.verticalOnInjection n (@Degrees.index n @Nat.Nat^::zero q) x))
+    ((horizontalOnInjection h) n (@Source.upVertical n (@Degrees.index n @Nat.Nat^::zero q)) ((C.differential.vertical @Nat.Nat^::zero q).apply x));
+\definition totalLawDeltaZeroAt[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^][q: @Degrees.Second n @Nat.Nat^::zero][x: C.family.Carrier @Nat.Nat^::zero q]:
+  ((totalLawDelta f g) n).apply (totalLawGen n (@Degrees.index n @Nat.Nat^::zero q) x) =
+    ((totalLawHorizontalBefore h) n).apply (totalLawGen n (@Degrees.index n @Nat.Nat^::zero q) x) :=
+  eq_reason_in!{{@TargetGrade.Carrier n} _
+    "=" _ "by" { (totalLawDeltaOnInjection f g) n (@Degrees.index n @Nat.Nat^::zero q) x }
+    "=" _ "by" { congr!{{D.family.Carrier @Nat.Nat^::zero q} {@TargetGrade.Carrier n}}
+      (@TargetGrade.injection n (@Degrees.index n @Nat.Nat^::zero q)).apply _ _ ((horizontalLaws f g h).degreeZero q x) }
+    "=" _ "by" { sym!{{@TargetGrade.Carrier n}} _ _ ((totalLawHorizontalBeforeAt h) n (@Degrees.index n @Nat.Nat^::zero q) x) }
+  };
+\definition totalLawLowerAt[n, p: @Nat.Nat^][q: @Degrees.Second (next n) (next p)]: @Degrees.Index n :=
+  @Degrees.index n p (horizontalLower n p q);
+\definition totalLawFromPositive[n, p: @Nat.Nat^][q: @Degrees.Second (next n) (next p)]: @Degrees.Index (next n) :=
+  @Degrees.index (next n) (next p) q;
+\definition totalLawHorizontalPositive[f, g: @Maps.Map][h: Homotopy f g][n, p: @Nat.Nat^][q: @Degrees.Second (next n) (next p)][x: C.family.Carrier (next p) q]:
+  ((totalLawDelta f g) (next n)).apply (totalLawGen (next n) (totalLawFromPositive n p q) x) =
+    (@TargetGrade.space (next n)).add
+      (((totalLawHorizontalAfter h) n).apply (totalLawGen (next n) (totalLawFromPositive n p q) x))
+      (((totalLawHorizontalBefore h) (next n)).apply (totalLawGen (next n) (totalLawFromPositive n p q) x)) :=
+  eq_reason_in!{{@TargetGrade.Carrier (next n)} _
+    "=" _ "by" { (totalLawDeltaOnInjection f g) (next n) (totalLawFromPositive n p q) x }
+    "=" _ "by" { congr!{{D.family.Carrier (next p) q} {@TargetGrade.Carrier (next n)}}
+      (@TargetGrade.injection (next n) (totalLawFromPositive n p q)).apply _ _ ((horizontalLaws f g h).positive p q x) }
+    "=" _ "by" { (@TargetGrade.injection (next n) (totalLawFromPositive n p q)).addition
+      ((D.differential.horizontal p q).apply ((h p q).apply x))
+      ((h (next p) q).apply ((C.differential.horizontal (next p) q).apply x)) }
+    "=" _ "by" { congr!{{@TargetGrade.Carrier (next n)} {@TargetGrade.Carrier (next n)} {@TargetGrade.Carrier (next n)}}
+      ((@TargetGrade.space (next n)).add) _ _ _ _
+      (sym!{{@TargetGrade.Carrier (next n)}} _ _ (trans!{{@TargetGrade.Carrier (next n)}} _ _ _
+        (congr!{{@TargetGrade.Carrier n} {@TargetGrade.Carrier (next n)}} (@TargetStep.horizontal n).apply _ _
+          ((horizontalOnInjection h) n (totalLawFromPositive n p q) x))
+        (@TargetStep.horizontalOnInjection n (totalLawLowerAt n p q) ((h p q).apply x))))
+      (sym!{{@TargetGrade.Carrier (next n)}} _ _ ((totalLawHorizontalBeforeAt h) (next n) (totalLawFromPositive n p q) x)) }
+  };
+\definition totalLawVerticalPositive[f, g: @Maps.Map][h: Homotopy f g][n, p: @Nat.Nat^][q: @Degrees.Second (next n) (next p)][x: C.family.Carrier (next p) q]:
+  ((totalLawVerticalBefore h) (next n)).apply (totalLawGen (next n) (totalLawFromPositive n p q) x) =
+    (@TargetGrade.space (next n)).neg (((totalLawVerticalAfter h) n).apply (totalLawGen (next n) (totalLawFromPositive n p q) x)) :=
+  eq_reason_in!{{@TargetGrade.Carrier (next n)} _
+    "=" _ "by" { congr!{{@SourceGrade.Carrier (next (next n))} {@TargetGrade.Carrier (next n)}} ((horizontalMapAt h) (next n)).apply _ _
+      (@SourceStep.verticalOnInjection (next n) (totalLawFromPositive n p q) x) }
+    "=" _ "by" { (horizontalOnInjection h) (next n) (@Source.upVertical (next n) (totalLawFromPositive n p q))
+      ((@Signs.natural (horizontalSourceAt (next p) (next q)) (next p)).apply ((C.differential.vertical (next p) q).apply x)) }
+    "=" _ "by" { congr!{{D.family.Carrier p (next q)} {@TargetGrade.Carrier (next n)}}
+      (@TargetGrade.injection (next n) (@Target.upVertical n (totalLawLowerAt n p q))).apply _ _
+      (@Signs.naturalityAt (horizontalSourceAt (next p) (next q)) (horizontalTargetAt p (next q)) (h p (next q)) (next p)
+        ((C.differential.vertical (next p) q).apply x)) }
+    "=" _ "by" { congr!{{D.family.Carrier p (next q)} {@TargetGrade.Carrier (next n)}}
+      (\fun (z: D.family.Carrier p (next q)) => (@TargetGrade.injection (next n) (@Target.upVertical n (totalLawLowerAt n p q))).apply
+        ((D.family.space p (next q)).neg ((@Signs.natural (horizontalTargetAt p (next q)) p).apply z))) _ _
+      (sym!{{D.family.Carrier p (next q)}} _ _ ((horizontalLaws f g h).vertical p q x)) }
+    "=" _ "by" { @Modules.linearPreservesNegative (D.family.Carrier p (next q)) (@TargetGrade.Carrier (next n))
+      (D.family.space p (next q)) (@TargetGrade.space (next n)) (@TargetGrade.injection (next n) (@Target.upVertical n (totalLawLowerAt n p q)))
+      ((@Signs.natural (horizontalTargetAt p (next q)) p).apply ((D.differential.vertical p q).apply ((h p q).apply x))) }
+    "=" _ "by" { congr!{{@TargetGrade.Carrier (next n)} {@TargetGrade.Carrier (next n)}} (@TargetGrade.space (next n)).neg _ _
+      (sym!{{@TargetGrade.Carrier (next n)}} _ _ (trans!{{@TargetGrade.Carrier (next n)}} _ _ _
+        (congr!{{@TargetGrade.Carrier n} {@TargetGrade.Carrier (next n)}} (@TargetStep.vertical n).apply _ _
+          ((horizontalOnInjection h) n (totalLawFromPositive n p q) x))
+        (@TargetStep.verticalOnInjection n (totalLawLowerAt n p q) ((h p q).apply x)))) }
+  };
+\definition totalLawAtZero[n: @Nat.Nat^][q: @Degrees.Second n @Nat.Nat^::zero]: @Degrees.Index n := @Degrees.index n @Nat.Nat^::zero q;
+\definition totalLawAfterHorizontalZero[h: Data][n: @Nat.Nat^][q: @Degrees.Second (next n) @Nat.Nat^::zero][x: C.family.Carrier @Nat.Nat^::zero q]:
+  ((totalLawHorizontalAfter h) n).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x) = (@TargetGrade.space (next n)).zero :=
+  trans!{{@TargetGrade.Carrier (next n)}} _ _ _
+    (congr!{{@TargetGrade.Carrier n} {@TargetGrade.Carrier (next n)}} (@TargetStep.horizontal n).apply _ _
+      ((horizontalOnInjection h) n (totalLawAtZero (next n) q) x))
+    (@Modules.mapPreservesZero (@TargetGrade.bundleAt n) (@TargetGrade.bundleAt (next n)) (@TargetStep.horizontal n));
+\definition totalLawAfterVerticalZero[h: Data][n: @Nat.Nat^][q: @Degrees.Second (next n) @Nat.Nat^::zero][x: C.family.Carrier @Nat.Nat^::zero q]:
+  ((totalLawVerticalAfter h) n).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x) = (@TargetGrade.space (next n)).zero :=
+  trans!{{@TargetGrade.Carrier (next n)}} _ _ _
+    (congr!{{@TargetGrade.Carrier n} {@TargetGrade.Carrier (next n)}} (@TargetStep.vertical n).apply _ _
+      ((horizontalOnInjection h) n (totalLawAtZero (next n) q) x))
+    (@Modules.mapPreservesZero (@TargetGrade.bundleAt n) (@TargetGrade.bundleAt (next n)) (@TargetStep.vertical n));
+\definition totalLawHorizontalZero[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^][q: @Degrees.Second (next n) @Nat.Nat^::zero][x: C.family.Carrier @Nat.Nat^::zero q]:
+  ((totalLawDelta f g) (next n)).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x) =
+    (@TargetGrade.space (next n)).add
+      (((totalLawHorizontalAfter h) n).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x))
+      (((totalLawHorizontalBefore h) (next n)).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x)) :=
+  trans!{{@TargetGrade.Carrier (next n)}} _ _ _
+    ((totalLawDeltaZeroAt f g h) (next n) q x)
+    (sym!{{@TargetGrade.Carrier (next n)}} _ _ (trans!{{@TargetGrade.Carrier (next n)}} _ _ _
+      (congr!{{@TargetGrade.Carrier (next n)} {@TargetGrade.Carrier (next n)}}
+        (\fun (z: @TargetGrade.Carrier (next n)) => (@TargetGrade.space (next n)).add z
+          (((totalLawHorizontalBefore h) (next n)).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x))) _ _ ((totalLawAfterHorizontalZero h) n q x))
+      ((@TargetGrade.space (next n)).additive.group.monoid.leftIdentity
+        (((totalLawHorizontalBefore h) (next n)).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x)))));
+\definition totalLawVerticalZero[h: Data][n: @Nat.Nat^][q: @Degrees.Second (next n) @Nat.Nat^::zero][x: C.family.Carrier @Nat.Nat^::zero q]:
+  ((totalLawVerticalBefore h) (next n)).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x) =
+    (@TargetGrade.space (next n)).neg (((totalLawVerticalAfter h) n).apply (totalLawGen (next n) (totalLawAtZero (next n) q) x)) :=
+  eq_reason_in!{{@TargetGrade.Carrier (next n)} _
+    "=" _ "by" { (totalLawVerticalBeforeZero h) (next n) q x }
+    "=" _ "by" { sym!{{@TargetGrade.Carrier (next n)}} _ _ (@Additive.negZero (@TargetGrade.Carrier (next n)) (@TargetGrade.space (next n))) }
+    "=" _ "by" { congr!{{@TargetGrade.Carrier (next n)} {@TargetGrade.Carrier (next n)}} (@TargetGrade.space (next n)).neg _ _
+      (sym!{{@TargetGrade.Carrier (next n)}} _ _ ((totalLawAfterVerticalZero h) n q x)) }
+  };
+\definition totalLawHorizontalGoal[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^][i: @Degrees.Index (next n)]: \Prop := \forall (x: C.family.Carrier i.first i.second) ->
+  ((totalLawDelta f g) (next n)).apply (totalLawGen (next n) i x) =
+    (@TargetGrade.space (next n)).add (((totalLawHorizontalAfter h) n).apply (totalLawGen (next n) i x)) (((totalLawHorizontalBefore h) (next n)).apply (totalLawGen (next n) i x));
+\definition totalLawVerticalGoal[h: Data][n: @Nat.Nat^][i: @Degrees.Index (next n)]: \Prop := \forall (x: C.family.Carrier i.first i.second) ->
+  ((totalLawVerticalBefore h) (next n)).apply (totalLawGen (next n) i x) =
+    (@TargetGrade.space (next n)).neg (((totalLawVerticalAfter h) n).apply (totalLawGen (next n) i x));
+\definition totalLawHorizontalCoordinates[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^]: \forall (p: @Nat.Nat^)(q: @Degrees.Second (next n) p) ->
+  (totalLawHorizontalGoal f g h) n (@Degrees.index (next n) p q) :=
+  \induction (p: @Nat.Nat^) \return \forall (q: @Degrees.Second (next n) p) -> (totalLawHorizontalGoal f g h) n (@Degrees.index (next n) p q) \with {
+    | zero: (totalLawHorizontalZero f g h) n
+    | succ: \fun (p: @Nat.Nat^)(previous: _) => (totalLawHorizontalPositive f g h) n p
+  };
+\definition totalLawVerticalCoordinates[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^]: \forall (p: @Nat.Nat^)(q: @Degrees.Second (next n) p) ->
+  (totalLawVerticalGoal h) n (@Degrees.index (next n) p q) :=
+  \induction (p: @Nat.Nat^) \return \forall (q: @Degrees.Second (next n) p) -> (totalLawVerticalGoal h) n (@Degrees.index (next n) p q) \with {
+    | zero: (totalLawVerticalZero h) n
+    | succ: \fun (p: @Nat.Nat^)(previous: _) => (totalLawVerticalPositive f g h) n p
+  };
+\definition totalLawHorizontalPair[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^]: \forall (i: @Degrees.Pair)(law: @Arithmetic.add i.first i.second = next n) ->
+  (totalLawHorizontalGoal f g h) n (totalLawAsIndex (next n) i law) :=
+  \induction (i: @Degrees.Pair) \return \forall (law: @Arithmetic.add i.first i.second = next n) ->
+    (totalLawHorizontalGoal f g h) n (totalLawAsIndex (next n) i law) \with {
+      | # : \fun (p, q: @Nat.Nat^)(law: _) => (totalLawHorizontalCoordinates f g h) n p
+        (\into[@Nat.Nat^](q, { q: @Nat.Nat^ \where @Arithmetic.add p q = next n }) \by { law })
+    };
+\definition totalLawVerticalPair[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^]: \forall (i: @Degrees.Pair)(law: @Arithmetic.add i.first i.second = next n) ->
+  (totalLawVerticalGoal h) n (totalLawAsIndex (next n) i law) :=
+  \induction (i: @Degrees.Pair) \return \forall (law: @Arithmetic.add i.first i.second = next n) ->
+    (totalLawVerticalGoal h) n (totalLawAsIndex (next n) i law) \with {
+      | # : \fun (p, q: @Nat.Nat^)(law: _) => (totalLawVerticalCoordinates f g h) n p
+        (\into[@Nat.Nat^](q, { q: @Nat.Nat^ \where @Arithmetic.add p q = next n }) \by { law })
+    };
+\definition totalLawHorizontalSum[h: Data][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n)) :=
+  @Signs.addMaps (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n)) ((totalLawHorizontalAfter h) n) ((totalLawHorizontalBefore h) (next n));
+\definition totalLawVerticalNegative[h: Data][n: @Nat.Nat^]: @Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n)) :=
+  @Signs.negativeMaps (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n)) ((totalLawVerticalAfter h) n);
+\definition totalLawHorizontalEquality[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^]: (totalLawDelta f g) (next n) = (totalLawHorizontalSum h) n :=
+  @SourceGrade.ext (next n) (@TargetGrade.Carrier (next n)) (@TargetGrade.space (next n)) _ _
+    (\fun (i: @Degrees.Index (next n)) => (totalLawHorizontalPair f g h) n i (@Degrees.degree (next n) i));
+\definition totalLawVerticalEquality[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^]: (totalLawVerticalBefore h) (next n) = (totalLawVerticalNegative h) n :=
+  @SourceGrade.ext (next n) (@TargetGrade.Carrier (next n)) (@TargetGrade.space (next n)) _ _
+    (\fun (i: @Degrees.Index (next n)) => (totalLawVerticalPair f g h) n i (@Degrees.degree (next n) i));
+\definition totalLawExpanded[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^][x: @SourceGrade.Carrier (next n)]:
+  (@TargetGrade.space (next n)).add ((@TargetStep.differential n).apply (((horizontalMapAt h) n).apply x))
+    (((horizontalMapAt h) (next n)).apply ((@SourceStep.differential (next n)).apply x)) = ((totalLawDelta f g) (next n)).apply x :=
+  eq_reason_in!{{@TargetGrade.Carrier (next n)} _
+    "=" _ "by" { congr!{{@TargetGrade.Carrier (next n)} {@TargetGrade.Carrier (next n)}}
+      ((@TargetGrade.space (next n)).add ((@TargetStep.differential n).apply (((horizontalMapAt h) n).apply x))) _ _
+      (((horizontalMapAt h) (next n)).addition ((@SourceStep.horizontal (next n)).apply x) ((@SourceStep.vertical (next n)).apply x)) }
+    "=" _ "by" { @Additive.addFour (@TargetGrade.Carrier (next n)) (@TargetGrade.space (next n))
+      (((totalLawHorizontalAfter h) n).apply x) (((totalLawVerticalAfter h) n).apply x) (((totalLawHorizontalBefore h) (next n)).apply x) (((totalLawVerticalBefore h) (next n)).apply x) }
+    "=" _ "by" { congr!{{@Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n))} {@TargetGrade.Carrier (next n)}}
+      (\fun (m: @Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n))) =>
+        (@TargetGrade.space (next n)).add (((totalLawHorizontalSum h) n).apply x) ((@TargetGrade.space (next n)).add (((totalLawVerticalAfter h) n).apply x) (m.apply x))) _ _
+      ((totalLawVerticalEquality f g h) n) }
+    "=" _ "by" { congr!{{@TargetGrade.Carrier (next n)} {@TargetGrade.Carrier (next n)}}
+      ((@TargetGrade.space (next n)).add (((totalLawHorizontalSum h) n).apply x)) _ _
+      ((@TargetGrade.space (next n)).additive.group.rightInverse (((totalLawVerticalAfter h) n).apply x)) }
+    "=" _ "by" { (@TargetGrade.space (next n)).additive.group.monoid.rightIdentity (((totalLawHorizontalSum h) n).apply x) }
+    "=" _ "by" { congr!{{@Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n))} {@TargetGrade.Carrier (next n)}}
+      (\fun (m: @Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n))) => m.apply x) _ _
+      (sym!{{@Modules.MapBetween (@SourceGrade.bundleAt (next n)) (@TargetGrade.bundleAt (next n))}} _ _ ((totalLawHorizontalEquality f g h) n)) }
+  };
+\definition totalLawPositive[f, g: @Maps.Map][h: Homotopy f g][n: @Nat.Nat^]: \forall (x: @SourceGrade.Carrier (next n)) ->
+  ((totalLawDelta f g) (next n)).apply x = (@TargetGrade.space (next n)).add
+    ((@TargetStep.differential n).apply (((horizontalMapAt h) n).apply x))
+    (((horizontalMapAt h) (next n)).apply ((@SourceStep.differential (next n)).apply x)) :=
+  \fun (x: @SourceGrade.Carrier (next n)) => sym!{{@TargetGrade.Carrier (next n)}} _ _ ((totalLawExpanded f g h) n x);
+\definition totalLawZero: @Nat.Nat^ := @Nat.Nat^::zero;
+\definition totalLawAfter[h: Data]: @Modules.MapBetween (@SourceGrade.bundleAt totalLawZero) (@TargetGrade.bundleAt totalLawZero) :=
+  @Modules.composeMaps (@SourceGrade.bundleAt totalLawZero) (@SourceGrade.bundleAt (next totalLawZero)) (@TargetGrade.bundleAt totalLawZero)
+    ((horizontalMapAt h) totalLawZero) (@SourceStep.differential totalLawZero);
+\definition totalLawZeroGoal[f, g: @Maps.Map][h: Homotopy f g][i: @Degrees.Index totalLawZero]: \Prop := \forall (x: C.family.Carrier i.first i.second) ->
+  ((totalLawDelta f g) totalLawZero).apply (totalLawGen totalLawZero i x) = (totalLawAfter h).apply (totalLawGen totalLawZero i x);
+\definition totalLawZeroAxis[f, g: @Maps.Map][h: Homotopy f g][q: @Degrees.Second totalLawZero totalLawZero][x: C.family.Carrier totalLawZero q]: ((totalLawDelta f g) totalLawZero).apply (totalLawGen totalLawZero (totalLawAtZero totalLawZero q) x) = (totalLawAfter h).apply (totalLawGen totalLawZero (totalLawAtZero totalLawZero q) x) :=
+  trans!{{@TargetGrade.Carrier totalLawZero}} _ _ _ ((totalLawDeltaZeroAt f g h) totalLawZero q x)
+    (sym!{{@TargetGrade.Carrier totalLawZero}} _ _ (eq_reason_in!{{@TargetGrade.Carrier totalLawZero} _
+      "=" _ "by" { ((horizontalMapAt h) totalLawZero).addition
+        ((@SourceStep.horizontal totalLawZero).apply (totalLawGen totalLawZero (totalLawAtZero totalLawZero q) x)) ((@SourceStep.vertical totalLawZero).apply (totalLawGen totalLawZero (totalLawAtZero totalLawZero q) x)) }
+      "=" _ "by" { congr!{{@TargetGrade.Carrier totalLawZero} {@TargetGrade.Carrier totalLawZero}}
+        ((@TargetGrade.space totalLawZero).add (((totalLawHorizontalBefore h) totalLawZero).apply (totalLawGen totalLawZero (totalLawAtZero totalLawZero q) x))) _ _ ((totalLawVerticalBeforeZero h) totalLawZero q x) }
+      "=" _ "by" { (@TargetGrade.space totalLawZero).additive.group.monoid.rightIdentity (((totalLawHorizontalBefore h) totalLawZero).apply (totalLawGen totalLawZero (totalLawAtZero totalLawZero q) x)) }
+    }));
+\definition totalLawZeroCoordinates[f, g: @Maps.Map][h: Homotopy f g]: \forall (p: @Nat.Nat^)(q: @Degrees.Second totalLawZero p) -> (totalLawZeroGoal f g h) (@Degrees.index totalLawZero p q) :=
+  \induction (p: @Nat.Nat^) \return \forall (q: @Degrees.Second totalLawZero p) -> (totalLawZeroGoal f g h) (@Degrees.index totalLawZero p q) \with {
+    | zero: (totalLawZeroAxis f g h)
+    | succ: \fun (p: @Nat.Nat^)(previous: _)(q: @Degrees.Second totalLawZero (next p))(x: C.family.Carrier (next p) q) =>
+      @Logic.falseElim _ (@Natural.zeroNeSucc (@Arithmetic.add p q)
+        (sym!{@Nat.Nat^} _ _ (trans!{@Nat.Nat^} _ _ _ (sym!{@Nat.Nat^} _ _ (@Natural.addSuccLeft p q))
+          (@Degrees.secondDegree totalLawZero (next p) q))))
+  };
+\definition totalLawZeroPair[f, g: @Maps.Map][h: Homotopy f g]: \forall (i: @Degrees.Pair)(law: @Arithmetic.add i.first i.second = totalLawZero) ->
+  (totalLawZeroGoal f g h) (totalLawAsIndex totalLawZero i law) :=
+  \induction (i: @Degrees.Pair) \return \forall (law: @Arithmetic.add i.first i.second = totalLawZero) -> (totalLawZeroGoal f g h) (totalLawAsIndex totalLawZero i law) \with {
+    | # : \fun (p, q: @Nat.Nat^)(law: _) => (totalLawZeroCoordinates f g h) p
+      (\into[@Nat.Nat^](q, { q: @Nat.Nat^ \where @Arithmetic.add p q = totalLawZero }) \by { law })
+  };
+\definition totalLawZeroEquality[f, g: @Maps.Map][h: Homotopy f g]: (totalLawDelta f g) totalLawZero = (totalLawAfter h) :=
+  @SourceGrade.ext totalLawZero (@TargetGrade.Carrier totalLawZero) (@TargetGrade.space totalLawZero) _ _
+    (\fun (i: @Degrees.Index totalLawZero) => (totalLawZeroPair f g h) i (@Degrees.degree totalLawZero i));
+\definition totalLawDegreeZero[f, g: @Maps.Map][h: Homotopy f g]: \forall (x: @SourceGrade.Carrier totalLawZero) ->
+  ((totalLawDelta f g) totalLawZero).apply x = ((horizontalMapAt h) totalLawZero).apply ((@SourceStep.differential totalLawZero).apply x) :=
+  \fun (x: @SourceGrade.Carrier totalLawZero) => congr!{{@Modules.MapBetween (@SourceGrade.bundleAt totalLawZero) (@TargetGrade.bundleAt totalLawZero)} {@TargetGrade.Carrier totalLawZero}}
+    (\fun (m: @Modules.MapBetween (@SourceGrade.bundleAt totalLawZero) (@TargetGrade.bundleAt totalLawZero)) => m.apply x) _ _ (totalLawZeroEquality f g h);
+
+\definition totalHomotopy[f, g: @Maps.Map][h: Homotopy f g]: @Result.Homotopy (@TotalMaps.totalMap f) (@TotalMaps.totalMap g) :=
+  \into[@Result.Data](horizontalMapAt h,
+    { h: @Result.Data \where @Result.Laws[@TotalMaps.totalMap f, @TotalMaps.totalMap g, h] }) \by {
+    @Result.Laws[@TotalMaps.totalMap f, @TotalMaps.totalMap g, horizontalMapAt h] {
+      degreeZero := totalLawDegreeZero f g h,
+      positive := totalLawPositive f g h,
+    }
+  };
 \module With(f, g: @Maps.Map, h: Homotopy f g);
