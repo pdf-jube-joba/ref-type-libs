@@ -1,44 +1,96 @@
-\import std.Data[].Nat[] \as N;
-\import std.Data[].Bool[] \as B;
-\import std.Arithmetic[].Int[] \as I;
-\import std.Arithmetic[].IntAlgebra[].Calculation[] \as Arithmetic;
-\import std.Program[] \as Programs;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.congr;
-\use Equality.trans;
-\use Equality.sym;
-\definition Runtime: \VType := \U(N.Nat -> N.Nat -> I.Int);
+\import {
+  std.Data[].Nat[] \as N,
+  std.Data[].Bool[] \as B,
+  std.Arithmetic[].Int[] \as I,
+  std.Arithmetic[].IntAlgebra[].Calculation[] \as Arithmetic,
+  std.Program[] \as Programs,
+  std.Logic[].Equality[] \as Equality,
+  @IntegerMatrix[m := @N.Nat^::zero, n := @N.Nat^::zero].RowOperations[] \as Rows,
+  @IntegerMatrix[m := @N.Nat^::zero, n := @N.Nat^::zero].ColumnOperations[] \as Columns,
+};
+\use { @Equality.congr, @Equality.trans, @Equality.sym };
+\definition Runtime: \VType := \U(@N.Nat -> @N.Nat -> @I.Int);
 \definition Transformer: \VType := \U(Runtime -> Runtime);
-\import integer_matrices.IntegerMatrix[m := N.Nat^::zero, n := N.Nat^::zero].RowOperations[] \as Rows;
-\import integer_matrices.IntegerMatrix[m := N.Nat^::zero, n := N.Nat^::zero].ColumnOperations[] \as Columns;
-\definition rowSwapProgram: Rows.Swap.T := Rows.Swap.program;
-\definition rowAddProgram: Rows.Add.T := Rows.Add.program;
-\definition rowNegateProgram: Rows.Negate.T := Rows.Negate.program;
-\definition columnSwapProgram: Columns.Swap.T := Columns.Swap.program;
-\definition columnAddProgram: Columns.Add.T := Columns.Add.program;
-\definition columnNegateProgram: Columns.Negate.T := Columns.Negate.program;
+\definition rowSwapProgram: @Rows.Swap.T := @Rows.Swap.program;
+\definition rowAddProgram: @Rows.Add.T := @Rows.Add.program;
+\definition rowNegateProgram: @Rows.Negate.T := @Rows.Negate.program;
+\definition columnSwapProgram: @Columns.Swap.T := @Columns.Swap.program;
+\definition columnAddProgram: @Columns.Add.T := @Columns.Add.program;
+\definition columnNegateProgram: @Columns.Negate.T := @Columns.Negate.program;
 \inductive Operation: \VType :=
   | identity: Operation
-  | rowSwap: N.Nat -> N.Nat -> Operation
-  | rowAdd: N.Nat -> N.Nat -> I.Int -> Operation
-  | rowNegate: N.Nat -> Operation
-  | columnSwap: N.Nat -> N.Nat -> Operation
-  | columnAdd: N.Nat -> N.Nat -> I.Int -> Operation
-  | columnNegate: N.Nat -> Operation;
+  | rowSwap: @N.Nat -> @N.Nat -> Operation
+  | rowAdd: @N.Nat -> @N.Nat -> @I.Int -> Operation
+  | rowNegate: @N.Nat -> Operation
+  | columnSwap: @N.Nat -> @N.Nat -> Operation
+  | columnAdd: @N.Nat -> @N.Nat -> @I.Int -> Operation
+  | columnNegate: @N.Nat -> Operation;
 \inductive History: \VType := | empty: History | prepend: Operation -> History -> History;
 \definition apply: Operation^ -> Runtime^ -> Runtime^ :=
   \induction (operation: Operation^) \return Runtime^ -> Runtime^ \with {
     | identity: \fun (a: Runtime^) => a
-    | rowSwap: \fun (r, s: N.Nat^)(a: Runtime^) => Rows.swap a r s
-    | rowAdd: \fun (r, s: N.Nat^)(c: I.Int^)(a: Runtime^) => Rows.add a r s c
-    | rowNegate: \fun (r: N.Nat^)(a: Runtime^) => Rows.negate a r
-    | columnSwap: \fun (r, s: N.Nat^)(a: Runtime^) => Columns.swap a r s
-    | columnAdd: \fun (r, s: N.Nat^)(c: I.Int^)(a: Runtime^) => Columns.add a r s c
-    | columnNegate: \fun (r: N.Nat^)(a: Runtime^) => Columns.negate a r
+    | rowSwap: \fun (r, s: @N.Nat^)(a: Runtime^) => @Rows.swap a r s
+    | rowAdd: \fun (r, s: @N.Nat^)(c: @I.Int^)(a: Runtime^) => @Rows.add a r s c
+    | rowNegate: \fun (r: @N.Nat^)(a: Runtime^) => @Rows.negate a r
+    | columnSwap: \fun (r, s: @N.Nat^)(a: Runtime^) => @Columns.swap a r s
+    | columnAdd: \fun (r, s: @N.Nat^)(c: @I.Int^)(a: Runtime^) => @Columns.add a r s c
+    | columnNegate: \fun (r: @N.Nat^)(a: Runtime^) => @Columns.negate a r
   };
+\definition operationImplementationT: \VType := \U(Operation -> Runtime -> Runtime);
+\definition operationImplementationProgram: operationImplementationT := \thunk (\cfun (operation: Operation) => \return(\thunk (\cfun (a: Runtime) => \match operation \in Operation \with {
+  | identity: \return a
+  | rowSwap r s: \program {
+    \bind builder0: \U(@N.Nat -> @N.Nat -> Runtime) <- (\force rowSwapProgram) a \then
+    \bind builder1: \U(@N.Nat -> Runtime) <- (\force builder0) r \then
+    \bind builder2: Runtime <- (\force builder1) s \then
+    \return builder2
+  }
+  | rowAdd r s c: \program {
+    \bind builder0: \U(@N.Nat -> @N.Nat -> @I.Int -> Runtime) <- (\force rowAddProgram) a \then
+    \bind builder1: \U(@N.Nat -> @I.Int -> Runtime) <- (\force builder0) r \then
+    \bind builder2: \U(@I.Int -> Runtime) <- (\force builder1) s \then
+    \bind builder3: Runtime <- (\force builder2) c \then
+    \return builder3
+  }
+  | rowNegate r: \program {
+    \bind builder0: \U(@N.Nat -> Runtime) <- (\force rowNegateProgram) a \then
+    \bind builder1: Runtime <- (\force builder0) r \then
+    \return builder1
+  }
+  | columnSwap r s: \program {
+    \bind builder0: \U(@N.Nat -> @N.Nat -> Runtime) <- (\force columnSwapProgram) a \then
+    \bind builder1: \U(@N.Nat -> Runtime) <- (\force builder0) r \then
+    \bind builder2: Runtime <- (\force builder1) s \then
+    \return builder2
+  }
+  | columnAdd r s c: \program {
+    \bind builder0: \U(@N.Nat -> @N.Nat -> @I.Int -> Runtime) <- (\force columnAddProgram) a \then
+    \bind builder1: \U(@N.Nat -> @I.Int -> Runtime) <- (\force builder0) r \then
+    \bind builder2: \U(@I.Int -> Runtime) <- (\force builder1) s \then
+    \bind builder3: Runtime <- (\force builder2) c \then
+    \return builder3
+  }
+  | columnNegate r: \program {
+    \bind builder0: \U(@N.Nat -> Runtime) <- (\force columnNegateProgram) a \then
+    \bind builder1: Runtime <- (\force builder0) r \then
+    \return builder1
+  }
+})));
+\definition operationImplementationMatches: \forall (operation: Operation^)(a: Runtime^) -> operationImplementationProgram^ operation a = apply operation a :=
+  \induction (operation: Operation^) \return \forall (a: Runtime^) -> operationImplementationProgram^ operation a = apply operation a \with {
+    | identity: \fun (a: Runtime^) => \refl(a)
+    | rowSwap: \fun (r: @N.Nat^)(s: @N.Nat^)(a: Runtime^) => congr!{@Rows.Swap.T^ Runtime^} (\fun (f: @Rows.Swap.T^) => f a r s) @Rows.Swap.program^ @Rows.Swap.specification @Rows.Swap.coherence
+    | rowAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^)(a: Runtime^) => congr!{@Rows.Add.T^ Runtime^} (\fun (f: @Rows.Add.T^) => f a r s c) @Rows.Add.program^ @Rows.Add.specification @Rows.Add.coherence
+    | rowNegate: \fun (r: @N.Nat^)(a: Runtime^) => congr!{@Rows.Negate.T^ Runtime^} (\fun (f: @Rows.Negate.T^) => f a r) @Rows.Negate.program^ @Rows.Negate.specification @Rows.Negate.coherence
+    | columnSwap: \fun (r: @N.Nat^)(s: @N.Nat^)(a: Runtime^) => congr!{@Columns.Swap.T^ Runtime^} (\fun (f: @Columns.Swap.T^) => f a r s) @Columns.Swap.program^ @Columns.Swap.specification @Columns.Swap.coherence
+    | columnAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^)(a: Runtime^) => congr!{@Columns.Add.T^ Runtime^} (\fun (f: @Columns.Add.T^) => f a r s c) @Columns.Add.program^ @Columns.Add.specification @Columns.Add.coherence
+    | columnNegate: \fun (r: @N.Nat^)(a: Runtime^) => congr!{@Columns.Negate.T^ Runtime^} (\fun (f: @Columns.Negate.T^) => f a r) @Columns.Negate.program^ @Columns.Negate.specification @Columns.Negate.coherence
+  };
+\definition operationImplementationCoherence: operationImplementationProgram^ = apply := \axiom:funext(operationImplementationProgram^, apply,
+  \fun (operation: Operation^) => \axiom:funext(operationImplementationProgram^ operation, apply operation, operationImplementationMatches operation));
 \module OperationImplementation;
-\definition Apply: Programs.Correspondence := Programs.Correspondence {
-  T := OperationImplementation[].T, program := OperationImplementation[].program, specification := apply, coherence := OperationImplementation[].coherence,
+\definition Apply: @Programs.Correspondence := @Programs.Correspondence {
+  T := operationImplementationT, program := operationImplementationProgram, specification := apply, coherence := operationImplementationCoherence,
 };
 \definition Handler: \VType := \U(Operation -> Runtime -> Runtime);
 \definition applyHistoryWith[handler: Handler^]: History^ -> Runtime^ -> Runtime^ :=
@@ -48,15 +100,54 @@
   };
 \definition applyHistory: History^ -> Runtime^ -> Runtime^ := applyHistoryWith apply;
 \inductive HistoryState: \VType := | pending: History -> Handler -> Transformer -> Runtime -> HistoryState;
+\definition historyLoopStep: \U(HistoryState ~> \F(\RunStep[HistoryState, Runtime])) := \thunk (\cfun (state: HistoryState) => \match state \in HistoryState \with {
+  | pending history handler after original: \match history \in History \with {
+      | empty: \program {
+          \bind result: Runtime <- (\force after) original \then
+          \return(\finish[HistoryState, Runtime](result))
+        }
+      | prepend operation tail: \return(\continue[HistoryState, Runtime](HistoryState::pending tail handler
+          (\thunk (\cfun (a: Runtime) => \program {
+            \bind transformation: Transformer <- (\force handler) operation \then
+            \bind changed: Runtime <- (\force transformation) a \then
+            \bind result: Runtime <- (\force after) changed \then
+            \return result
+          })) original))
+    }
+});
+\definition historyLoopTerminates: \forall (history: History^)(handler: Handler^)(after: Transformer^)(original: Runtime^) -> (@Programs.Terminates HistoryState^ Runtime^ historyLoopStep^) (HistoryState^::pending history handler after original) :=
+  \induction (history: History^) \return \forall (handler: Handler^)(after: Transformer^)(original: Runtime^) -> (@Programs.Terminates HistoryState^ Runtime^ historyLoopStep^) (HistoryState^::pending history handler after original) \with {
+    | empty: \fun (handler: Handler^)(after: Transformer^)(original: Runtime^) => (@Programs.terminatesStep HistoryState^ Runtime^ historyLoopStep^) (HistoryState^::pending History^::empty handler after original) @Programs.trivial
+    | prepend: \fun (operation: Operation^)(history: History^)(previous: _)(handler: Handler^)(after: Transformer^)(original: Runtime^) =>
+        (@Programs.terminatesStep HistoryState^ Runtime^ historyLoopStep^) (HistoryState^::pending (History^::prepend operation history) handler after original)
+          (previous handler (\fun (a: Runtime^) => after (handler operation a)) original)
+  };
+\definition historyLoopCertificate: \forall (state: HistoryState^) -> @Programs.Terminates HistoryState^ Runtime^ historyLoopStep^ state :=
+  \induction (state: HistoryState^) \return (@Programs.Terminates HistoryState^ Runtime^ historyLoopStep^) state \with { | pending: historyLoopTerminates };
 \module HistoryLoop;
-\definition EvaluateHistory: Programs.Machine := Programs.Machine {
-  State := HistoryState, Output := Runtime, step := HistoryLoop[].step, terminates := HistoryLoop[].certificate,
+\definition EvaluateHistory: @Programs.Machine := @Programs.Machine {
+  State := HistoryState, Output := Runtime, step := historyLoopStep, terminates := historyLoopCertificate,
 };
 \definition historyProgram: \U(History -> Runtime -> Runtime) := \thunk (\cfun (history: History) => \return(\thunk (\cfun (a: Runtime) =>
   (\force EvaluateHistory.run) (HistoryState::pending history Apply.program (\thunk (\cfun (a: Runtime) => \return a)) a))));
+\definition historyCorrespondenceRun: HistoryState^ -> Runtime^ := EvaluateHistory.run^;
+\definition historyCorrespondenceMatchesLoop: \forall (history: History^)(handler: Handler^)(after: Transformer^)(original: Runtime^) ->
+  historyCorrespondenceRun (HistoryState^::pending history handler after original) = after (applyHistoryWith handler history original) :=
+  \induction (history: History^) \return \forall (handler: Handler^)(after: Transformer^)(original: Runtime^) ->
+    historyCorrespondenceRun (HistoryState^::pending history handler after original) = after (applyHistoryWith handler history original) \with {
+    | empty: \fun (handler: Handler^)(after: Transformer^)(original: Runtime^) => \refl(after original)
+    | prepend: \fun (operation: Operation^)(history: History^)(previous: _)(handler: Handler^)(after: Transformer^)(original: Runtime^) =>
+        previous handler (\fun (a: Runtime^) => after (handler operation a)) original
+  };
+\definition historyCorrespondenceMatches: \forall (history: History^)(a: Runtime^) -> historyProgram^ history a = applyHistory history a :=
+  \fun (history: History^)(a: Runtime^) => trans!{Runtime^} _ _ _
+    (historyCorrespondenceMatchesLoop history Apply.program^ (\fun (a: Runtime^) => a) a)
+    (congr!{Handler^ Runtime^} (\fun (handler: Handler^) => applyHistoryWith handler history a) Apply.program^ Apply.specification Apply.coherence);
+\definition historyCorrespondenceCoherence: historyProgram^ = applyHistory := \axiom:funext(historyProgram^, applyHistory,
+  \fun (history: History^) => \axiom:funext(historyProgram^ history, applyHistory history, historyCorrespondenceMatches history));
 \module HistoryCorrespondence;
-\definition Transform: Programs.Correspondence := Programs.Correspondence {
-  T := \U(History -> Runtime -> Runtime), program := historyProgram, specification := applyHistory, coherence := HistoryCorrespondence[].coherence,
+\definition Transform: @Programs.Correspondence := @Programs.Correspondence {
+  T := \U(History -> Runtime -> Runtime), program := historyProgram, specification := applyHistory, coherence := historyCorrespondenceCoherence,
 };
 
 \definition Mapper: \VType := \U(Operation -> Operation);
@@ -65,15 +156,15 @@
   | rowSwap: Operation^::rowSwap
   | rowAdd: Operation^::rowAdd
   | rowNegate: Operation^::rowNegate
-  | columnSwap: \fun (r, s: N.Nat^) => Operation^::identity
-  | columnAdd: \fun (r, s: N.Nat^)(c: I.Int^) => Operation^::identity
-  | columnNegate: \fun (r: N.Nat^) => Operation^::identity
+  | columnSwap: \fun (r, s: @N.Nat^) => Operation^::identity
+  | columnAdd: \fun (r, s: @N.Nat^)(c: @I.Int^) => Operation^::identity
+  | columnNegate: \fun (r: @N.Nat^) => Operation^::identity
 };
 \definition rightProjection: Operation^ -> Operation^ := \induction (operation: Operation^) \return Operation^ \with {
   | identity: Operation^::identity
-  | rowSwap: \fun (r, s: N.Nat^) => Operation^::identity
-  | rowAdd: \fun (r, s: N.Nat^)(c: I.Int^) => Operation^::identity
-  | rowNegate: \fun (r: N.Nat^) => Operation^::identity
+  | rowSwap: \fun (r, s: @N.Nat^) => Operation^::identity
+  | rowAdd: \fun (r, s: @N.Nat^)(c: @I.Int^) => Operation^::identity
+  | rowNegate: \fun (r: @N.Nat^) => Operation^::identity
   | columnSwap: Operation^::columnSwap
   | columnAdd: Operation^::columnAdd
   | columnNegate: Operation^::columnNegate
@@ -81,47 +172,119 @@
 \definition inverseOperation: Operation^ -> Operation^ := \induction (operation: Operation^) \return Operation^ \with {
   | identity: Operation^::identity
   | rowSwap: Operation^::rowSwap
-  | rowAdd: \fun (r, s: N.Nat^)(c: I.Int^) => Operation^::rowAdd r s (Arithmetic.neg c)
+  | rowAdd: \fun (r, s: @N.Nat^)(c: @I.Int^) => Operation^::rowAdd r s (@Arithmetic.neg c)
   | rowNegate: Operation^::rowNegate
   | columnSwap: Operation^::columnSwap
-  | columnAdd: \fun (r, s: N.Nat^)(c: I.Int^) => Operation^::columnAdd r s (Arithmetic.neg c)
+  | columnAdd: \fun (r, s: @N.Nat^)(c: @I.Int^) => Operation^::columnAdd r s (@Arithmetic.neg c)
   | columnNegate: Operation^::columnNegate
 };
+\definition projectionImplementationLeft: Mapper := \thunk (\cfun (operation: Operation) => \match operation \in Operation \with {
+  | identity: \return(Operation::identity)
+  | rowSwap r s: \return(Operation::rowSwap r s)
+  | rowAdd r s c: \return(Operation::rowAdd r s c)
+  | rowNegate r: \return(Operation::rowNegate r)
+  | columnSwap r s: \return(Operation::identity)
+  | columnAdd r s c: \return(Operation::identity)
+  | columnNegate r: \return(Operation::identity)
+});
+\definition projectionImplementationLeftMatches: \forall (operation: Operation^) -> projectionImplementationLeft^ operation = leftProjection operation :=
+  \induction (operation: Operation^) \return projectionImplementationLeft^ operation = leftProjection operation \with {
+    | identity: \refl(Operation^::identity)
+    | rowSwap: \fun (r: @N.Nat^)(s: @N.Nat^) => \refl(Operation^::rowSwap r s)
+    | rowAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^) => \refl(Operation^::rowAdd r s c)
+    | rowNegate: \fun (r: @N.Nat^) => \refl(Operation^::rowNegate r)
+    | columnSwap: \fun (r: @N.Nat^)(s: @N.Nat^) => \refl(Operation^::identity)
+    | columnAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^) => \refl(Operation^::identity)
+    | columnNegate: \fun (r: @N.Nat^) => \refl(Operation^::identity)
+  };
+\definition projectionImplementationLeftCoherence: projectionImplementationLeft^ = leftProjection := \axiom:funext(projectionImplementationLeft^, leftProjection, projectionImplementationLeftMatches);
+\definition projectionImplementationRight: Mapper := \thunk (\cfun (operation: Operation) => \match operation \in Operation \with {
+  | identity: \return(Operation::identity)
+  | rowSwap r s: \return(Operation::identity)
+  | rowAdd r s c: \return(Operation::identity)
+  | rowNegate r: \return(Operation::identity)
+  | columnSwap r s: \return(Operation::columnSwap r s)
+  | columnAdd r s c: \return(Operation::columnAdd r s c)
+  | columnNegate r: \return(Operation::columnNegate r)
+});
+\definition projectionImplementationRightMatches: \forall (operation: Operation^) -> projectionImplementationRight^ operation = rightProjection operation :=
+  \induction (operation: Operation^) \return projectionImplementationRight^ operation = rightProjection operation \with {
+    | identity: \refl(Operation^::identity)
+    | rowSwap: \fun (r: @N.Nat^)(s: @N.Nat^) => \refl(Operation^::identity)
+    | rowAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^) => \refl(Operation^::identity)
+    | rowNegate: \fun (r: @N.Nat^) => \refl(Operation^::identity)
+    | columnSwap: \fun (r: @N.Nat^)(s: @N.Nat^) => \refl(Operation^::columnSwap r s)
+    | columnAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^) => \refl(Operation^::columnAdd r s c)
+    | columnNegate: \fun (r: @N.Nat^) => \refl(Operation^::columnNegate r)
+  };
+\definition projectionImplementationRightCoherence: projectionImplementationRight^ = rightProjection := \axiom:funext(projectionImplementationRight^, rightProjection, projectionImplementationRightMatches);
 \module ProjectionImplementation;
-\definition LeftProjection: Programs.Correspondence := Programs.Correspondence {
-  T := Mapper, program := ProjectionImplementation[].left, specification := leftProjection, coherence := ProjectionImplementation[].leftCoherence,
+\definition LeftProjection: @Programs.Correspondence := @Programs.Correspondence {
+  T := Mapper, program := projectionImplementationLeft, specification := leftProjection, coherence := projectionImplementationLeftCoherence,
 };
-\definition RightProjection: Programs.Correspondence := Programs.Correspondence {
-  T := Mapper, program := ProjectionImplementation[].right, specification := rightProjection, coherence := ProjectionImplementation[].rightCoherence,
+\definition RightProjection: @Programs.Correspondence := @Programs.Correspondence {
+  T := Mapper, program := projectionImplementationRight, specification := rightProjection, coherence := projectionImplementationRightCoherence,
 };
+\definition inverseImplementationProgram: Mapper := \thunk (\cfun (operation: Operation) => \match operation \in Operation \with {
+  | identity: \return(Operation::identity)
+  | rowSwap r s: \return(Operation::rowSwap r s)
+  | rowAdd r s c: \program { \bind negative: @I.Int <- (\force @I.Neg.program) c \then \return(Operation::rowAdd r s negative) }
+  | rowNegate r: \return(Operation::rowNegate r)
+  | columnSwap r s: \return(Operation::columnSwap r s)
+  | columnAdd r s c: \program { \bind negative: @I.Int <- (\force @I.Neg.program) c \then \return(Operation::columnAdd r s negative) }
+  | columnNegate r: \return(Operation::columnNegate r)
+});
+\definition inverseImplementationMatches: \forall (operation: Operation^) -> inverseImplementationProgram^ operation = inverseOperation operation :=
+  \induction (operation: Operation^) \return inverseImplementationProgram^ operation = inverseOperation operation \with {
+    | identity: \refl(Operation^::identity)
+    | rowSwap: \fun (r: @N.Nat^)(s: @N.Nat^) => \refl(Operation^::rowSwap r s)
+    | rowAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^) => congr!{@I.Int^ Operation^} (Operation^::rowAdd r s) (@I.Neg.program^ c) (@Arithmetic.neg c)
+        (congr!{@I.Neg.T^ @I.Int^} (\fun (f: @I.Neg.T^) => f c) @I.Neg.program^ @I.Neg.specification @I.Neg.coherence)
+    | rowNegate: \fun (r: @N.Nat^) => \refl(Operation^::rowNegate r)
+    | columnSwap: \fun (r: @N.Nat^)(s: @N.Nat^) => \refl(Operation^::columnSwap r s)
+    | columnAdd: \fun (r: @N.Nat^)(s: @N.Nat^)(c: @I.Int^) => congr!{@I.Int^ Operation^} (Operation^::columnAdd r s) (@I.Neg.program^ c) (@Arithmetic.neg c)
+        (congr!{@I.Neg.T^ @I.Int^} (\fun (f: @I.Neg.T^) => f c) @I.Neg.program^ @I.Neg.specification @I.Neg.coherence)
+    | columnNegate: \fun (r: @N.Nat^) => \refl(Operation^::columnNegate r)
+  };
+\definition inverseImplementationCoherence: inverseImplementationProgram^ = inverseOperation := \axiom:funext(inverseImplementationProgram^, inverseOperation, inverseImplementationMatches);
 \module InverseImplementation;
-\definition InverseOperation: Programs.Correspondence := Programs.Correspondence {
-  T := Mapper, program := InverseImplementation[].program, specification := inverseOperation, coherence := InverseImplementation[].coherence,
+\definition InverseOperation: @Programs.Correspondence := @Programs.Correspondence {
+  T := Mapper, program := inverseImplementationProgram, specification := inverseOperation, coherence := inverseImplementationCoherence,
 };
 \definition applyMapped[mapper: Mapper^]: Handler^ := \fun (operation: Operation^) => apply (mapper operation);
+\definition mappedImplementationT: \VType := \U(Mapper -> Handler);
+\definition mappedImplementationProgram: mappedImplementationT := \thunk (\cfun (mapper: Mapper) => \return(\thunk (\cfun (operation: Operation) => \program {
+  \bind mapped: Operation <- (\force mapper) operation \then
+  \bind transformer: Transformer <- (\force Apply.program) mapped \then
+  \return transformer
+})));
+\definition mappedImplementationMatches: \forall (mapper: Mapper^)(operation: Operation^) -> mappedImplementationProgram^ mapper operation = applyMapped mapper operation :=
+  \fun (mapper: Mapper^)(operation: Operation^) => congr!{Apply.T^ Transformer^} (\fun (f: Apply.T^) => f (mapper operation)) Apply.program^ Apply.specification Apply.coherence;
+\definition mappedImplementationCoherence: mappedImplementationProgram^ = applyMapped := \axiom:funext(mappedImplementationProgram^, applyMapped,
+  \fun (mapper: Mapper^) => \axiom:funext(mappedImplementationProgram^ mapper, applyMapped mapper, mappedImplementationMatches mapper));
 \module MappedImplementation;
-\definition Mapped: Programs.Correspondence := Programs.Correspondence {
-  T := MappedImplementation[].T, program := MappedImplementation[].program, specification := applyMapped, coherence := MappedImplementation[].coherence,
+\definition Mapped: @Programs.Correspondence := @Programs.Correspondence {
+  T := mappedImplementationT, program := mappedImplementationProgram, specification := applyMapped, coherence := mappedImplementationCoherence,
 };
-\inductive Attempt: \VType := | attempt: Runtime -> History -> B.Bool -> Attempt;
+\inductive Attempt: \VType := | attempt: Runtime -> History -> @B.Bool -> Attempt;
 \definition attemptMatrix: Attempt^ -> Runtime^ := \induction (attempt: Attempt^) \return Runtime^ \with {
-  | attempt: \fun (a: Runtime^)(history: History^)(reduced: B.Bool^) => a
+  | attempt: \fun (a: Runtime^)(history: History^)(reduced: @B.Bool^) => a
 };
 \definition attemptHistory: Attempt^ -> History^ := \induction (attempt: Attempt^) \return History^ \with {
-  | attempt: \fun (a: Runtime^)(history: History^)(reduced: B.Bool^) => history
+  | attempt: \fun (a: Runtime^)(history: History^)(reduced: @B.Bool^) => history
 };
-\definition attemptReduced: Attempt^ -> B.Bool^ := \induction (attempt: Attempt^) \return B.Bool^ \with {
-  | attempt: \fun (a: Runtime^)(history: History^)(reduced: B.Bool^) => reduced
+\definition attemptReduced: Attempt^ -> @B.Bool^ := \induction (attempt: Attempt^) \return @B.Bool^ \with {
+  | attempt: \fun (a: Runtime^)(history: History^)(reduced: @B.Bool^) => reduced
 };
 \module Bounds;
 \module AttemptReaders;
 \module Reduction;
-\inductive Cursor: \VType := | cursor: N.Nat -> Attempt -> Cursor;
+\inductive Cursor: \VType := | cursor: @N.Nat -> Attempt -> Cursor;
 \module Pass;
 \inductive BasisChange: \VType := | frame: Runtime -> Runtime -> Runtime -> Runtime -> BasisChange;
-\inductive SmithResult: \VType := | result: N.Nat -> Runtime -> History -> BasisChange -> SmithResult;
+\inductive SmithResult: \VType := | result: @N.Nat -> Runtime -> History -> BasisChange -> SmithResult;
 \module FrameExecution;
-\module Of(m, n: N.Nat^);
+\module Of(m, n: @N.Nat^);
 \module Undo;
 \module Measure;
 \module Offender;
@@ -132,8 +295,8 @@
 \module Divisibility;
 \module Normalize;
 \module Standardize;
-\module Trailing(m, n: N.Nat^, divisor: I.Int^, lower: N.Nat^);
-\module Cleared(m, n: N.Nat^, index: N.Nat^);
-\module Prefix(m, n: N.Nat^);
-\module Properties(m, n, rank: N.Nat^);
+\module Trailing(m, n: @N.Nat^, divisor: @I.Int^, lower: @N.Nat^);
+\module Cleared(m, n: @N.Nat^, index: @N.Nat^);
+\module Prefix(m, n: @N.Nat^);
+\module Properties(m, n, rank: @N.Nat^);
 \module Diagonalize;
