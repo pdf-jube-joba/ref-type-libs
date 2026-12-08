@@ -1,0 +1,115 @@
+\import {
+  @DoubleBasis[M := M, N := N, P := P, Q := Q] \as Original,
+  @DoubleBasis[M := N, N := M, P := Q, Q := P] \as Reversed,
+  @Original.With[p := p, q := q] \as Source,
+  @Reversed.With[p := q, q := p] \as Target,
+  @Source.RightInjection[] \as OriginalRight,
+  @Target.LeftInjection[] \as SwappedLeft,
+  @Doubles.Tensor[C := P, D := Q] \as Tensor,
+  @Doubles.Tensor[C := Q, D := P] \as SwappedTensor,
+  @Doubles.GradedTerms[C := @Tensor.complex] \as Grade,
+  @Doubles.GradedTerms[C := @SwappedTensor.complex] \as SwappedGrade,
+  @Doubles.TotalDifferentialTerms[C := @SwappedTensor.complex] \as Signs,
+  @Doubles.TensorSwapTerms[C := P, D := Q] \as Exchange,
+  @TensorComplex[].Over[R := R, ring := ring].On[P := Q, N := M] \as StandardRight,
+  @Chains.Map[C := @Reversed.complex, D := @StandardRight.complex].Composition[B := @Original.complex] \as Compose,
+  @Chains.Map[C := @Original.complex, D := @StandardRight.complex] \as Maps,
+  @Modules.IndexedTensorMaps[] \as TensorTerms,
+  std.Data[].Nat[].Basic[].Def[] \as Arithmetic,
+  std.Data[].Nat[].Basic[].Prop[] \as Natural,
+};
+\use { @Equality.eq_reason_in };
+\definition after: @Maps.Map := @Compose.compose @Target.standardLeft @Exchange.forward;
+\definition before: @Maps.Map := @Source.standardRight;
+\definition diagonal[n, a, b: @Nat.Nat^][same: @Arithmetic.add a b = n]: @Doubles.Index n :=
+  \into[@Doubles.Pair](@Doubles.Pair { first := a, second := b }, { i: @Doubles.Pair \where @Arithmetic.add i.first i.second = n }) \by { same };
+\definition sourceTerm[n: @Nat.Nat^]: @Modules.Bundle := @Tensor.term @Nat.Nat^::zero n;
+\definition targetTerm[n: @Nat.Nat^]: @Modules.Bundle := @StandardRight.tensorTerm n;
+\definition zeroIndex[n: @Nat.Nat^]: @Doubles.Index n :=
+  diagonal n @Nat.Nat^::zero n (@Natural.addZeroLeft n);
+\definition afterOnTensor[n: @Nat.Nat^]: \forall (x: P.family.Carrier @Nat.Nat^::zero)(y: Q.family.Carrier n) ->
+  after.apply n ((@Grade.injection n (zeroIndex n)).apply (@Tensor.pure @Nat.Nat^::zero n x y)) =
+    @StandardRight.pure n y (p.augmentation.apply x) :=
+  \fun (x: P.family.Carrier @Nat.Nat^::zero)(y: Q.family.Carrier n) => eq_reason_in!{{@StandardRight.Carrier n} _
+    "=" _ "by" { congr!{{@SwappedGrade.Carrier n} {@StandardRight.Carrier n}} (@Target.standardLeft.apply n) _ _
+      (@Exchange.onTensor n (zeroIndex n) x y) }
+    "=" _ "by" { congr!{@Nat.Nat^ {@StandardRight.Carrier n}}
+      (\fun (k: @Nat.Nat^) => @Target.standardLeft.apply n ((@SwappedGrade.injection n (@Exchange.index n (zeroIndex n))).apply
+        ((@Signs.sign (@SwappedTensor.term n @Nat.Nat^::zero) k).apply (@SwappedTensor.pure n @Nat.Nat^::zero y x)))) _ _ (@Natural.mulZeroLeft n) }
+    "=" _ "by" { @SwappedLeft.onTensorAt n y x }
+  };
+\definition afterComponent[n: @Nat.Nat^]: @Modules.MapBetween (sourceTerm n) (targetTerm n) :=
+  @Modules.composeMaps (sourceTerm n) (@Grade.bundleAt n) (targetTerm n) (@Maps.linearAt n after) (@Grade.injection n (zeroIndex n));
+\definition beforeComponent[n: @Nat.Nat^]: @Modules.MapBetween (sourceTerm n) (targetTerm n) :=
+  @Modules.composeMaps (sourceTerm n) (@Grade.bundleAt n) (targetTerm n) (@Maps.linearAt n before) (@Grade.injection n (zeroIndex n));
+\definition zeroEquality[n: @Nat.Nat^]: afterComponent n = beforeComponent n :=
+  @TensorTerms.tensorExt (@Tensor.first @Nat.Nat^::zero) (@Tensor.second n) (targetTerm n) (afterComponent n) (beforeComponent n)
+    (\fun (x: P.family.Carrier @Nat.Nat^::zero)(y: Q.family.Carrier n) => trans!{{@StandardRight.Carrier n}} _ _ _
+      (afterOnTensor n x y) (sym!{{@StandardRight.Carrier n}} _ _ (@OriginalRight.onTensorAt n x y)));
+\definition zeroAt[n: @Nat.Nat^]: \forall (x: (sourceTerm n).Carrier) -> (afterComponent n).apply x = (beforeComponent n).apply x :=
+  \fun (x: (sourceTerm n).Carrier) => congr!{{@Modules.MapBetween (sourceTerm n) (targetTerm n)} {@StandardRight.Carrier n}}
+    (\fun (f: @Modules.MapBetween (sourceTerm n) (targetTerm n)) => f.apply x) _ _ (zeroEquality n);
+\definition zeroDegree[b, n: @Nat.Nat^][same: b = n]: @Arithmetic.add @Nat.Nat^::zero b = n :=
+  trans!{@Nat.Nat^} _ _ _ (@Natural.addZeroLeft b) same;
+\definition transportedZero[b, n: @Nat.Nat^][same: b = n]: \forall (x: (sourceTerm b).Carrier) ->
+  after.apply n ((@Grade.injection n (diagonal n @Nat.Nat^::zero b (zeroDegree b n same))).apply x) =
+  before.apply n ((@Grade.injection n (diagonal n @Nat.Nat^::zero b (zeroDegree b n same))).apply x) :=
+  (\idelim b = n \with k: @Nat.Nat^ => \forall (equal: b = k)(x: (sourceTerm b).Carrier) ->
+    after.apply k ((@Grade.injection k (diagonal k @Nat.Nat^::zero b (zeroDegree b k equal))).apply x) =
+    before.apply k ((@Grade.injection k (diagonal k @Nat.Nat^::zero b (zeroDegree b k equal))).apply x) \by {
+      base: \fun (equal: b = b) => zeroAt b,
+      equality: same
+    }) same;
+\definition degree[a, b: @Nat.Nat^]: @Nat.Nat^ := @Arithmetic.add (@Nat.Nat^::succ a) b;
+\definition reverseDegree[a, b: @Nat.Nat^]: @Nat.Nat^ := @Arithmetic.add b (@Nat.Nat^::succ a);
+\definition rightZero[a, b, n: @Nat.Nat^][same: degree a b = n]: \forall (x: @Tensor.Carrier (@Nat.Nat^::succ a) b) ->
+  before.apply n ((@Grade.injection n (diagonal n (@Nat.Nat^::succ a) b same)).apply x) = (@StandardRight.space n).zero :=
+  (\idelim degree a b = n \with k: @Nat.Nat^ => \forall (equal: degree a b = k)(x: @Tensor.Carrier (@Nat.Nat^::succ a) b) ->
+    before.apply k ((@Grade.injection k (diagonal k (@Nat.Nat^::succ a) b equal)).apply x) = (@StandardRight.space k).zero \by {
+      base: \fun (equal: degree a b = degree a b) => @OriginalRight.zeroAt a b,
+      equality: same
+    }) same;
+\definition leftZero[a, b, n: @Nat.Nat^][same: reverseDegree a b = n]: \forall (x: @SwappedTensor.Carrier b (@Nat.Nat^::succ a)) ->
+  @Target.standardLeft.apply n ((@SwappedGrade.injection n (diagonal n b (@Nat.Nat^::succ a) same)).apply x) = (@StandardRight.space n).zero :=
+  (\idelim reverseDegree a b = n \with k: @Nat.Nat^ => \forall (equal: reverseDegree a b = k)(x: @SwappedTensor.Carrier b (@Nat.Nat^::succ a)) ->
+    @Target.standardLeft.apply k ((@SwappedGrade.injection k (diagonal k b (@Nat.Nat^::succ a) equal)).apply x) = (@StandardRight.space k).zero \by {
+      base: \fun (equal: reverseDegree a b = reverseDegree a b) => @SwappedLeft.zeroAt b a,
+      equality: same
+    }) same;
+\definition afterZero[a, b, n: @Nat.Nat^][same: degree a b = n][x: @Tensor.Carrier (@Nat.Nat^::succ a) b]:
+  after.apply n ((@Grade.injection n (diagonal n (@Nat.Nat^::succ a) b same)).apply x) = (@StandardRight.space n).zero :=
+  trans!{{@StandardRight.Carrier n}} _ _ _
+    (congr!{{@SwappedGrade.Carrier n} {@StandardRight.Carrier n}} (@Target.standardLeft.apply n) _ _
+      (@Exchange.onInjection n (diagonal n (@Nat.Nat^::succ a) b same) x))
+    (leftZero a b n (trans!{@Nat.Nat^} _ _ _ (@Natural.addComm b (@Nat.Nat^::succ a)) same)
+      ((@Exchange.termMap (@Nat.Nat^::succ a) b).apply x));
+\definition positiveAt[a, b, n: @Nat.Nat^][same: degree a b = n][x: @Tensor.Carrier (@Nat.Nat^::succ a) b]:
+  after.apply n ((@Grade.injection n (diagonal n (@Nat.Nat^::succ a) b same)).apply x) =
+  before.apply n ((@Grade.injection n (diagonal n (@Nat.Nat^::succ a) b same)).apply x) :=
+  trans!{{@StandardRight.Carrier n}} _ _ _ (afterZero a b n same x) (sym!{{@StandardRight.Carrier n}} _ _ (rightZero a b n same x));
+\definition topIndex[n: @Nat.Nat^][i: @Doubles.Pair][closed: @Arithmetic.add i.first i.second = n]: @Doubles.Index n :=
+  \into[@Doubles.Pair](i, { j: @Doubles.Pair \where @Arithmetic.add j.first j.second = n }) \by { closed };
+\definition AtFirst[n, a: @Nat.Nat^]: \Prop := \forall (b: @Nat.Nat^)(same: @Arithmetic.add a b = n)(x: @Tensor.Carrier a b) ->
+  after.apply n ((@Grade.injection n (diagonal n a b same)).apply x) =
+  before.apply n ((@Grade.injection n (diagonal n a b same)).apply x);
+\definition onFirst[n: @Nat.Nat^]: \forall (a: @Nat.Nat^) -> AtFirst n a :=
+  \induction (a: @Nat.Nat^) \return AtFirst n a \with {
+    | zero: \fun (b: @Nat.Nat^)(same: @Arithmetic.add @Nat.Nat^::zero b = n) =>
+      transportedZero b n (trans!{@Nat.Nat^} _ _ _ (sym!{@Nat.Nat^} _ _ (@Natural.addZeroLeft b)) same)
+    | succ: \fun (a: @Nat.Nat^)(previous: AtFirst n a)(b: @Nat.Nat^)(same: degree a b = n) => positiveAt a b n same
+  };
+\definition onPair[n: @Nat.Nat^]: \forall (i: @Doubles.Pair)(same: @Arithmetic.add i.first i.second = n)(x: @Tensor.Carrier i.first i.second) ->
+  after.apply n ((@Grade.injection n (topIndex n i same)).apply x) =
+  before.apply n ((@Grade.injection n (topIndex n i same)).apply x) :=
+  \induction (i: @Doubles.Pair) \return \forall (same: @Arithmetic.add i.first i.second = n)(x: @Tensor.Carrier i.first i.second) ->
+    after.apply n ((@Grade.injection n (topIndex n i same)).apply x) =
+    before.apply n ((@Grade.injection n (topIndex n i same)).apply x) \with {
+      | # : \fun (a, b: @Nat.Nat^)(same: @Arithmetic.add a b = n) => onFirst n a b same
+    };
+\definition equalityAt[n: @Nat.Nat^]: @Maps.linearAt n after = @Maps.linearAt n before :=
+  @Grade.ext n (@StandardRight.Carrier n) (@StandardRight.space n) (@Maps.linearAt n after) (@Maps.linearAt n before)
+    (\fun (i: @Doubles.Index n) => onPair n i (@Doubles.degree n i));
+\definition point: \forall (n: @Nat.Nat^)(x: @Grade.Carrier n) -> after.apply n x = before.apply n x :=
+  \fun (n: @Nat.Nat^)(x: @Grade.Carrier n) => congr!{{@Modules.MapBetween (@Grade.bundleAt n) (targetTerm n)} {@StandardRight.Carrier n}}
+    (\fun (m: @Modules.MapBetween (@Grade.bundleAt n) (targetTerm n)) => m.apply x) _ _ (equalityAt n);
+\definition square: after = before := @Maps.ext after before point;
