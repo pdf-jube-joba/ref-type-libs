@@ -4,16 +4,44 @@
     | prepend: \fun (operation: Operation^)(history: History^)(previous: Runtime^ -> Runtime^)(a: Runtime^) => previous (handler operation a)
   };
 \inductive State: \VType := | pending: History -> Handler -> Runtime -> State;
+\definition loopStep: \U(State ~> \F(\RunStep[State, Runtime])) := \thunk (\cfun (state: State) => \match state \in State \with {
+  | pending history handler current: \match history \in History \with {
+      | empty: \return(\finish[State, Runtime](current))
+      | prepend operation tail: \program {
+          \bind action: Transformer <- (\force handler) operation \then
+          \bind changed: Runtime <- (\force action) current \then
+          \return(\continue[State, Runtime](State::pending tail handler changed))
+        }
+    }
+});
+\definition loopTerminates: \forall (history: History^)(handler: Handler^)(current: Runtime^) -> (@Programs.Terminates State^ Runtime^ loopStep^) (State^::pending history handler current) :=
+  \induction (history: History^) \return \forall (handler: Handler^)(current: Runtime^) -> (@Programs.Terminates State^ Runtime^ loopStep^) (State^::pending history handler current) \with {
+    | empty: \fun (handler: Handler^)(current: Runtime^) => (@Programs.terminatesStep State^ Runtime^ loopStep^) (State^::pending History^::empty handler current) @Programs.trivial
+    | prepend: \fun (operation: Operation^)(history: History^)(previous: _)(handler: Handler^)(current: Runtime^) =>
+        (@Programs.terminatesStep State^ Runtime^ loopStep^) (State^::pending (History^::prepend operation history) handler current) (previous handler (handler operation current))
+  };
+\definition loopCertificate: \forall (state: State^) -> @Programs.Terminates State^ Runtime^ loopStep^ state :=
+  \induction (state: State^) \return (@Programs.Terminates State^ Runtime^ loopStep^) state \with { | pending: loopTerminates };
 \module Loop;
-\definition Evaluate: Programs.Machine := Programs.Machine {
-  State := State, Output := Runtime, step := Loop[].step, terminates := Loop[].certificate,
+\definition Evaluate: @Programs.Machine := @Programs.Machine {
+  State := State, Output := Runtime, step := loopStep, terminates := loopCertificate,
 };
 \definition T: \VType := \U(Handler -> History -> Runtime -> Runtime);
 \definition program: T := \thunk (\cfun (handler: Handler) => \return(\thunk (\cfun (history: History) => \return(\thunk (\cfun (a: Runtime) =>
   (\force Evaluate.run) (State::pending history handler a))))));
+\definition correspondenceRun: State^ -> Runtime^ := Evaluate.run^;
+\definition correspondenceMatchesLoop: \forall (history: History^)(handler: Handler^)(current: Runtime^) -> correspondenceRun (State^::pending history handler current) = undoHistoryWith handler history current :=
+  \induction (history: History^) \return \forall (handler: Handler^)(current: Runtime^) -> correspondenceRun (State^::pending history handler current) = undoHistoryWith handler history current \with {
+    | empty: \fun (handler: Handler^)(current: Runtime^) => \refl(current)
+    | prepend: \fun (operation: Operation^)(history: History^)(previous: _)(handler: Handler^)(current: Runtime^) => previous handler (handler operation current)
+  };
+\definition correspondenceCoherence: program^ = undoHistoryWith := \axiom:funext(program^, undoHistoryWith,
+  \fun (handler: Handler^) => \axiom:funext(program^ handler, undoHistoryWith handler,
+    \fun (history: History^) => \axiom:funext(program^ handler history, undoHistoryWith handler history,
+      \fun (a: Runtime^) => correspondenceMatchesLoop history handler a)));
 \module Correspondence;
-\definition With: Programs.Correspondence := Programs.Correspondence {
-  T := T, program := program, specification := undoHistoryWith, coherence := Correspondence[].coherence,
+\definition With: @Programs.Correspondence := @Programs.Correspondence {
+  T := T, program := program, specification := undoHistoryWith, coherence := correspondenceCoherence,
 };
 \definition inverseHandler: Handler^ := applyMapped inverseOperation;
 \definition undo: History^ -> Runtime^ -> Runtime^ := undoHistoryWith inverseHandler;
@@ -31,6 +59,6 @@
   trans!{{Runtime^ -> Runtime^}} (undoProgram^ history) (undoHistoryWith (Mapped.program^ InverseOperation.program^) history) (undo history)
     (congr!{T^ {Runtime^ -> Runtime^}} (\fun (f: T^) => f (Mapped.program^ InverseOperation.program^) history) program^ undoHistoryWith With.coherence)
     (congr!{Handler^ {Runtime^ -> Runtime^}} (\fun (handler: Handler^) => undoHistoryWith handler history) (Mapped.program^ InverseOperation.program^) inverseHandler inverseHandlerCoherence));
-\definition Undo: Programs.Correspondence := Programs.Correspondence {
+\definition Undo: @Programs.Correspondence := @Programs.Correspondence {
   T := \U(History -> Runtime -> Runtime), program := undoProgram, specification := undo, coherence := undoCoherence,
 };
