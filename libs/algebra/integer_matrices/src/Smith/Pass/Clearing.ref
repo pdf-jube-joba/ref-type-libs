@@ -1,44 +1,123 @@
-\import \parent.Invariants[] \as Laws;
-\import std.Arithmetic[].ExtendedEuclid[].Signed[] \as Signed;
-\import \parent.\parent.Bounds[] \as Indices;
-\definition first[rows, k: N.Nat^][a: Runtime^][history: History^]: Attempt^ := row rows k a history;
-\definition second[rows, cols, k: N.Nat^][a: Runtime^][history: History^]: Attempt^ := column cols k (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history));
-\definition clear[rows, cols, k: N.Nat^][a: Runtime^][history: History^]: Attempt^ :=
-  B.ite Attempt^ (attemptReduced (first rows k a history)) (first rows k a history) (second rows cols k a history);
-\structure Settled[rows, cols, k: N.Nat^, a: Runtime^, current: Attempt^]: \Prop := {
+\import {
+  @Invariants[] \as Laws,
+  std.Arithmetic[].ExtendedEuclid[].Signed[] \as Signed,
+  @Bounds[] \as Indices,
+  @AttemptReaders[] \as Readers,
+  std.Logic[].Equality[] \as implementationImportedEquality,
+  @RowImplementation[] \as implementationRow,
+  @ColumnImplementation[] \as implementationColumn,
+};
+\use { @implementationImportedEquality.eq_reason_in };
+\definition first[rows, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := row rows k a history;
+\definition second[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := column cols k (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history));
+\definition clear[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ :=
+  @B.ite Attempt^ (attemptReduced (first rows k a history)) (first rows k a history) (second rows cols k a history);
+\structure Settled[rows, cols, k: @N.Nat^, a: Runtime^, current: Attempt^]: \Prop := {
   pivot: attemptMatrix current k k = a k k,
-  column: \forall (i: N.Nat^) -> Bounds.Lt i rows -> Bounds.Lt k i -> attemptMatrix current i k = Arithmetic.zero,
-  row: \forall (j: N.Nat^) -> Bounds.Lt j cols -> Bounds.Lt k j -> attemptMatrix current k j = Arithmetic.zero,
+  column: \forall (i: @N.Nat^) -> @Bounds.Lt i rows -> @Bounds.Lt k i -> attemptMatrix current i k = @Arithmetic.zero,
+  row: \forall (j: @N.Nat^) -> @Bounds.Lt j cols -> @Bounds.Lt k j -> attemptMatrix current k j = @Arithmetic.zero,
 };
-\module On(rows, cols, k: N.Nat^, a: Runtime^, history: History^);
-\definition settled: \forall (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) -> attemptReduced (clear rows cols k a history) = B.Bool^::false -> Settled[rows, cols, k, a, clear rows cols k a history] :=
-  \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) => On[rows := rows, cols := cols, k := k, a := a, history := history].settled;
-\definition smaller: \forall (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) -> Logic.Not (a k k = Arithmetic.zero) -> Reduction.Smaller k a (clear rows cols k a history) :=
-  \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) => On[rows := rows, cols := cols, k := k, a := a, history := history].smaller;
-\definition traced: \forall (rows, cols, k: N.Nat^)(original, a: Runtime^)(history: History^) -> a = applyHistory history original -> Laws.Traced original (clear rows cols k a history) :=
-  \fun (rows, cols, k: N.Nat^)(original, a: Runtime^)(history: History^)(trace: _) => B.cases
-    (\fun (test: B.Bool^) => Laws.Traced original (B.ite Attempt^ test (first rows k a history) (second rows cols k a history)))
-    (Laws.columnTrace cols k original (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history)) (Laws.rowTrace rows k original a history trace))
-    (Laws.rowTrace rows k original a history trace) (attemptReduced (first rows k a history));
+\definition clearFirstAttempt[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := first rows k a history;
+\definition clearSecondAttempt[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := second rows cols k a history;
+\definition clearFirstPivot[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: attemptReduced (clearFirstAttempt rows cols k a history) = @B.Bool^::false -> attemptMatrix (clearFirstAttempt rows cols k a history) k k = a k k := @Laws.rowKeepsPivotRow rows k k a history;
+\definition clearSecondSettled[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: attemptReduced (clearFirstAttempt rows cols k a history) = @B.Bool^::false -> attemptReduced (clearSecondAttempt rows cols k a history) = @B.Bool^::false -> Settled[rows, cols, k, a, (clearSecondAttempt rows cols k a history)] :=
+  \fun (firstNoSwap: _)(secondNoSwap: _) => Settled[rows, cols, k, a, (clearSecondAttempt rows cols k a history)] {
+    pivot := trans!{@I.Int^} (attemptMatrix (clearSecondAttempt rows cols k a history) k k) (attemptMatrix (clearFirstAttempt rows cols k a history) k k) (a k k)
+      (@Laws.columnKeepsPivotColumn cols k k (attemptMatrix (clearFirstAttempt rows cols k a history)) (attemptHistory (clearFirstAttempt rows cols k a history)) secondNoSwap) ((clearFirstPivot rows cols k a history) firstNoSwap),
+    column := \fun (i: @N.Nat^)(bound: _)(lower: _) => trans!{@I.Int^} (attemptMatrix (clearSecondAttempt rows cols k a history) i k) (attemptMatrix (clearFirstAttempt rows cols k a history) i k) @Arithmetic.zero
+      (@Laws.columnKeepsPivotColumn cols k i (attemptMatrix (clearFirstAttempt rows cols k a history)) (attemptHistory (clearFirstAttempt rows cols k a history)) secondNoSwap)
+      ((@Laws.rowCleared rows k a history).zero firstNoSwap i bound lower),
+    row := \fun (j: @N.Nat^)(bound: _)(lower: _) => (@Laws.columnCleared cols k (attemptMatrix (clearFirstAttempt rows cols k a history)) (attemptHistory (clearFirstAttempt rows cols k a history))).zero secondNoSwap j bound lower,
+  };
+\definition clearSettled[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: attemptReduced (clear rows cols k a history) = @B.Bool^::false -> Settled[rows, cols, k, a, clear rows cols k a history] := @B.cases
+  (\fun (test: @B.Bool^) => attemptReduced (clearFirstAttempt rows cols k a history) = test -> attemptReduced (@B.ite Attempt^ test (clearFirstAttempt rows cols k a history) (clearSecondAttempt rows cols k a history)) = @B.Bool^::false -> Settled[rows, cols, k, a, @B.ite Attempt^ test (clearFirstAttempt rows cols k a history) (clearSecondAttempt rows cols k a history)])
+  (\fun (firstNoSwap: _)(secondNoSwap: _) => (clearSecondSettled rows cols k a history) firstNoSwap secondNoSwap)
+  (\fun (changed: attemptReduced (clearFirstAttempt rows cols k a history) = @B.Bool^::true)(bad: attemptReduced (clearFirstAttempt rows cols k a history) = @B.Bool^::false) => @Logic.falseElim _
+    (@BoolLaws.trueNeFalse (trans!{@B.Bool^} @B.Bool^::true (attemptReduced (clearFirstAttempt rows cols k a history)) @B.Bool^::false (sym!{@B.Bool^} (attemptReduced (clearFirstAttempt rows cols k a history)) @B.Bool^::true changed) bad)))
+  (attemptReduced (clearFirstAttempt rows cols k a history)) (\refl(attemptReduced (clearFirstAttempt rows cols k a history)));
+\definition clearSecondSmaller[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: @Logic.Not (a k k = @Arithmetic.zero) -> attemptReduced (clearFirstAttempt rows cols k a history) = @B.Bool^::false -> @Reduction.Smaller k a (clearSecondAttempt rows cols k a history) := \block {
+  \fun (nonzero: @Logic.Not (a k k = @Arithmetic.zero))(firstNoSwap: _) \then
+  \let equal: attemptMatrix (clearFirstAttempt rows cols k a history) k k = a k k := (clearFirstPivot rows cols k a history) firstNoSwap \then
+  \let firstNonzero: @Logic.Not (attemptMatrix (clearFirstAttempt rows cols k a history) k k = @Arithmetic.zero) := \fun (zero: _) => nonzero
+    (trans!{@I.Int^} (a k k) (attemptMatrix (clearFirstAttempt rows cols k a history) k k) @Arithmetic.zero (sym!{@I.Int^} (attemptMatrix (clearFirstAttempt rows cols k a history) k k) (a k k) equal) zero) \then
+  \return \fun (changed: _) => \idelim attemptMatrix (clearFirstAttempt rows cols k a history) k k = a k k \with pivot: @I.Int^ =>
+    @Bounds.Lt (@Signed.absolute (attemptMatrix (clearSecondAttempt rows cols k a history) k k)) (@Signed.absolute pivot) \by {
+    base: (@Laws.columnPivot cols k (attemptMatrix (clearFirstAttempt rows cols k a history)) (attemptHistory (clearFirstAttempt rows cols k a history)) firstNonzero).smaller changed, equality: equal
+  }
+};
+\definition clearSmaller[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: @Logic.Not (a k k = @Arithmetic.zero) -> @Reduction.Smaller k a (clear rows cols k a history) :=
+  \fun (nonzero: _) => @B.cases
+    (\fun (test: @B.Bool^) => attemptReduced (clearFirstAttempt rows cols k a history) = test -> @Reduction.Smaller k a (@B.ite Attempt^ test (clearFirstAttempt rows cols k a history) (clearSecondAttempt rows cols k a history)))
+    (\fun (firstNoSwap: _) => (clearSecondSmaller rows cols k a history) nonzero firstNoSwap)
+    (\fun (changed: _) => (@Laws.rowPivot rows k a history nonzero).smaller)
+    (attemptReduced (clearFirstAttempt rows cols k a history)) (\refl(attemptReduced (clearFirstAttempt rows cols k a history)));
+\module On(rows, cols, k: @N.Nat^, a: Runtime^, history: History^);
+\definition settled: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> attemptReduced (clear rows cols k a history) = @B.Bool^::false -> Settled[rows, cols, k, a, clear rows cols k a history] :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) => (clearSettled rows cols k a history);
+\definition smaller: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> @Logic.Not (a k k = @Arithmetic.zero) -> @Reduction.Smaller k a (clear rows cols k a history) :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) => (clearSmaller rows cols k a history);
+\definition traced: \forall (rows, cols, k: @N.Nat^)(original, a: Runtime^)(history: History^) -> a = applyHistory history original -> @Laws.Traced original (clear rows cols k a history) :=
+  \fun (rows, cols, k: @N.Nat^)(original, a: Runtime^)(history: History^)(trace: _) => @B.cases
+    (\fun (test: @B.Bool^) => @Laws.Traced original (@B.ite Attempt^ test (first rows k a history) (second rows cols k a history)))
+    (@Laws.columnTrace cols k original (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history)) (@Laws.rowTrace rows k original a history trace))
+    (@Laws.rowTrace rows k original a history trace) (attemptReduced (first rows k a history));
 
-\definition bounded: \forall (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) -> Bounds.Lt k rows -> Bounds.Lt k cols -> Indices.HistoryLaws rows cols history -> Indices.HistoryLaws rows cols (attemptHistory (clear rows cols k a history)) :=
-  \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^)(rowBound: _)(colBound: _)(historyLaws: _) => B.cases
-    (\fun (test: B.Bool^) => Indices.HistoryLaws rows cols (attemptHistory (B.ite Attempt^ test (first rows k a history) (second rows cols k a history))))
-    (Laws.columnBounded rows cols k (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history)) colBound (Laws.rowBounded rows cols k a history rowBound historyLaws))
-    (Laws.rowBounded rows cols k a history rowBound historyLaws) (attemptReduced (first rows k a history));
-\import \parent.\parent.AttemptReaders[] \as Readers;
-\import B.Choose[A := Attempt] \as Choice;
-\definition chooseProgram: Choice.T := Choice.program;
-\definition matrixProgram: Readers.ReadMatrix.T := Readers.ReadMatrix.program;
-\definition historyProgram: Readers.ReadHistory.T := Readers.ReadHistory.program;
-\definition changedProgram: Readers.ReadChanged.T := Readers.ReadChanged.program;
+\definition bounded: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> @Bounds.Lt k rows -> @Bounds.Lt k cols -> @Indices.HistoryLaws rows cols history -> @Indices.HistoryLaws rows cols (attemptHistory (clear rows cols k a history)) :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(rowBound: _)(colBound: _)(historyLaws: _) => @B.cases
+    (\fun (test: @B.Bool^) => @Indices.HistoryLaws rows cols (attemptHistory (@B.ite Attempt^ test (first rows k a history) (second rows cols k a history))))
+    (@Laws.columnBounded rows cols k (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history)) colBound (@Laws.rowBounded rows cols k a history rowBound historyLaws))
+    (@Laws.rowBounded rows cols k a history rowBound historyLaws) (attemptReduced (first rows k a history));
+\definition chooseProgram: (@B.chooseForT Attempt) := (@B.chooseForProgram Attempt);
+\definition matrixProgram: @Readers.ReadMatrix.T := @Readers.ReadMatrix.program;
+\definition historyProgram: @Readers.ReadHistory.T := @Readers.ReadHistory.program;
+\definition changedProgram: @Readers.ReadChanged.T := @Readers.ReadChanged.program;
+\definition implementationT: \VType := \U(@N.Nat -> @N.Nat -> @N.Nat -> Runtime -> History -> Attempt);
+\definition implementationProgram: implementationT := \thunk (\cfun (rows: @N.Nat) => \return(\thunk (\cfun (cols: @N.Nat) => \return(\thunk (\cfun (k: @N.Nat) => \return(\thunk (\cfun (a: Runtime) => \return(\thunk (\cfun (history: History) => \program {
+  \bind rowK: \U(@N.Nat -> Runtime -> History -> Attempt) <- (\force @implementationRow.program) rows \then
+  \bind rowA: \U(Runtime -> History -> Attempt) <- (\force rowK) k \then
+  \bind rowH: \U(History -> Attempt) <- (\force rowA) a \then
+  \bind rowResult: Attempt <- (\force rowH) history \then
+  \bind rowMatrix: Runtime <- (\force matrixProgram) rowResult \then
+  \bind rowHistory: History <- (\force historyProgram) rowResult \then
+  \bind changed: @B.Bool <- (\force changedProgram) rowResult \then
+  \bind columnK: \U(@N.Nat -> Runtime -> History -> Attempt) <- (\force @implementationColumn.program) cols \then
+  \bind columnA: \U(Runtime -> History -> Attempt) <- (\force columnK) k \then
+  \bind columnH: \U(History -> Attempt) <- (\force columnA) rowMatrix \then
+  \bind columnResult: Attempt <- (\force columnH) rowHistory \then
+  \bind yes: \U(Attempt -> Attempt -> Attempt) <- (\force chooseProgram) changed \then
+  \bind no: \U(Attempt -> Attempt) <- (\force yes) rowResult \then
+  \bind result: Attempt <- (\force no) columnResult \then
+  \return result
+})))))))));
+\definition implementationWithOperations[rf: @implementationRow.T^][cf: @implementationColumn.T^][mf: @Readers.ReadMatrix.T^][hf: @Readers.ReadHistory.T^][bf: @Readers.ReadChanged.T^][choose: (@B.chooseForT^ Attempt)][rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ :=
+  choose (bf (rf rows k a history)) (rf rows k a history) (cf cols k (mf (rf rows k a history)) (hf (rf rows k a history)));
+\definition implementationStage1[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := implementationWithOperations (row) (@implementationColumn.program^) (matrixProgram^) (historyProgram^) (changedProgram^) (chooseProgram^) rows cols k a history;
+\definition implementationStage2[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := implementationWithOperations (row) (column) (matrixProgram^) (historyProgram^) (changedProgram^) (chooseProgram^) rows cols k a history;
+\definition implementationStage3[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := implementationWithOperations (row) (column) (attemptMatrix) (historyProgram^) (changedProgram^) (chooseProgram^) rows cols k a history;
+\definition implementationStage4[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := implementationWithOperations (row) (column) (attemptMatrix) (attemptHistory) (changedProgram^) (chooseProgram^) rows cols k a history;
+\definition implementationStage5[rows, cols, k: @N.Nat^][a: Runtime^][history: History^]: Attempt^ := implementationWithOperations (row) (column) (attemptMatrix) (attemptHistory) (attemptReduced) (chooseProgram^) rows cols k a history;
+\definition implementationMatches: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> implementationProgram^ rows cols k a history = clear rows cols k a history :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) => eq_reason_in!{Attempt^ { implementationProgram^ rows cols k a history }
+    "=" { implementationStage1 rows cols k a history } "by" { congr!{@implementationRow.T^ Attempt^} (\fun (f: @implementationRow.T^) => implementationWithOperations (f) (@implementationColumn.program^) (matrixProgram^) (historyProgram^) (changedProgram^) (chooseProgram^) rows cols k a history) @implementationRow.program^ (row) @implementationRow.coherence }
+    "=" { implementationStage2 rows cols k a history } "by" { congr!{@implementationColumn.T^ Attempt^} (\fun (f: @implementationColumn.T^) => implementationWithOperations (row) (f) (matrixProgram^) (historyProgram^) (changedProgram^) (chooseProgram^) rows cols k a history) @implementationColumn.program^ (column) @implementationColumn.coherence }
+    "=" { implementationStage3 rows cols k a history } "by" { congr!{@Readers.ReadMatrix.T^ Attempt^} (\fun (f: @Readers.ReadMatrix.T^) => implementationWithOperations (row) (column) (f) (historyProgram^) (changedProgram^) (chooseProgram^) rows cols k a history) matrixProgram^ (attemptMatrix) @Readers.ReadMatrix.coherence }
+    "=" { implementationStage4 rows cols k a history } "by" { congr!{@Readers.ReadHistory.T^ Attempt^} (\fun (f: @Readers.ReadHistory.T^) => implementationWithOperations (row) (column) (attemptMatrix) (f) (changedProgram^) (chooseProgram^) rows cols k a history) historyProgram^ (attemptHistory) @Readers.ReadHistory.coherence }
+    "=" { implementationStage5 rows cols k a history } "by" { congr!{@Readers.ReadChanged.T^ Attempt^} (\fun (f: @Readers.ReadChanged.T^) => implementationWithOperations (row) (column) (attemptMatrix) (attemptHistory) (f) (chooseProgram^) rows cols k a history) changedProgram^ (attemptReduced) @Readers.ReadChanged.coherence }
+    "=" { clear rows cols k a history } "by" { (congr!{{(@B.chooseForT^ Attempt)} Attempt^} (\fun (f: (@B.chooseForT^ Attempt)) => implementationWithOperations (row) (column) (attemptMatrix) (attemptHistory) (attemptReduced) (f) rows cols k a history) chooseProgram^ (@B.ite Attempt^) (@B.chooseForCoherence Attempt)) }
+  };
+\definition implementationCoherence: implementationProgram^ = clear := \axiom:funext(implementationProgram^, clear,
+  \fun (rows: @N.Nat^) => \axiom:funext(implementationProgram^ rows, clear rows,
+    \fun (cols: @N.Nat^) => \axiom:funext(implementationProgram^ rows cols, clear rows cols,
+      \fun (k: @N.Nat^) => \axiom:funext(implementationProgram^ rows cols k, clear rows cols k,
+        \fun (a: Runtime^) => \axiom:funext(implementationProgram^ rows cols k a, clear rows cols k a,
+          \fun (history: History^) => implementationMatches rows cols k a history)))));
 \module Implementation;
-\definition Clear: Programs.Correspondence := Programs.Correspondence {
-  T := Implementation[].T, program := Implementation[].program, specification := clear, coherence := Implementation[].coherence,
+\definition Clear: @Programs.Correspondence := @Programs.Correspondence {
+  T := implementationT, program := implementationProgram, specification := clear, coherence := implementationCoherence,
 };
 
-\definition nonzero: \forall (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^) -> Logic.Not (a k k = Arithmetic.zero) -> Laws.Nonzero k (clear rows cols k a history) :=
-  \fun (rows, cols, k: N.Nat^)(a: Runtime^)(history: History^)(nonzero: _) => B.cases
-    (\fun (test: B.Bool^) => Laws.Nonzero k (B.ite Attempt^ test (first rows k a history) (second rows cols k a history)))
-    (Laws.columnNonzero cols k (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history)) (Laws.rowNonzero rows k a history nonzero))
-    (Laws.rowNonzero rows k a history nonzero) (attemptReduced (first rows k a history));
+\definition nonzero: \forall (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^) -> @Logic.Not (a k k = @Arithmetic.zero) -> @Laws.Nonzero k (clear rows cols k a history) :=
+  \fun (rows, cols, k: @N.Nat^)(a: Runtime^)(history: History^)(nonzero: _) => @B.cases
+    (\fun (test: @B.Bool^) => @Laws.Nonzero k (@B.ite Attempt^ test (first rows k a history) (second rows cols k a history)))
+    (@Laws.columnNonzero cols k (attemptMatrix (first rows k a history)) (attemptHistory (first rows k a history)) (@Laws.rowNonzero rows k a history nonzero))
+    (@Laws.rowNonzero rows k a history nonzero) (attemptReduced (first rows k a history));
