@@ -1,0 +1,83 @@
+\import {
+  std.Logic[].Equality[] \as Equality,
+  std.Logic[].Proposition[] \as Logic,
+  @On[C := C] \as SourceCohomology,
+  @On[C := D] \as TargetCohomology,
+  @Cochains.Map[C := C, D := D] \as Maps,
+  @Modules.QuotientTerms[] \as ModuleQuotient,
+};
+\use { @Equality.eq_reason_in, @Equality.sym, @Equality.trans, @Equality.congr };
+\definition closedAt[E: @Cochains.Complex][k: @Nat.Nat^]: \Pow (E.family.Carrier k) :=
+  { x: E.family.Carrier k \where E.differential.apply k x = (E.family.space (@Cochains.next k)).zero };
+\definition preservesCycleAt[k: @Nat.Nat^][f: @Maps.Map][x: @Cochains.cycleCarrier C k]:
+  D.differential.apply k (f.apply k x) = (D.family.space (@Cochains.next k)).zero :=
+  eq_reason_in!{{D.family.Carrier (@Cochains.next k)} _
+    "=" _ "by" { f.commutes k x }
+    "=" _ "by" { congr!{{C.family.Carrier (@Cochains.next k)} {D.family.Carrier (@Cochains.next k)}} (f.apply (@Cochains.next k)) _ _
+      (\bysub(C.family.Carrier k, closedAt C k, x)) }
+    "=" _ "by" { @Maps.zeroAt (@Cochains.next k) f }
+  };
+\definition cycleMapAt[k: @Nat.Nat^][f: @Maps.Map][x: @Cochains.cycleCarrier C k]: @Cochains.cycleCarrier D k :=
+  \into[D.family.Carrier k](f.apply k x, closedAt D k) \by { preservesCycleAt k f x };
+\definition cycleLinearAt[k: @Nat.Nat^][f: @Maps.Map]:
+  @Modules.LinearMap (@Cochains.cycleCarrier C k) (@Cochains.cycleCarrier D k) (@SourceCohomology.cycleSpace k) (@TargetCohomology.cycleSpace k) :=
+  @Modules.mapBetween (@Modules.bundle (@Cochains.cycleCarrier C k) (@SourceCohomology.cycleSpace k))
+    (@Modules.bundle (@Cochains.cycleCarrier D k) (@TargetCohomology.cycleSpace k))
+    (cycleMapAt k f)
+    (\fun (x, y: @Cochains.cycleCarrier C k) => f.addition k x y)
+    (\fun (a: R)(x: @Cochains.cycleCarrier C k) => f.scalar k a x);
+\definition preservesBoundaries: \forall (f: @Maps.Map)(j: @Nat.Nat^)(x: C.family.Carrier j) ->
+  \In[C.family.Carrier j] ((@Cochains.cochainBoundaries C) j) x ->
+  \In[D.family.Carrier j] ((@Cochains.cochainBoundaries D) j) (f.apply j x) :=
+  \fun (f: @Maps.Map) => \induction (j: @Nat.Nat^) \return \forall (x: C.family.Carrier j) ->
+    \In[C.family.Carrier j] ((@Cochains.cochainBoundaries C) j) x ->
+    \In[D.family.Carrier j] ((@Cochains.cochainBoundaries D) j) (f.apply j x) \with {
+      | zero: \fun (x: C.family.Carrier @Nat.Nat^::zero)(equal: x = (C.family.space @Nat.Nat^::zero).zero) =>
+        trans!{{D.family.Carrier @Nat.Nat^::zero}} _ _ _
+          (congr!{{C.family.Carrier @Nat.Nat^::zero} {D.family.Carrier @Nat.Nat^::zero}} (f.apply @Nat.Nat^::zero)
+            x ((C.family.space @Nat.Nat^::zero).zero) equal)
+          (@Maps.zeroAt @Nat.Nat^::zero f)
+      | succ: \block {
+        \fun (j: @Nat.Nat^)(previous: \forall (z: C.family.Carrier j) -> \In[C.family.Carrier j] ((@Cochains.cochainBoundaries C) j) z ->
+          \In[D.family.Carrier j] ((@Cochains.cochainBoundaries D) j) (f.apply j z))
+          (x: C.family.Carrier (@Cochains.next j))(exists: \In[C.family.Carrier (@Cochains.next j)] ((@Cochains.cochainBoundaries C) (@Cochains.next j)) x) \then
+        \takefrom y: \Cast[C.family.Carrier j] ({ y: C.family.Carrier j \where C.differential.apply j y = x }) \by exists \then
+        \let equal: D.differential.apply j (f.apply j y) = f.apply (@Cochains.next j) x :=
+          trans!{{D.family.Carrier (@Cochains.next j)}} _ _ _
+            (f.commutes j y)
+            (congr!{{C.family.Carrier (@Cochains.next j)} {D.family.Carrier (@Cochains.next j)}} (f.apply (@Cochains.next j))
+              (C.differential.apply j y) x (\bysub(C.family.Carrier j, { y: C.family.Carrier j \where C.differential.apply j y = x }, y))) \then
+        \return @Logic.existsIntro[D.family.Carrier j, { z: D.family.Carrier j \where D.differential.apply j z = f.apply (@Cochains.next j) x }] (f.apply j y)
+          equal
+      }
+    };
+
+\definition onCyclesAt[k: @Nat.Nat^][f: @Maps.Map]:
+  @Modules.LinearMap (@Cochains.cycleCarrier C k) (@Cochains.cohomology D k) (@SourceCohomology.cycleSpace k) (@TargetCohomology.cohomologySpace k) :=
+  @Modules.composeLinear (@Cochains.cycleCarrier C k) (@Cochains.cycleCarrier D k) (@Cochains.cohomology D k)
+    (@SourceCohomology.cycleSpace k) (@TargetCohomology.cycleSpace k) (@TargetCohomology.cohomologySpace k)
+    (@TargetCohomology.classLinear k) (cycleLinearAt k f);
+\definition vanishesAt[k: @Nat.Nat^][f: @Maps.Map]:
+  @ModuleQuotient.Vanishes (@Cochains.cycleCarrier C k) (@SourceCohomology.cycleSpace k) (@SourceCohomology.boundariesInside k)
+    (@Cochains.cohomology D k) (@TargetCohomology.cohomologySpace k) (onCyclesAt k f) :=
+  \fun (x: @Cochains.cycleCarrier C k)(boundary: \In[@Cochains.cycleCarrier C k] ((@SourceCohomology.boundariesInside k).carrier) x) =>
+    @TargetCohomology.boundaryClassZero k (cycleMapAt k f x) (preservesBoundaries f k x boundary);
+\definition inducedLinearAt[k: @Nat.Nat^][f: @Maps.Map]:
+  @Modules.LinearMap (@Cochains.cohomology C k) (@Cochains.cohomology D k) (@SourceCohomology.cohomologySpace k) (@TargetCohomology.cohomologySpace k) :=
+  @ModuleQuotient.descend (@Cochains.cycleCarrier C k) (@SourceCohomology.cycleSpace k) (@SourceCohomology.boundariesInside k)
+    (@Cochains.cohomology D k) (@TargetCohomology.cohomologySpace k) (onCyclesAt k f) (vanishesAt k f);
+\definition inducedLinearOnClass[k: @Nat.Nat^][f: @Maps.Map][x: @Cochains.cycleCarrier C k]:
+  (inducedLinearAt k f).apply (@SourceCohomology.classOf k x) = @TargetCohomology.classOf k (cycleMapAt k f x) :=
+  @ModuleQuotient.descendOnClass (@Cochains.cycleCarrier C k) (@SourceCohomology.cycleSpace k) (@SourceCohomology.boundariesInside k)
+    (@Cochains.cohomology D k) (@TargetCohomology.cohomologySpace k) (onCyclesAt k f) (vanishesAt k f) x;
+
+\definition equalityAt[k: @Nat.Nat^][f, g: @Maps.Map]
+  [boundary: \forall (x: @Cochains.cycleCarrier C k) ->
+    \In[D.family.Carrier k] (@Cochains.cochainBoundaries D k) ((D.family.space k).add (f.apply k x) ((D.family.space k).neg (g.apply k x))) ]:
+  \forall (q: @Cochains.cohomology C k) -> (inducedLinearAt k f).apply q = (inducedLinearAt k g).apply q :=
+  @SourceCohomology.classInduction k (\fun (q: @Cochains.cohomology C k) => (inducedLinearAt k f).apply q = (inducedLinearAt k g).apply q)
+    (\fun (x: @Cochains.cycleCarrier C k) => eq_reason_in!{{@Cochains.cohomology D k} _
+      "=" _ "by" { inducedLinearOnClass k f x }
+      "=" _ "by" { @TargetCohomology.classEqual k (cycleMapAt k f x) (cycleMapAt k g x) (boundary x) }
+      "=" _ "by" { sym!{{@Cochains.cohomology D k}} _ _ (inducedLinearOnClass k g x) }
+    });
