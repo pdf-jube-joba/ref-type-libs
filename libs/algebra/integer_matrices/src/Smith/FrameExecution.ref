@@ -1,3 +1,12 @@
+\import {
+  @IntegerMatrix[m := @N.Nat^::zero, n := @N.Nat^::zero].Product[k := @N.Nat^::zero] \as MatrixProduct,
+  @IntegerMatrix[m := @N.Nat^::zero, n := @N.Nat^::zero].Identity[] \as Identity,
+  std.Logic[].Equality[] \as operationImplementationImportedEquality,
+  std.Logic[].Equality[] \as implementationImportedEquality,
+};
+\use { @operationImplementationImportedEquality.eq_reason_in,
+  @Equality.eq_reason,
+};
 \definition Handler: \VType := \U(Operation -> BasisChange);
 \definition Composer: \VType := \U(BasisChange -> BasisChange -> BasisChange);
 \definition Transformer: \VType := \U(BasisChange -> BasisChange);
@@ -8,52 +17,183 @@
         compose (handler operation) (previous initial)
   };
 \inductive State: \VType := | pending: History -> Handler -> Composer -> Transformer -> BasisChange -> State;
+\definition loopStep: \U(State ~> \F(\RunStep[State, BasisChange])) := \thunk (\cfun (state: State) => \match state \in State \with {
+  | pending history handler compose after initial: \match history \in History \with {
+      | empty: \program {
+          \bind output: BasisChange <- (\force after) initial \then
+          \return(\finish[State, BasisChange](output))
+        }
+      | prepend operation older: \return(\continue[State, BasisChange](State::pending older handler compose
+          (\thunk (\cfun (a: BasisChange) => \program {
+            \bind later: BasisChange <- (\force handler) operation \then
+            \bind combine: Transformer <- (\force compose) later \then
+            \bind combined: BasisChange <- (\force combine) a \then
+            \bind output: BasisChange <- (\force after) combined \then
+            \return output
+          })) initial))
+    }
+});
+\definition loopTerminates: \forall (history: History^)(handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) ->
+  (@Programs.Terminates State^ BasisChange^ loopStep^) (State^::pending history handler compose after initial) :=
+  \induction (history: History^) \return \forall (handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) ->
+    (@Programs.Terminates State^ BasisChange^ loopStep^) (State^::pending history handler compose after initial) \with {
+    | empty: \fun (handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) =>
+        (@Programs.terminatesStep State^ BasisChange^ loopStep^) (State^::pending History^::empty handler compose after initial) @Programs.trivial
+    | prepend: \fun (operation: Operation^)(history: History^)(previous: _)(handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) =>
+        (@Programs.terminatesStep State^ BasisChange^ loopStep^) (State^::pending (History^::prepend operation history) handler compose after initial)
+          (previous handler compose (\fun (a: BasisChange^) => after (compose (handler operation) a)) initial)
+  };
+\definition loopCertificate: \forall (state: State^) -> @Programs.Terminates State^ BasisChange^ loopStep^ state :=
+  \induction (state: State^) \return (@Programs.Terminates State^ BasisChange^ loopStep^) state \with { | pending: loopTerminates };
 \module Loop;
-\definition Evaluate: Programs.Machine := Programs.Machine {
-  State := State, Output := BasisChange, step := Loop[].step, terminates := Loop[].certificate,
+\definition Evaluate: @Programs.Machine := @Programs.Machine {
+  State := State, Output := BasisChange, step := loopStep, terminates := loopCertificate,
 };
 \definition T: \VType := \U(Composer -> Handler -> History -> BasisChange -> BasisChange);
 \definition program: T := \thunk (\cfun (compose: Composer) => \return(\thunk (\cfun (handler: Handler) => \return(\thunk (\cfun (history: History) => \return(\thunk (\cfun (initial: BasisChange) =>
   (\force Evaluate.run) (State::pending history handler compose (\thunk (\cfun (a: BasisChange) => \return a)) initial))))))));
+\definition correspondenceMatchesLoop: \forall (history: History^)(handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) ->
+  Evaluate.run^ (State^::pending history handler compose after initial) = after (foldWith compose handler history initial) :=
+  \induction (history: History^) \return \forall (handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) ->
+    Evaluate.run^ (State^::pending history handler compose after initial) = after (foldWith compose handler history initial) \with {
+    | empty: \fun (handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) => \refl(after initial)
+    | prepend: \fun (operation: Operation^)(history: History^)(previous: _)(handler: Handler^)(compose: Composer^)(after: Transformer^)(initial: BasisChange^) =>
+        previous handler compose (\fun (a: BasisChange^) => after (compose (handler operation) a)) initial
+  };
+\definition correspondenceMatches: \forall (compose: Composer^)(handler: Handler^)(history: History^)(initial: BasisChange^) ->
+  program^ compose handler history initial = foldWith compose handler history initial :=
+  \fun (compose: Composer^)(handler: Handler^)(history: History^)(initial: BasisChange^) =>
+    correspondenceMatchesLoop history handler compose (\fun (a: BasisChange^) => a) initial;
+\definition correspondenceCoherence: program^ = foldWith := \axiom:funext(program^, foldWith,
+  \fun (compose: Composer^) => \axiom:funext(program^ compose, foldWith compose,
+    \fun (handler: Handler^) => \axiom:funext(program^ compose handler, foldWith compose handler,
+      \fun (history: History^) => \axiom:funext(program^ compose handler history, foldWith compose handler history, correspondenceMatches compose handler history))));
 \module Correspondence;
-\definition Fold: Programs.Correspondence := Programs.Correspondence {
-  T := T, program := program, specification := foldWith, coherence := Correspondence[].coherence,
+\definition Fold: @Programs.Correspondence := @Programs.Correspondence {
+  T := T, program := program, specification := foldWith, coherence := correspondenceCoherence,
 };
-\import integer_matrices.IntegerMatrix[m := N.Nat^::zero, n := N.Nat^::zero].Product[k := N.Nat^::zero] \as MatrixProduct;
-\import integer_matrices.IntegerMatrix[m := N.Nat^::zero, n := N.Nat^::zero].Identity[] \as Identity;
-\definition identity: BasisChange^ := BasisChange^::frame Identity.identity Identity.identity Identity.identity Identity.identity;
-\definition identityProgram: Runtime := Identity.Identity.program;
-\definition multiplyProgram: MatrixProduct.Multiply.T := MatrixProduct.Multiply.program;
-\definition compose[rows, cols: N.Nat^]: BasisChange^ -> BasisChange^ -> BasisChange^ :=
+
+\definition identity: BasisChange^ := BasisChange^::frame @Identity.identity @Identity.identity @Identity.identity @Identity.identity;
+\definition identityProgram: Runtime := @Identity.Identity.program;
+\definition multiplyProgram: @MatrixProduct.Multiply.T := @MatrixProduct.Multiply.program;
+\definition compose[rows, cols: @N.Nat^]: BasisChange^ -> BasisChange^ -> BasisChange^ :=
   \induction (later: BasisChange^) \return BasisChange^ -> BasisChange^ \with {
     | frame: \fun (left, right, leftInverse, rightInverse: Runtime^) =>
         \induction (earlier: BasisChange^) \return BasisChange^ \with {
           | frame: \fun (oldLeft, oldRight, oldLeftInverse, oldRightInverse: Runtime^) => BasisChange^::frame
-              (MatrixProduct.mathematical rows left oldLeft) (MatrixProduct.mathematical cols oldRight right)
-              (MatrixProduct.mathematical rows oldLeftInverse leftInverse) (MatrixProduct.mathematical cols rightInverse oldRightInverse)
+              (@MatrixProduct.mathematical rows left oldLeft) (@MatrixProduct.mathematical cols oldRight right)
+              (@MatrixProduct.mathematical rows oldLeftInverse leftInverse) (@MatrixProduct.mathematical cols rightInverse oldRightInverse)
         }
   };
+\definition compositionImplementationT: \VType := \U(@N.Nat -> @N.Nat -> BasisChange -> BasisChange -> BasisChange);
+\definition compositionImplementationProgram: compositionImplementationT := \thunk (\cfun (rows: @N.Nat) => \return(\thunk (\cfun (cols: @N.Nat) => \return(\thunk (\cfun (later: BasisChange) => \return(\thunk (\cfun (earlier: BasisChange) =>
+  \match later \in BasisChange \with {
+    | frame left right leftInverse rightInverse: \match earlier \in BasisChange \with {
+        | frame oldLeft oldRight oldLeftInverse oldRightInverse: \program {
+            \bind rowProduct: \U(Runtime -> Runtime -> Runtime) <- (\force multiplyProgram) rows \then
+            \bind columnProduct: \U(Runtime -> Runtime -> Runtime) <- (\force multiplyProgram) cols \then
+            \bind leftProduct: \U(Runtime -> Runtime) <- (\force rowProduct) left \then
+            \bind newLeft: Runtime <- (\force leftProduct) oldLeft \then
+            \bind rightProduct: \U(Runtime -> Runtime) <- (\force columnProduct) oldRight \then
+            \bind newRight: Runtime <- (\force rightProduct) right \then
+            \bind leftUndo: \U(Runtime -> Runtime) <- (\force rowProduct) oldLeftInverse \then
+            \bind newLeftInverse: Runtime <- (\force leftUndo) leftInverse \then
+            \bind rightUndo: \U(Runtime -> Runtime) <- (\force columnProduct) rightInverse \then
+            \bind newRightInverse: Runtime <- (\force rightUndo) oldRightInverse \then
+            \return(BasisChange::frame newLeft newRight newLeftInverse newRightInverse)
+          }
+      }
+  })))))));
+\definition compositionImplementationWithProduct[product: @MatrixProduct.Multiply.T^][rows, cols: @N.Nat^][left, right, leftInverse, rightInverse, oldLeft, oldRight, oldLeftInverse, oldRightInverse: Runtime^]: BasisChange^ :=
+  BasisChange^::frame (product rows left oldLeft) (product cols oldRight right) (product rows oldLeftInverse leftInverse) (product cols rightInverse oldRightInverse);
+\definition compositionImplementationOnFrames: \forall (rows, cols: @N.Nat^)(left, right, leftInverse, rightInverse, oldLeft, oldRight, oldLeftInverse, oldRightInverse: Runtime^) ->
+  compositionImplementationProgram^ rows cols (BasisChange^::frame left right leftInverse rightInverse) (BasisChange^::frame oldLeft oldRight oldLeftInverse oldRightInverse) =
+  compose rows cols (BasisChange^::frame left right leftInverse rightInverse) (BasisChange^::frame oldLeft oldRight oldLeftInverse oldRightInverse) :=
+  \fun (rows, cols: @N.Nat^)(left, right, leftInverse, rightInverse, oldLeft, oldRight, oldLeftInverse, oldRightInverse: Runtime^) =>
+    congr!{@MatrixProduct.Multiply.T^ BasisChange^} (\fun (f: @MatrixProduct.Multiply.T^) => compositionImplementationWithProduct f rows cols left right leftInverse rightInverse oldLeft oldRight oldLeftInverse oldRightInverse)
+      multiplyProgram^ @MatrixProduct.mathematical @MatrixProduct.Multiply.coherence;
+\definition compositionImplementationMatches: \forall (rows, cols: @N.Nat^)(later, earlier: BasisChange^) -> compositionImplementationProgram^ rows cols later earlier = compose rows cols later earlier :=
+  \fun (rows, cols: @N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> compositionImplementationProgram^ rows cols later earlier = compose rows cols later earlier \with {
+    | frame: \fun (left, right, leftInverse, rightInverse: Runtime^) => \induction (earlier: BasisChange^) \return
+        compositionImplementationProgram^ rows cols (BasisChange^::frame left right leftInverse rightInverse) earlier = compose rows cols (BasisChange^::frame left right leftInverse rightInverse) earlier \with {
+      | frame: compositionImplementationOnFrames rows cols left right leftInverse rightInverse
+    }
+  };
+\definition compositionImplementationCoherence: compositionImplementationProgram^ = compose := \axiom:funext(compositionImplementationProgram^, compose,
+  \fun (rows: @N.Nat^) => \axiom:funext(compositionImplementationProgram^ rows, compose rows,
+    \fun (cols: @N.Nat^) => \axiom:funext(compositionImplementationProgram^ rows cols, compose rows cols,
+      \fun (later: BasisChange^) => \axiom:funext(compositionImplementationProgram^ rows cols later, compose rows cols later, compositionImplementationMatches rows cols later))));
 \module CompositionImplementation;
-\definition Compose: Programs.Correspondence := Programs.Correspondence {
-  T := CompositionImplementation[].T, program := CompositionImplementation[].program, specification := compose, coherence := CompositionImplementation[].coherence,
+\definition Compose: @Programs.Correspondence := @Programs.Correspondence {
+  T := compositionImplementationT, program := compositionImplementationProgram, specification := compose, coherence := compositionImplementationCoherence,
 };
 \definition operation[operation: Operation^]: BasisChange^ := BasisChange^::frame
-  (apply (leftProjection operation) Identity.identity) (apply (rightProjection operation) Identity.identity)
-  (apply (leftProjection (inverseOperation operation)) Identity.identity) (apply (rightProjection (inverseOperation operation)) Identity.identity);
+  (apply (leftProjection operation) @Identity.identity) (apply (rightProjection operation) @Identity.identity)
+  (apply (leftProjection (inverseOperation operation)) @Identity.identity) (apply (rightProjection (inverseOperation operation)) @Identity.identity);
 \definition applyProgram: Apply.T := Apply.program;
 \definition leftProgram: LeftProjection.T := LeftProjection.program;
 \definition rightProgram: RightProjection.T := RightProjection.program;
 \definition inverseProgram: InverseOperation.T := InverseOperation.program;
+\definition operationImplementationT: \VType := \U(Operation -> BasisChange);
+\definition operationImplementationProgram: operationImplementationT := \thunk (\cfun (operation: Operation) => \program {
+  \bind left: Operation <- (\force leftProgram) operation \then
+  \bind right: Operation <- (\force rightProgram) operation \then
+  \bind inverse: Operation <- (\force inverseProgram) operation \then
+  \bind leftInverse: Operation <- (\force leftProgram) inverse \then
+  \bind rightInverse: Operation <- (\force rightProgram) inverse \then
+  \bind leftMap: \U(Runtime -> Runtime) <- (\force applyProgram) left \then
+  \bind leftMatrix: Runtime <- (\force leftMap) identityProgram \then
+  \bind rightMap: \U(Runtime -> Runtime) <- (\force applyProgram) right \then
+  \bind rightMatrix: Runtime <- (\force rightMap) identityProgram \then
+  \bind leftUndo: \U(Runtime -> Runtime) <- (\force applyProgram) leftInverse \then
+  \bind leftInverseMatrix: Runtime <- (\force leftUndo) identityProgram \then
+  \bind rightUndo: \U(Runtime -> Runtime) <- (\force applyProgram) rightInverse \then
+  \bind rightInverseMatrix: Runtime <- (\force rightUndo) identityProgram \then
+  \return(BasisChange::frame leftMatrix rightMatrix leftInverseMatrix rightInverseMatrix)
+});
+\definition operationImplementationWithOperations[action: Apply.T^][left, right, inverse: Mapper^][identity: Runtime^][op: Operation^]: BasisChange^ := BasisChange^::frame
+  (action (left op) identity) (action (right op) identity) (action (left (inverse op)) identity) (action (right (inverse op)) identity);
+\definition operationImplementationMatches: \forall (op: Operation^) -> operationImplementationProgram^ op = operation op :=
+  \fun (op: Operation^) => eq_reason_in!{BasisChange^ { operationImplementationProgram^ op }
+    "=" { operationImplementationWithOperations apply leftProgram^ rightProgram^ inverseProgram^ identityProgram^ op } "by" { congr!{Apply.T^ BasisChange^} (\fun (f: Apply.T^) => operationImplementationWithOperations f leftProgram^ rightProgram^ inverseProgram^ identityProgram^ op) applyProgram^ apply Apply.coherence }
+    "=" { operationImplementationWithOperations apply leftProjection rightProgram^ inverseProgram^ identityProgram^ op } "by" { congr!{Mapper^ BasisChange^} (\fun (f: Mapper^) => operationImplementationWithOperations apply f rightProgram^ inverseProgram^ identityProgram^ op) leftProgram^ leftProjection LeftProjection.coherence }
+    "=" { operationImplementationWithOperations apply leftProjection rightProjection inverseProgram^ identityProgram^ op } "by" { congr!{Mapper^ BasisChange^} (\fun (f: Mapper^) => operationImplementationWithOperations apply leftProjection f inverseProgram^ identityProgram^ op) rightProgram^ rightProjection RightProjection.coherence }
+    "=" { operationImplementationWithOperations apply leftProjection rightProjection inverseOperation identityProgram^ op } "by" { congr!{Mapper^ BasisChange^} (\fun (f: Mapper^) => operationImplementationWithOperations apply leftProjection rightProjection f identityProgram^ op) inverseProgram^ inverseOperation InverseOperation.coherence }
+    "=" { operationImplementationWithOperations apply leftProjection rightProjection inverseOperation @Identity.identity op } "by" { congr!{Runtime^ BasisChange^} (\fun (f: Runtime^) => operationImplementationWithOperations apply leftProjection rightProjection inverseOperation f op) identityProgram^ @Identity.identity @Identity.Identity.coherence }
+  };
+\definition operationImplementationCoherence: operationImplementationProgram^ = operation := \axiom:funext(operationImplementationProgram^, operation, operationImplementationMatches);
 \module OperationImplementation;
-\definition OperationFrame: Programs.Correspondence := Programs.Correspondence {
-  T := OperationImplementation[].T, program := OperationImplementation[].program, specification := operation, coherence := OperationImplementation[].coherence,
+\definition OperationFrame: @Programs.Correspondence := @Programs.Correspondence {
+  T := operationImplementationT, program := operationImplementationProgram, specification := operation, coherence := operationImplementationCoherence,
 };
-\definition build[rows, cols: N.Nat^][history: History^]: BasisChange^ := foldWith (compose rows cols) operation history identity;
+\definition build[rows, cols: @N.Nat^][history: History^]: BasisChange^ := foldWith (compose rows cols) operation history identity;
 \definition composeProgram: Compose.T := Compose.program;
 \definition operationProgram: OperationFrame.T := OperationFrame.program;
+\definition implementationT: \VType := \U(@N.Nat -> @N.Nat -> History -> BasisChange);
+\definition implementationProgram: implementationT := \thunk (\cfun (rows: @N.Nat) => \return(\thunk (\cfun (cols: @N.Nat) => \return(\thunk (\cfun (history: History) => \program {
+  \bind columns: \U(@N.Nat -> BasisChange -> BasisChange -> BasisChange) <- (\force composeProgram) rows \then
+  \bind compose: Composer <- (\force columns) cols \then
+  \bind handlers: \U(Handler -> History -> BasisChange -> BasisChange) <- (\force Fold.program) compose \then
+  \bind histories: \U(History -> BasisChange -> BasisChange) <- (\force handlers) operationProgram \then
+  \bind run: Transformer <- (\force histories) history \then
+  \bind output: BasisChange <- (\force run) (BasisChange::frame identityProgram identityProgram identityProgram identityProgram) \then
+  \return output
+})))));
+\definition implementationWithOperations[fold: Fold.T^][compose: Compose.T^][operation: OperationFrame.T^][identity: Runtime^][rows, cols: @N.Nat^][history: History^]: BasisChange^ :=
+  fold (compose rows cols) operation history (BasisChange^::frame identity identity identity identity);
+\definition implementationMatches: \forall (rows, cols: @N.Nat^)(history: History^) -> implementationProgram^ rows cols history = build rows cols history :=
+  \fun (rows, cols: @N.Nat^)(history: History^) => eq_reason_in!{BasisChange^ { implementationProgram^ rows cols history }
+    "=" { implementationWithOperations foldWith composeProgram^ operationProgram^ identityProgram^ rows cols history } "by" { congr!{Fold.T^ BasisChange^} (\fun (f: Fold.T^) => implementationWithOperations f composeProgram^ operationProgram^ identityProgram^ rows cols history) Fold.program^ foldWith Fold.coherence }
+    "=" { implementationWithOperations foldWith compose operationProgram^ identityProgram^ rows cols history } "by" { congr!{Compose.T^ BasisChange^} (\fun (f: Compose.T^) => implementationWithOperations foldWith f operationProgram^ identityProgram^ rows cols history) composeProgram^ compose Compose.coherence }
+    "=" { implementationWithOperations foldWith compose operation identityProgram^ rows cols history } "by" { congr!{OperationFrame.T^ BasisChange^} (\fun (f: OperationFrame.T^) => implementationWithOperations foldWith compose f identityProgram^ rows cols history) operationProgram^ operation OperationFrame.coherence }
+    "=" { implementationWithOperations foldWith compose operation @Identity.identity rows cols history } "by" { congr!{Runtime^ BasisChange^} (\fun (f: Runtime^) => implementationWithOperations foldWith compose operation f rows cols history) identityProgram^ @Identity.identity @Identity.Identity.coherence }
+  };
+\definition implementationCoherence: implementationProgram^ = build := \axiom:funext(implementationProgram^, build,
+  \fun (rows: @N.Nat^) => \axiom:funext(implementationProgram^ rows, build rows,
+    \fun (cols: @N.Nat^) => \axiom:funext(implementationProgram^ rows cols, build rows cols, implementationMatches rows cols)));
 \module Implementation;
-\definition Build: Programs.Correspondence := Programs.Correspondence {
-  T := Implementation[].T, program := Implementation[].program, specification := build, coherence := Implementation[].coherence,
+\definition Build: @Programs.Correspondence := @Programs.Correspondence {
+  T := implementationT, program := implementationProgram, specification := build, coherence := implementationCoherence,
 };
 \definition left: BasisChange^ -> Runtime^ := \induction (frame: BasisChange^) \return Runtime^ \with {
   | frame: \fun (left, right, leftInverse, rightInverse: Runtime^) => left
@@ -67,31 +207,31 @@
 \definition rightInverse: BasisChange^ -> Runtime^ := \induction (frame: BasisChange^) \return Runtime^ \with {
   | frame: \fun (left, right, leftInverse, rightInverse: Runtime^) => rightInverse
 };
-\definition leftCompose: \forall (rows, cols: N.Nat^)(later, earlier: BasisChange^) -> left (compose rows cols later earlier) = MatrixProduct.mathematical rows (left later) (left earlier) :=
-  \fun (rows, cols: N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> left (compose rows cols later earlier) = MatrixProduct.mathematical rows (left later) (left earlier) \with {
+\definition leftCompose: \forall (rows, cols: @N.Nat^)(later, earlier: BasisChange^) -> left (compose rows cols later earlier) = @MatrixProduct.mathematical rows (left later) (left earlier) :=
+  \fun (rows, cols: @N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> left (compose rows cols later earlier) = @MatrixProduct.mathematical rows (left later) (left earlier) \with {
     | frame: \fun (a, b, ai, bi: Runtime^) => \induction (earlier: BasisChange^) \return
-        left (compose rows cols (BasisChange^::frame a b ai bi) earlier) = MatrixProduct.mathematical rows (left (BasisChange^::frame a b ai bi)) (left earlier) \with {
-      | frame: \fun (c, d, ci, di: Runtime^) => \refl(MatrixProduct.mathematical rows (left (BasisChange^::frame a b ai bi)) (left (BasisChange^::frame c d ci di)))
+        left (compose rows cols (BasisChange^::frame a b ai bi) earlier) = @MatrixProduct.mathematical rows (left (BasisChange^::frame a b ai bi)) (left earlier) \with {
+      | frame: \fun (c, d, ci, di: Runtime^) => \refl(@MatrixProduct.mathematical rows (left (BasisChange^::frame a b ai bi)) (left (BasisChange^::frame c d ci di)))
     }
   };
-\definition rightCompose: \forall (rows, cols: N.Nat^)(later, earlier: BasisChange^) -> right (compose rows cols later earlier) = MatrixProduct.mathematical cols (right earlier) (right later) :=
-  \fun (rows, cols: N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> right (compose rows cols later earlier) = MatrixProduct.mathematical cols (right earlier) (right later) \with {
+\definition rightCompose: \forall (rows, cols: @N.Nat^)(later, earlier: BasisChange^) -> right (compose rows cols later earlier) = @MatrixProduct.mathematical cols (right earlier) (right later) :=
+  \fun (rows, cols: @N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> right (compose rows cols later earlier) = @MatrixProduct.mathematical cols (right earlier) (right later) \with {
     | frame: \fun (a, b, ai, bi: Runtime^) => \induction (earlier: BasisChange^) \return
-        right (compose rows cols (BasisChange^::frame a b ai bi) earlier) = MatrixProduct.mathematical cols (right earlier) (right (BasisChange^::frame a b ai bi)) \with {
-      | frame: \fun (c, d, ci, di: Runtime^) => \refl(MatrixProduct.mathematical cols (right (BasisChange^::frame c d ci di)) (right (BasisChange^::frame a b ai bi)))
+        right (compose rows cols (BasisChange^::frame a b ai bi) earlier) = @MatrixProduct.mathematical cols (right earlier) (right (BasisChange^::frame a b ai bi)) \with {
+      | frame: \fun (c, d, ci, di: Runtime^) => \refl(@MatrixProduct.mathematical cols (right (BasisChange^::frame c d ci di)) (right (BasisChange^::frame a b ai bi)))
     }
   };
-\definition leftInverseCompose: \forall (rows, cols: N.Nat^)(later, earlier: BasisChange^) -> leftInverse (compose rows cols later earlier) = MatrixProduct.mathematical rows (leftInverse earlier) (leftInverse later) :=
-  \fun (rows, cols: N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> leftInverse (compose rows cols later earlier) = MatrixProduct.mathematical rows (leftInverse earlier) (leftInverse later) \with {
+\definition leftInverseCompose: \forall (rows, cols: @N.Nat^)(later, earlier: BasisChange^) -> leftInverse (compose rows cols later earlier) = @MatrixProduct.mathematical rows (leftInverse earlier) (leftInverse later) :=
+  \fun (rows, cols: @N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> leftInverse (compose rows cols later earlier) = @MatrixProduct.mathematical rows (leftInverse earlier) (leftInverse later) \with {
     | frame: \fun (a, b, ai, bi: Runtime^) => \induction (earlier: BasisChange^) \return
-        leftInverse (compose rows cols (BasisChange^::frame a b ai bi) earlier) = MatrixProduct.mathematical rows (leftInverse earlier) (leftInverse (BasisChange^::frame a b ai bi)) \with {
-      | frame: \fun (c, d, ci, di: Runtime^) => \refl(MatrixProduct.mathematical rows (leftInverse (BasisChange^::frame c d ci di)) (leftInverse (BasisChange^::frame a b ai bi)))
+        leftInverse (compose rows cols (BasisChange^::frame a b ai bi) earlier) = @MatrixProduct.mathematical rows (leftInverse earlier) (leftInverse (BasisChange^::frame a b ai bi)) \with {
+      | frame: \fun (c, d, ci, di: Runtime^) => \refl(@MatrixProduct.mathematical rows (leftInverse (BasisChange^::frame c d ci di)) (leftInverse (BasisChange^::frame a b ai bi)))
     }
   };
-\definition rightInverseCompose: \forall (rows, cols: N.Nat^)(later, earlier: BasisChange^) -> rightInverse (compose rows cols later earlier) = MatrixProduct.mathematical cols (rightInverse later) (rightInverse earlier) :=
-  \fun (rows, cols: N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> rightInverse (compose rows cols later earlier) = MatrixProduct.mathematical cols (rightInverse later) (rightInverse earlier) \with {
+\definition rightInverseCompose: \forall (rows, cols: @N.Nat^)(later, earlier: BasisChange^) -> rightInverse (compose rows cols later earlier) = @MatrixProduct.mathematical cols (rightInverse later) (rightInverse earlier) :=
+  \fun (rows, cols: @N.Nat^) => \induction (later: BasisChange^) \return \forall (earlier: BasisChange^) -> rightInverse (compose rows cols later earlier) = @MatrixProduct.mathematical cols (rightInverse later) (rightInverse earlier) \with {
     | frame: \fun (a, b, ai, bi: Runtime^) => \induction (earlier: BasisChange^) \return
-        rightInverse (compose rows cols (BasisChange^::frame a b ai bi) earlier) = MatrixProduct.mathematical cols (rightInverse (BasisChange^::frame a b ai bi)) (rightInverse earlier) \with {
-      | frame: \fun (c, d, ci, di: Runtime^) => \refl(MatrixProduct.mathematical cols (rightInverse (BasisChange^::frame a b ai bi)) (rightInverse (BasisChange^::frame c d ci di)))
+        rightInverse (compose rows cols (BasisChange^::frame a b ai bi) earlier) = @MatrixProduct.mathematical cols (rightInverse (BasisChange^::frame a b ai bi)) (rightInverse earlier) \with {
+      | frame: \fun (c, d, ci, di: Runtime^) => \refl(@MatrixProduct.mathematical cols (rightInverse (BasisChange^::frame a b ai bi)) (rightInverse (BasisChange^::frame c d ci di)))
     }
   };
