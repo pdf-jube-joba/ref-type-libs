@@ -1,36 +1,190 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\import \parent.\parent.Tensor[C := complex, D := C] \as Product;
-\import \parent.\parent.Total[C := Product.complex] \as Total;
-\import commutative_algebra.Modules[R := R].Over[ring := ring] \as Commutative;
-\module At(n: Nat.Nat^);
-\module Step(n: Nat.Nat^);
-\import Cochains.Map[C := C, D := Total.complex] \as Injections;
-\definition injection: Injections.Map := Injections.Map {
-  apply := \fun (n: Nat.Nat^) => (At[n := n].backward).apply,
-  addition := \fun (n: Nat.Nat^) => (At[n := n].backward).addition,
-  scalar := \fun (n: Nat.Nat^) => (At[n := n].backward).scalar,
-  commutes := \fun (n: Nat.Nat^) => Step[n := n].commutes,
+\import {
+  @Tensor[C := @Z.complex, D := C] \as Product,
+  @Total[C := @Product.complex] \as Total,
+  @TotalGrade[C := @Product.complex] \as Grade,
+  @TotalStep[C := @Product.complex] \as Differential,
+  @Cochains.Map[C := C, D := @Total.complex] \as Injections,
+  @Cochains.Map[C := @Total.complex, D := C] \as Contractions,
+  @Indices[] \as Bidegree,
 };
-\import Cochains.Map[C := Total.complex, D := C] \as Contractions;
-\module ContractionStep(n: Nat.Nat^) {
-  \import \parent.At[n := n] \as A;
-  \import \parent.At[n := Nat.Nat^::succ n] \as B;
-  \definition commutes: \forall (x: Total.family.Carrier n) ->
-    C.differential.apply n (A.forward.apply x) = B.forward.apply (Total.differential.apply n x) :=
-    \fun (x: Total.family.Carrier n) => eq_reason_in!{{C.family.Carrier (Nat.Nat^::succ n)} _
-      "=" _ "by" { sym!{{C.family.Carrier (Nat.Nat^::succ n)}} _ _ (B.isomorphism.rightInverse (C.differential.apply n (A.forward.apply x))) }
-      "=" _ "by" { congr!{{Total.family.Carrier (Nat.Nat^::succ n)} {C.family.Carrier (Nat.Nat^::succ n)}} (B.forward.apply) _ _
-          (sym!{{Total.family.Carrier (Nat.Nat^::succ n)}} _ _ (injection.commutes n (A.forward.apply x))) }
-      "=" _ "by" { congr!{{Total.family.Carrier n} {C.family.Carrier (Nat.Nat^::succ n)}}
-          (\fun (y: Total.family.Carrier n) => B.forward.apply (Total.differential.apply n y))
-          _ _ (A.isomorphism.leftInverse x) }
+\use { @Equality.eq_reason_in };
+\definition zero: @Nat.Nat^ := @Nat.Nat^::zero;
+\definition pointAt[n: @Nat.Nat^]: @Degrees.Index n := @Bidegree.at n zero n (@Natural.addZeroLeft n);
+\definition bundle[n: @Nat.Nat^]: @Modules.Bundle := @Modules.bundle (C.family.Carrier n) (C.family.space n);
+\definition output[n, q: @Nat.Nat^][equal: n = q]: @Modules.MapBetween (@Product.term zero q) (bundle n) :=
+  \idelim n = q \with m: @Nat.Nat^ => @Modules.MapBetween (@Product.term zero m) (bundle n) \by {
+    base: scalarForward (bundle n), equality: equal
+  };
+\definition componentsOnAxes[n: @Nat.Nat^]: \forall (p: @Nat.Nat^)(q: @Degrees.Second n p) ->
+  @Modules.MapBetween (@Product.term p q) (bundle n) :=
+  \induction (p: @Nat.Nat^) \return \forall (q: @Degrees.Second n p) ->
+    @Modules.MapBetween (@Product.term p q) (bundle n) \with {
+      | zero: \fun (q: @Degrees.Second n zero) => output n q
+        (trans!{@Nat.Nat^} _ _ _ (sym!{@Nat.Nat^} _ _ (@Degrees.secondDegree n zero q)) (@Natural.addZeroLeft q))
+      | succ: \fun (p: @Nat.Nat^)(previous: \forall (q: @Degrees.Second n p) ->
+        @Modules.MapBetween (@Product.term p q) (bundle n))(q: @Degrees.Second n (next p)) =>
+        @Modules.zeroMapBetween (@Product.term (next p) q) (bundle n)
     };
+\definition second[n: @Nat.Nat^][i: @Degrees.Index n]: @Degrees.Second n i.first :=
+  \into[@Nat.Nat^](i.second, { q: @Nat.Nat^ \where @Arithmetic.add i.first q = n }) \by { @Degrees.degree n i };
+\definition components[n: @Nat.Nat^][i: @Degrees.Index n]: @Modules.MapBetween (@Product.term i.first i.second) (bundle n) :=
+  componentsOnAxes n i.first (second n i);
+\definition forwardAt[n: @Nat.Nat^]: @Modules.MapBetween (@Grade.bundleAt n) (bundle n) :=
+  @Grade.extension n (C.family.Carrier n) (C.family.space n) (components n);
+\definition backwardAt[n: @Nat.Nat^]: @Modules.MapBetween (bundle n) (@Grade.bundleAt n) :=
+  @Modules.composeMaps (bundle n) (@Product.term zero n) (@Grade.bundleAt n)
+    (@Grade.injection n (pointAt n)) (scalarBackward (bundle n));
+\definition onInjectionAt[n: @Nat.Nat^]: \forall (i: @Degrees.Index n)(x: @Product.Carrier i.first i.second) ->
+  (forwardAt n).apply ((@Grade.injection n i).apply x) = (components n i).apply x :=
+  @Grade.onInjection n (C.family.Carrier n) (C.family.space n) (components n);
+\definition onUnitAt[n: @Nat.Nat^][x: C.family.Carrier n]:
+  (backwardAt n).apply x = (@Grade.injection n (pointAt n)).apply (@Product.pure zero n one x) :=
+  \refl((backwardAt n).apply x);
+\definition outputRefl[n: @Nat.Nat^][equal: n = n]: output n n equal = scalarForward (bundle n) :=
+  \transporteq n \with m: @Nat.Nat^ => @Modules.MapBetween (@Product.term zero m) (bundle n) \by {
+    base: scalarForward (bundle n)
+  };
+\definition onPoint[n: @Nat.Nat^][x: @Product.Carrier zero n]:
+  (forwardAt n).apply ((@Grade.injection n (pointAt n)).apply x) = (scalarForward (bundle n)).apply x :=
+  trans!{{C.family.Carrier n}} _ _ _ (onInjectionAt n (pointAt n) x)
+    (congr!{{@Modules.MapBetween (@Product.term zero n) (bundle n)} {C.family.Carrier n}}
+      (\fun (m: @Modules.MapBetween (@Product.term zero n) (bundle n)) => m.apply x) _ _ (outputRefl n (\refl(n))));
+\definition rightInverseAt[n: @Nat.Nat^][x: C.family.Carrier n]:
+  (forwardAt n).apply ((backwardAt n).apply x) = x :=
+  trans!{{C.family.Carrier n}} _ _ _ (onPoint n ((scalarBackward (bundle n)).apply x)) (scalarRightInverse (bundle n) x);
+\definition emptyUnit[p: @Nat.Nat^][v: family.Carrier (next p)]: v = (family.space (next p)).zero :=
+  \axiom:funext(v, (family.space (next p)).zero,
+    \fun (i: @Finite.Fin zero) => @Logic.falseElim _ (@Finite.zeroImpossible i (@Finite.bound zero i)));
+\definition emptyTensorMap[p, q: @Nat.Nat^]:
+  @Modules.identityLinear (@Product.Carrier (next p) q) (@Product.space (next p) q) =
+    @Modules.zeroMapBetween (@Product.term (next p) q) (@Product.term (next p) q) :=
+  @Ops.tensorExt (@Product.first (next p)) (@Product.second q) (@Product.term (next p) q) _ _
+    (\fun (v: family.Carrier (next p))(x: C.family.Carrier q) => trans!{{@Product.Carrier (next p) q}} _ _ _
+      (congr!{{family.Carrier (next p)} {@Product.Carrier (next p) q}}
+        (\fun (z: family.Carrier (next p)) => @Product.pure (next p) q z x) _ _ (emptyUnit p v))
+      (@Product.tensorZeroLeft (next p) q x));
+\definition emptyTensor[p, q: @Nat.Nat^][x: @Product.Carrier (next p) q]:
+  x = (@Product.space (next p) q).zero :=
+  congr!{{@Modules.MapBetween (@Product.term (next p) q) (@Product.term (next p) q)} {@Product.Carrier (next p) q}}
+    (\fun (m: @Modules.MapBetween (@Product.term (next p) q) (@Product.term (next p) q)) => m.apply x)
+    _ _ (emptyTensorMap p q);
+\definition composite[n: @Nat.Nat^]: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n) :=
+  @Modules.composeMaps (@Grade.bundleAt n) (bundle n) (@Grade.bundleAt n) (backwardAt n) (forwardAt n);
+\definition LeftGoal[n: @Nat.Nat^][i: @Degrees.Index n]: \Prop :=
+  \forall (x: @Product.Carrier i.first i.second) ->
+    (composite n).apply ((@Grade.injection n i).apply x) = (@Grade.injection n i).apply x;
+\definition leftAtPoint[n: @Nat.Nat^]: LeftGoal n (pointAt n) :=
+  \fun (x: @Product.Carrier zero n) => trans!{{@Grade.Carrier n}} _ _ _
+    (congr!{{C.family.Carrier n} {@Grade.Carrier n}} (backwardAt n).apply _ _ (onPoint n x))
+    (congr!{{@Product.Carrier zero n} {@Grade.Carrier n}} (@Grade.injection n (pointAt n)).apply _ _
+      (scalarLeftInverse (bundle n) x));
+\definition leftAtZero[n, q: @Nat.Nat^][equal: @Arithmetic.add zero q = n]:
+  LeftGoal n (@Bidegree.at n zero q equal) :=
+  (\idelim n = q \with m: @Nat.Nat^ => \forall (degree: @Arithmetic.add zero m = n) ->
+    LeftGoal n (@Bidegree.at n zero m degree) \by {
+      base: \fun (degree: @Arithmetic.add zero n = n) => leftAtPoint n,
+      equality: trans!{@Nat.Nat^} _ _ _ (sym!{@Nat.Nat^} _ _ equal) (@Natural.addZeroLeft q)
+  }) equal;
+\definition leftAtPositive[n, p: @Nat.Nat^][q: @Degrees.Second n (next p)]:
+  LeftGoal n (@Degrees.index n (next p) q) :=
+  \fun (x: @Product.Carrier (next p) q) => eq_reason_in!{{@Grade.Carrier n} _
+    "=" _ "by" { congr!{{C.family.Carrier n} {@Grade.Carrier n}} (backwardAt n).apply _ _
+      (onInjectionAt n (@Degrees.index n (next p) q) x) }
+    "=" _ "by" { @Modules.linearPreservesZero (C.family.Carrier n) (@Grade.Carrier n)
+      (C.family.space n) (@Grade.space n) (backwardAt n) }
+    "=" _ "by" { sym!{{@Grade.Carrier n}} _ _ (@Modules.linearPreservesZero (@Product.Carrier (next p) q)
+      (@Grade.Carrier n) (@Product.space (next p) q) (@Grade.space n) (@Grade.injection n (@Degrees.index n (next p) q))) }
+    "=" _ "by" { congr!{{@Product.Carrier (next p) q} {@Grade.Carrier n}} (@Grade.injection n (@Degrees.index n (next p) q)).apply _ _
+      (sym!{{@Product.Carrier (next p) q}} _ _ (emptyTensor p q x)) }
+  };
+\definition leftOnAxes[n: @Nat.Nat^]: \forall (p: @Nat.Nat^)(q: @Degrees.Second n p) ->
+  LeftGoal n (@Degrees.index n p q) :=
+  \induction (p: @Nat.Nat^) \return \forall (q: @Degrees.Second n p) ->
+    LeftGoal n (@Degrees.index n p q) \with {
+      | zero: \fun (q: @Degrees.Second n zero) => leftAtZero n q (@Degrees.secondDegree n zero q)
+      | succ: \fun (p: @Nat.Nat^)(previous: \forall (q: @Degrees.Second n p) ->
+        LeftGoal n (@Degrees.index n p q)) => leftAtPositive n p
+    };
+\definition asIndex[n: @Nat.Nat^][i: @Degrees.Pair][law: @Arithmetic.add i.first i.second = n]: @Degrees.Index n :=
+  \into[@Degrees.Pair](i, { j: @Degrees.Pair \where @Arithmetic.add j.first j.second = n }) \by { law };
+\definition leftOnPair[n: @Nat.Nat^]: \forall (i: @Degrees.Pair)(law: @Arithmetic.add i.first i.second = n) ->
+  LeftGoal n (asIndex n i law) :=
+  \induction (i: @Degrees.Pair) \return \forall (law: @Arithmetic.add i.first i.second = n) ->
+    LeftGoal n (asIndex n i law) \with {
+      | # : \fun (p, q: @Nat.Nat^)(law: _) => leftOnAxes n p
+        (\into[@Nat.Nat^](q, { q: @Nat.Nat^ \where @Arithmetic.add p q = n }) \by { law })
+    };
+\definition leftEquality[n: @Nat.Nat^]:
+  composite n = @Modules.identityLinear (@Grade.Carrier n) (@Grade.space n) :=
+  @Grade.ext n (@Grade.Carrier n) (@Grade.space n) _ _
+    (\fun (i: @Degrees.Index n) => leftOnPair n i (@Degrees.degree n i));
+\definition leftInverseAt[n: @Nat.Nat^][x: @Grade.Carrier n]:
+  (backwardAt n).apply ((forwardAt n).apply x) = x :=
+  congr!{{@Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)} {@Grade.Carrier n}}
+    (\fun (m: @Modules.MapBetween (@Grade.bundleAt n) (@Grade.bundleAt n)) => m.apply x) _ _ (leftEquality n);
+\definition isomorphismAt[n: @Nat.Nat^]:
+  @Modules.LinearIsomorphism (@Grade.Carrier n) (C.family.Carrier n) (@Grade.space n) (C.family.space n) :=
+  @Modules.isoBetween (@Grade.bundleAt n) (bundle n) (forwardAt n) (backwardAt n) (leftInverseAt n) (rightInverseAt n);
+\module At(n: @Nat.Nat^) {
+  \definition point: @Degrees.Index n := pointAt n;
+  \definition bundle: @Modules.Bundle := bundle n;
+  \definition isomorphism: _ := isomorphismAt n;
+  \definition forward: _ := forwardAt n;
+  \definition backward: _ := backwardAt n;
+  \definition onUnit: _ := onUnitAt n;
 }
-\definition contraction: Contractions.Map := Contractions.Map {
-  apply := \fun (n: Nat.Nat^) => (At[n := n].forward).apply,
-  addition := \fun (n: Nat.Nat^) => (At[n := n].forward).addition,
-  scalar := \fun (n: Nat.Nat^) => (At[n := n].forward).scalar,
-  commutes := \fun (n: Nat.Nat^) => ContractionStep[n := n].commutes,
+\definition horizontalAt[n: @Nat.Nat^][x: C.family.Carrier n]:
+  (@Differential.horizontal n).apply ((backwardAt n).apply x) = (@Grade.space (next n)).zero :=
+  eq_reason_in!{{@Grade.Carrier (next n)} _
+    "=" _ "by" { @Differential.horizontalOnInjection n (pointAt n) (@Product.pure zero n one x) }
+    "=" _ "by" { congr!{{@Product.Carrier (next zero) n} {@Grade.Carrier (next n)}}
+      (@Grade.injection (next n) (@Differential.horizontalIndex n (pointAt n))).apply _ _
+      (trans!{{@Product.Carrier (next zero) n}} _ _ _ (@Product.horizontalOnTensorAt zero n one x)
+        (@Product.tensorZeroLeft (next zero) n x)) }
+    "=" _ "by" { @Modules.linearPreservesZero (@Product.Carrier (next zero) n) (@Grade.Carrier (next n))
+      (@Product.space (next zero) n) (@Grade.space (next n)) (@Grade.injection (next n) (@Differential.horizontalIndex n (pointAt n))) }
+  };
+\definition verticalAt[n: @Nat.Nat^][x: C.family.Carrier n]:
+  (@Differential.vertical n).apply ((backwardAt n).apply x) = (backwardAt (next n)).apply (C.differential.apply n x) :=
+  trans!{{@Grade.Carrier (next n)}} _ _ _
+    (@Differential.verticalOnInjection n (pointAt n) (@Product.pure zero n one x))
+    (congr!{{@Product.Carrier zero (next n)} {@Grade.Carrier (next n)}}
+      (@Grade.injection (next n) (pointAt (next n))).apply _ _ (@Product.verticalOnTensorAt zero n one x));
+\definition injectionCommutes[n: @Nat.Nat^][x: C.family.Carrier n]:
+  @Total.differential.apply n ((backwardAt n).apply x) = (backwardAt (next n)).apply (C.differential.apply n x) :=
+  trans!{{@Grade.Carrier (next n)}} _ _ _
+    (congr!{{@Grade.Carrier (next n)} {@Grade.Carrier (next n)} {@Grade.Carrier (next n)}}
+      (@Grade.space (next n)).add _ _ _ _ (horizontalAt n x) (verticalAt n x))
+    ((@Grade.space (next n)).additive.group.monoid.leftIdentity ((backwardAt (next n)).apply (C.differential.apply n x)));
+\module Step(n: @Nat.Nat^) {
+  \definition horizontal: _ := horizontalAt n;
+  \definition vertical: _ := verticalAt n;
+  \definition commutes: _ := injectionCommutes n;
+}
+\definition injection: @Injections.Map := @Injections.Map {
+  apply := \fun (n: @Nat.Nat^) => (backwardAt n).apply,
+  addition := \fun (n: @Nat.Nat^) => (backwardAt n).addition,
+  scalar := \fun (n: @Nat.Nat^) => (backwardAt n).scalar,
+  commutes := injectionCommutes,
 };
-\module Cohomology(n: Nat.Nat^);
-\module RightCohomology(n: Nat.Nat^);
+\definition contractionCommutes[n: @Nat.Nat^][x: @Grade.Carrier n]:
+  C.differential.apply n ((forwardAt n).apply x) = (forwardAt (next n)).apply (@Total.differential.apply n x) :=
+  eq_reason_in!{{C.family.Carrier (next n)} _
+    "=" _ "by" { sym!{{C.family.Carrier (next n)}} _ _ (rightInverseAt (next n) (C.differential.apply n ((forwardAt n).apply x))) }
+    "=" _ "by" { congr!{{@Grade.Carrier (next n)} {C.family.Carrier (next n)}} (forwardAt (next n)).apply _ _
+      (sym!{{@Grade.Carrier (next n)}} _ _ (injectionCommutes n ((forwardAt n).apply x))) }
+    "=" _ "by" { congr!{{@Grade.Carrier n} {C.family.Carrier (next n)}}
+      (\fun (y: @Grade.Carrier n) => (forwardAt (next n)).apply (@Total.differential.apply n y))
+      _ _ (leftInverseAt n x) }
+  };
+\module ContractionStep(n: @Nat.Nat^) {
+  \definition commutes: _ := contractionCommutes n;
+}
+\definition contraction: @Contractions.Map := @Contractions.Map {
+  apply := \fun (n: @Nat.Nat^) => (forwardAt n).apply,
+  addition := \fun (n: @Nat.Nat^) => (forwardAt n).addition,
+  scalar := \fun (n: @Nat.Nat^) => (forwardAt n).scalar,
+  commutes := contractionCommutes,
+};
+\module Cohomology(n: @Nat.Nat^);
+\module RightCohomology(n: @Nat.Nat^);

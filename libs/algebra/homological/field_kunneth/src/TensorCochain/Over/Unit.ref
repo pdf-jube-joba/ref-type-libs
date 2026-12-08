@@ -4,7 +4,10 @@
   @UnitBasis[] \as Basis,
   @Cochains.ZeroDifferential[family := @Basis.family] \as Z,
   @Modules.FiniteCoordinates[n := @Nat.Nat^::succ @Nat.Nat^::zero] \as Line,
+  @Modules.IndexedTensorMaps[] \as Ops,
+  @Modules.IndexedTensorCore[] \as TensorCore,
 };
+\use { @Equality.eq_reason_in };
 \definition ranks: @Nat.Nat^ -> @Nat.Nat^ := @Basis.ranks;
 \module Term(n: @Nat.Nat^) {
   \definition Carrier: \Set := @Basis.Carrier n;
@@ -20,5 +23,51 @@
     \fun (i: @Line.Index) => trans!{R} _ _ _
       ((((@Ring.commutativeRingAsRing R ring).semiring).multiplicative).rightIdentity (coefficient v))
       (congr!{@Line.Index R} v _ _ (sym!{@Line.Index} _ _ (@Finite.singletonValue i))));
+\definition line: @Modules.Bundle := @Modules.bundle @Line.Carrier @Line.space;
+\definition scalarBundle[N: @Modules.Bundle]: @Modules.Bundle := @Ops.tensorBundle line N;
+\definition scalarValue[N: @Modules.Bundle][v: @Line.Carrier][x: N.Carrier]: N.Carrier := N.space.smul (coefficient v) x;
+\definition scalarBilinear[N: @Modules.Bundle]:
+  @Modules.TensorBilinearLaws[@Line.Carrier, N.Carrier, @Line.space, N.space, N.Carrier, N.space, scalarValue N] :=
+  @Modules.TensorBilinearLaws[@Line.Carrier, N.Carrier, @Line.space, N.space, N.Carrier, N.space, scalarValue N] {
+    addLeft := \fun (v, w: @Line.Carrier)(x: N.Carrier) => N.space.scalarAdd (coefficient v) (coefficient w) x,
+    addRight := \fun (v: @Line.Carrier)(x, y: N.Carrier) => N.space.vectorAdd (coefficient v) x y,
+    scaleLeft := \fun (r: R)(v: @Line.Carrier)(x: N.Carrier) => N.space.scalarAssoc r (coefficient v) x,
+    scaleRight := \fun (a: R)(v: @Line.Carrier)(x: N.Carrier) => eq_reason_in!{N.Carrier _
+      "=" _ "by" { sym!{N.Carrier} _ _ (N.space.scalarAssoc (coefficient v) a x) }
+      "=" _ "by" { congr!{R N.Carrier} (\fun (s: R) => N.space.smul s x) _ _ (ring.mulCommutative (coefficient v) a) }
+      "=" _ "by" { N.space.scalarAssoc a (coefficient v) x }
+    },
+  };
+\definition scalarForward[N: @Modules.Bundle]: @Modules.MapBetween (scalarBundle N) N :=
+  @Ops.map @Line.Carrier N.Carrier @Line.space N.space N.Carrier N.space (scalarValue N) (scalarBilinear N);
+\definition scalarOnTensor[N: @Modules.Bundle]: \forall (v: @Line.Carrier)(x: N.Carrier) ->
+  (scalarForward N).apply (@Ops.pureTensor line N v x) = scalarValue N v x :=
+  @Ops.onTensor @Line.Carrier N.Carrier @Line.space N.space N.Carrier N.space (scalarValue N) (scalarBilinear N);
+\definition scalarTensorBilinear[N: @Modules.Bundle]:
+  @Modules.TensorBilinearLaws[@Line.Carrier, N.Carrier, @Line.space, N.space, (scalarBundle N).Carrier, (scalarBundle N).space, @Ops.pureTensor line N] :=
+  @TensorCore.bilinear @Line.Carrier N.Carrier @Line.space N.space;
+\definition scalarBackward[N: @Modules.Bundle]: @Modules.MapBetween N (scalarBundle N) :=
+  @Modules.mapBetween N (scalarBundle N) (@Ops.pureTensor line N one)
+    (\fun (u, v: N.Carrier) => (scalarTensorBilinear N).addRight one u v)
+    (\fun (a: R)(x: N.Carrier) => (scalarTensorBilinear N).scaleRight a one x);
+\definition scalarLeftLaw[N: @Modules.Bundle]:
+  @Modules.composeMaps (scalarBundle N) N (scalarBundle N) (scalarBackward N) (scalarForward N) =
+    @Modules.identityLinear (scalarBundle N).Carrier (scalarBundle N).space :=
+  @Ops.tensorExt line N (scalarBundle N) _ _ (\fun (v: @Line.Carrier)(x: N.Carrier) => eq_reason_in!{{(scalarBundle N).Carrier} _
+    "=" _ "by" { congr!{N.Carrier {(scalarBundle N).Carrier}} (@Ops.pureTensor line N one) _ _ (scalarOnTensor N v x) }
+    "=" _ "by" { (scalarTensorBilinear N).scaleRight (coefficient v) one x }
+    "=" _ "by" { sym!{{(scalarBundle N).Carrier}} _ _ ((scalarTensorBilinear N).scaleLeft (coefficient v) one x) }
+    "=" _ "by" { congr!{@Line.Carrier {(scalarBundle N).Carrier}} (\fun (s: @Line.Carrier) => @Ops.pureTensor line N s x) _ _ (decomposition v) }
+  });
+\definition scalarLeftInverse[N: @Modules.Bundle][x: (scalarBundle N).Carrier]:
+  (scalarBackward N).apply ((scalarForward N).apply x) = x :=
+  congr!{{@Modules.MapBetween (scalarBundle N) (scalarBundle N)} {(scalarBundle N).Carrier}}
+    (\fun (f: @Modules.MapBetween (scalarBundle N) (scalarBundle N)) => f.apply x) _ _ (scalarLeftLaw N);
+\definition scalarRightInverse[N: @Modules.Bundle][x: N.Carrier]:
+  (scalarForward N).apply ((scalarBackward N).apply x) = x :=
+  trans!{N.Carrier} _ _ _ (scalarOnTensor N one x) (N.space.scalarOne x);
+\definition scalarIsomorphism[N: @Modules.Bundle]:
+  @Modules.LinearIsomorphism (scalarBundle N).Carrier N.Carrier (scalarBundle N).space N.space :=
+  @Modules.isoBetween (scalarBundle N) N (scalarForward N) (scalarBackward N) (scalarLeftInverse N) (scalarRightInverse N);
 \module ScalarTensor(N: @Modules.Bundle);
 \module With(C: @Cochains.Complex);
