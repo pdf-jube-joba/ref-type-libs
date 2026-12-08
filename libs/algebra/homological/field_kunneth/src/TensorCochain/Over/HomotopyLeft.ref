@@ -1,10 +1,142 @@
 \import {
   @Cochains.Map[C := C, D := D] \as Maps,
   @Cochains.Homotopy[C := C, D := D] \as Homotopies,
+  @Cochains.End[C := E] \as RightEnd,
   @Tensor[C := C, D := E] \as SourceTensor,
   @Tensor[C := D, D := E] \as TargetTensor,
+  @TensorMappingBasis[C := C, D := D, E := E, F := E] \as TensorMaps,
   @Total[C := @SourceTensor.complex] \as Source,
   @Total[C := @TargetTensor.complex] \as Target,
+  @MapTotal[C := @SourceTensor.complex, D := @TargetTensor.complex] \as TotalMaps,
+  @HorizontalHomotopy[C := @SourceTensor.complex, D := @TargetTensor.complex] \as Horizontal,
   @Cochains.Homotopy[C := @Source.complex, D := @Target.complex] \as Result,
+  @Modules.IndexedTensorMaps[] \as TensorOps,
+  @Modules.IndexedTensorCore[] \as TensorCore,
+  @SignedTerms[] \as Signs,
 };
+\use { @Equality.eq_reason_in };
+\definition termMap[h: @Homotopies.Data][p, q: @Nat.Nat^]:
+  @Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term p q) :=
+  @TensorOps.mapTensor (@SourceTensor.first (next p)) (@SourceTensor.second q)
+    (@TargetTensor.first p) (@TargetTensor.second q) (h p) (@SourceTensor.secondIdentity q);
+\definition onTensorAt[h: @Homotopies.Data][p, q: @Nat.Nat^]: \forall (x: C.family.Carrier (next p))(y: E.family.Carrier q) ->
+  (termMap h p q).apply (@SourceTensor.pure (next p) q x y) = @TargetTensor.pure p q ((h p).apply x) y :=
+  @TensorOps.mapOnTensor (@SourceTensor.first (next p)) (@SourceTensor.second q)
+    (@TargetTensor.first p) (@TargetTensor.second q) (h p) (@SourceTensor.secondIdentity q);
+\definition identity: _ := @RightEnd.identity;
+\definition tensorMap[f: @Maps.Map]: _ := @TensorMaps.tensorMap f identity;
+\definition totalMap[f: @Maps.Map]: _ := @TotalMaps.totalMap (tensorMap f);
+\definition horizontalDataAt[h: @Homotopies.Data]: @Horizontal.Data := termMap h;
+\definition bilinear[p, q: @Nat.Nat^]: _ :=
+  @TensorCore.bilinear (D.family.Carrier p) (E.family.Carrier q) (D.family.space p) (E.family.space q);
+\definition leftLinear[p, q: @Nat.Nat^][rightValue: E.family.Carrier q]:
+  @Modules.MapBetween (@TargetTensor.first p) (@TargetTensor.term p q) :=
+  @Modules.mapBetween (@TargetTensor.first p) (@TargetTensor.term p q)
+    (\fun (x: D.family.Carrier p) => @TargetTensor.pure p q x rightValue)
+    (\fun (x, z: D.family.Carrier p) => (bilinear p q).addLeft x z rightValue)
+    (\fun (a: R)(x: D.family.Carrier p) => (bilinear p q).scaleLeft a x rightValue);
+\definition difference[p, q: @Nat.Nat^][x, z: D.family.Carrier p][y: E.family.Carrier q]:
+  @TargetTensor.pure p q ((D.family.space p).add x ((D.family.space p).neg z)) y =
+    (@TargetTensor.space p q).add (@TargetTensor.pure p q x y) ((@TargetTensor.space p q).neg (@TargetTensor.pure p q z y)) :=
+  @Modules.linearPreservesDifference (D.family.Carrier p) (@TargetTensor.Carrier p q)
+    (D.family.space p) (@TargetTensor.space p q) (leftLinear p q y) x z;
+\definition nativeLaws[f, g: @Maps.Map][h: @Homotopies.Homotopy f g]: @Homotopies.Laws[f, g, h] :=
+  \bysub(@Homotopies.Data, { h: @Homotopies.Data \where @Homotopies.Laws[f, g, h] }, h);
+\definition delta[f, g: @Maps.Map][p, q: @Nat.Nat^]:
+  @Modules.MapBetween (@SourceTensor.term p q) (@TargetTensor.term p q) :=
+  @Signs.addMaps (@SourceTensor.term p q) (@TargetTensor.term p q) ((tensorMap f) p q)
+    (@Signs.negativeMaps (@SourceTensor.term p q) (@TargetTensor.term p q) ((tensorMap g) p q));
+\definition deltaOnTensor[f, g: @Maps.Map][p, q: @Nat.Nat^][x: C.family.Carrier p][y: E.family.Carrier q]:
+  (delta f g p q).apply (@SourceTensor.pure p q x y) =
+    @TargetTensor.pure p q ((D.family.space p).add (f.apply p x) ((D.family.space p).neg (g.apply p x))) y :=
+  trans!{{@TargetTensor.Carrier p q}} _ _ _
+    (congr!{{@TargetTensor.Carrier p q} {@TargetTensor.Carrier p q} {@TargetTensor.Carrier p q}}
+      (\fun (a, b: @TargetTensor.Carrier p q) => (@TargetTensor.space p q).add a ((@TargetTensor.space p q).neg b))
+      _ _ _ _ (@TensorMaps.tensorOnTensor f identity p q x y) (@TensorMaps.tensorOnTensor g identity p q x y))
+    (sym!{{@TargetTensor.Carrier p q}} _ _ (difference p q (f.apply p x) (g.apply p x) y));
+\definition before[h: @Homotopies.Data][p, q: @Nat.Nat^]:
+  @Modules.MapBetween (@SourceTensor.term p q) (@TargetTensor.term p q) :=
+  @Modules.composeMaps (@SourceTensor.term p q) (@SourceTensor.term (next p) q) (@TargetTensor.term p q)
+    (termMap h p q) (@SourceTensor.horizontalAt p q);
+\definition beforeOnTensor[h: @Homotopies.Data][p, q: @Nat.Nat^][x: C.family.Carrier p][y: E.family.Carrier q]:
+  (before h p q).apply (@SourceTensor.pure p q x y) = @TargetTensor.pure p q ((h p).apply (C.differential.apply p x)) y :=
+  trans!{{@TargetTensor.Carrier p q}} _ _ _
+    (congr!{{@SourceTensor.Carrier (next p) q} {@TargetTensor.Carrier p q}} (termMap h p q).apply _ _
+      (@SourceTensor.horizontalOnTensorAt p q x y))
+    (onTensorAt h p q (C.differential.apply p x) y);
+\definition after[h: @Homotopies.Data][p, q: @Nat.Nat^]:
+  @Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term (next p) q) :=
+  @Modules.composeMaps (@SourceTensor.term (next p) q) (@TargetTensor.term p q) (@TargetTensor.term (next p) q)
+    (@TargetTensor.horizontalAt p q) (termMap h p q);
+\definition afterOnTensor[h: @Homotopies.Data][p, q: @Nat.Nat^][x: C.family.Carrier (next p)][y: E.family.Carrier q]:
+  (after h p q).apply (@SourceTensor.pure (next p) q x y) = @TargetTensor.pure (next p) q (D.differential.apply p ((h p).apply x)) y :=
+  trans!{{@TargetTensor.Carrier (next p) q}} _ _ _
+    (congr!{{@TargetTensor.Carrier p q} {@TargetTensor.Carrier (next p) q}} (@TargetTensor.horizontalAt p q).apply _ _
+      (onTensorAt h p q x y))
+    (@TargetTensor.horizontalOnTensorAt p q ((h p).apply x) y);
+\definition zero: @Nat.Nat^ := @Nat.Nat^::zero;
+\definition zeroEquality[f, g: @Maps.Map][h: @Homotopies.Homotopy f g][q: @Nat.Nat^]:
+  delta f g zero q = before h zero q :=
+  @TensorOps.tensorExt (@SourceTensor.first zero) (@SourceTensor.second q) (@TargetTensor.term zero q) _ _
+    (\fun (x: C.family.Carrier zero)(y: E.family.Carrier q) => eq_reason_in!{{@TargetTensor.Carrier zero q} _
+      "=" _ "by" { deltaOnTensor f g zero q x y }
+      "=" _ "by" { congr!{{D.family.Carrier zero} {@TargetTensor.Carrier zero q}}
+        (\fun (z: D.family.Carrier zero) => @TargetTensor.pure zero q z y) _ _ ((nativeLaws f g h).degreeZero x) }
+      "=" _ "by" { sym!{{@TargetTensor.Carrier zero q}} _ _ (beforeOnTensor h zero q x y) }
+    });
+\definition positiveSum[h: @Homotopies.Data][p, q: @Nat.Nat^]:
+  @Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term (next p) q) :=
+  @Signs.addMaps (@SourceTensor.term (next p) q) (@TargetTensor.term (next p) q) (after h p q) (before h (next p) q);
+\definition positiveEquality[f, g: @Maps.Map][h: @Homotopies.Homotopy f g][p, q: @Nat.Nat^]:
+  delta f g (next p) q = positiveSum h p q :=
+  @TensorOps.tensorExt (@SourceTensor.first (next p)) (@SourceTensor.second q) (@TargetTensor.term (next p) q) _ _
+    (\fun (x: C.family.Carrier (next p))(y: E.family.Carrier q) => eq_reason_in!{{@TargetTensor.Carrier (next p) q} _
+      "=" _ "by" { deltaOnTensor f g (next p) q x y }
+      "=" _ "by" { congr!{{D.family.Carrier (next p)} {@TargetTensor.Carrier (next p) q}}
+        (\fun (z: D.family.Carrier (next p)) => @TargetTensor.pure (next p) q z y) _ _ ((nativeLaws f g h).positive p x) }
+      "=" _ "by" { (bilinear (next p) q).addLeft (D.differential.apply p ((h p).apply x))
+        ((h (next p)).apply (C.differential.apply (next p) x)) y }
+      "=" _ "by" { congr!{{@TargetTensor.Carrier (next p) q} {@TargetTensor.Carrier (next p) q} {@TargetTensor.Carrier (next p) q}}
+        (@TargetTensor.space (next p) q).add _ _ _ _
+        (sym!{{@TargetTensor.Carrier (next p) q}} _ _ (afterOnTensor h p q x y))
+        (sym!{{@TargetTensor.Carrier (next p) q}} _ _ (beforeOnTensor h (next p) q x y)) }
+    });
+\definition verticalAfter[h: @Homotopies.Data][p, q: @Nat.Nat^]:
+  @Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term p (next q)) :=
+  @Modules.composeMaps (@SourceTensor.term (next p) q) (@TargetTensor.term p q) (@TargetTensor.term p (next q))
+    (@TargetTensor.verticalAt p q) (termMap h p q);
+\definition verticalBefore[h: @Homotopies.Data][p, q: @Nat.Nat^]:
+  @Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term p (next q)) :=
+  @Modules.composeMaps (@SourceTensor.term (next p) q) (@SourceTensor.term (next p) (next q)) (@TargetTensor.term p (next q))
+    (termMap h p (next q)) (@SourceTensor.verticalAt (next p) q);
+\definition verticalEquality[h: @Homotopies.Data][p, q: @Nat.Nat^]: verticalAfter h p q = verticalBefore h p q :=
+  @TensorOps.tensorExt (@SourceTensor.first (next p)) (@SourceTensor.second q) (@TargetTensor.term p (next q)) _ _
+    (\fun (x: C.family.Carrier (next p))(y: E.family.Carrier q) => eq_reason_in!{{@TargetTensor.Carrier p (next q)} _
+      "=" _ "by" { congr!{{@TargetTensor.Carrier p q} {@TargetTensor.Carrier p (next q)}} (@TargetTensor.verticalAt p q).apply _ _
+        (onTensorAt h p q x y) }
+      "=" _ "by" { @TargetTensor.verticalOnTensorAt p q ((h p).apply x) y }
+      "=" _ "by" { sym!{{@TargetTensor.Carrier p (next q)}} _ _ (onTensorAt h p (next q) x (E.differential.apply q y)) }
+      "=" _ "by" { congr!{{@SourceTensor.Carrier (next p) (next q)} {@TargetTensor.Carrier p (next q)}} (termMap h p (next q)).apply _ _
+        (sym!{{@SourceTensor.Carrier (next p) (next q)}} _ _ (@SourceTensor.verticalOnTensorAt (next p) q x y)) }
+    });
+\definition zeroPoint[f, g: @Maps.Map][h: @Homotopies.Homotopy f g][q: @Nat.Nat^][x: @SourceTensor.Carrier zero q]:
+  (delta f g zero q).apply x = (before h zero q).apply x :=
+  congr!{{@Modules.MapBetween (@SourceTensor.term zero q) (@TargetTensor.term zero q)} {@TargetTensor.Carrier zero q}}
+    (\fun (a: @Modules.MapBetween (@SourceTensor.term zero q) (@TargetTensor.term zero q)) => a.apply x) _ _ (zeroEquality f g h q);
+\definition positivePoint[f, g: @Maps.Map][h: @Homotopies.Homotopy f g][p, q: @Nat.Nat^][x: @SourceTensor.Carrier (next p) q]:
+  (delta f g (next p) q).apply x = (positiveSum h p q).apply x :=
+  congr!{{@Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term (next p) q)} {@TargetTensor.Carrier (next p) q}}
+    (\fun (a: @Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term (next p) q)) => a.apply x) _ _ (positiveEquality f g h p q);
+\definition verticalPoint[h: @Homotopies.Data][p, q: @Nat.Nat^][x: @SourceTensor.Carrier (next p) q]:
+  (verticalAfter h p q).apply x = (verticalBefore h p q).apply x :=
+  congr!{{@Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term p (next q))} {@TargetTensor.Carrier p (next q)}}
+    (\fun (a: @Modules.MapBetween (@SourceTensor.term (next p) q) (@TargetTensor.term p (next q))) => a.apply x) _ _ (verticalEquality h p q);
+\definition horizontalHomotopyAt[f, g: @Maps.Map][h: @Homotopies.Homotopy f g]: @Horizontal.Homotopy (tensorMap f) (tensorMap g) :=
+  \into[@Horizontal.Data](horizontalDataAt h, { t: @Horizontal.Data \where @Horizontal.Laws[tensorMap f, tensorMap g, t] }) \by {
+    @Horizontal.Laws[tensorMap f, tensorMap g, horizontalDataAt h] {
+      degreeZero := zeroPoint f g h, positive := positivePoint f g h, vertical := verticalPoint h,
+    }
+  };
+\definition homotopyAt[f, g: @Maps.Map][h: @Homotopies.Homotopy f g]: @Result.Homotopy (totalMap f) (totalMap g) :=
+  @Horizontal.totalHomotopy (tensorMap f) (tensorMap g) (horizontalHomotopyAt f g h);
 \module With(f, g: @Maps.Map, h: @Homotopies.Homotopy f g);
