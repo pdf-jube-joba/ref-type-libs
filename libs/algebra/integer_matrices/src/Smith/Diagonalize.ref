@@ -1,36 +1,75 @@
-\import \parent.Compute[] \as Compute;
-\import \parent.Standardize[] \as Standardize;
-\import \parent.FrameExecution[] \as NativeFrames;
-\definition assemble[rows, cols: N.Nat^]: Compute.Output^ -> SmithResult^ :=
-  \induction (output: Compute.Output^) \return SmithResult^ \with {
-    | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^) => SmithResult^::result rank a history (NativeFrames.build rows cols history)
-  };
-\definition buildProgram: NativeFrames.Build.T := NativeFrames.Build.program;
-\module AssemblyImplementation;
-\definition Assembly: Programs.Correspondence := Programs.Correspondence {
-  T := AssemblyImplementation[].T, program := AssemblyImplementation[].program, specification := assemble, coherence := AssemblyImplementation[].coherence,
+\import {
+  @ComputeBasis[] \as ComputeData,
+  @Compute[] \as Compute,
+  @Standardize[] \as Standardize,
+  @FrameExecution[] \as NativeFrames,
 };
-\definition result[rows, cols: N.Nat^][a: Runtime^]: SmithResult^ := assemble rows cols (Standardize.standardize rows cols a);
-\definition standardizeProgram: Standardize.Standardize.T := Standardize.Standardize.program;
+\definition assemble[rows, cols: @N.Nat^]: @ComputeData.Output^ -> SmithResult^ :=
+  \induction (output: @ComputeData.Output^) \return SmithResult^ \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^) => SmithResult^::result rank a history (@NativeFrames.build rows cols history)
+  };
+\definition buildProgram: @NativeFrames.Build.T := @NativeFrames.Build.program;
+\definition assemblyImplementationT: \VType := \U(@N.Nat -> @N.Nat -> @ComputeData.Output -> SmithResult);
+\definition assemblyImplementationProgram: assemblyImplementationT := \thunk (\cfun (rows: @N.Nat) => \return(\thunk (\cfun (cols: @N.Nat) => \return(\thunk (\cfun (output: @ComputeData.Output) => \match output \in @ComputeData.Output \with {
+  | result rank a history: \program {
+      \bind columns: \U(@N.Nat -> History -> BasisChange) <- (\force buildProgram) rows \then
+      \bind histories: \U(History -> BasisChange) <- (\force columns) cols \then
+      \bind frame: BasisChange <- (\force histories) history \then
+      \return(SmithResult::result rank a history frame)
+    }
+})))));
+\definition assemblyImplementationMatches: \forall (rows, cols: @N.Nat^)(output: @ComputeData.Output^) -> assemblyImplementationProgram^ rows cols output = assemble rows cols output :=
+  \fun (rows, cols: @N.Nat^) => \induction (output: @ComputeData.Output^) \return assemblyImplementationProgram^ rows cols output = assemble rows cols output \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^) =>
+        congr!{@NativeFrames.Build.T^ SmithResult^} (\fun (f: @NativeFrames.Build.T^) => SmithResult^::result rank a history (f rows cols history))
+          buildProgram^ @NativeFrames.build @NativeFrames.Build.coherence
+  };
+\definition assemblyImplementationCoherence: assemblyImplementationProgram^ = assemble := \axiom:funext(assemblyImplementationProgram^, assemble,
+  \fun (rows: @N.Nat^) => \axiom:funext(assemblyImplementationProgram^ rows, assemble rows,
+    \fun (cols: @N.Nat^) => \axiom:funext(assemblyImplementationProgram^ rows cols, assemble rows cols, assemblyImplementationMatches rows cols)));
+\module AssemblyImplementation;
+\definition Assembly: @Programs.Correspondence := @Programs.Correspondence {
+  T := assemblyImplementationT, program := assemblyImplementationProgram, specification := assemble, coherence := assemblyImplementationCoherence,
+};
+\definition result[rows, cols: @N.Nat^][a: Runtime^]: SmithResult^ := assemble rows cols (@Standardize.standardize rows cols a);
+\definition standardizeProgram: @Standardize.Standardize.T := @Standardize.Standardize.program;
 \definition assemblyProgram: Assembly.T := Assembly.program;
+\definition implementationT: \VType := \U(@N.Nat -> @N.Nat -> Runtime -> SmithResult);
+\definition implementationProgram: implementationT := \thunk (\cfun (rows: @N.Nat) => \return(\thunk (\cfun (cols: @N.Nat) => \return(\thunk (\cfun (a: Runtime) => \program {
+  \bind columns: \U(@N.Nat -> Runtime -> @ComputeData.Output) <- (\force standardizeProgram) rows \then
+  \bind matrix: \U(Runtime -> @ComputeData.Output) <- (\force columns) cols \then
+  \bind output: @ComputeData.Output <- (\force matrix) a \then
+  \bind assemblyColumns: \U(@N.Nat -> @ComputeData.Output -> SmithResult) <- (\force assemblyProgram) rows \then
+  \bind assembly: \U(@ComputeData.Output -> SmithResult) <- (\force assemblyColumns) cols \then
+  \bind result: SmithResult <- (\force assembly) output \then
+  \return result
+})))));
+\definition implementationIntermediate[rows, cols: @N.Nat^][a: Runtime^]: SmithResult^ := assemble rows cols (standardizeProgram^ rows cols a);
+\definition implementationMatches: \forall (rows, cols: @N.Nat^)(a: Runtime^) -> implementationProgram^ rows cols a = result rows cols a :=
+  \fun (rows, cols: @N.Nat^)(a: Runtime^) => trans!{SmithResult^} (implementationProgram^ rows cols a) (implementationIntermediate rows cols a) (result rows cols a)
+    (congr!{Assembly.T^ SmithResult^} (\fun (f: Assembly.T^) => f rows cols (standardizeProgram^ rows cols a)) assemblyProgram^ assemble Assembly.coherence)
+    (congr!{@Standardize.Standardize.T^ SmithResult^} (\fun (f: @Standardize.Standardize.T^) => assemble rows cols (f rows cols a)) standardizeProgram^ @Standardize.standardize @Standardize.Standardize.coherence);
+\definition implementationCoherence: implementationProgram^ = result := \axiom:funext(implementationProgram^, result,
+  \fun (rows: @N.Nat^) => \axiom:funext(implementationProgram^ rows, result rows,
+    \fun (cols: @N.Nat^) => \axiom:funext(implementationProgram^ rows cols, result rows cols, implementationMatches rows cols)));
 \module Implementation;
-\definition Diagonalize: Programs.Correspondence := Programs.Correspondence {
-  T := Implementation[].T, program := Implementation[].program, specification := result, coherence := Implementation[].coherence,
+\definition Diagonalize: @Programs.Correspondence := @Programs.Correspondence {
+  T := implementationT, program := implementationProgram, specification := result, coherence := implementationCoherence,
 };
 \definition diagonal: SmithResult^ -> Runtime^ := \induction (result: SmithResult^) \return Runtime^ \with {
-  | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => a
+  | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => a
 };
-\definition rank: SmithResult^ -> N.Nat^ := \induction (result: SmithResult^) \return N.Nat^ \with {
-  | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => rank
+\definition rank: SmithResult^ -> @N.Nat^ := \induction (result: SmithResult^) \return @N.Nat^ \with {
+  | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => rank
 };
 \definition history: SmithResult^ -> History^ := \induction (result: SmithResult^) \return History^ \with {
-  | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => history
+  | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => history
 };
 \definition frame: SmithResult^ -> BasisChange^ := \induction (result: SmithResult^) \return BasisChange^ \with {
-  | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => frame
+  | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^)(frame: BasisChange^) => frame
 };
-\definition left[result: SmithResult^]: Runtime^ := NativeFrames.left (frame result);
-\definition right[result: SmithResult^]: Runtime^ := NativeFrames.right (frame result);
-\definition leftInverse[result: SmithResult^]: Runtime^ := NativeFrames.leftInverse (frame result);
-\definition rightInverse[result: SmithResult^]: Runtime^ := NativeFrames.rightInverse (frame result);
-\module Specification(m, n: N.Nat^, original: Runtime^);
+\definition left[result: SmithResult^]: Runtime^ := @NativeFrames.left (frame result);
+\definition right[result: SmithResult^]: Runtime^ := @NativeFrames.right (frame result);
+\definition leftInverse[result: SmithResult^]: Runtime^ := @NativeFrames.leftInverse (frame result);
+\definition rightInverse[result: SmithResult^]: Runtime^ := @NativeFrames.rightInverse (frame result);
+\module Specification(m, n: @N.Nat^, original: Runtime^);

@@ -1,28 +1,78 @@
-\import \parent.Compute[] \as Compute;
-\import \parent.Normalize[] \as Normalize;
-\definition assemble[rank: N.Nat^]: Attempt^ -> Compute.Output^ :=
-  \induction (attempt: Attempt^) \return Compute.Output^ \with {
-    | attempt: \fun (a: Runtime^)(history: History^)(changed: B.Bool^) => Compute.Output^::result rank a history
+\import {
+  @ComputeBasis[] \as ComputeData,
+  @Compute[] \as Compute,
+  @Normalize[] \as Normalize,
+};
+\definition assemble[rank: @N.Nat^]: Attempt^ -> @ComputeData.Output^ :=
+  \induction (attempt: Attempt^) \return @ComputeData.Output^ \with {
+    | attempt: \fun (a: Runtime^)(history: History^)(changed: @B.Bool^) => @ComputeData.Output^::result rank a history
   };
-\definition normalizeOutput: Compute.Output^ -> Compute.Output^ :=
-  \induction (output: Compute.Output^) \return Compute.Output^ \with {
-    | result: \fun (rank: N.Nat^)(a: Runtime^)(history: History^) => assemble rank (Normalize.fold rank a history)
+\definition normalizeOutput: @ComputeData.Output^ -> @ComputeData.Output^ :=
+  \induction (output: @ComputeData.Output^) \return @ComputeData.Output^ \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^) => assemble rank (@Normalize.fold rank a history)
   };
-\definition normalizeProgram: Normalize.Normalize.T := Normalize.Normalize.program;
+\definition normalizeProgram: @Normalize.Normalize.T := @Normalize.Normalize.program;
+\definition assembleImplementationT: \VType := \U(@N.Nat -> Attempt -> @ComputeData.Output);
+\definition assembleImplementationProgram: assembleImplementationT := \thunk (\cfun (rank: @N.Nat) => \return(\thunk (\cfun (attempt: Attempt) => \match attempt \in Attempt \with {
+  | attempt a history changed: \return(@ComputeData.Output::result rank a history)
+})));
+\definition assembleImplementationMatches: \forall (rank: @N.Nat^)(attempt: Attempt^) -> assembleImplementationProgram^ rank attempt = assemble rank attempt :=
+  \fun (rank: @N.Nat^) => \induction (attempt: Attempt^) \return assembleImplementationProgram^ rank attempt = assemble rank attempt \with {
+    | attempt: \fun (a: Runtime^)(history: History^)(changed: @B.Bool^) => \refl(@ComputeData.Output^::result rank a history)
+  };
+\definition assembleImplementationCoherence: assembleImplementationProgram^ = assemble := \axiom:funext(assembleImplementationProgram^, assemble,
+  \fun (rank: @N.Nat^) => \axiom:funext(assembleImplementationProgram^ rank, assemble rank, assembleImplementationMatches rank));
 \module AssembleImplementation;
-\definition Assemble: Programs.Correspondence := Programs.Correspondence {
-  T := AssembleImplementation[].T, program := AssembleImplementation[].program, specification := assemble, coherence := AssembleImplementation[].coherence,
+\definition Assemble: @Programs.Correspondence := @Programs.Correspondence {
+  T := assembleImplementationT, program := assembleImplementationProgram, specification := assemble, coherence := assembleImplementationCoherence,
 };
 \definition assembleProgram: Assemble.T := Assemble.program;
+\definition normalizationImplementationT: \VType := \U(@ComputeData.Output -> @ComputeData.Output);
+\definition normalizationImplementationProgram: normalizationImplementationT := \thunk (\cfun (output: @ComputeData.Output) => \match output \in @ComputeData.Output \with {
+  | result rank a history: \program {
+      \bind matrix: \U(Runtime -> History -> Attempt) <- (\force normalizeProgram) rank \then
+      \bind histories: \U(History -> Attempt) <- (\force matrix) a \then
+      \bind normalized: Attempt <- (\force histories) history \then
+      \bind assemble: \U(Attempt -> @ComputeData.Output) <- (\force assembleProgram) rank \then
+      \bind result: @ComputeData.Output <- (\force assemble) normalized \then
+      \return result
+    }
+});
+\definition normalizationImplementationIntermediate[rank: @N.Nat^][a: Runtime^][history: History^]: @ComputeData.Output^ := assemble rank (normalizeProgram^ rank a history);
+\definition normalizationImplementationMatches: \forall (output: @ComputeData.Output^) -> normalizationImplementationProgram^ output = normalizeOutput output :=
+  \induction (output: @ComputeData.Output^) \return normalizationImplementationProgram^ output = normalizeOutput output \with {
+    | result: \fun (rank: @N.Nat^)(a: Runtime^)(history: History^) =>
+        trans!{@ComputeData.Output^} (normalizationImplementationProgram^ (@ComputeData.Output^::result rank a history)) (normalizationImplementationIntermediate rank a history) (normalizeOutput (@ComputeData.Output^::result rank a history))
+          (congr!{Assemble.T^ @ComputeData.Output^} (\fun (f: Assemble.T^) => f rank (normalizeProgram^ rank a history)) assembleProgram^ assemble Assemble.coherence)
+          (congr!{@Normalize.Normalize.T^ @ComputeData.Output^} (\fun (f: @Normalize.Normalize.T^) => assemble rank (f rank a history))
+            normalizeProgram^ @Normalize.fold @Normalize.Normalize.coherence)
+  };
+\definition normalizationImplementationCoherence: normalizationImplementationProgram^ = normalizeOutput := \axiom:funext(normalizationImplementationProgram^, normalizeOutput, normalizationImplementationMatches);
 \module NormalizationImplementation;
-\definition Normalization: Programs.Correspondence := Programs.Correspondence {
-  T := NormalizationImplementation[].T, program := NormalizationImplementation[].program, specification := normalizeOutput, coherence := NormalizationImplementation[].coherence,
+\definition Normalization: @Programs.Correspondence := @Programs.Correspondence {
+  T := normalizationImplementationT, program := normalizationImplementationProgram, specification := normalizeOutput, coherence := normalizationImplementationCoherence,
 };
-\definition standardize[rows, cols: N.Nat^][a: Runtime^]: Compute.Output^ := normalizeOutput (Compute.executeInitial rows cols a);
-\definition runProgram: Compute.Run.T := Compute.Run.program;
+\definition standardize[rows, cols: @N.Nat^][a: Runtime^]: @ComputeData.Output^ := normalizeOutput (@Compute.executeInitial rows cols a);
+\definition runProgram: @Compute.Run.T := @Compute.Run.program;
 \definition normalizeOutputProgram: Normalization.T := Normalization.program;
+\definition implementationT: \VType := \U(@N.Nat -> @N.Nat -> Runtime -> @ComputeData.Output);
+\definition implementationProgram: implementationT := \thunk (\cfun (rows: @N.Nat) => \return(\thunk (\cfun (cols: @N.Nat) => \return(\thunk (\cfun (a: Runtime) => \program {
+  \bind columns: \U(@N.Nat -> Runtime -> @ComputeData.Output) <- (\force runProgram) rows \then
+  \bind matrix: \U(Runtime -> @ComputeData.Output) <- (\force columns) cols \then
+  \bind output: @ComputeData.Output <- (\force matrix) a \then
+  \bind normalized: @ComputeData.Output <- (\force normalizeOutputProgram) output \then
+  \return normalized
+})))));
+\definition implementationIntermediate[rows, cols: @N.Nat^][a: Runtime^]: @ComputeData.Output^ := normalizeOutput (runProgram^ rows cols a);
+\definition implementationMatches: \forall (rows, cols: @N.Nat^)(a: Runtime^) -> implementationProgram^ rows cols a = standardize rows cols a :=
+  \fun (rows, cols: @N.Nat^)(a: Runtime^) => trans!{@ComputeData.Output^} (implementationProgram^ rows cols a) (implementationIntermediate rows cols a) (standardize rows cols a)
+    (congr!{Normalization.T^ @ComputeData.Output^} (\fun (f: Normalization.T^) => f (runProgram^ rows cols a)) normalizeOutputProgram^ normalizeOutput Normalization.coherence)
+    (congr!{@Compute.Run.T^ @ComputeData.Output^} (\fun (f: @Compute.Run.T^) => normalizeOutput (f rows cols a)) runProgram^ @Compute.executeInitial @Compute.Run.coherence);
+\definition implementationCoherence: implementationProgram^ = standardize := \axiom:funext(implementationProgram^, standardize,
+  \fun (rows: @N.Nat^) => \axiom:funext(implementationProgram^ rows, standardize rows,
+    \fun (cols: @N.Nat^) => \axiom:funext(implementationProgram^ rows cols, standardize rows cols, implementationMatches rows cols)));
 \module Implementation;
-\definition Standardize: Programs.Correspondence := Programs.Correspondence {
-  T := Implementation[].T, program := Implementation[].program, specification := standardize, coherence := Implementation[].coherence,
+\definition Standardize: @Programs.Correspondence := @Programs.Correspondence {
+  T := implementationT, program := implementationProgram, specification := standardize, coherence := implementationCoherence,
 };
-\module Laws(m, n: N.Nat^, original: Runtime^);
+\module Laws(m, n: @N.Nat^, original: Runtime^);
