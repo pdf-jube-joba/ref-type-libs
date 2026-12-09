@@ -1,0 +1,76 @@
+\import {
+  @Properties[] \as Properties,
+  @Analysis[] \as Analysis,
+  @RestrictionTerms[] \as Restriction,
+  @ReciprocalTerms[] \as Reciprocal,
+  @R.Order[] \as Order,
+  real.Analysis[].Estimates[].Product[] \as Product,
+};
+\definition Witness[U: OpenSet][f: SmoothFunction U][x: Point][y: Carrier U]: \Prop :=
+  @Logic.And[@Logic.Not (f y = zero), y = x];
+\definition points[U: OpenSet][f: SmoothFunction U]: \Pow Point :=
+  { x: Point \where \exists (y: Carrier U \where Witness U f x y) };
+\definition intro[U: OpenSet][f: SmoothFunction U][x: Carrier U]: @Logic.Not (f x = zero) -> \In[Point] (points U f) x :=
+  \fun (nonzero: @Logic.Not (f x = zero)) =>
+    @Logic.existsIntro[Carrier U, { y: Carrier U \where Witness U f x y }] x (@Logic.And[_, _]::# nonzero (\refl(x)));
+\definition includedPoints[U: OpenSet][f: SmoothFunction U]: \forall (x: Point) -> \In[Point] (points U f) x -> \In[Point] U.points x := \block {
+  \fun (x: Point)(member: _) \then
+  \takefrom y: \Cast[Carrier U] ({ y: Carrier U \where Witness U f x y }) \by member \then
+  \let witness: Witness U f x y := \bysub(Carrier U, { y: Carrier U \where Witness U f x y }, y) \then
+  \return \idelim y = x \with p: Point => \In[Point] U.points p \by {
+    base: \bysub(Point, U.points, y), equality: witness.right
+  }
+};
+\definition open[U: OpenSet][f: SmoothFunction U]: IsOpen (points U f) := \block {
+  \fun (x: Point)(member: _) \then
+  \takefrom a: \Cast[Carrier U] ({ a: Carrier U \where Witness U f x a }) \by member \then
+  \let witness: Witness U f x a := \bysub(Carrier U, { a: Carrier U \where Witness U f x a }, a) \then
+  \let radius: Real := distance (f a) zero \then
+  \let positive: @R.Lt zero radius := @Order.ltOfLeNotEq zero radius (@Metric.distanceNonnegative (f a) zero)
+    (\fun (same: zero = radius) => witness.left (@Metric.distanceSeparated (f a) zero (sym!{Real} zero radius same))) \then
+  \let regular: SmoothOn U f := \bysub(ScalarFunction U, { g: ScalarFunction U \where SmoothOn U g }, f) \then
+  \takefrom rho: \Cast[Real] ({ r: Real \where BallInside[U.points, a, r] }) \by U.open a (\bysub(Point, U.points, a)) \then
+  \let ball: BallInside[U.points, a, rho] := \bysub(Real, { r: Real \where BallInside[U.points, a, r] }, rho) \then
+  \takefrom delta: \Cast[Real] ({ r: Real \where @Analysis.ContinuityControl[U, f, a, radius, r] })
+    \by @Properties.continuous U f regular a radius positive \then
+  \let control: @Analysis.ContinuityControl[U, f, a, radius, delta] :=
+    \bysub(Real, { r: Real \where @Analysis.ContinuityControl[U, f, a, radius, r] }, delta) \then
+  \let neighborhood: BallInside[(points U f), a, @Metric.min rho delta] :=
+    BallInside[(points U f), a, @Metric.min rho delta] {
+      positive := @Product.minPositive rho delta (ball.positive) (control.positive),
+      included := \block {
+        \fun (z: Point)(near: @R.Lt (@Coordinates.pointDistance z a) (@Metric.min rho delta)) \then
+        \let y: Carrier U := \into[Point](z, U.points) \by {
+          ball.included z (@R.ltLeTrans _ _ _ near (@Metric.minLeft rho delta))
+        } \then
+        \let close: @R.Lt (distance (f y) (f a)) radius :=
+          control.estimate y (@R.ltLeTrans _ _ _ near (@Metric.minRight rho delta)) \then
+        \let nonzero: @Logic.Not (f y = zero) := \fun (same: f y = zero) =>
+          @R.ltIrrefl radius (@R.ltReplaceLeft (distance (f y) (f a)) radius radius
+            (trans!{Real} (distance (f y) (f a)) (distance zero (f a)) radius
+              (congr!{Real Real} (\fun (r: Real) => distance r (f a)) (f y) zero same)
+              (@Metric.distanceSymmetric zero (f a))) close) \then
+        \return intro U f y nonzero
+      },
+    } \then
+  \return \idelim a = x \with p: Point => \exists (r: Real \where BallInside[(points U f), p, r]) \by {
+    base: @Logic.existsIntro[Real, { r: Real \where BallInside[(points U f), a, r] }] (@Metric.min rho delta) neighborhood,
+    equality: witness.right
+  }
+};
+\definition domain[U: OpenSet][f: SmoothFunction U]: OpenSet := OpenSet { points := points U f, open := open U f };
+\definition included[U: OpenSet][f: SmoothFunction U]: Included (domain U f) U := includedPoints U f;
+\definition input[U: OpenSet][f: SmoothFunction U][x: Carrier (domain U f)]: Carrier U :=
+  inclusion (domain U f) U (included U f) x;
+\definition nonzero[U: OpenSet][f: SmoothFunction U][x: Carrier (domain U f)]: @Logic.Not (f (input U f x) = zero) := \block {
+  \takefrom y: \Cast[Carrier U] ({ y: Carrier U \where Witness U f x y }) \by \bysub(Point, points U f, x) \then
+  \let witness: Witness U f x y := \bysub(Carrier U, { y: Carrier U \where Witness U f x y }, y) \then
+  \return \idelim y = input U f x \with z: Carrier U => @Logic.Not (f z = zero) \by {
+    base: witness.left, equality: witness.right
+  }
+};
+\definition restricted[U: OpenSet][f: SmoothFunction U]: SmoothFunction (domain U f) :=
+  \into[ScalarFunction (domain U f)]((\fun (x: Carrier (domain U f)) => f (input U f x)),
+    { g: ScalarFunction (domain U f) \where SmoothOn (domain U f) g }) \by {
+    @Restriction.localSmooth (domain U f) U (included U f) f (\bysub(ScalarFunction U, { g: ScalarFunction U \where SmoothOn U g }, f))
+  };
