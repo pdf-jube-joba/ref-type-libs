@@ -1,0 +1,97 @@
+\import {
+  @Exterior[n := n] \as ExteriorMap,
+  @SplitAt[n := n] \as Split,
+  @HomologyTotal.Degree[n := n] \as Diagonal,
+  @Cochains.At[C := @Total.complex, k := n] \as H,
+  @Modules.Isomorphism[V := @Diagonal.Carrier, W := @H.Cohomology,
+    source := @Diagonal.space, target := @H.cohomologySpace] \as Iso,
+  @Iso.OfBijective[f := @ExteriorMap.exterior] \as Bijective,
+  @Modules.Hom[V := @H.Cohomology, W := @Diagonal.Carrier,
+    source := @H.cohomologySpace, target := @Diagonal.space] \as InverseMaps,
+  @Modules.Hom[V := @Diagonal.Carrier, W := @H.Cohomology,
+    source := @Diagonal.space, target := @H.cohomologySpace] \as Maps,
+  @Modules.IndexedTensorMaps[] \as TensorOps,
+  @CohomologyTerms[].Over[R := K, ring := @Rings.commutativeRingAsRing K (@Fields.fieldAsCommutativeRing K field)] \as Cohomology,
+  @Cohomology.On[C := @Left.complex] \as LH,
+  @Cohomology.On[C := @Right.complex] \as RH,
+  @Tensors.CycleProductTerms[C := @Left.complex, D := @Right.complex] \as Cycles,
+  std.Logic[].Equality[] \as Eqs,
+  std.Logic[].Proposition[] \as Existential,
+};
+\use { @Eqs.eq_reason_in };
+\definition components: _ := @ExteriorMap.components;
+\definition exterior: @Maps.Map := @ExteriorMap.exterior;
+\definition onInjection: _ := @ExteriorMap.onInjection;
+\definition unique: \forall (f: @Maps.Map) ->
+  (\forall (i: @HomologyTotal.Index n)(x: @Diagonal.family.Carrier i) ->
+    f.apply ((@Grade.injection n i).apply x) = (components i).apply x) -> f = exterior :=
+  \fun (f: @Maps.Map)(on: _) => @ExteriorMap.unique f on;
+\definition selectedIsomorphism[s: Splittings]: _ := @Split.isomorphism s;
+\definition selectedForward[s: Splittings]: @InverseMaps.Map := (selectedIsomorphism s).forward;
+\definition selectedBackward[s: Splittings]: @Maps.Map := (selectedIsomorphism s).backward;
+\definition selectedBackwardCanonical[s: Splittings]: selectedBackward s = exterior := @Split.backwardExterior s;
+\definition rightInverseAt[s: Splittings]: \forall (x: @Diagonal.Carrier) -> (selectedForward s).apply (exterior.apply x) = x :=
+  \fun (x: @Diagonal.Carrier) => trans!{@Diagonal.Carrier} _ _ _
+    (congr!{@H.Cohomology @Diagonal.Carrier} ((selectedForward s).apply) _ _
+      (sym!{@H.Cohomology} _ _ (congr!{@Maps.Map @H.Cohomology} (\fun (f: @Maps.Map) => f.apply x) _ _ (selectedBackwardCanonical s))))
+    ((selectedIsomorphism s).rightInverse x);
+\definition leftInverseAt[s: Splittings]: \forall (h: @H.Cohomology) -> exterior.apply ((selectedForward s).apply h) = h :=
+  \fun (h: @H.Cohomology) => trans!{@H.Cohomology} _ _ _
+    (sym!{@H.Cohomology} _ _
+      (congr!{@Maps.Map @H.Cohomology} (\fun (f: @Maps.Map) => f.apply ((selectedForward s).apply h)) _ _ (selectedBackwardCanonical s)))
+    ((selectedIsomorphism s).leftInverse h);
+\definition injective: @Bijective.Injective := \block {
+  \fun (x, y: @Diagonal.Carrier)(same: exterior.apply x = exterior.apply y) \then
+  \takefrom s: Splittings \by splittingExistence \then
+  \return eq_reason_in!{@Diagonal.Carrier _
+    "=" _ "by" { sym!{@Diagonal.Carrier} _ _ (rightInverseAt s x) }
+    "=" _ "by" { congr!{@H.Cohomology @Diagonal.Carrier} ((selectedForward s).apply) _ _ same }
+    "=" _ "by" { rightInverseAt s y }
+  }
+};
+\definition onto: @Bijective.Onto := \block {
+  \fun (h: @H.Cohomology) \then
+  \takefrom s: Splittings \by splittingExistence \then
+  \return @Existential.existsIntro[@Diagonal.Carrier, { x: @Diagonal.Carrier \where exterior.apply x = h }]
+    ((selectedForward s).apply h) (leftInverseAt s h)
+};
+\definition isomorphism: @Iso.Isomorphism := @Bijective.isomorphism injective onto;
+\definition inverse: @InverseMaps.Map := isomorphism.backward;
+\definition inverseOnExterior: \forall (x: @Diagonal.Carrier) -> inverse.apply (exterior.apply x) = x := isomorphism.leftInverse;
+\definition exteriorOnInverse: \forall (h: @H.Cohomology) -> exterior.apply (inverse.apply h) = h := isomorphism.rightInverse;
+\definition selectedForwardCanonical[s: Splittings]: selectedForward s = inverse :=
+  @InverseMaps.ext (selectedForward s) inverse
+    (\fun (h: @H.Cohomology) => trans!{@Diagonal.Carrier} _ _ _
+      (congr!{@H.Cohomology @Diagonal.Carrier} ((selectedForward s).apply) _ _
+        (sym!{@H.Cohomology} _ _ (exteriorOnInverse h)))
+      (rightInverseAt s (inverse.apply h)));
+
+\definition tensorClass[i: @HomologyTotal.Index n][x: @Cochains.cycleCarrier @Left.complex i.first]
+  [y: @Cochains.cycleCarrier @Right.complex i.second]: @Diagonal.Carrier :=
+  (@Grade.injection n i).apply (@HomologyProduct.pure i.first i.second (@LH.classOf i.first x) (@RH.classOf i.second y));
+\definition Characterizes[i: @HomologyTotal.Index n][f: @Maps.Map]: \Prop :=
+  \forall (x: @Cochains.cycleCarrier @Left.complex i.first)(y: @Cochains.cycleCarrier @Right.complex i.second) ->
+    f.apply (tensorClass i x y) = @Cycles.classOf n i x y;
+\definition componentTarget: @Modules.Bundle := @Modules.bundle @H.Cohomology @H.cohomologySpace;
+\definition restrict[i: @HomologyTotal.Index n][f: @Maps.Map]: @Modules.MapBetween (@HomologyProduct.term i.first i.second) componentTarget :=
+  @Modules.composeMaps (@HomologyProduct.term i.first i.second) (@Grade.bundleAt n) componentTarget f (@Grade.injection n i);
+\definition determines[i: @HomologyTotal.Index n][f: @Maps.Map]: Characterizes i f -> restrict i f = components i :=
+  \fun (same: Characterizes i f) => @TensorOps.tensorExt (@LH.cohomologyBundle i.first) (@RH.cohomologyBundle i.second)
+    componentTarget (restrict i f) (components i)
+    (@LH.classInduction i.first
+      (\fun (x: (@LH.cohomologyBundle i.first).Carrier) => \forall (y: (@RH.cohomologyBundle i.second).Carrier) ->
+        (restrict i f).apply (@HomologyProduct.pure i.first i.second x y) =
+        (components i).apply (@HomologyProduct.pure i.first i.second x y))
+      (\fun (x: @Cochains.cycleCarrier @Left.complex i.first) => @RH.classInduction i.second
+        (\fun (y: (@RH.cohomologyBundle i.second).Carrier) =>
+          (restrict i f).apply (@HomologyProduct.pure i.first i.second (@LH.classOf i.first x) y) =
+          (components i).apply (@HomologyProduct.pure i.first i.second (@LH.classOf i.first x) y))
+        (\fun (y: @Cochains.cycleCarrier @Right.complex i.second) => trans!{@H.Cohomology} _ _ _
+          (same x y) (sym!{@H.Cohomology} _ _ (@ProductTerms.onComponentClass n i x y)))));
+\definition characterized: \forall (f: @Maps.Map) ->
+  (\forall (i: @HomologyTotal.Index n) -> Characterizes i f) -> f = exterior :=
+  \fun (f: @Maps.Map)(same: _) => unique f
+    (\fun (i: @HomologyTotal.Index n)(x: @Diagonal.family.Carrier i) =>
+      congr!{{@Modules.MapBetween (@HomologyProduct.term i.first i.second) componentTarget} @H.Cohomology}
+        (\fun (h: @Modules.MapBetween (@HomologyProduct.term i.first i.second) componentTarget) => h.apply x)
+        _ _ (determines i f (same i)));
