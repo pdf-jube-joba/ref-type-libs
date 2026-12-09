@@ -1,0 +1,90 @@
+\import { @Lists.Last[A := @Fin.Fin n] \as Last };
+\definition Choices[U: OpenSet][g: Coordinate -> ScalarFunction U][k: @N.Nat^]: \Set :=
+  \forall (i: Coordinate) -> \Cast[PartialFamily U] ({ jet: PartialFamily U \where ContDiffLaws[U, g i, k, jet] });
+\definition choose[U: OpenSet][g: Coordinate -> ScalarFunction U][k: @N.Nat^]:
+  (\forall (i: Coordinate) -> ContDiffOn U k (g i)) -> \exists (Choices U g k) :=
+  \fun (jetLaws: _) => \axiom:classicalIndefiniteChoice(Coordinate,
+    (\fun (i: Coordinate) => \Cast[PartialFamily U] ({ jet: PartialFamily U \where ContDiffLaws[U, g i, k, jet] })), jetLaws);
+\definition evaluate[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][jets: Coordinate -> PartialFamily U][v: @Last.View]: ScalarFunction U :=
+  \induction (v: @Last.View) \return ScalarFunction U \with {
+    | empty: f
+    | snoc: \fun (prefix: Directions)(i: Coordinate) => jets i prefix
+  } v;
+\definition family[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][jets: Coordinate -> PartialFamily U][directions: Directions]: ScalarFunction U := (evaluate U f g k jets) (@Last.view directions);
+\definition recover[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][jets: Coordinate -> PartialFamily U]: \forall (v: @Last.View) -> (family U f g k jets) (@Last.restore v) = (evaluate U f g k jets) v :=
+  \fun (v: @Last.View) => congr!{@Last.View {ScalarFunction U}} (evaluate U f g k jets) _ _ (@Last.viewRestore v);
+\definition prepend[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][jets: Coordinate -> PartialFamily U]: \forall (j: Coordinate)(v: @Last.View) -> (family U f g k jets) (Directions::cons j (@Last.restore v)) = (evaluate U f g k jets) (@Last.prepend j v) :=
+  \fun (j: Coordinate)(v: @Last.View) => congr!{@Last.View {ScalarFunction U}} (\fun (w: @Last.View) => (evaluate U f g k jets) (@Last.prepend j w)) _ _ (@Last.viewRestore v);
+\definition viewPartial[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][jets: Coordinate -> PartialFamily U]: (\forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i)) ->
+  (\forall (i: Coordinate) -> ContDiffLaws[U, g i, k, jets i]) -> \forall (v: @Last.View) -> @NatLaws.Lt (order (@Last.restore v)) (@N.Nat^::succ k) ->
+  \forall (j: Coordinate) -> @Analysis.HasPartialDerivative U ((family U f g k jets) (@Last.restore v)) j ((family U f g k jets) (Directions::cons j (@Last.restore v))) :=
+  \fun (firstPartials: \forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i))(jetLaws: \forall (i: Coordinate) -> ContDiffLaws[U, g i, k, jets i]) => \induction (v: @Last.View) \return @NatLaws.Lt (order (@Last.restore v)) (@N.Nat^::succ k) ->
+    \forall (j: Coordinate) -> @Analysis.HasPartialDerivative U ((family U f g k jets) (@Last.restore v)) j ((family U f g k jets) (Directions::cons j (@Last.restore v))) \with {
+      | empty: \fun (bound: _)(j: Coordinate) => \idelim g j = jets j Directions::nil
+        \with h: ScalarFunction U => @Analysis.HasPartialDerivative U f j h \by {
+          base: firstPartials j, equality: sym!{{ScalarFunction U}} _ _ (((jetLaws j).partials).function)
+        }
+      | snoc: \block {
+        \fun (prefix: Directions)(i: Coordinate)(bound: _)(j: Coordinate) \then
+        \let orderBound: @NatLaws.Lt (order prefix) k := \idelim order (@Last.restore (@Last.View::snoc prefix i)) = @N.Nat^::succ (order prefix)
+          \with m: @N.Nat^ => @NatLaws.Lt m (@N.Nat^::succ k) \by { base: bound, equality: @Last.orderSnoc prefix i } \then
+        \let derivative: @Analysis.HasPartialDerivative U (jets i prefix) j (jets i (Directions::cons j prefix)) := ((jetLaws i).partials).derivative prefix orderBound j \then
+        \let source: @Analysis.HasPartialDerivative U ((family U f g k jets) (@Last.restore (@Last.View::snoc prefix i))) j (jets i (Directions::cons j prefix)) :=
+          \idelim jets i prefix = (family U f g k jets) (@Last.restore (@Last.View::snoc prefix i)) \with h: ScalarFunction U => @Analysis.HasPartialDerivative U h j (jets i (Directions::cons j prefix)) \by {
+            base: derivative, equality: sym!{{ScalarFunction U}} _ _ ((recover U f g k jets) (@Last.View::snoc prefix i))
+          } \then
+        \return \idelim jets i (Directions::cons j prefix) = (family U f g k jets) (Directions::cons j (@Last.restore (@Last.View::snoc prefix i)))
+          \with h: ScalarFunction U => @Analysis.HasPartialDerivative U ((family U f g k jets) (@Last.restore (@Last.View::snoc prefix i))) j h \by {
+            base: source, equality: sym!{{ScalarFunction U}} _ _ ((prepend U f g k jets) j (@Last.View::snoc prefix i))
+          }
+      }
+    };
+\definition viewContinuous[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][jets: Coordinate -> PartialFamily U]: @Analysis.ContinuousOn U f -> (\forall (i: Coordinate) -> ContDiffLaws[U, g i, k, jets i]) ->
+  \forall (v: @Last.View) -> @NatLaws.Le (order (@Last.restore v)) (@N.Nat^::succ k) -> @Analysis.ContinuousOn U ((family U f g k jets) (@Last.restore v)) :=
+  \fun (functionContinuous: @Analysis.ContinuousOn U f)(jetLaws: \forall (i: Coordinate) -> ContDiffLaws[U, g i, k, jets i]) => \induction (v: @Last.View) \return @NatLaws.Le (order (@Last.restore v)) (@N.Nat^::succ k) -> @Analysis.ContinuousOn U ((family U f g k jets) (@Last.restore v)) \with {
+    | empty: \fun (bound: _) => functionContinuous
+    | snoc: \block {
+      \fun (prefix: Directions)(i: Coordinate)(bound: _) \then
+      \let orderBound: @NatLaws.Le (order prefix) k := \idelim order (@Last.restore (@Last.View::snoc prefix i)) = @N.Nat^::succ (order prefix)
+        \with m: @N.Nat^ => @NatLaws.Le m (@N.Nat^::succ k) \by { base: bound, equality: @Last.orderSnoc prefix i } \then
+      \return \idelim jets i prefix = (family U f g k jets) (@Last.restore (@Last.View::snoc prefix i)) \with h: ScalarFunction U => @Analysis.ContinuousOn U h \by {
+        base: (jetLaws i).continuous prefix orderBound, equality: sym!{{ScalarFunction U}} _ _ ((recover U f g k jets) (@Last.View::snoc prefix i))
+      }
+    }
+  };
+\definition laws[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][jets: Coordinate -> PartialFamily U]: @Analysis.ContinuousOn U f -> (\forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i)) ->
+  (\forall (i: Coordinate) -> ContDiffLaws[U, g i, k, jets i]) -> ContDiffLaws[U, f, @N.Nat^::succ k, (family U f g k jets)] :=
+  \fun (functionContinuous: @Analysis.ContinuousOn U f)(firstPartials: \forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i))(jetLaws: \forall (i: Coordinate) -> ContDiffLaws[U, g i, k, jets i]) => ContDiffLaws[U, f, @N.Nat^::succ k, (family U f g k jets)] {
+    partials := PartialFamilyLaws[U, f, @N.Nat^::succ k, (family U f g k jets)] {
+      function := \refl(f),
+      derivative := \fun (directions: Directions)(bound: _)(j: Coordinate) => \idelim @Last.restore (@Last.view directions) = directions
+        \with ds: Directions => @Analysis.HasPartialDerivative U ((family U f g k jets) ds) j ((family U f g k jets) (Directions::cons j ds)) \by {
+          base: (viewPartial U f g k jets) firstPartials jetLaws (@Last.view directions)
+            (\idelim directions = @Last.restore (@Last.view directions) \with ds: Directions => @NatLaws.Lt (order ds) (@N.Nat^::succ k) \by {
+              base: bound, equality: sym!{Directions} _ _ (@Last.restoreView directions)
+            }) j,
+          equality: @Last.restoreView directions
+        },
+    },
+    continuous := \fun (directions: Directions)(bound: _) => \idelim @Last.restore (@Last.view directions) = directions
+      \with ds: Directions => @Analysis.ContinuousOn U ((family U f g k jets) ds) \by {
+        base: (viewContinuous U f g k jets) functionContinuous jetLaws (@Last.view directions)
+          (\idelim directions = @Last.restore (@Last.view directions) \with ds: Directions => @NatLaws.Le (order ds) (@N.Nat^::succ k) \by {
+            base: bound, equality: sym!{Directions} _ _ (@Last.restoreView directions)
+          }),
+        equality: @Last.restoreView directions
+      },
+  };
+\definition chosenJets[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][choices: Choices U g k]: Coordinate -> PartialFamily U := \fun (i: Coordinate) => choices i;
+\definition chosenLaws[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][choices: Choices U g k]: \forall (i: Coordinate) -> ContDiffLaws[U, g i, k, chosenJets U f g k choices i] := \fun (i: Coordinate) =>
+  \bysub(PartialFamily U, { jet: PartialFamily U \where ContDiffLaws[U, g i, k, jet] }, choices i);
+\definition fromChoices[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^][choices: Choices U g k]: @Analysis.ContinuousOn U f -> (\forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i)) -> ContDiffOn U (@N.Nat^::succ k) f :=
+  \fun (functionContinuous: @Analysis.ContinuousOn U f)(firstPartials: \forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i)) =>
+    @Logic.existsIntro[PartialFamily U, { jet: PartialFamily U \where ContDiffLaws[U, f, @N.Nat^::succ k, jet] }] (family U f g k (chosenJets U f g k choices))
+    (laws U f g k (chosenJets U f g k choices) functionContinuous firstPartials (chosenLaws U f g k choices));
+\definition contDiff[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][k: @N.Nat^]: @Analysis.ContinuousOn U f -> (\forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i)) ->
+  (\forall (i: Coordinate) -> ContDiffOn U k (g i)) -> ContDiffOn U (@N.Nat^::succ k) f := \block {
+  \fun (functionContinuous: _)(firstPartials: _)(jetLaws: _) \then
+  \takefrom choices: Choices U g k \by choose U g k jetLaws \then
+  \return fromChoices U f g k choices functionContinuous firstPartials
+};
