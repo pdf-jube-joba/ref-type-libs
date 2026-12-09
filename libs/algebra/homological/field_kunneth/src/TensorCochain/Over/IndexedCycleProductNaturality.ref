@@ -5,37 +5,51 @@
   @Tensor[C := D, D := F] \as TargetTensor,
   @Total[C := @SourceTensor.complex] \as SourceTotal,
   @Total[C := @TargetTensor.complex] \as TargetTotal,
+  @CycleProductTerms[C := C, D := E] \as Source,
+  @CycleProductTerms[C := D, D := F] \as Target,
   @Cochains.At[C := @TargetTotal.complex, k := n] \as H,
   @Cochains.Map[C := @SourceTotal.complex, D := @TargetTotal.complex].At[k := n] \as Induced,
-  @TargetTotal.Degree[n := n] \as Current,
+  @CohomologyTerms[].Over[R := R, ring := @Ring.commutativeRingAsRing R ring].On[C := C] \as SC,
+  @CohomologyTerms[].Over[R := R, ring := @Ring.commutativeRingAsRing R ring].On[C := D] \as TC,
+  @CohomologyTerms[].Over[R := R, ring := @Ring.commutativeRingAsRing R ring].On[C := E] \as SE,
+  @CohomologyTerms[].Over[R := R, ring := @Ring.commutativeRingAsRing R ring].On[C := F] \as TE,
+  @TensorMappingBasis[C := C, D := D, E := E, F := F] \as TensorMap,
+  @MapTotal[C := @SourceTensor.complex, D := @TargetTensor.complex] \as TotalMap,
+  @TotalGrade[C := @TargetTensor.complex] \as TargetGrade,
 };
-\module With(f: @LeftMaps.Map, g: @RightMaps.Map) {
-  \import {
-    @TensorMapping[C := C, D := D, E := E, F := F].With[f := f, g := g] \as TensorMap,
-    @Map[C := @SourceTensor.complex, D := @TargetTensor.complex].Total[f := @TensorMap.map].Degree[n := n] \as TotalMap,
+\definition leftCycle[f: @LeftMaps.Map][p: @Nat.Nat^][x: @Cochains.cycleCarrier C p]: @Cochains.cycleCarrier D p :=
+  @TC.cycle p (f.apply p x) (eq_reason_in!{{D.family.Carrier (next p)} _
+    "=" _ "by" { f.commutes p x }
+    "=" _ "by" { congr!{{C.family.Carrier (next p)} {D.family.Carrier (next p)}} (f.apply (next p)) _ _
+      (\bysub(C.family.Carrier p, (@SC.cycles p).carrier, x)) }
+    "=" _ "by" { @LeftMaps.zeroAt (next p) f }
+  });
+\definition rightCycle[g: @RightMaps.Map][q: @Nat.Nat^][y: @Cochains.cycleCarrier E q]: @Cochains.cycleCarrier F q :=
+  @TE.cycle q (g.apply q y) (eq_reason_in!{{F.family.Carrier (next q)} _
+    "=" _ "by" { g.commutes q y }
+    "=" _ "by" { congr!{{E.family.Carrier (next q)} {F.family.Carrier (next q)}} (g.apply (next q)) _ _
+      (\bysub(E.family.Carrier q, (@SE.cycles q).carrier, y)) }
+    "=" _ "by" { @RightMaps.zeroAt (next q) g }
+  });
+\definition onClassAt[f: @LeftMaps.Map][g: @RightMaps.Map][i: @SourceTotal.Index n]:
+  \forall (x: @Cochains.cycleCarrier C i.first)(y: @Cochains.cycleCarrier E i.second) ->
+    (@Induced.induced (@TotalMap.totalMap (@TensorMap.tensorMap f g))).apply (@Source.classOf n i x y) =
+    @Target.classOf n i (leftCycle f i.first x) (rightCycle g i.second y) :=
+  \fun (x: @Cochains.cycleCarrier C i.first)(y: @Cochains.cycleCarrier E i.second) => \block {
+    \let map: _ := @TensorMap.tensorMap f g \then
+    \let total: _ := @TotalMap.totalMap map \then
+    \let sourceCycle: _ := @Source.cycle n i x y \then
+    \let targetCycle: _ := @Target.cycle n i (leftCycle f i.first x) (rightCycle g i.second y) \then
+    \return trans!{@H.Cohomology} _ _ _
+      (@Induced.onClass total sourceCycle)
+      (@H.equalClass ((@Induced.cyclesMap total).apply sourceCycle) targetCycle
+        (trans!{{@TargetGrade.Carrier n}} _ _ _
+          (@TotalMap.totalOnInjection map n i (@SourceTensor.pure i.first i.second x y))
+          (congr!{{@TargetTensor.Carrier i.first i.second} {@TargetGrade.Carrier n}} ((@TargetGrade.injection n i).apply)
+            _ _ (@TensorMap.tensorOnTensor f g i.first i.second x y))))
   };
+\module With(f: @LeftMaps.Map, g: @RightMaps.Map) {
   \module At(i: @SourceTotal.Index n) {
-    \import {
-      @LeftMaps.At[k := i.first] \as Left,
-      @RightMaps.At[k := i.second] \as Right,
-      @Cochains.At[C := C, k := i.first] \as SC,
-      @Cochains.At[C := E, k := i.second] \as SE,
-      @IndexedCycleProduct[C := C, D := E, n := n].At[i := i] \as Source,
-      @IndexedCycleProduct[C := D, D := F, n := n].At[i := i] \as Target,
-      @SourceTensor.Term[p := i.first, q := i.second] \as STerm,
-      @TargetTensor.Term[p := i.first, q := i.second] \as TTerm,
-      @TensorMap.Degree[p := i.first, q := i.second] \as TermMap,
-      @Current.Component[i := i] \as ImportedComponent,
-    };
-    \definition onClass: \forall (x: @SC.CycleCarrier)(y: @SE.CycleCarrier) ->
-      (@Induced.induced @TensorMap.total).apply (@Source.classOf x y) =
-      @Target.classOf ((@Left.cyclesMap f).apply x) ((@Right.cyclesMap g).apply y) :=
-      \fun (x: @SC.CycleCarrier)(y: @SE.CycleCarrier) => trans!{@H.Cohomology} _ _ _
-        (@Induced.onClass @TensorMap.total (@Source.cycle x y))
-        (@H.equalClass ((@Induced.cyclesMap @TensorMap.total).apply (@Source.cycle x y))
-          (@Target.cycle ((@Left.cyclesMap f).apply x) ((@Right.cyclesMap g).apply y))
-          (trans!{@Current.Carrier} _ _ _
-            (@TotalMap.onInjection i (@STerm.tensor x y))
-            (congr!{@TTerm.Carrier @Current.Carrier} ((@ImportedComponent.injection).apply) _ _ (@TermMap.onTensor x y))));
+    \definition onClass: _ := onClassAt f g i;
   }
 }
