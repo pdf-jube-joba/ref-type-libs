@@ -1,0 +1,70 @@
+\import {
+  @Geometry.Finite[n := k] \as Domain,
+  @Spaces.Linear[V := @Domain.Vector, W := @E.Vector, source := @Domain.space, target := @E.space] \as Forward,
+  @Spaces.Linear[V := @E.Vector, W := @Domain.Vector, source := @E.space, target := @Domain.space] \as Backward,
+  @Adjoints[k := k] \as Adjoints,
+  @InnerLaws.GramTypes[] \as Types,
+  @InnerLaws.Algorithm[] \as Algorithm,
+};
+
+/* A split presentation of the image is a basis, before orthonormalization. */
+\structure Basis[P: Projection]: \Set := {
+  value: @Forward.Map,
+  coordinate: @Backward.Map,
+  leftInverse: \forall (v: @Domain.Vector) -> coordinate.apply (value.apply v) = v,
+  reconstruction: \forall (v: Vector) -> value.apply (coordinate.apply v) = P.map.apply v,
+};
+\definition HasRank[P: Projection]: \Prop := \exists (Basis P);
+\structure Frame[P: Projection]: \Set := {
+  basis: (Basis P),
+  isometry: \forall (v, w: @Domain.Vector) -> dot (basis.value.apply v) (basis.value.apply w) = @Domain.dot v w,
+  adjoint: \forall (v: @Domain.Vector)(w: Vector) -> dot (basis.value.apply v) w = @Domain.dot v (basis.coordinate.apply w),
+};
+\definition fixed[P: Projection]: \forall (basis: (Basis P))(v: @Domain.Vector) -> P.map.apply (basis.value.apply v) = basis.value.apply v :=
+  \fun (basis: (Basis P))(v: @Domain.Vector) => trans!{Vector} _ _ _ (sym!{Vector} _ _ (basis.reconstruction (basis.value.apply v)))
+    (congr!{{@Domain.Vector} Vector} basis.value.apply _ _ (basis.leftInverse v));
+\definition injective[P: Projection]: \forall (basis: (Basis P))(v, w: @Domain.Vector) -> basis.value.apply v = basis.value.apply w -> v = w :=
+  \fun (basis: (Basis P))(v, w: @Domain.Vector)(same: _) => eq_reason_in!{{@Domain.Vector} v
+    "=" _ "by" { sym!{{@Domain.Vector}} _ _ (basis.leftInverse v) }
+    "=" _ "by" { congr!{Vector {@Domain.Vector}} basis.coordinate.apply _ _ same }
+    "=" _ "by" { basis.leftInverse w }
+  };
+\definition frameCoordinates[factor: @Types.Map k]: @Backward.Map := @Adjoints.coordinates factor;
+\definition frameLeftInverse[P: Projection][basis: (Basis P)][factor: @Types.Factorization[k, basis.value]]: \forall (v: @Domain.Vector) ->
+  (frameCoordinates factor.frame).apply (factor.frame.apply v) = v :=
+  \fun (v: @Domain.Vector) => \axiom:funext((frameCoordinates factor.frame).apply (factor.frame.apply v), v,
+    \fun (i: @Fin.Fin k) => trans!{K} _ _ _ (factor.isometry (@Domain.basis i) v) (@Domain.dotBasis i v));
+\definition frameFormula[P: Projection][basis: (Basis P)][factor: @Types.Factorization[k, basis.value]]: \forall (v: @Domain.Vector) -> basis.value.apply (factor.change.backward.apply v) = factor.frame.apply v :=
+  \fun (v: @Domain.Vector) => trans!{Vector} _ _ _ (factor.formula (factor.change.backward.apply v))
+    (congr!{{@Domain.Vector} Vector} factor.frame.apply _ _ (factor.change.rightInverse v));
+\definition frameProjection[P: Projection][basis: (Basis P)][factor: @Types.Factorization[k, basis.value]]: Map :=
+  @Spaces.composeLinearMap Vector @Domain.Vector Vector @E.space @Domain.space @E.space factor.frame (frameCoordinates factor.frame);
+\definition frameFixedAt[P: Projection][basis: (Basis P)][factor: @Types.Factorization[k, basis.value]]: \forall (v: @Domain.Vector) -> P.map.apply (factor.frame.apply v) = factor.frame.apply v :=
+  \fun (v: @Domain.Vector) => eq_reason_in!{Vector _
+    "=" _ "by" { congr!{Vector Vector} P.map.apply _ _ (sym!{Vector} _ _ ((frameFormula P basis factor) v)) }
+    "=" _ "by" { (fixed P) basis (factor.change.backward.apply v) }
+    "=" _ "by" { (frameFormula P basis factor) v }
+  };
+\definition coordinatesProjectionAt[P: Projection][basis: (Basis P)][factor: @Types.Factorization[k, basis.value]]: \forall (w: Vector) -> (frameCoordinates factor.frame).apply (P.map.apply w) = (frameCoordinates factor.frame).apply w :=
+  \fun (w: Vector) => \axiom:funext((frameCoordinates factor.frame).apply (P.map.apply w), (frameCoordinates factor.frame).apply w,
+    \fun (i: @Fin.Fin k) => trans!{K} _ _ _ (sym!{K} _ _ (P.selfAdjoint (factor.frame.apply (@Domain.basis i)) w))
+      (congr!{Vector K} (\fun (v: Vector) => dot v w) _ _ (((frameFixedAt P) basis factor) (@Domain.basis i))));
+\definition frameReconstruction[P: Projection][basis: (Basis P)][factor: @Types.Factorization[k, basis.value]]: \forall (w: Vector) -> factor.frame.apply ((frameCoordinates factor.frame).apply w) = P.map.apply w :=
+  \fun (w: Vector) => eq_reason_in!{Vector _
+    "=" _ "by" { congr!{{@Domain.Vector} Vector} factor.frame.apply _ _ (sym!{{@Domain.Vector}} _ _ (((coordinatesProjectionAt P) basis factor) w)) }
+    "=" _ "by" { congr!{Vector Vector} (frameProjection P basis factor).apply _ _ (sym!{Vector} _ _ (basis.reconstruction w)) }
+    "=" _ "by" { congr!{Vector Vector} (frameProjection P basis factor).apply _ _ (factor.formula (basis.coordinate.apply w)) }
+    "=" _ "by" { congr!{{@Domain.Vector} Vector} factor.frame.apply _ _ ((frameLeftInverse P basis factor) (factor.change.forward.apply (basis.coordinate.apply w))) }
+    "=" _ "by" { sym!{Vector} _ _ (factor.formula (basis.coordinate.apply w)) }
+    "=" _ "by" { basis.reconstruction w }
+  };
+\definition orthonormalFrame[P: Projection][basis: (Basis P)][factor: @Types.Factorization[k, basis.value]]: (Frame P) := Frame[P] {
+  basis := Basis[P] { value := factor.frame, coordinate := (frameCoordinates factor.frame), leftInverse := (frameLeftInverse P basis factor), reconstruction := ((frameReconstruction P) basis factor) },
+  isometry := factor.isometry, adjoint := (@Adjoints.adjoint factor.frame),
+};
+\definition frameExists[P: Projection]: HasRank P -> \exists (Frame P) := \block {
+  \fun (rank: HasRank P) \then
+  \takefrom basis: (Basis P) \by rank \then
+  \takefrom factor: @Types.Factorization[k, basis.value] \by @Algorithm.exists k basis.value ((injective P) basis) @E.positive \then
+  \return \exact((orthonormalFrame P) basis factor, (Frame P))
+};
