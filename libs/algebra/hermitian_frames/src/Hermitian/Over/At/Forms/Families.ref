@@ -1,24 +1,116 @@
-\import topology.Topology[Carrier := X] \as Source;
-\import \parent.\parent.Families[X := X] \as Vectors;
-\import \parent.\parent.\parent.Functions[X := X] \as Functions;
-\import Vectors.Matrix[m := n] \as EndFamilies;
-\import Algebra.Matrix[k := n, map := Eigen.identity] \as Metric;
-\definition Continuous[source: Source.Topology][v: X -> Vector]: \Prop := Vectors.Continuous source v;
-\definition dotContinuous: \forall (source: Source.Topology)(v, w: X -> Vector) -> Continuous source v -> Continuous source w ->
-  Functions.Continuous source (\fun (x: X) => h.dot (v x) (w x)) :=
-  \fun (source: Source.Topology)(v, w: X -> Vector)(vc: Continuous source v)(wc: Continuous source w) =>
-    Functions.transport source (\fun (x: X) => E.dot (v x) (Metric.coordinates.apply (w x))) (\fun (x: X) => h.dot (v x) (w x))
-      (\fun (x: X) => sym!{K} _ _ (Metric.adjoint (v x) (w x)))
-      (Vectors.dotContinuous source v (\fun (x: X) => Metric.coordinates.apply (w x)) vc
-        (EndFamilies.evaluate source (\fun (x: X) => Metric.coordinates) w
-          (\fun (j: Fin.Fin n) => Vectors.constant source (Metric.coordinates.apply (E.basis j))) wc));
-\module Normalize(source: Source.Topology, v: X -> Vector, continuous: Continuous source v, positive: \forall (x: X) -> dedekind_reals.DedekindReal[].Lt R.zero (Algebra.squared (v x)));
-\module Rank(k: N.Nat^);
-\definition Previous[k: N.Nat^]: \Prop := \forall (source: Source.Topology)(A: Rank[k := k].Family) ->
-  Rank[k := k].Regular source A -> Rank[k := k].Injective A -> Positive h -> \exists Rank[k := k].Factors[A, source];
+\import {
+  topology.Topology[Carrier := X] \as Source,
+  @VectorFamilies[X := X] \as Vectors,
+  @Ranked[h := h, X := X] \as Ranked,
+  dedekind_reals.DedekindReal[] \as RealOrder,
+  metric_spaces.RealFunctions[A := X] \as Reals,
+  @Reals.SquareRoot[] \as Root,
+  @Reals.Reciprocal[] \as Reciprocal,
+  @R.SquareRoot[] \as RealRoot,
+  @Algebra.GramTypes[] \as Types,
+  @Algebra.GramStepTerms[] \as GramSteps,
+  @Algebra.Algorithm[] \as Algorithm,
+  @Geometry.FiniteGeometry[] \as Finite,
+  @Spaces.CoordinateSuccessorTerms[] \as Split,
+  @Functions[X := X] \as Functions,
+  @Vectors.Matrix[m := n] \as EndFamilies,
+  @Algebra.Matrix[k := n, map := @Eigen.identity] \as Metric,
+};
+
+\definition Continuous[source: @Source.Topology][v: X -> Vector]: \Prop := @Vectors.Continuous source v;
+\definition dotContinuous: \forall (source: @Source.Topology)(v, w: X -> Vector) -> Continuous source v -> Continuous source w ->
+  @Functions.Continuous source (\fun (x: X) => h.dot (v x) (w x)) :=
+  \fun (source: @Source.Topology)(v, w: X -> Vector)(vc: Continuous source v)(wc: Continuous source w) =>
+    @Functions.transport source (\fun (x: X) => @E.dot (v x) (@Metric.coordinates.apply (w x))) (\fun (x: X) => h.dot (v x) (w x))
+      (\fun (x: X) => sym!{K} _ _ (@Metric.adjoint (v x) (w x)))
+      (@Vectors.dotContinuous source v (\fun (x: X) => @Metric.coordinates.apply (w x)) vc
+        (@EndFamilies.evaluate source (\fun (x: X) => @Metric.coordinates) w
+          (\fun (j: @Fin.Fin n) => @Vectors.constant source (@Metric.coordinates.apply (@E.basis j))) wc));
+\definition PositiveNorm[v: X -> Vector]: \Prop :=
+  \forall (x: X) -> @RealOrder.Lt @R.zero (@Algebra.squared (v x));
+\definition normalizedValue[v: X -> Vector][positive: PositiveNorm v][x: X]: Vector :=
+  @Algebra.normalizeValue (v x) (positive x);
+\definition squaredRegular[source: @Source.Topology][v: X -> Vector][continuous: Continuous source v]:
+  @Reals.Continuous source (\fun (x: X) => @Algebra.squared (v x)) :=
+  @Functions.realPart source (\fun (x: X) => h.dot (v x) (v x)) (dotContinuous source v v continuous continuous);
+\definition normalizationFactorRegular[source: @Source.Topology][v: X -> Vector][continuous: Continuous source v][positive: PositiveNorm v]:
+  @Reals.Continuous source (\fun (x: X) => @Algebra.normalizeFactor (v x) (positive x)) :=
+  @Reciprocal.continuous source (\fun (x: X) => @RealRoot.sqrt (@Algebra.squared (v x)))
+    (@Root.continuous source (\fun (x: X) => @Algebra.squared (v x)) (squaredRegular source v continuous))
+    (\fun (x: X) => @Algebra.normalizeLengthNonzero (v x) (positive x));
+\definition normalizationRegular[source: @Source.Topology][v: X -> Vector][continuous: Continuous source v][positive: PositiveNorm v]:
+  Continuous source (normalizedValue v positive) :=
+  @Vectors.scale source (\fun (x: X) => embed (@Algebra.normalizeFactor (v x) (positive x))) v
+    (@Functions.embedding source (\fun (x: X) => @Algebra.normalizeFactor (v x) (positive x))
+      (normalizationFactorRegular source v continuous positive)) continuous;
+\module Normalize(source: @Source.Topology, v: X -> Vector, continuous: Continuous source v, positive: PositiveNorm v);
+\module Rank(k: @N.Nat^);
+\definition Previous[k: @N.Nat^]: \Prop :=
+  \forall (source: @Source.Topology)(A: @Ranked.Family k) ->
+    @Ranked.Regular k source A -> @Ranked.Injective k A -> Positive h -> \exists @Ranked.Factors[k, A, source];
+\definition existsZero: Previous @N.Nat^::zero :=
+  \fun (source: @Source.Topology)(A: @Ranked.Family @N.Nat^::zero)(regular: _)(injective: _)(positive: _) =>
+    \exact(@Ranked.Factors[@N.Nat^::zero, A, source] {
+      value := \fun (x: X) => @Algorithm.factorZero (A x),
+      frame := \fun (v: @Finite.vector @N.Nat^::zero) => @Vectors.constant source @E.space.zero,
+    }, @Ranked.Factors[@N.Nat^::zero, A, source]);
 \module Zero;
-\module Step(k: N.Nat^, previous: Previous k);
-\definition exists: \forall (k: N.Nat^) -> Previous k := \induction (k: N.Nat^) \return Previous k \with {
-  | zero: Zero[].exists
-  | succ: \fun (k: N.Nat^)(previous: Previous k) => Step[k := k, previous := previous].exists
+\definition columnAt[k: @N.Nat^][A: @Ranked.Family (@N.Nat^::succ k)][x: X]: Vector := (A x).apply (@Split.first k);
+\definition columnPositiveAt[k: @N.Nat^][A: @Ranked.Family (@N.Nat^::succ k)]
+  [injective: @Ranked.Injective (@N.Nat^::succ k) A][positive: Positive h]:
+  PositiveNorm (columnAt k A) :=
+  \fun (x: X) => @GramSteps.columnPositive k (A x) (injective x) positive;
+\definition unitAt[k: @N.Nat^][A: @Ranked.Family (@N.Nat^::succ k)]
+  [injective: @Ranked.Injective (@N.Nat^::succ k) A][positive: Positive h][x: X]: Vector :=
+  @GramSteps.unit k (A x) (injective x) positive;
+\definition unitRegularAt[k: @N.Nat^][source: @Source.Topology][A: @Ranked.Family (@N.Nat^::succ k)]
+  [regular: @Ranked.Regular (@N.Nat^::succ k) source A][injective: @Ranked.Injective (@N.Nat^::succ k) A][positive: Positive h]:
+  Continuous source (unitAt k A injective positive) :=
+  normalizationRegular source (columnAt k A) (regular (@Split.first k)) (columnPositiveAt k A injective positive);
+\definition residualAt[k: @N.Nat^][A: @Ranked.Family (@N.Nat^::succ k)]
+  [injective: @Ranked.Injective (@N.Nat^::succ k) A][positive: Positive h][x: X]: @Types.Map k :=
+  @GramSteps.residual k (A x) (injective x) positive;
+\definition tailAt[k: @N.Nat^][A: @Ranked.Family (@N.Nat^::succ k)][x: X][v: @Finite.vector k]: Vector :=
+  (A x).apply ((@Split.embedding k).apply v);
+\definition residualRegularAt[k: @N.Nat^][source: @Source.Topology][A: @Ranked.Family (@N.Nat^::succ k)]
+  [regular: @Ranked.Regular (@N.Nat^::succ k) source A][injective: @Ranked.Injective (@N.Nat^::succ k) A][positive: Positive h]:
+  @Ranked.Regular k source (residualAt k A injective positive) :=
+  \fun (v: @Finite.vector k) => \block {
+    \let tail: X -> Vector := \fun (x: X) => tailAt k A x v \then
+    \let unit: X -> Vector := unitAt k A injective positive \then
+    \let tailRegular: Continuous source tail := regular ((@Split.embedding k).apply v) \then
+    \let unitRegular: Continuous source unit := unitRegularAt k source A regular injective positive \then
+    \return @Vectors.addition source tail
+      (\fun (x: X) => @E.space.neg (@E.space.smul (h.dot (unit x) (tail x)) (unit x))) tailRegular
+      (@Vectors.negative source (\fun (x: X) => @E.space.smul (h.dot (unit x) (tail x)) (unit x))
+        (@Vectors.scale source (\fun (x: X) => h.dot (unit x) (tail x)) unit
+          (dotContinuous source unit tail unitRegular tailRegular) unitRegular))
+  };
+\definition residualInjectiveAt[k: @N.Nat^][A: @Ranked.Family (@N.Nat^::succ k)]
+  [injective: @Ranked.Injective (@N.Nat^::succ k) A][positive: Positive h]:
+  @Ranked.Injective k (residualAt k A injective positive) :=
+  \fun (x: X) => @GramSteps.residualInjective k (A x) (injective x) positive;
+\definition liftedFactors[k: @N.Nat^][source: @Source.Topology][A: @Ranked.Family (@N.Nat^::succ k)]
+  [regular: @Ranked.Regular (@N.Nat^::succ k) source A][injective: @Ranked.Injective (@N.Nat^::succ k) A][positive: Positive h]
+  [prior: @Ranked.Factors[k, (residualAt k A injective positive), source]]: @Ranked.Factors[(@N.Nat^::succ k), A, source] :=
+  @Ranked.Factors[(@N.Nat^::succ k), A, source] {
+    value := \fun (x: X) => @GramSteps.factorization k (A x) (injective x) positive (prior.value x),
+    frame := \fun (v: @Finite.vector (@N.Nat^::succ k)) => @Vectors.addition source
+      (\fun (x: X) => @E.space.smul (@Split.head k v) (unitAt k A injective positive x))
+      (\fun (x: X) => (prior.value x).frame.apply (@Split.tail k v))
+      (@Vectors.scale source (\fun (x: X) => @Split.head k v) (unitAt k A injective positive)
+        (@Functions.constant source (@Split.head k v)) (unitRegularAt k source A regular injective positive))
+      (prior.frame (@Split.tail k v)),
+  };
+\definition existsStep[k: @N.Nat^][previous: Previous k]: Previous (@N.Nat^::succ k) :=
+  \fun (source: @Source.Topology)(A: @Ranked.Family (@N.Nat^::succ k))(regular: _)(injective: _)(positive: Positive h) => \block {
+    \takefrom prior: @Ranked.Factors[k, (residualAt k A injective positive), source] \by
+      previous source (residualAt k A injective positive)
+        (residualRegularAt k source A regular injective positive) (residualInjectiveAt k A injective positive) positive \then
+    \return \exact(liftedFactors k source A regular injective positive prior, @Ranked.Factors[(@N.Nat^::succ k), A, source])
+  };
+\module Step(k: @N.Nat^, previous: Previous k);
+\definition exists: \forall (k: @N.Nat^) -> Previous k := \induction (k: @N.Nat^) \return Previous k \with {
+  | zero: existsZero
+  | succ: existsStep
 };
