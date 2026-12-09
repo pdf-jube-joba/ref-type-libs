@@ -1,42 +1,100 @@
-\import std.Data[].FinSet[] \as Fin;
-\import std.Data[].Nat[] \as N;
-\import Source.Analysis[] \as Analysis;
-\import Source.Analysis[].Operations[] \as Operations;
-\import Source.Smooth[] \as SourceSmooth;
-\import SourceSmooth.Properties[] \as SourceProperties;
-\import SourceSmooth.Operations[] \as SmoothOperations;
-\import SourceSmooth.Sums[] \as Sums;
-\import Source.C1[] \as C1;
-\import Target.Smooth[] \as TargetSmooth;
-\import TargetSmooth.Derivative[] \as TargetPartials;
-\import TargetSmooth.Properties[] \as TargetProperties;
-\import Source.Topology[].Of[U := U] \as SourceTopology;
-\import Target.Topology[].Of[U := V] \as TargetTopology;
-\import SourceTopology.Continuity[] \as SourceContinuity;
-\import TargetTopology.Continuity[] \as TargetContinuity;
-\import topology.Continuity[A := Source.Carrier U, B := Target.Carrier V] \as Maps;
-\import metric_spaces.RealLine[] \as Line;
-\import topology.Composition[A := Source.Carrier U, B := Target.Carrier V, C := Reals.Real] \as Topology;
-\definition component[j: Fin.Fin m]: Source.ScalarFunction U := \fun (x: Source.Carrier U) => f x j;
-\definition PartialLaws: \Prop := \forall (j: Fin.Fin m)(i: Fin.Fin n) -> Analysis.HasPartialDerivative U (component j) i (p j i);
-\definition ContinuousPartials: \Prop := \forall (j: Fin.Fin m)(i: Fin.Fin n) -> Analysis.ContinuousOn U (p j i);
-\definition Continuous: \Prop := Maps.Continuous SourceTopology.topology TargetTopology.topology f;
-\definition scalar[h: TargetPartials.Function V]: Source.ScalarFunction U := \fun (x: Source.Carrier U) => h (f x);
-\definition term[h: TargetPartials.Function V][i: Fin.Fin n][j: Fin.Fin m]: Source.ScalarFunction U :=
-  Operations.times U (scalar (TargetPartials.derivative V h j)) (p j i);
-\definition gradient[h: TargetPartials.Function V][i: Fin.Fin n]: Source.ScalarFunction U := Sums.sum U m (term h i);
-\definition continuous[h: TargetPartials.Function V]: Continuous -> Analysis.ContinuousOn U (scalar h) :=
-  \fun (continuous: _) => SourceContinuity.analytic (scalar h)
-    (Topology.composeContinuous SourceTopology.topology TargetTopology.topology Line.topology f h continuous
-      (TargetContinuity.topological h (TargetProperties.continuous V h
-        (\bysub(Target.ScalarFunction V, { h: Target.ScalarFunction V \where TargetSmooth.SmoothOn V h }, h)))));
-\module At(a: Source.Carrier U);
-\definition partials[h: TargetPartials.Function V]: PartialLaws -> ContinuousPartials -> \forall (i: Fin.Fin n) -> Analysis.HasPartialDerivative U (scalar h) i (gradient h i) :=
-  \fun (derivatives: _)(continuous: _)(i: Fin.Fin n)(a: Source.Carrier U) => At[a := a].Composition[h := h].partial i derivatives continuous;
-\definition contDiffStep[k: N.Nat^][h: TargetPartials.Function V]: Continuous -> PartialLaws -> ContinuousPartials ->
-  (\forall (outer: TargetPartials.Function V) -> SourceSmooth.ContDiffOn U k (scalar outer)) ->
-  (\forall (j: Fin.Fin m)(i: Fin.Fin n) -> SourceSmooth.ContDiffOn U k (p j i)) -> SourceSmooth.ContDiffOn U (N.Nat^::succ k) (scalar h) :=
+\import {
+  std.Alg[].Field[] \as Fields,
+  std.Data[].FinSet[] \as Fin,
+  std.Data[].Nat[] \as N,
+  @Source.Analysis[] \as Analysis,
+  @Source.Analysis[].Operations[] \as Operations,
+  @Source.Smooth[] \as SourceSmooth,
+  @SourceSmooth.Properties[] \as SourceProperties,
+  @SourceSmooth.Operations[] \as SmoothOperations,
+  @SourceSmooth.Sums[] \as Sums,
+  @Source.C1[] \as C1,
+  @Target.Smooth[] \as TargetSmooth,
+  @TargetSmooth.Derivative[] \as TargetPartials,
+  @TargetSmooth.Properties[] \as TargetProperties,
+  @Source.Topology[].Of[U := U] \as SourceTopology,
+  @Target.Topology[].Of[U := V] \as TargetTopology,
+  @SourceTopology.Continuity[] \as SourceContinuity,
+  @TargetTopology.Continuity[] \as TargetContinuity,
+  topology.Continuity[A := @Source.Carrier U, B := @Target.Carrier V] \as Maps,
+  metric_spaces.RealLine[] \as Line,
+  topology.Composition[A := @Source.Carrier U, B := @Target.Carrier V, C := @Reals.Real] \as Topology,
+  real.Analysis[].Algebra[] \as RealAlgebra,
+  linear_algebra.Commutative[K := @Reals.Real, scalarRing := @Fields.fieldAsCommutativeRing @Reals.Real (@RealAlgebra.field)] \as VectorSpaces,
+  @VectorSpaces.Coordinates[I := @Fin.Fin n] \as Domain,
+  @VectorSpaces.Coordinates[I := @Fin.Fin m] \as Codomain,
+  @VectorSpaces.Linear[V := @Domain.Vector, W := @Codomain.Vector, source := @Domain.space, target := @Codomain.space] \as Linear,
+  @Reals.Multivariable[n := n].Differential[].Def[] \as ScalarMaps,
+  @Reals.Multivariable[n := n].Space[].Linear[] \as SourceLinear,
+  @Vector[n := n, m := m] \as Vector,
+  @TargetSmooth.Differential[] \as Outer,
+  @Analysis.Properties[] \as Uniqueness,
+  real.Analysis[].FiniteSums[] \as FiniteSums,
+  @Reals.Multivariable[n := n].Space[].Def[] \as Coordinates,
+  @Vector.ChainTerms[] \as Chains,
+  @Analysis.DifferentialTerms[] \as Differential,
+  @C1.AtTerms[] \as AtTerms,
+  @SourceSmooth.SuccessorTerms[] \as Successor,
+  std.Logic[].Equality[] \as Equality,
+  @Target.Analysis[] \as TargetAnalysis,
+};
+\use { @Equality.congr };
+\definition component[j: @Fin.Fin m]: @Source.ScalarFunction U := \fun (x: @Source.Carrier U) => f x j;
+\definition PartialLaws: \Prop := \forall (j: @Fin.Fin m)(i: @Fin.Fin n) -> @Analysis.HasPartialDerivative U (component j) i (p j i);
+\definition ContinuousPartials: \Prop := \forall (j: @Fin.Fin m)(i: @Fin.Fin n) -> @Analysis.ContinuousOn U (p j i);
+\definition Continuous: \Prop := @Maps.Continuous @SourceTopology.topology @TargetTopology.topology f;
+\definition scalar[h: @TargetPartials.Function V]: @Source.ScalarFunction U := \fun (x: @Source.Carrier U) => h (f x);
+\definition term[h: @TargetPartials.Function V][i: @Fin.Fin n][j: @Fin.Fin m]: @Source.ScalarFunction U :=
+  @Operations.times U (scalar (@TargetPartials.derivative V h j)) (p j i);
+\definition gradient[h: @TargetPartials.Function V][i: @Fin.Fin n]: @Source.ScalarFunction U := @Sums.sum U m (term h i);
+\definition continuous[h: @TargetPartials.Function V]: Continuous -> @Analysis.ContinuousOn U (scalar h) :=
+  \fun (continuous: _) => @SourceContinuity.analytic (scalar h)
+    (@Topology.composeContinuous @SourceTopology.topology @TargetTopology.topology @Line.topology f h continuous
+      (@TargetContinuity.topological h (@TargetProperties.continuous V h
+        (\bysub(@Target.ScalarFunction V, { h: @Target.ScalarFunction V \where @TargetSmooth.SmoothOn V h }, h)))));
+\definition rowAt[a: @Source.Carrier U][j: @Fin.Fin m]: @ScalarMaps.LinearMap := @AtTerms.differential U (component j) (p j) a;
+\definition linearAt[a: @Source.Carrier U]: @Linear.Map := @Linear.Map {
+  apply := \fun (v: @Domain.Vector)(j: @Fin.Fin m) => ((rowAt a) j).apply v,
+  preservesAdd := \fun (v, w: @Domain.Vector) => \axiom:funext((\fun (j: @Fin.Fin m) => ((rowAt a) j).apply (@Domain.plus v w)),
+    (\fun (j: @Fin.Fin m) => @Reals.add (((rowAt a) j).apply v) (((rowAt a) j).apply w)), \fun (j: @Fin.Fin m) => ((rowAt a) j).additive v w),
+  preservesScale := \fun (c: @Reals.Real)(v: @Domain.Vector) => \axiom:funext((\fun (j: @Fin.Fin m) => ((rowAt a) j).apply (@Domain.scale c v)),
+    (\fun (j: @Fin.Fin m) => @Reals.mul c (((rowAt a) j).apply v)), \fun (j: @Fin.Fin m) => ((rowAt a) j).homogeneous c v),
+};
+\definition rowLawAt[a: @Source.Carrier U][j: @Fin.Fin m]: PartialLaws -> ContinuousPartials -> @Analysis.HasDifferentialAt U (component j) a ((rowAt a) j) :=
+  \fun (partials: _)(continuous: _) => @AtTerms.differentiable U (component j) (p j) a (partials j) (\fun (i: @Fin.Fin n) => continuous j i a);
+\definition vectorLawAt[a: @Source.Carrier U]: PartialLaws -> ContinuousPartials -> @Vector.HasDifferentialAt U (\fun (x: @Source.Carrier U) => f x) a (linearAt a) :=
+  \fun (partials: _)(continuous: _)(j: @Fin.Fin m) => \idelim (rowAt a) j = @Vector.row (linearAt a) j \with d: @ScalarMaps.LinearMap =>
+    @Analysis.HasDifferentialAt U (component j) a d \by {
+      base: (rowLawAt a) j partials continuous,
+      equality: @SourceLinear.ext ((rowAt a) j) (@Vector.row (linearAt a) j) (\axiom:funext(((rowAt a) j).apply, (@Vector.row (linearAt a) j).apply, \fun (v: @Domain.Vector) => \refl(((rowAt a) j).apply v)))
+    };
+
+\definition chainDifferential[a: @Source.Carrier U][h: @TargetPartials.Function V]: @ScalarMaps.LinearMap :=
+  @Chains.differential U V f a (linearAt a) h (@Outer.value V h (f a));
+\definition chainLaw[a: @Source.Carrier U][h: @TargetPartials.Function V]:
+  @Vector.HasDifferentialAt U f a (linearAt a) -> @TargetAnalysis.HasDifferentialAt V h (f a) (@Outer.value V h (f a)) ->
+  @Analysis.HasDifferentialAt U (scalar h) a (chainDifferential a h) :=
+  @Chains.law U V f a (linearAt a) h (@Outer.value V h (f a));
+\definition rowPartialAt[a: @Source.Carrier U][h: @TargetPartials.Function V][j: @Fin.Fin m][i: @Fin.Fin n]: PartialLaws -> ContinuousPartials -> ((rowAt a) j).apply (@Coordinates.basis i) = p j i a :=
+  \fun (partials: _)(continuous: _) => @Uniqueness.partialUnique U (component j) i a (((rowAt a) j).apply (@Coordinates.basis i)) (p j i a)
+    (@Differential.law U (component j) a ((rowAt a) j) i ((rowLawAt a) j partials continuous)) (partials j i a);
+\definition formulaAt[a: @Source.Carrier U][h: @TargetPartials.Function V][i: @Fin.Fin n]: PartialLaws -> ContinuousPartials -> (chainDifferential a h).apply (@Coordinates.basis i) = gradient h i a :=
+  \fun (partials: _)(continuous: _) => @FiniteSums.congruent m
+    (\fun (j: @Fin.Fin m) => @Reals.mul (@TargetPartials.partial V h j (f a)) (((rowAt a) j).apply (@Coordinates.basis i)))
+    (\fun (j: @Fin.Fin m) => @Reals.mul (@TargetPartials.partial V h j (f a)) (p j i a))
+    (\fun (j: @Fin.Fin m) => congr!{@Reals.Real @Reals.Real} (@Reals.mul (@TargetPartials.partial V h j (f a))) _ _ ((rowPartialAt a h) j i partials continuous));
+\definition partialAt[a: @Source.Carrier U][h: @TargetPartials.Function V][i: @Fin.Fin n]: PartialLaws -> ContinuousPartials -> @Analysis.HasPartialDerivativeAt U (scalar h) i a (gradient h i a) :=
+  \fun (partials: _)(continuous: _) => \idelim (chainDifferential a h).apply (@Coordinates.basis i) = gradient h i a \with d: @Reals.Real => @Analysis.HasPartialDerivativeAt U (scalar h) i a d \by {
+    base: @Differential.law U (scalar h) a (chainDifferential a h) i ((chainLaw a h) ((vectorLawAt a) partials continuous) (@Outer.law V h (f a))),
+    equality: (formulaAt a h) i partials continuous
+  };
+\module At(a: @Source.Carrier U);
+\definition partials[h: @TargetPartials.Function V]: PartialLaws -> ContinuousPartials -> \forall (i: @Fin.Fin n) -> @Analysis.HasPartialDerivative U (scalar h) i (gradient h i) :=
+  \fun (derivatives: _)(continuous: _)(i: @Fin.Fin n)(a: @Source.Carrier U) => partialAt a h i derivatives continuous;
+\definition contDiffStep[k: @N.Nat^][h: @TargetPartials.Function V]: Continuous -> PartialLaws -> ContinuousPartials ->
+  (\forall (outer: @TargetPartials.Function V) -> @SourceSmooth.ContDiffOn U k (scalar outer)) ->
+  (\forall (j: @Fin.Fin m)(i: @Fin.Fin n) -> @SourceSmooth.ContDiffOn U k (p j i)) -> @SourceSmooth.ContDiffOn U (@N.Nat^::succ k) (scalar h) :=
   \fun (mapContinuous: _)(derivatives: _)(partialContinuity: _)(previous: _)(innerPartials: _) =>
-    SourceSmooth.Successor[U := U, f := scalar h, g := gradient h, k := k].contDiff (continuous h mapContinuous) (partials h derivatives partialContinuity)
-      (\fun (i: Fin.Fin n) => Sums.contDiff U k m (term h i) (\fun (j: Fin.Fin m) => SmoothOperations.mulContDiff U k
-        (scalar (TargetPartials.derivative V h j)) (p j i) (previous (TargetPartials.derivative V h j)) (innerPartials j i)));
+    @Successor.contDiff U (scalar h) (gradient h) k (continuous h mapContinuous) (partials h derivatives partialContinuity)
+      (\fun (i: @Fin.Fin n) => @Sums.contDiff U k m (term h i) (\fun (j: @Fin.Fin m) => @SmoothOperations.mulContDiff U k
+        (scalar (@TargetPartials.derivative V h j)) (p j i) (previous (@TargetPartials.derivative V h j)) (innerPartials j i)));
