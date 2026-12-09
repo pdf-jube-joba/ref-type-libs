@@ -1,55 +1,103 @@
-\import \parent.Expansion[] \as Expanded;
-\import \parent.\parent.Products[n := n] \as Products;
-\import Fin.Permutations[n := n] \as Permutations;
-\import Fin.Ordering[] \as Ordering;
-\import Ordering.Rigidity[] \as Rigidity;
-\import Algebra.Multilinear[V := K, space := Algebra.scalarSpace] \as ScalarTuples;
-\import ScalarTuples.Properties[] \as ScalarUpdates;
-\import Algebra.FiniteCoordinateEnumeration[] \as Enumeration;
-\import Enumeration.At[n := n] \as Indices;
-\definition Weight[indices: Index -> Index]: K := Top.volume (\fun (j: Index) => Coordinates.vectors (indices j));
+\import {
+  @Expansion[] \as Expanded,
+  @Products[n := n] \as Products,
+  @Fin.Permutations[n := n] \as Permutations,
+  @Fin.Ordering[] \as Ordering,
+  @Fin.Pigeonhole[] \as Pigeonhole,
+  @Ordering.Rigidity[] \as Rigidity,
+  @Algebra.Multilinear[V := K, space := @Algebra.scalarSpace] \as ScalarTuples,
+  @ScalarTuples.Properties[] \as ScalarUpdates,
+  @Algebra.FiniteCoordinateEnumeration[] \as Enumeration,
+  @Enumeration.At[n := n] \as Indices,
+};
+
+\definition Weight[indices: Index -> Index]: K := @Top.volume (\fun (j: Index) => @Coordinates.vectors (indices j));
 \definition factors[indices: Index -> Index][A: Matrix]: Index -> K := \fun (j: Index) => A (indices j) j;
-\definition monomial[indices: Index -> Index][A: Matrix]: K := Products.product (factors indices A);
+\definition monomial[indices: Index -> Index][A: Matrix]: K := @Products.product (factors indices A);
 \definition term[indices: Index -> Index][A: Matrix]: K := mul (monomial indices A) (Weight indices);
-\module Permuted(p: Permutations.Permutation);
-\definition withInjection: \forall (indices: Index -> Index) -> Ordering.Injective n n indices -> Multilinear.Laws[n, term indices] := \block {
-  \fun (indices: Index -> Index)(injection: Ordering.Injective n n indices) \then
-  \takefrom ordered: Ordering.Ordered n n indices \by Ordering.ordering n n indices injection \then
-  \let increasing: Rigidity.Endomorphism n := \into[Index -> Index](\fun (i: Index) => indices (ordered.forward i), Rigidity.Endomorphism n) \by {
-    \bysub(Ordering.PermutationType n, Ordering.Ordered n n indices, ordered)
+\definition permutedUpdatedFactors[p: @Permutations.Permutation]: \forall (A: Matrix)(i: Index)(v: Vector) ->
+  factors p.forward (@Multilinear.update n A i v) = @ScalarTuples.update n (factors p.forward A) (p.backward i) (v (p.backward i)) :=
+  \fun (A: Matrix)(i: Index)(v: Vector) => \axiom:funext(factors p.forward (@Multilinear.update n A i v), @ScalarTuples.update n (factors p.forward A) (p.backward i) (v (p.backward i)),
+    \fun (j: Index) => either!{{(@Classical.excludedMiddle (p.forward j = i))} {factors p.forward (@Multilinear.update n A i v) j = @ScalarTuples.update n (factors p.forward A) (p.backward i) (v (p.backward i)) j}
+      {\block {
+        \fun (same: p.forward j = i) \then
+        \let slot: j = p.backward i := trans!{Index} _ _ _ (sym!{Index} _ _ ((@Permutations.laws p).leftInverse j)) (congr!{Index Index} p.backward _ _ same) \then
+        \return eq_reason_in!{K _
+          "=" { v j } "by" { congr!{Vector K} (\fun (w: Vector) => w j) _ _ (trans!{Vector} _ _ _ (congr!{Index Vector} (@Multilinear.update n A i v) _ _ same) (@Updates.updateSelf n A i v)) }
+          "=" { v (p.backward i) } "by" { congr!{Index K} v _ _ slot }
+          "=" { @ScalarTuples.update n (factors p.forward A) (p.backward i) (v (p.backward i)) (p.backward i) } "by" { sym!{K} _ _ (@ScalarUpdates.updateSelf n (factors p.forward A) (p.backward i) (v (p.backward i))) }
+          "=" _ "by" { congr!{Index K} (@ScalarTuples.update n (factors p.forward A) (p.backward i) (v (p.backward i))) _ _ (sym!{Index} _ _ slot) }
+        }
+      }}
+      {\fun (different: @Logic.Not (p.forward j = i)) => trans!{K} _ _ _
+        (congr!{Vector K} (\fun (w: Vector) => w j) _ _ (@Updates.updateOther n A i (p.forward j) v (\fun (same: i = p.forward j) => different (sym!{Index} _ _ same))))
+        (sym!{K} _ _ (@ScalarUpdates.updateOther n (factors p.forward A) (p.backward i) j (v (p.backward i))
+          (\fun (same: p.backward i = j) => different (trans!{Index} _ _ _ (congr!{Index Index} p.forward _ _ (sym!{Index} _ _ same)) ((@Permutations.laws p).rightInverse i)))))}
+    });
+\definition permutedUpdatedMonomial[p: @Permutations.Permutation]: \forall (A: Matrix)(i: Index)(v: Vector) ->
+  monomial p.forward (@Multilinear.update n A i v) = @Products.product (@ScalarTuples.update n (factors p.forward A) (p.backward i) (v (p.backward i))) :=
+  \fun (A: Matrix)(i: Index)(v: Vector) => congr!{{Index -> K} K} @Products.product _ _ (permutedUpdatedFactors p A i v);
+\definition permutedAddition[p: @Permutations.Permutation]: \forall (A: Matrix)(i: Index)(v, w: Vector) ->
+  monomial p.forward (@Multilinear.update n A i (@Vectors.plus v w)) = add (monomial p.forward (@Multilinear.update n A i v)) (monomial p.forward (@Multilinear.update n A i w)) :=
+  \fun (A: Matrix)(i: Index)(v, w: Vector) => eq_reason_in!{K _
+    "=" _ "by" { permutedUpdatedMonomial p A i (@Vectors.plus v w) }
+    "=" _ "by" { @Products.addition (@Fin.elements n) (@Enumeration.distinct n) (p.backward i) (@Indices.exhaustive (p.backward i)) (factors p.forward A) (v (p.backward i)) (w (p.backward i)) }
+    "=" _ "by" { congr!{K K K} add _ _ _ _ (sym!{K} _ _ (permutedUpdatedMonomial p A i v)) (sym!{K} _ _ (permutedUpdatedMonomial p A i w)) }
+  };
+\definition permutedScalar[p: @Permutations.Permutation]: \forall (A: Matrix)(i: Index)(a: K)(v: Vector) ->
+  monomial p.forward (@Multilinear.update n A i (@Vectors.scale a v)) = mul a (monomial p.forward (@Multilinear.update n A i v)) :=
+  \fun (A: Matrix)(i: Index)(a: K)(v: Vector) => eq_reason_in!{K _
+    "=" _ "by" { permutedUpdatedMonomial p A i (@Vectors.scale a v) }
+    "=" _ "by" { @Products.scalar (@Fin.elements n) (@Enumeration.distinct n) (p.backward i) (@Indices.exhaustive (p.backward i)) (factors p.forward A) a (v (p.backward i)) }
+    "=" _ "by" { congr!{K K} (mul a) _ _ (sym!{K} _ _ (permutedUpdatedMonomial p A i v)) }
+  };
+\definition permutedLaws[p: @Permutations.Permutation]: @Multilinear.Laws[n, term p.forward] := @Multilinear.Laws[n, term p.forward] {
+  addition := \fun (A: Matrix)(i: Index)(v, w: Vector) => trans!{K} _ _ _
+    (congr!{K K} (\fun (a: K) => mul a (Weight p.forward)) _ _ (permutedAddition p A i v w))
+    (@Algebra.addMul (monomial p.forward (@Multilinear.update n A i v)) (monomial p.forward (@Multilinear.update n A i w)) (Weight p.forward)),
+  scalar := \fun (A: Matrix)(i: Index)(a: K)(v: Vector) => trans!{K} _ _ _
+    (congr!{K K} (\fun (b: K) => mul b (Weight p.forward)) _ _ (permutedScalar p A i a v))
+    (@Algebra.mulAssoc a (monomial p.forward (@Multilinear.update n A i v)) (Weight p.forward)),
+};
+\module Permuted(p: @Permutations.Permutation);
+\definition withInjection: \forall (indices: Index -> Index) -> @Ordering.Injective n n indices -> @Multilinear.Laws[n, term indices] := \block {
+  \fun (indices: Index -> Index)(injection: @Ordering.Injective n n indices) \then
+  \takefrom ordered: @Ordering.Ordered n n indices \by @Ordering.ordering n n indices injection \then
+  \let increasing: @Rigidity.Endomorphism n := \into[Index -> Index](\fun (i: Index) => indices (ordered.forward i), @Rigidity.Endomorphism n) \by {
+    \bysub(@Ordering.PermutationType n, @Ordering.Ordered n n indices, ordered)
   } \then
-  \let normalized: (\fun (i: Index) => indices (ordered.forward i)) = (\fun (i: Index) => i) := Rigidity.rigid n increasing \then
+  \let normalized: (\fun (i: Index) => indices (ordered.forward i)) = (\fun (i: Index) => i) := @Rigidity.rigid n increasing \then
   \let right: \forall (i: Index) -> indices (ordered.forward i) = i :=
     \fun (i: Index) => congr!{{Index -> Index} Index} (\fun (f: Index -> Index) => f i) _ _ normalized \then
-  \let p: Permutations.Permutation := Permutations.Permutation {
+  \let p: @Permutations.Permutation := @Permutations.Permutation {
     forward := indices, backward := ordered.forward,
     leftInverse := \fun (i: Index) => injection (ordered.forward (indices i)) i (right (indices i)),
     rightInverse := right,
   } \then
-  \return Permuted[p := p].laws
+  \return permutedLaws p
 };
-\definition weightZero: \forall (indices: Index -> Index) -> Logic.Not (Ordering.Injective n n indices) -> Weight indices = zero := \block {
-  \fun (indices: Index -> Index)(notInjective: Logic.Not (Ordering.Injective n n indices)) \then
-  \takefrom collision: Fin.Pigeonhole[].Collision[n, n, indices] \by Ordering.collision n n indices notInjective \then
-  \return (\bysub(Multilinear.Function n, Alternating.Form n, Top.volume)).alternating
-    (\fun (j: Index) => Coordinates.vectors (indices j)) collision.first collision.second collision.different
-    (congr!{Index Vector} Coordinates.vectors _ _ collision.same)
+\definition weightZero: \forall (indices: Index -> Index) -> @Logic.Not (@Ordering.Injective n n indices) -> Weight indices = zero := \block {
+  \fun (indices: Index -> Index)(notInjective: @Logic.Not (@Ordering.Injective n n indices)) \then
+  \takefrom collision: @Pigeonhole.Collision[n, n, indices] \by @Ordering.collision n n indices notInjective \then
+  \return (\bysub(@Multilinear.Function n, @Alternating.Form n, @Top.volume)).alternating
+    (\fun (j: Index) => @Coordinates.vectors (indices j)) collision.first collision.second collision.different
+    (congr!{Index Vector} @Coordinates.vectors _ _ collision.same)
 };
-\definition termZero: \forall (indices: Index -> Index) -> Logic.Not (Ordering.Injective n n indices) -> \forall (A: Matrix) -> term indices A = zero :=
+\definition termZero: \forall (indices: Index -> Index) -> @Logic.Not (@Ordering.Injective n n indices) -> \forall (A: Matrix) -> term indices A = zero :=
   \fun (indices: Index -> Index)(notInjective: _)(A: Matrix) => trans!{K} _ _ _
-    (congr!{K K} (mul (monomial indices A)) _ _ (weightZero indices notInjective)) (Algebra.mulZeroRight (monomial indices A));
-\definition regular: \forall (indices: Index -> Index) -> Multilinear.Laws[n, term indices] :=
-  \fun (indices: Index -> Index) => either!{{(Classical.excludedMiddle (Ordering.Injective n n indices))} {Multilinear.Laws[n, term indices]}
+    (congr!{K K} (mul (monomial indices A)) _ _ (weightZero indices notInjective)) (@Algebra.mulZeroRight (monomial indices A));
+\definition regular: \forall (indices: Index -> Index) -> @Multilinear.Laws[n, term indices] :=
+  \fun (indices: Index -> Index) => either!{{(@Classical.excludedMiddle (@Ordering.Injective n n indices))} {@Multilinear.Laws[n, term indices]}
     {withInjection indices}
-    {\fun (notInjective: Logic.Not (Ordering.Injective n n indices)) => Multilinear.Laws[n, term indices] {
+    {\fun (notInjective: @Logic.Not (@Ordering.Injective n n indices)) => @Multilinear.Laws[n, term indices] {
       addition := \fun (A: Matrix)(i: Index)(v, w: Vector) => eq_reason_in!{K _
-        "=" zero "by" { termZero indices notInjective (Multilinear.update n A i (Vectors.plus v w)) }
-        "=" { add zero zero } "by" { sym!{K} _ _ (Algebra.addZeroLeft zero) }
-        "=" _ "by" { congr!{K K K} add _ _ _ _ (sym!{K} _ _ (termZero indices notInjective (Multilinear.update n A i v))) (sym!{K} _ _ (termZero indices notInjective (Multilinear.update n A i w))) }
+        "=" zero "by" { termZero indices notInjective (@Multilinear.update n A i (@Vectors.plus v w)) }
+        "=" { add zero zero } "by" { sym!{K} _ _ (@Algebra.addZeroLeft zero) }
+        "=" _ "by" { congr!{K K K} add _ _ _ _ (sym!{K} _ _ (termZero indices notInjective (@Multilinear.update n A i v))) (sym!{K} _ _ (termZero indices notInjective (@Multilinear.update n A i w))) }
       },
       scalar := \fun (A: Matrix)(i: Index)(a: K)(v: Vector) => eq_reason_in!{K _
-        "=" zero "by" { termZero indices notInjective (Multilinear.update n A i (Vectors.scale a v)) }
-        "=" { mul a zero } "by" { sym!{K} _ _ (Algebra.mulZeroRight a) }
-        "=" _ "by" { congr!{K K} (mul a) _ _ (sym!{K} _ _ (termZero indices notInjective (Multilinear.update n A i v))) }
+        "=" zero "by" { termZero indices notInjective (@Multilinear.update n A i (@Vectors.scale a v)) }
+        "=" { mul a zero } "by" { sym!{K} _ _ (@Algebra.mulZeroRight a) }
+        "=" _ "by" { congr!{K K} (mul a) _ _ (sym!{K} _ _ (termZero indices notInjective (@Multilinear.update n A i v))) }
       },
     }}};

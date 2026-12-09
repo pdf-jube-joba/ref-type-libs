@@ -1,22 +1,74 @@
-\import \parent.\parent.TensorSum[n := n] \as TuplesSum;
-\import Fin.Tuples[A := Index] \as IndexTuples;
-\import Fin.Tuples[A := Vector] \as VectorTuples;
-\import Fin.Empty[A := Vector] \as Empty;
-\definition coefficient[k: N.Nat^][f: Multilinear.Form k][indices: TuplesSum.Tuple k]: K :=
-  f (\fun (i: Fin.Fin k) => Coordinates.vectors (indices i));
-\definition entries[k: N.Nat^][arguments: Multilinear.Arguments k][indices: TuplesSum.Tuple k]: K :=
-  \parent.\parent.Products[n := k].product (\fun (i: Fin.Fin k) => arguments i (indices i));
-\definition formula[k: N.Nat^][f: Multilinear.Form k][arguments: Multilinear.Arguments k]: K :=
-  TuplesSum.sum k (\fun (indices: TuplesSum.Tuple k) => mul (entries k arguments indices) (coefficient k f indices));
-\definition Law[k: N.Nat^]: \Prop := \forall (f: Multilinear.Form k)(arguments: Multilinear.Arguments k) -> formula k f arguments = f arguments;
-\module Step(k: N.Nat^);
-\definition law: \forall (k: N.Nat^) -> Law k :=
-  \induction (k: N.Nat^) \return Law k \with {
-    | zero: \fun (f: Multilinear.Form N.Nat^::zero)(arguments: Multilinear.Arguments N.Nat^::zero) => trans!{K} _ _ _
-      (Algebra.mulOneLeft (coefficient N.Nat^::zero f Fin.Empty[A := Index].function))
-      (congr!{{Multilinear.Arguments N.Nat^::zero} K} f _ _ (Empty.unique _ arguments))
-    | succ: \fun (k: N.Nat^)(previous: Law k) => Step[k := k].law previous
+\import {
+  @TensorSum[n := n] \as TuplesSum,
+  @Fin.Tuples[A := (@Fin.Fin n)] \as IndexTuples,
+  @Fin.Tuples[A := @Vectors.Vector] \as VectorTuples,
+  @Fin.Empty[A := @Vectors.Vector] \as Empty,
+  @Fin.Empty[A := (@Fin.Fin n)] \as EmptyIndices,
+  @Multilinear.ContractionTerms[] \as Contract,
+  @Algebra.FiniteBasisExpansion[V := @Vectors.Vector, I := (@Fin.Fin n), space := @Vectors.space] \as ExpandHead,
+};
+
+\definition coefficient[k: @N.Nat^][f: @Multilinear.Form k][indices: @TuplesSum.Tuple k]: K :=
+  f (\fun (i: @Fin.Fin k) => @Coordinates.vectors (indices i));
+\definition entries[k: @N.Nat^][arguments: @Multilinear.Arguments k][indices: @TuplesSum.Tuple k]: K :=
+  indexedProduct k (\fun (i: @Fin.Fin k) => arguments i (indices i));
+\definition formula[k: @N.Nat^][f: @Multilinear.Form k][arguments: @Multilinear.Arguments k]: K :=
+  @TuplesSum.sum k (\fun (indices: @TuplesSum.Tuple k) => mul (entries k arguments indices) (coefficient k f indices));
+\definition Law[k: @N.Nat^]: \Prop := \forall (f: @Multilinear.Form k)(arguments: @Multilinear.Arguments k) -> formula k f arguments = f arguments;
+\definition tailAt[k: @N.Nat^][arguments: @Multilinear.Arguments (@N.Nat^::succ k)]: @Multilinear.Arguments k :=
+  \fun (i: @Fin.Fin k) => arguments (@Fin.succ k i);
+\definition coefficientExtendAt[k: @N.Nat^]: \forall (f: @Multilinear.Form (@N.Nat^::succ k))(head: Index)(indices: @TuplesSum.Tuple k) ->
+  coefficient (@N.Nat^::succ k) f (@IndexTuples.extend k head indices) = coefficient k (@Contract.apply k f (@Coordinates.vectors head)) indices :=
+  \fun (f: @Multilinear.Form (@N.Nat^::succ k))(head: Index)(indices: @TuplesSum.Tuple k) =>
+    congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} K} f _ _
+      (@VectorTuples.extensionality k _ _
+        (trans!{Vector} _ _ _ (congr!{Index Vector} @Coordinates.vectors _ _ (@IndexTuples.atZero k head indices))
+          (sym!{Vector} _ _ (@VectorTuples.atZero k (@Coordinates.vectors head) (\fun (i: @Fin.Fin k) => @Coordinates.vectors (indices i)))))
+        (\fun (i: @Fin.Fin k) => trans!{Vector} _ _ _ (congr!{Index Vector} @Coordinates.vectors _ _ (@IndexTuples.atSuccessor k head indices i))
+          (sym!{Vector} _ _ (@VectorTuples.atSuccessor k (@Coordinates.vectors head) (\fun (j: @Fin.Fin k) => @Coordinates.vectors (indices j)) i))));
+\definition entriesExtendAt[k: @N.Nat^]: \forall (arguments: @Multilinear.Arguments (@N.Nat^::succ k))(head: Index)(indices: @TuplesSum.Tuple k) ->
+  entries (@N.Nat^::succ k) arguments (@IndexTuples.extend k head indices) = mul (arguments (@Fin.zero k) head) (entries k (tailAt k arguments) indices) :=
+  \fun (arguments: @Multilinear.Arguments (@N.Nat^::succ k))(head: Index)(indices: @TuplesSum.Tuple k) =>
+    congr!{K K K} mul _ _ _ _ (congr!{Index K} (arguments (@Fin.zero k)) _ _ (@IndexTuples.atZero k head indices))
+      (trans!{K} _ _ _ (productMapping (@Fin.Fin k) (@Fin.Fin (@N.Nat^::succ k)) (@Fin.elements k) (@Fin.succ k) (\fun (i: @Fin.Fin (@N.Nat^::succ k)) => arguments i (@IndexTuples.extend k head indices i)))
+        (productCongruent (@Fin.Fin k) (@Fin.elements k)
+          (\fun (i: @Fin.Fin k) => arguments (@Fin.succ k i) (@IndexTuples.extend k head indices (@Fin.succ k i)))
+          (\fun (i: @Fin.Fin k) => arguments (@Fin.succ k i) (indices i))
+          (\fun (i: @Fin.Fin k)(member: _) => congr!{Index K} (arguments (@Fin.succ k i)) _ _ (@IndexTuples.atSuccessor k head indices i))));
+\definition summandAt[k: @N.Nat^]: \forall (f: @Multilinear.Form (@N.Nat^::succ k))(arguments: @Multilinear.Arguments (@N.Nat^::succ k))(head: Index)(indices: @TuplesSum.Tuple k) ->
+  mul (entries (@N.Nat^::succ k) arguments (@IndexTuples.extend k head indices)) (coefficient (@N.Nat^::succ k) f (@IndexTuples.extend k head indices)) =
+  mul (arguments (@Fin.zero k) head) (mul (entries k (tailAt k arguments) indices) (coefficient k (@Contract.apply k f (@Coordinates.vectors head)) indices)) :=
+  \fun (f: @Multilinear.Form (@N.Nat^::succ k))(arguments: @Multilinear.Arguments (@N.Nat^::succ k))(head: Index)(indices: @TuplesSum.Tuple k) => trans!{K} _ _ _
+    (congr!{K K K} mul _ _ _ _ (entriesExtendAt k arguments head indices) (coefficientExtendAt k f head indices))
+    (@Algebra.mulAssoc (arguments (@Fin.zero k) head) (entries k (tailAt k arguments) indices) (coefficient k (@Contract.apply k f (@Coordinates.vectors head)) indices));
+\definition stepLaw[k: @N.Nat^]: Law k -> Law (@N.Nat^::succ k) :=
+  \fun (previous: Law k)(f: @Multilinear.Form (@N.Nat^::succ k))(arguments: @Multilinear.Arguments (@N.Nat^::succ k)) => eq_reason_in!{K _
+    "=" { @Sums.sum (@Fin.elements n) (\fun (head: Index) => mul (arguments (@Fin.zero k) head) (formula k (@Contract.apply k f (@Coordinates.vectors head)) (tailAt k arguments))) } "by" {
+      @SumLaws.congruent (@Fin.elements n)
+        (\fun (head: Index) => @TuplesSum.sum k (\fun (indices: @TuplesSum.Tuple k) => mul (entries (@N.Nat^::succ k) arguments (@IndexTuples.extend k head indices)) (coefficient (@N.Nat^::succ k) f (@IndexTuples.extend k head indices))))
+        (\fun (head: Index) => mul (arguments (@Fin.zero k) head) (formula k (@Contract.apply k f (@Coordinates.vectors head)) (tailAt k arguments)))
+        (\fun (head: Index) => trans!{K} _ _ _
+          (@TuplesSum.congruent k
+            (\fun (indices: @TuplesSum.Tuple k) => mul (entries (@N.Nat^::succ k) arguments (@IndexTuples.extend k head indices)) (coefficient (@N.Nat^::succ k) f (@IndexTuples.extend k head indices)))
+            (\fun (indices: @TuplesSum.Tuple k) => mul (arguments (@Fin.zero k) head) (mul (entries k (tailAt k arguments) indices) (coefficient k (@Contract.apply k f (@Coordinates.vectors head)) indices)))
+            (summandAt k f arguments head))
+          (@TuplesSum.scalar k (arguments (@Fin.zero k) head) (\fun (indices: @TuplesSum.Tuple k) => mul (entries k (tailAt k arguments) indices) (coefficient k (@Contract.apply k f (@Coordinates.vectors head)) indices)))) }
+    "=" { @Sums.sum (@Fin.elements n) (\fun (head: Index) => mul (arguments (@Fin.zero k) head) (@Contract.value k f (@Coordinates.vectors head) (tailAt k arguments))) } "by" {
+      @SumLaws.congruent (@Fin.elements n)
+        (\fun (head: Index) => mul (arguments (@Fin.zero k) head) (formula k (@Contract.apply k f (@Coordinates.vectors head)) (tailAt k arguments)))
+        (\fun (head: Index) => mul (arguments (@Fin.zero k) head) (@Contract.value k f (@Coordinates.vectors head) (tailAt k arguments)))
+        (\fun (head: Index) => congr!{K K} (mul (arguments (@Fin.zero k) head)) _ _ (previous (@Contract.apply k f (@Coordinates.vectors head)) (tailAt k arguments))) }
+    "=" { @Contract.value k f (arguments (@Fin.zero k)) (tailAt k arguments) } "by" { sym!{K} _ _ (@ExpandHead.functionalExpansion @Coordinates.basis (@Contract.headMap k f (tailAt k arguments)) (arguments (@Fin.zero k))) }
+    "=" { f arguments } "by" { congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} K} f _ _ (@VectorTuples.recover k arguments) }
+  };
+\module Step(k: @N.Nat^);
+\definition law: \forall (k: @N.Nat^) -> Law k :=
+  \induction (k: @N.Nat^) \return Law k \with {
+    | zero: \fun (f: @Multilinear.Form @N.Nat^::zero)(arguments: @Multilinear.Arguments @N.Nat^::zero) => trans!{K} _ _ _
+      (@Algebra.mulOneLeft (coefficient @N.Nat^::zero f @EmptyIndices.function))
+      (congr!{{@Multilinear.Arguments @N.Nat^::zero} K} f _ _ (@Empty.unique _ arguments))
+    | succ: \fun (k: @N.Nat^)(previous: Law k) => stepLaw k previous
   };
 \definition determinantExpansion: \forall (A: Matrix) ->
-  TuplesSum.sum n (\fun (indices: TuplesSum.Tuple n) => mul (entries n (columns A) indices) (coefficient n (Alternating.asMultilinear n Top.volume) indices)) = determinant A :=
-  \fun (A: Matrix) => law n (Alternating.asMultilinear n Top.volume) (columns A);
+  @TuplesSum.sum n (\fun (indices: @TuplesSum.Tuple n) => mul (entries n (columns A) indices) (coefficient n (@Alternating.asMultilinear n @Top.volume) indices)) = determinant A :=
+  \fun (A: Matrix) => law n (@Alternating.asMultilinear n @Top.volume) (columns A);
