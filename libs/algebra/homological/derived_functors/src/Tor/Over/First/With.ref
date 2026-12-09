@@ -1,44 +1,85 @@
-\definition sourceBundle[n: Nat.Nat^]: Modules.Bundle := Modules.Bundle { Carrier := Source.At[n := n].Carrier, space := Source.At[n := n].space };
-\definition targetBundle[n: Nat.Nat^]: Modules.Bundle := Modules.Bundle { Carrier := Target.At[n := n].Carrier, space := Target.At[n := n].space };
-\definition map: \forall (n: Nat.Nat^) -> Modules.MapBetween (sourceBundle n) (targetBundle n) :=
-  \induction (n: Nat.Nat^) \return Modules.MapBetween (sourceBundle n) (targetBundle n) \with {
-    | zero: \parent.DegreeZero[].With[p := p, q := q, f := f].map
-    | succ: \fun (n: Nat.Nat^)(previous: Modules.MapBetween (sourceBundle n) (targetBundle n)) =>
-      \parent.Positive[n := n].With[p := p, q := q, f := f].map
-  };
-\import Resolutions.Comparison[M := M, N := L, P := P, Q := Q, f := f] \as Comparison;
-\module Compared(g: ChainMaps.Map) {
-  \import TensorMaps.HomologyNaturality[f := chainMap g] \as Naturality;
-  \module Zero {
-    \import TensorMaps.DegreeZero[] \as Ordinary;
-    \import TensorMaps.HomologyAt[n := Nat.Nat^::zero] \as Uniform;
-    \import Modules.Hom[V := Source.At[n := Nat.Nat^::zero].Carrier, W := Target.At[n := Nat.Nat^::zero].Carrier,
-      source := Source.At[n := Nat.Nat^::zero].space, target := Target.At[n := Nat.Nat^::zero].space] \as Maps;
-    \definition equality: Ordinary.induced (chainMap g) = Uniform.induced (chainMap g) :=
-      Maps.ext (Ordinary.induced (chainMap g)) (Uniform.induced (chainMap g))
-        (\fun (x: Source.At[n := Nat.Nat^::zero].Carrier) => sym!{{Target.At[n := Nat.Nat^::zero].Carrier}} _ _ (Naturality.DegreeZero[].agrees x));
+\import {
+  std.Logic[].Equality[] \as Eqs,
+  std.Logic[].Proposition[] \as Existential,
+  @Resolutions.Comparison[M := M, N := L, P := P, Q := Q, f := f] \as Comparison,
+  @Resolutions.Uniqueness[M := M, N := L, P := P, Q := Q] \as Uniqueness,
+  @Chains.IndexedHomologyMap[C := @Source.tensorComplex, D := @Target.tensorComplex] \as Indexed,
+  @Chains.IndexedHomotopyInvariance[C := @Source.tensorComplex, D := @Target.tensorComplex] \as Invariance,
+};
+\use { @Eqs.eq_reason_in };
+\definition sourceBundle[n: @Nat.Nat^]: @Modules.Bundle := @Indexed.source n;
+\definition targetBundle[n: @Nat.Nat^]: @Modules.Bundle := @Indexed.target n;
+\definition actionExt[n: @Nat.Nat^]:
+  \forall (f, g: @Modules.MapBetween (sourceBundle n) (targetBundle n)) ->
+  (\forall (x: (sourceBundle n).Carrier) -> f.apply x = g.apply x) -> f = g :=
+  @Modules.linearExt (sourceBundle n).Carrier (targetBundle n).Carrier (sourceBundle n).space (targetBundle n).space;
+\definition Action: \Set := \forall (n: @Nat.Nat^) -> @Modules.MapBetween (sourceBundle n) (targetBundle n);
+\definition Lift: \Set := \Cast[@ChainMaps.Map] ({ g: @ChainMaps.Map \where @Comparison.Augmented p q g });
+\definition induced[g: Lift]: Action := \fun (n: @Nat.Nat^) => @Indexed.induced n (chainMap g);
+\definition liftAgreement: \forall (g, h: Lift) -> @Uniqueness.agreement p q g h :=
+  \fun (g, h: Lift)(x: P.family.Carrier @Nat.Nat^::zero) => trans!{L.Carrier} _ _ _
+    ((\bysub(@ChainMaps.Map, { g: @ChainMaps.Map \where @Comparison.Augmented p q g }, g)) x)
+    (sym!{L.Carrier} _ _ ((\bysub(@ChainMaps.Map, { g: @ChainMaps.Map \where @Comparison.Augmented p q g }, h)) x));
+\definition liftIndependence: \forall (g, h: Lift) -> induced g = induced h := \block {
+  \fun (g, h: Lift) \then
+  \takefrom homotopy: @Homotopies.Homotopy g h \by @Uniqueness.existence p q g h (liftAgreement g h) \then
+  \takefrom t: @TensorHomotopies.Homotopy (chainMap g) (chainMap h) \by homotopyExistence g h homotopy \then
+  \return \axiom:funext(induced g, induced h, \fun (n: @Nat.Nat^) =>
+    actionExt n (induced g n) (induced h n)
+      (@Invariance.onHomology n (chainMap g) (chainMap h) t))
+};
+\definition Values[a: Action]: \Pow Lift := { g: Lift \where a = induced g };
+\definition Valid[a: Action]: \Prop := \exists \Cast[Lift] (Values a);
+\definition Candidate: \Set := \Cast[Action] ({ a: Action \where Valid a });
+\definition candidate[g: Lift]: Candidate := \into[Action](induced g, { a: Action \where Valid a }) \by {
+  @Existential.existsIntro[Lift, Values (induced g)] g (\refl(induced g))
+};
+\definition existence: \exists Candidate := \block {
+  \takefrom g: Lift \by @Comparison.existence p q \then
+  \return \exact(candidate g, Candidate)
+};
+\definition unique: \forall (a, b: Candidate) -> a = b := \block {
+  \fun (a, b: Candidate) \then
+  \takefrom g: \Cast[Lift] (Values a) \by \bysub(Action, { a: Action \where Valid a }, a) \then
+  \takefrom h: \Cast[Lift] (Values b) \by \bysub(Action, { a: Action \where Valid a }, b) \then
+  \return eq_reason_in!{Action a
+    "=" { induced g } "by" { \bysub(Lift, Values a, g) }
+    "=" { induced h } "by" { liftIndependence g h }
+    "=" b "by" { sym!{Action} b (induced h) (\bysub(Lift, Values b, h)) }
   }
-  \module Positive(n: Nat.Nat^) {
-    \import TensorMaps.Positive[n := n] \as Ordinary;
-    \import TensorMaps.HomologyAt[n := Nat.Nat^::succ n] \as Uniform;
-    \import Modules.Hom[V := Source.At[n := Nat.Nat^::succ n].Carrier, W := Target.At[n := Nat.Nat^::succ n].Carrier,
-      source := Source.At[n := Nat.Nat^::succ n].space, target := Target.At[n := Nat.Nat^::succ n].space] \as Maps;
-    \definition equality: Ordinary.induced (chainMap g) = Uniform.induced (chainMap g) :=
-      Maps.ext (Ordinary.induced (chainMap g)) (Uniform.induced (chainMap g))
-        (\fun (x: Source.At[n := Nat.Nat^::succ n].Carrier) => sym!{{Target.At[n := Nat.Nat^::succ n].Carrier}} _ _ (Naturality.Positive[n := n].agrees x));
+};
+\definition selected: Candidate := \choice Candidate \by { existence: existence, uniqueness: unique };
+\definition map: Action := selected;
+\definition onLift: \forall (g: Lift) -> map = induced g := \fun (g: Lift) =>
+  sym!{Action} (induced g) map
+    (\choiceeq candidate g \of Candidate \by { existence: existence, uniqueness: unique });
+\definition onComparison: \forall (n: @Nat.Nat^)(g: @ChainMaps.Map) -> @Comparison.Augmented p q g ->
+  map n = @Indexed.induced n (chainMap g) :=
+  \fun (n: @Nat.Nat^)(g: @ChainMaps.Map)(augmented: @Comparison.Augmented p q g) =>
+    congr!{Action {@Modules.MapBetween (sourceBundle n) (targetBundle n)}} (\fun (a: Action) => a n) _ _
+      (onLift (\into[@ChainMaps.Map](g, { g: @ChainMaps.Map \where @Comparison.Augmented p q g }) \by { augmented }));
+\module Compared(g: @ChainMaps.Map) {
+  \import {
+    @TensorMaps.HomologyNaturality[f := @Actions.induced g @Identity.identity] \as Naturality,
+  };
+  \module Zero {
+    \import {
+      @TensorMaps.DegreeZero[] \as Ordinary,
+      @Naturality.DegreeZero[] \as Compare,
+    };
+    \definition equality: @Ordinary.induced (chainMap g) = @Indexed.induced @Nat.Nat^::zero (chainMap g) :=
+      actionExt @Nat.Nat^::zero _ _
+        (\fun (x: (sourceBundle @Nat.Nat^::zero).Carrier) =>
+          sym!{{(targetBundle @Nat.Nat^::zero).Carrier}} _ _ (@Compare.agrees x));
+  }
+  \module Positive(n: @Nat.Nat^) {
+    \import {
+      @TensorMaps.Positive[n := n] \as Ordinary,
+      @Naturality.Positive[n := n] \as Compare,
+    };
+    \definition equality: @Ordinary.induced (chainMap g) = @Indexed.induced (@Nat.Nat^::succ n) (chainMap g) :=
+      actionExt (@Nat.Nat^::succ n) _ _
+        (\fun (x: (sourceBundle (@Nat.Nat^::succ n)).Carrier) =>
+          sym!{{(targetBundle (@Nat.Nat^::succ n)).Carrier}} _ _ (@Compare.agrees x));
   }
 }
-\definition onComparison: \forall (n: Nat.Nat^)(g: ChainMaps.Map) -> Comparison.Augmented p q g ->
-  map n = TensorMaps.HomologyAt[n := n].induced (chainMap g) :=
-  \induction (n: Nat.Nat^) \return \forall (g: ChainMaps.Map) -> Comparison.Augmented p q g ->
-    map n = TensorMaps.HomologyAt[n := n].induced (chainMap g) \with {
-    | zero: \fun (g: ChainMaps.Map)(augmented: Comparison.Augmented p q g) =>
-      trans!{{Modules.MapBetween (sourceBundle Nat.Nat^::zero) (targetBundle Nat.Nat^::zero)}}
-        (map Nat.Nat^::zero) (TensorMaps.DegreeZero[].induced (chainMap g)) (TensorMaps.HomologyAt[n := Nat.Nat^::zero].induced (chainMap g))
-        (\parent.DegreeZero[].With[p := p, q := q, f := f].onComparison g augmented) Compared[g := g].Zero[].equality
-    | succ: \fun (n: Nat.Nat^)(previous: \forall (g: ChainMaps.Map) -> Comparison.Augmented p q g ->
-        map n = TensorMaps.HomologyAt[n := n].induced (chainMap g))(g: ChainMaps.Map)(augmented: Comparison.Augmented p q g) =>
-      trans!{{Modules.MapBetween (sourceBundle (Nat.Nat^::succ n)) (targetBundle (Nat.Nat^::succ n))}}
-        (map (Nat.Nat^::succ n)) (TensorMaps.Positive[n := n].induced (chainMap g)) (TensorMaps.HomologyAt[n := Nat.Nat^::succ n].induced (chainMap g))
-        (\parent.Positive[n := n].With[p := p, q := q, f := f].onComparison g augmented) Compared[g := g].Positive[n := n].equality
-  };
