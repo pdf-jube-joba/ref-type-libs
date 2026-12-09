@@ -2,7 +2,10 @@
   std.Set[].ExtensionTerms[A := (@Fin.Fin n -> @R.Real), B := @R.Real] \as Extension,
   @Limit[].Def[] \as Limits,
   @Space[].Prop[] \as SpaceLaws,
-  real.Analysis[].Estimates[].Product[] \as Product
+  real.Analysis[].Estimates[].Product[] \as Product,
+  metric_spaces.RealLine[] \as Line,
+  @R.Order[] \as Order,
+  @MeanValue[].Increment[] \as Mean
 };
 \use { @Equality.congr };
 \definition valueAt[U: OpenSet][f: ScalarFunction U][a: Carrier U][i: Coordinate][t: Real]: Real := (@Extension.extend U.points) f (f a) (@Coordinates.replace a i t);
@@ -78,3 +81,39 @@
         },
       })
 };
+\definition Closed[left, right: Real]: \Set := \Cast[Real] (@Line.ClosedInterval left right);
+\definition Contains[U: OpenSet][a: Carrier U][i: Coordinate][left, right: Real]: \Prop :=
+  \forall (s: Closed left right) -> \In[Point] (U.points) (@Coordinates.replace a i s);
+\definition coefficient[U: OpenSet][a: Carrier U][i: Coordinate][g: ScalarFunction U][s: Real]: Real :=
+  (@Extension.extend U.points) g zero (@Coordinates.replace a i s);
+\definition point[U: OpenSet][a: Carrier U][i: Coordinate][left, right: Real][s: Closed left right][contains: Contains U a i left right]: Carrier U :=
+  \into[Point](@Coordinates.replace a i s, U.points) \by { contains s };
+\definition coefficientValue[U: OpenSet][a: Carrier U][i: Coordinate][left, right: Real]:
+  \forall (g: ScalarFunction U)(s: Closed left right)(contains: Contains U a i left right) ->
+  coefficient U a i g s = g (point U a i left right s contains) :=
+  \fun (g: _)(s: _)(contains: _) => (@Extension.inside U.points) g zero (point U a i left right s contains);
+\definition intervalDerivative[U: OpenSet][f: ScalarFunction U][a: Carrier U][i: Coordinate][left, right: Real]:
+  \forall (g: ScalarFunction U) -> Contains U a i left right -> HasPartialDerivative U f i g ->
+  \forall (s: Closed left right) -> @Derivative.HasDerivativeAt (valueAt U f a i) s (coefficient U a i g s) :=
+  \fun (g: _)(contains: _)(partials: _)(s: Closed left right) => \block {
+    \let p: Carrier U := point U a i left right s contains \then
+    \return \idelim g p = coefficient U a i g s \with d: Real => @Derivative.HasDerivativeAt (valueAt U f a i) s d \by {
+      base: derivativeAtAt U f a i s p (g p) (\refl(@Coordinates.replace a i s)) (partials p),
+      equality: sym!{Real} _ _ (coefficientValue U a i left right g s contains)
+    }
+  };
+\definition increment[U: OpenSet][f: ScalarFunction U][a: Carrier U][i: Coordinate][left, right: Real]:
+  \forall (g: ScalarFunction U)(c, theta: Real) -> @R.Lt left right -> Contains U a i left right -> HasPartialDerivative U f i g ->
+  (\forall (s: Closed left right)(x: Carrier U) -> x = @Coordinates.replace a i s -> @R.Le (distance (g x) c) theta) ->
+  @R.Le (distance (sub (sub (valueAt U f a i right) (valueAt U f a i left)) (mul c (sub right left))) zero) (mul theta (distance right left)) :=
+  \fun (g: _)(c, theta: Real)(ordered: _)(contains: _)(partials: _)(bounded: _) =>
+    @Mean.increment left right (valueAt U f a i) (coefficient U a i g) c theta ordered (intervalDerivative U f a i left right g contains partials)
+      (\fun (s: Real)(above: _)(below: _) => \block {
+        \let closed: Closed left right := \into[Real](s, @Line.ClosedInterval left right) \by {
+          @Logic.And[_, _]::# (@Order.leOfLt left s above) (@Order.leOfLt s right below)
+        } \then
+        \let p: Carrier U := point U a i left right closed contains \then
+        \return @R.leReplaceLeft (distance (g p) c) (distance (coefficient U a i g s) c) theta
+          (sym!{Real} _ _ (congr!{Real Real} (\fun (d: Real) => distance d c) _ _ (coefficientValue U a i left right g closed contains)))
+          (bounded closed p (\refl(@Coordinates.replace a i s)))
+      });
