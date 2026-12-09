@@ -3,6 +3,8 @@
   @Unit.Estimate[] \as UnitEstimate,
   std.Logic[].Equality[] \as ImportedEquality,
   @Analysis.Algebra[] \as Algebra,
+  @Analysis.Inverse[] \as Inverse,
+  @Limit[].Topology[].Subset[S := @Line.ClosedInterval @Arithmetic.zero @Arithmetic.one] \as UnitContinuity,
 };
 \use { @ImportedEquality.eq_reason_in };
 \definition increment: \forall (a, b: Real)(f, d: Real -> Real)(c, theta: Real) -> @R.Lt a b ->
@@ -79,4 +81,103 @@
       "=" _ "by" { congr!{Real Real} (mul theta) _ _ (sym!{Real} _ _ length) }
     })
     (@UnitEstimate.increment curve velocity (mul gap c) (mul gap theta) (@Product.onePositive) derivative bound)
+};
+
+\definition SecantWitness[a, b: Real][f, d: Real -> Real][x: Real]: \Prop :=
+  @Logic.And[@Logic.And[@R.Lt a x, @R.Lt x b], @Derivative.slope f a b = d x];
+\definition secant: \forall (a, b: Real)(f, d: Real -> Real) -> @R.Lt a b ->
+  (\forall (x: \Cast[Real] (@Line.ClosedInterval a b)) -> @Derivative.HasDerivativeAt f x (d x)) ->
+  \exists (x: Real \where SecantWitness a b f d x) := \block {
+  \fun (a, b: Real)(f, d: Real -> Real)(ordered: _)(derivatives: _) \then
+  \let gap: Real := sub b a \then
+  \let positive: @R.Lt zero gap := @Rays.subPositive b a ordered \then
+  \let nonnegative: @R.Le zero gap := @Order.leOfLt zero gap positive \then
+  \let r: Real -> Real := affine gap a \then
+  \let left: r zero = a := trans!{Real} _ _ _ (congr!{Real Real} (\fun (u: Real) => add u a) _ _ (@Laws.fieldMulZeroRight gap)) (@Laws.addZeroLeft a) \then
+  \let right: r one = b := eq_reason_in!{Real _
+    "=" _ "by" { congr!{Real Real} (\fun (u: Real) => add u a) _ _ (@Algebra.mulOneRight gap) }
+    "=" _ "by" { @Laws.addComm gap a }
+    "=" _ "by" { @Estimates.addSubCancel b a }
+  } \then
+  \let onClosed: \forall (t: \Cast[Real] (@Line.ClosedInterval zero one)) -> @Logic.And[@R.Le a (r t), @R.Le (r t) b] := \block {
+    \fun (t: \Cast[Real] (@Line.ClosedInterval zero one)) \then
+    \let membership: @Logic.And[@R.Le zero t, @R.Le t one] := \bysub(Real, @Line.ClosedInterval zero one, t) \then
+    \return @Logic.And[_, _]::#
+      (@R.leReplaceLeft (r zero) a (r t) left
+        (@Estimates.addLe (mul gap zero) a (mul gap t) a (@Estimates.mulMonotone gap zero t nonnegative (membership.left)) (@R.leRefl a)))
+      (@R.leReplaceRight (r t) (r one) b right
+        (@Estimates.addLe (mul gap t) a (mul gap one) a (@Estimates.mulMonotone gap t one nonnegative (membership.right)) (@R.leRefl a)))
+  } \then
+  \let curve: Real -> Real := \fun (t: Real) => f (r t) \then
+  \let velocity: Real -> Real := \fun (t: Real) => mul gap (d (r t)) \then
+  \let derivative: \forall (t: \Cast[Real] (@Line.ClosedInterval zero one)) -> @Derivative.HasDerivativeAt curve t (velocity t) := \block {
+    \fun (t: \Cast[Real] (@Line.ClosedInterval zero one)) \then
+    \let x: \Cast[Real] (@Line.ClosedInterval a b) :=
+      \into[Real](r t, @Line.ClosedInterval a b) \by { onClosed t } \then
+    \return \idelim mul (d (r t)) gap = velocity t \with e: Real => @Derivative.HasDerivativeAt curve t e \by {
+      base: @Chain.derivative r f t gap (d (r t)) (@DerivativeLaws.affineDerivative gap a t) (derivatives x),
+      equality: @Laws.fieldMulComm (d (r t)) gap
+    }
+  } \then
+  \let continuous: @UnitContinuity.ContinuousOn curve :=
+    \fun (t: \Cast[Real] (@Line.ClosedInterval zero one)) => @UnitEstimate.continuousAt curve velocity t (derivative t) \then
+  \let differentiable: @Unit.DifferentiableOn curve := \fun (t: Real)(inside: @Unit.Interior t) =>
+    @Logic.existsIntro[Real, { value: Real \where @Derivative.HasDerivativeAt curve t value }] (velocity t)
+      (derivative (\into[Real](t, @Line.ClosedInterval zero one) \by {
+        @Logic.And[_, _]::# (@Order.leOfLt zero t (inside.left)) (@Order.leOfLt t one (inside.right))
+      })) \then
+  \takefrom t: \Cast[Real] ({ t: Real \where @Unit.MeanValueResult[curve, t] })
+    \by @Unit.meanValue curve @Product.onePositive continuous differentiable \then
+  \let witness: @Unit.MeanValueResult[curve, t] := \bysub(Real, { t: Real \where @Unit.MeanValueResult[curve, t] }, t) \then
+  \let inside: @Unit.Interior t := witness.interior \then
+  \let leftStrict: @R.Lt a (r t) := @R.ltReplaceLeft (r zero) a (r t) left
+    (@Laws.ltAddRight (mul gap zero) (mul gap t) a (@Product.mulStrict gap zero t positive (inside.left))) \then
+  \let rightStrict: @R.Lt (r t) b := @R.ltReplaceRight (r t) (r one) b right
+    (@Laws.ltAddRight (mul gap t) (mul gap one) a (@Product.mulStrict gap t one positive (inside.right))) \then
+  \let closed: \Cast[Real] (@Line.ClosedInterval zero one) := \into[Real](t, @Line.ClosedInterval zero one) \by {
+    @Logic.And[_, _]::# (@Order.leOfLt zero t (inside.left)) (@Order.leOfLt t one (inside.right))
+  } \then
+  \let slope: @Unit.secant curve = velocity t :=
+    @Derivatives.unique curve t (@Unit.secant curve) (velocity t) (witness.derivative) (derivative closed) \then
+  \let unitInverse: inv (sub one zero) = one :=
+    trans!{Real} (inv (sub one zero)) (inv one) one
+      (congr!{Real Real} inv (sub one zero) one (@Laws.subZeroRight one))
+      (trans!{Real} (inv one) (mul (inv one) one) one
+        (sym!{Real} (mul (inv one) one) (inv one) (@Algebra.mulOneRight (inv one)))
+        (@Laws.fieldInverseNonzero one (@Inverse.positiveNonzero one @Product.onePositive))) \then
+  \let difference: sub (f b) (f a) = @Unit.secant curve := eq_reason_in!{Real {sub (f b) (f a)}
+    "=" {sub (curve one) (curve zero)} "by" {
+      congr!{Real Real Real} sub (f b) (curve one) (f a) (curve zero)
+        (congr!{Real Real} f b (r one) (sym!{Real} (r one) b right))
+        (congr!{Real Real} f a (r zero) (sym!{Real} (r zero) a left))
+    }
+    "=" {mul (sub (curve one) (curve zero)) one} "by" {
+      sym!{Real} (mul (sub (curve one) (curve zero)) one) (sub (curve one) (curve zero))
+        (@Algebra.mulOneRight (sub (curve one) (curve zero)))
+    }
+    "=" {@Unit.secant curve} "by" {
+      congr!{Real Real} (mul (sub (curve one) (curve zero))) one (inv (sub one zero))
+        (sym!{Real} (inv (sub one zero)) one unitInverse)
+    }
+  } \then
+  \let equal: @Derivative.slope f a b = d (r t) := eq_reason_in!{Real {@Derivative.slope f a b}
+    "=" {mul (@Unit.secant curve) (inv gap)} "by" {
+      congr!{Real Real} (\fun (z: Real) => mul z (inv gap)) (sub (f b) (f a)) (@Unit.secant curve) difference
+    }
+    "=" {mul (mul gap (d (r t))) (inv gap)} "by" {
+      congr!{Real Real} (\fun (z: Real) => mul z (inv gap)) (@Unit.secant curve) (velocity t) slope
+    }
+    "=" {mul (inv gap) (mul gap (d (r t)))} "by" { @Laws.fieldMulComm (mul gap (d (r t))) (inv gap) }
+    "=" {mul (mul (inv gap) gap) (d (r t))} "by" {
+      sym!{Real} (mul (mul (inv gap) gap) (d (r t))) (mul (inv gap) (mul gap (d (r t))))
+        (@Laws.fieldMulAssoc (inv gap) gap (d (r t)))
+    }
+    "=" {mul one (d (r t))} "by" {
+      congr!{Real Real} (\fun (z: Real) => mul z (d (r t))) (mul (inv gap) gap) one
+        (@Laws.fieldInverseNonzero gap (@Inverse.positiveNonzero gap positive))
+    }
+    "=" {d (r t)} "by" { @Laws.fieldMulOneLeft (d (r t)) }
+  } \then
+  \return @Logic.existsIntro[Real, { x: Real \where SecantWitness a b f d x }] (r t)
+    (@Logic.And[_, _]::# (@Logic.And[_, _]::# leftStrict rightStrict) equal)
 };

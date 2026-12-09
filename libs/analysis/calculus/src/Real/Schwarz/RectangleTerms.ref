@@ -1,0 +1,90 @@
+\import { @MeanValue[].Increment[] \as Interval };
+\definition X[left, right: Real]: \Set := \Cast[Real] (@Line.ClosedInterval left right);
+\definition Y[bottom, top: Real]: \Set := \Cast[Real] (@Line.ClosedInterval bottom top);
+\definition difference[left, right, bottom, top: Real][f: Real -> Real -> Real]: Real :=
+  sub (sub (f right top) (f left top)) (sub (f right bottom) (f left bottom));
+\definition quotient[left, right, bottom, top: Real][f: Real -> Real -> Real]: Real :=
+  mul (mul (difference left right bottom top f) (inv (sub top bottom))) (inv (sub right left));
+\structure Result[left, right, bottom, top: Real, f, h: Real -> Real -> Real, x, y: Real]: \Prop := {
+  horizontal: @Logic.And[@R.Lt left x, @R.Lt x right],
+  vertical: @Logic.And[@R.Lt bottom y, @R.Lt y top],
+  value: quotient left right bottom top f = h x y,
+};
+\definition admitted[a, b, x: Real][inside: @Logic.And[@R.Lt a x, @R.Lt x b]]: \Cast[Real] (@Line.ClosedInterval a b) :=
+  \into[Real](x, @Line.ClosedInterval a b) \by {
+    @Logic.And[_, _]::# (@Order.leOfLt a x (inside.left)) (@Order.leOfLt x b (inside.right))
+  };
+\definition law[left, right, bottom, top: Real][f, g, h: Real -> Real -> Real]: @R.Lt left right -> @R.Lt bottom top ->
+  (\forall (x: X left right)(y: Y bottom top) -> @Derivatives.HasDerivativeAt (f x) y (g x y)) ->
+  (\forall (x: X left right)(y: Y bottom top) -> @Derivatives.HasDerivativeAt (\fun (x: Real) => g x y) x (h x y)) ->
+  \exists (x: Real \where \exists (y: Real \where Result[left, right, bottom, top, f, h, x, y])) := \block {
+  \fun (horizontalOrder: @R.Lt left right)(verticalOrder: @R.Lt bottom top)
+    (firstPartials: _)(mixedPartials: _) \then
+  \let start: X left right := \into[Real](left, @Line.ClosedInterval left right) \by {
+    @Logic.And[_, _]::# (@R.leRefl left) (@Order.leOfLt left right horizontalOrder)
+  } \then
+  \let finish: X left right := \into[Real](right, @Line.ClosedInterval left right) \by {
+    @Logic.And[_, _]::# (@Order.leOfLt left right horizontalOrder) (@R.leRefl right)
+  } \then
+  \let first: Real -> Real := \fun (y: Real) => sub (f right y) (f left y) \then
+  \let firstDerivative: Real -> Real := \fun (y: Real) => sub (g right y) (g left y) \then
+  \let derivatives: \forall (y: Y bottom top) -> @Derivatives.HasDerivativeAt first y (firstDerivative y) :=
+    \fun (y: Y bottom top) => @DerivativeLaws.subDerivative (f right) (f left) y (g right y) (g left y)
+      (firstPartials finish y) (firstPartials start y) \then
+  \takefrom y: \Cast[Real] ({ y: Real \where @Interval.SecantWitness bottom top first firstDerivative y })
+    \by @Interval.secant bottom top first firstDerivative verticalOrder derivatives \then
+  \let vertical: @Interval.SecantWitness bottom top first firstDerivative y :=
+    \bysub(Real, { y: Real \where @Interval.SecantWitness bottom top first firstDerivative y }, y) \then
+  \let closedY: Y bottom top := admitted bottom top y (vertical.left) \then
+  \let second: Real -> Real := \fun (x: Real) => g x y \then
+  \let secondDerivative: Real -> Real := \fun (x: Real) => h x y \then
+  \takefrom x: \Cast[Real] ({ x: Real \where @Interval.SecantWitness left right second secondDerivative x })
+    \by @Interval.secant left right second secondDerivative horizontalOrder (\fun (x: X left right) => mixedPartials x closedY) \then
+  \let horizontal: @Interval.SecantWitness left right second secondDerivative x :=
+    \bysub(Real, { x: Real \where @Interval.SecantWitness left right second secondDerivative x }, x) \then
+  \return @Logic.existsIntro[Real, { x: Real \where \exists (y: Real \where Result[left, right, bottom, top, f, h, x, y]) }] x
+    (@Logic.existsIntro[Real, { y: Real \where Result[left, right, bottom, top, f, h, x, y] }] y
+      (Result[left, right, bottom, top, f, h, x, y] {
+        horizontal := horizontal.left,
+        vertical := vertical.left,
+        value := trans!{Real} (quotient left right bottom top f) (@Derivatives.slope second left right) (h x y)
+          (congr!{Real Real} (\fun (r: Real) => mul r (inv (sub right left)))
+            (@Derivatives.slope first bottom top) (firstDerivative y) (vertical.right))
+          (horizontal.right),
+      }))
+};
+\definition estimate[left, right, bottom, top: Real][f, g, h: Real -> Real -> Real]:
+  \forall (c, theta: Real) -> @R.Lt left right -> @R.Lt bottom top ->
+  (\forall (x: X left right)(y: Y bottom top) -> @Derivatives.HasDerivativeAt (f x) y (g x y)) ->
+  (\forall (x: X left right)(y: Y bottom top) -> @Derivatives.HasDerivativeAt (\fun (t: Real) => g t y) x (h x y)) ->
+  (\forall (x: X left right)(y: Y bottom top) -> @R.Le (distance (h x y) c) theta) ->
+  @R.Le (distance (quotient left right bottom top f) c) theta := \block {
+  \fun (c, theta: Real)(horizontalOrder: _)(verticalOrder: _)(firstPartials: _)(mixedPartials: _)(bounded: _) \then
+  \takefrom x: \Cast[Real] ({ x: Real \where \exists (y: Real \where Result[left, right, bottom, top, f, h, x, y]) })
+    \by law left right bottom top f g h horizontalOrder verticalOrder firstPartials mixedPartials \then
+  \takefrom y: \Cast[Real] ({ y: Real \where Result[left, right, bottom, top, f, h, x, y] })
+    \by \bysub(Real, { x: Real \where \exists (y: Real \where Result[left, right, bottom, top, f, h, x, y]) }, x) \then
+  \let result: Result[left, right, bottom, top, f, h, x, y] :=
+    \bysub(Real, { y: Real \where Result[left, right, bottom, top, f, h, x, y] }, y) \then
+  \return @R.leReplaceLeft (distance (h x y) c) (distance (quotient left right bottom top f) c) theta
+    (sym!{Real} _ _ (congr!{Real Real} (\fun (r: Real) => distance r c) _ _ (result.value)))
+    (bounded (admitted left right x (result.horizontal)) (admitted bottom top y (result.vertical)))
+};
+\definition quotientTranspose[left, right, bottom, top: Real]: \forall (f: Real -> Real -> Real) ->
+  quotient left right bottom top f = quotient bottom top left right (\fun (s, t: Real) => f t s) :=
+  \fun (f: Real -> Real -> Real) => eq_reason_in!{Real {quotient left right bottom top f}
+    "=" {mul (mul (difference bottom top left right (\fun (s, t: Real) => f t s)) (inv (sub top bottom))) (inv (sub right left))} "by" {
+      congr!{Real Real} (\fun (d: Real) => mul (mul d (inv (sub top bottom))) (inv (sub right left))) _ _
+        (doubleDifference (f right top) (f left top) (f right bottom) (f left bottom))
+    }
+    "=" {mul (difference bottom top left right (\fun (s, t: Real) => f t s)) (mul (inv (sub top bottom)) (inv (sub right left)))} "by" {
+      @Laws.fieldMulAssoc (difference bottom top left right (\fun (s, t: Real) => f t s)) (inv (sub top bottom)) (inv (sub right left))
+    }
+    "=" {mul (difference bottom top left right (\fun (s, t: Real) => f t s)) (mul (inv (sub right left)) (inv (sub top bottom)))} "by" {
+      congr!{Real Real} (mul (difference bottom top left right (\fun (s, t: Real) => f t s))) _ _
+        (@Laws.fieldMulComm (inv (sub top bottom)) (inv (sub right left)))
+    }
+    "=" {quotient bottom top left right (\fun (s, t: Real) => f t s)} "by" {
+      sym!{Real} _ _ (@Laws.fieldMulAssoc (difference bottom top left right (\fun (s, t: Real) => f t s)) (inv (sub right left)) (inv (sub top bottom)))
+    }
+  };
