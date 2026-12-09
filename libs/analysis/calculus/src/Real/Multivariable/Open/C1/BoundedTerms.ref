@@ -1,0 +1,43 @@
+\import {
+  std.Set[].ExtensionTerms[A := (@Fin.Fin n -> @R.Real), B := @R.Real] \as Extension,
+  real.Analysis[].Algebra[] \as Algebra,
+  @IncrementTerms[] \as Increment,
+};
+\use { @Equality.eq_reason_in, @Equality.congr };
+\definition count: Real := @Sums.sum n (\fun (i: Coordinate) => one);
+\definition countNonnegative: @R.Le zero count := @Sums.nonnegative n (\fun (i: Coordinate) => one) (\fun (i: Coordinate) => @Laws.oneNonnegative);
+\definition extended[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U][p: Point]: Real := (@Extension.extend U.points) f zero p;
+\definition path[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U][k: @N.Nat^]: Real := (extended U f g a x) (@Staircase.point a x k);
+\definition increments[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U][i: Coordinate]: Real := sub ((path U f g a x) (@N.Nat^::succ (@Fin.value n i))) ((path U f g a x) (@Fin.value n i));
+\definition radius[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U]: Real := @Coordinates.pointDistance x a;
+\definition sumIncrements[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U]: @Sums.sum n (increments U f g a x) = sub (f x) (f a) := trans!{Real} _ _ _ (@Sums.telescoping n (path U f g a x))
+  (congr!{Real Real Real} sub _ _ _ _
+    (trans!{Real} _ _ _ (congr!{Point Real} (extended U f g a x) _ _ (@Staircase.final a x)) ((@Extension.inside U.points) f zero x))
+    (trans!{Real} _ _ _ (congr!{Point Real} (extended U f g a x) _ _ (@Staircase.initial a x)) ((@Extension.inside U.points) f zero a)));
+\definition sumConstant[c: Real]: @Sums.sum n (\fun (i: Coordinate) => c) = mul count c := eq_reason_in!{Real _
+  "=" _ "by" { @Sums.congruent n (\fun (i: Coordinate) => c) (\fun (i: Coordinate) => mul c one) (\fun (i: Coordinate) => sym!{Real} _ _ (@Algebra.mulOneRight c)) }
+  "=" _ "by" { @Sums.scalar n c (\fun (i: Coordinate) => one) }
+  "=" _ "by" { @Laws.fieldMulComm c count }
+};
+\definition coordinateError[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U][i: Coordinate]: (@Increment.Error U f (g i) a x i) zero = (increments U f g a x) i := trans!{Real} _ _ _
+  (congr!{Real Real} (sub ((increments U f g a x) i)) _ _ (@Laws.fieldMulZeroLeft (sub (x i) (a i)))) (@Laws.subZeroRight ((increments U f g a x) i));
+\definition coordinateEstimate[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U][i: Coordinate][rho, theta: Real]: BallInside[U.points, a, rho] -> @R.Lt (radius U f g a x) rho -> @R.Le zero theta -> @Analysis.HasPartialDerivative U f i (g i) ->
+  (\forall (p: Carrier U) -> @R.Le (@Coordinates.pointDistance p a) (radius U f g a x) -> @R.Le (distance (g i p) zero) theta) ->
+  @R.Le (distance ((increments U f g a x) i) zero) (mul theta (radius U f g a x)) :=
+  \fun (ball: _)(near: _)(nonnegative: _)(partial: _)(bounded: _) => @R.leReplaceLeft (distance ((@Increment.Error U f (g i) a x i) zero) zero) (distance ((increments U f g a x) i) zero) (mul theta (radius U f g a x))
+    (congr!{Real Real} (\fun (v: Real) => distance v zero)
+      (@Increment.Error U f (g i) a x i zero) (increments U f g a x i) (coordinateError U f g a x i)) ((@Increment.estimate U f (g i) a x i) rho zero theta ball near nonnegative partial bounded);
+\definition estimate[U: OpenSet][f: ScalarFunction U][g: Coordinate -> ScalarFunction U][a, x: Carrier U][rho, theta: Real]: BallInside[U.points, a, rho] -> @R.Lt (radius U f g a x) rho -> @R.Le zero theta ->
+  (\forall (i: Coordinate) -> @Analysis.HasPartialDerivative U f i (g i)) ->
+  (\forall (p: Carrier U)(i: Coordinate) -> @R.Le (@Coordinates.pointDistance p a) (radius U f g a x) -> @R.Le (distance (g i p) zero) theta) ->
+  @R.Le (distance (f x) (f a)) (mul (mul count theta) (radius U f g a x)) := \block {
+  \fun (ball: _)(near: _)(nonnegative: _)(partials: _)(bounded: _) \then
+  \let individual: \forall (i: Coordinate) -> @R.Le (distance ((increments U f g a x) i) zero) (mul theta (radius U f g a x)) :=
+    \fun (i: Coordinate) => (coordinateEstimate U f g a x) i rho theta ball near nonnegative (partials i) (\fun (p: Carrier U) => bounded p i) \then
+  \return @R.leReplace
+    (distance (@Sums.sum n (increments U f g a x)) zero) (distance (f x) (f a)) (@Sums.sum n (\fun (i: Coordinate) => mul theta (radius U f g a x))) (mul (mul count theta) (radius U f g a x))
+    (trans!{Real} _ _ _ (congr!{Real Real} (\fun (v: Real) => distance v zero) _ _ (sumIncrements U f g a x)) (@Bounds.distanceDifference (f x) (f a)))
+    (trans!{Real} _ _ _ (sumConstant (mul theta (radius U f g a x))) (sym!{Real} _ _ (@Laws.fieldMulAssoc count theta (radius U f g a x))))
+    (@R.leTrans _ _ _ (@Sums.absolute n (increments U f g a x))
+      (@Sums.comparison n (\fun (i: Coordinate) => distance ((increments U f g a x) i) zero) (\fun (i: Coordinate) => mul theta (radius U f g a x)) individual))
+};
