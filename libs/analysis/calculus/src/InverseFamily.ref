@@ -1,15 +1,83 @@
-\import real.Analysis[] \as R;
-\import std.Data[].FinSet[] \as Fin;
-\import linear_algebra.Euclidean[n := r] \as E;
-\import linear_algebra.Commutative[K := R.Real, scalarRing := std.Alg[].Field[].fieldAsCommutativeRing R.Real (R.Algebra[].field)].Linear[V := E.Vector, W := E.Vector, source := E.space, target := E.space] \as Maps;
-\import \root.Real[].Multivariable[n := d].Open[] \as Open;
-\import \root.MatrixFamily[d := d, p := r, q := r] \as Matrix;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.sym;
-\use Equality.trans;
-\use Equality.congr;
-\module On(U: Open.OpenSet, A, B: Open.Carrier U -> Maps.Map);
-\definition regular: \forall (U: Open.OpenSet)(A, B: Open.Carrier U -> Maps.Map) ->
-  (\forall (x: Open.Carrier U)(v: E.Vector) -> (B x).apply ((A x).apply v) = v) ->
-  (\forall (x: Open.Carrier U)(v: E.Vector) -> (A x).apply ((B x).apply v) = v) -> Matrix.Regular U A -> Matrix.Regular U B :=
-  \fun (U: Open.OpenSet)(A, B: Open.Carrier U -> Maps.Map)(left: _)(right: _)(regular: _) => On[U := U, A := A, B := B].regular left right regular;
+\import {
+  real.Analysis[] \as R,
+  @R.Algebra[] \as Algebra,
+  std.Data[].FinSet[] \as Fin,
+  std.Alg[].Field[] \as Fields,
+  std.Logic[].Equality[] \as Equality,
+  linear_algebra.Euclidean[n := r] \as E,
+  linear_algebra.EuclideanMatrices[n := r, m := r] \as Matrices,
+  linear_algebra.Commutative[K := @R.Real, scalarRing := @Fields.fieldAsCommutativeRing @R.Real (@Algebra.field)] \as Spaces,
+  @Spaces.Linear[V := @E.Vector, W := @E.Vector, source := @E.space, target := @E.space] \as Maps,
+  @Real[].Multivariable[n := d].Open[] \as Open,
+  @Open.Smooth[] \as Smooth,
+  @Open.Smooth[].Operations[] \as Operations,
+  @MatrixFamily[d := d, p := r, q := r] \as Matrix,
+  @GramSchmidt[d := d, q := r].RankCore[] \as Gram,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
+\definition LeftAt[U: @Open.OpenSet][A, B: @Open.Carrier U -> @Maps.Map]: \Prop :=
+  \forall (x: @Open.Carrier U)(v: @E.Vector) -> (B x).apply ((A x).apply v) = v;
+\definition RightAt[U: @Open.OpenSet][A, B: @Open.Carrier U -> @Maps.Map]: \Prop :=
+  \forall (x: @Open.Carrier U)(v: @E.Vector) -> (A x).apply ((B x).apply v) = v;
+\definition injectiveAt[U: @Open.OpenSet][A, B: @Open.Carrier U -> @Maps.Map][left: LeftAt U A B]: @Gram.InjectiveAt U r A :=
+  \fun (x: @Open.Carrier U)(v, w: @E.Vector)(same: _) => eq_reason_in!{{@E.Vector} v
+    "=" {(B x).apply ((A x).apply v)} "by" { sym!{{@E.Vector}} _ _ (left x v) }
+    "=" {(B x).apply ((A x).apply w)} "by" { congr!{{@E.Vector} {@E.Vector}} ((B x).apply) _ _ same }
+    "=" w "by" { left x w }
+  };
+\definition coordinatesAt[U: @Open.OpenSet][A: @Open.Carrier U -> @Maps.Map][factors: @Gram.FactorsAt[U, r, A]][x: @Open.Carrier U]: @Maps.Map :=
+  @Matrices.transpose (factors.value x).frame;
+\definition coordinatesRegular[U: @Open.OpenSet][A: @Open.Carrier U -> @Maps.Map][factors: @Gram.FactorsAt[U, r, A]]:
+  @Matrix.Regular U (coordinatesAt U A factors) :=
+  \fun (i, j: @Fin.Fin r) => @Gram.dotSmooth U r
+    (\fun (x: @Open.Carrier U) => (factors.value x).frame.apply (@E.basis i))
+    (\fun (x: @Open.Carrier U) => @E.basis j)
+    (@Matrix.evaluate U (\fun (x: @Open.Carrier U) => (factors.value x).frame) (factors.frame) (@E.basis i))
+    (\fun (i: @Fin.Fin r) => @Operations.constantSmooth U (@E.basis j i));
+\definition inverseAt[U: @Open.OpenSet][A: @Open.Carrier U -> @Maps.Map][factors: @Gram.FactorsAt[U, r, A]][x: @Open.Carrier U]: @Maps.Map :=
+  @Spaces.composeLinearMap @E.Vector @E.Vector @E.Vector @E.space @E.space @E.space
+    ((factors.value x).change.backward) (coordinatesAt U A factors x);
+\definition inverseRegular[U: @Open.OpenSet][A: @Open.Carrier U -> @Maps.Map][factors: @Gram.FactorsAt[U, r, A]]:
+  @Matrix.Regular U (inverseAt U A factors) :=
+  \fun (i, j: @Fin.Fin r) => @Matrix.action U
+    (\fun (x: @Open.Carrier U) => (factors.value x).change.backward) (factors.inverse)
+    (\fun (x: @Open.Carrier U) => (coordinatesAt U A factors x).apply (@E.basis j))
+    (@Matrix.evaluate U (coordinatesAt U A factors) (coordinatesRegular U A factors) (@E.basis j)) i;
+\definition frameLeftInverse[U: @Open.OpenSet][A: @Open.Carrier U -> @Maps.Map][factors: @Gram.FactorsAt[U, r, A]]
+  [x: @Open.Carrier U][v: @E.Vector]:
+  (coordinatesAt U A factors x).apply ((factors.value x).frame.apply v) = v :=
+  \axiom:funext(((coordinatesAt U A factors x).apply ((factors.value x).frame.apply v)), v,
+    \fun (i: @Fin.Fin r) => trans!{@R.Real} _ _ _
+      (@Matrices.isometryLaws (factors.value x).frame (@E.basis i) v) (@E.dotBasis i v));
+\definition inverseLeft[U: @Open.OpenSet][A: @Open.Carrier U -> @Maps.Map][factors: @Gram.FactorsAt[U, r, A]]
+  [x: @Open.Carrier U][v: @E.Vector]: (inverseAt U A factors x).apply ((A x).apply v) = v :=
+  trans!{{@E.Vector}} _ _ _
+    (congr!{{@E.Vector} {@E.Vector}} ((factors.value x).change.backward.apply) _ _
+      (trans!{{@E.Vector}} _ _ _
+        (congr!{{@E.Vector} {@E.Vector}} ((coordinatesAt U A factors x).apply) _ _ ((factors.value x).formula v))
+        (frameLeftInverse U A factors x ((factors.value x).change.forward.apply v))))
+    ((factors.value x).change.leftInverse v);
+\definition formula[U: @Open.OpenSet][A, B: @Open.Carrier U -> @Maps.Map][right: RightAt U A B][factors: @Gram.FactorsAt[U, r, A]]
+  [x: @Open.Carrier U][v: @E.Vector]: (inverseAt U A factors x).apply v = (B x).apply v :=
+  trans!{{@E.Vector}} _ _ _ (congr!{{@E.Vector} {@E.Vector}} ((inverseAt U A factors x).apply) _ _ (sym!{{@E.Vector}} _ _ (right x v)))
+    (inverseLeft U A factors x ((B x).apply v));
+\definition regularFromFactors[U: @Open.OpenSet][A, B: @Open.Carrier U -> @Maps.Map][right: RightAt U A B][factors: @Gram.FactorsAt[U, r, A]]:
+  @Matrix.Regular U B :=
+  \fun (i, j: @Fin.Fin r) => \idelim
+    (\fun (x: @Open.Carrier U) => (inverseAt U A factors x).apply (@E.basis j) i) =
+    (\fun (x: @Open.Carrier U) => (B x).apply (@E.basis j) i)
+    \with h: @Open.ScalarFunction U => @Smooth.SmoothOn U h \by {
+      base: inverseRegular U A factors i j,
+      equality: \axiom:funext((\fun (x: @Open.Carrier U) => (inverseAt U A factors x).apply (@E.basis j) i),
+        (\fun (x: @Open.Carrier U) => (B x).apply (@E.basis j) i), \fun (x: @Open.Carrier U) =>
+          congr!{{@E.Vector} {@R.Real}} (\fun (v: @E.Vector) => v i) _ _ (formula U A B right factors x (@E.basis j)))
+    };
+\definition regularInverse: \forall (U: @Open.OpenSet)(A, B: @Open.Carrier U -> @Maps.Map) ->
+  LeftAt U A B -> RightAt U A B -> @Matrix.Regular U A -> @Matrix.Regular U B := \block {
+  \fun (U: @Open.OpenSet)(A, B: @Open.Carrier U -> @Maps.Map)(left: _)(right: _)(regular: _) \then
+  \takefrom factors: @Gram.FactorsAt[U, r, A] \by @Gram.exists U r A regular (injectiveAt U A B left) \then
+  \return regularFromFactors U A B right factors
+};
+\definition regular: \forall (U: @Open.OpenSet)(A, B: @Open.Carrier U -> @Maps.Map) ->
+  LeftAt U A B -> RightAt U A B -> @Matrix.Regular U A -> @Matrix.Regular U B := regularInverse;
+\module On(U: @Open.OpenSet, A, B: @Open.Carrier U -> @Maps.Map);

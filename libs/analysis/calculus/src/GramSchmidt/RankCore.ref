@@ -1,0 +1,225 @@
+\import {
+  linear_algebra.Euclidean[n := @N.Nat^::zero] \as Empty,
+  @Empty.Matrix[m := q] \as Matrix,
+  @Spaces.Linear[V := @Empty.Vector, W := @Target.Vector, source := @Empty.space, target := @Target.space].Operations[] \as ZeroMaps,
+  @Spaces.Eigen[V := @Empty.Vector, space := @Empty.space] \as End,
+  @Spaces.Isomorphism[V := @Empty.Vector, W := @Empty.Vector, source := @Empty.space, target := @Empty.space] \as Isomorphisms,
+  @R.FiniteSums[].Linear[] \as Finite,
+
+  linear_algebra.Hermitian[] \as Hermitian,
+  @Hermitian.Real[] \as SharedReal,
+  @Hermitian.Over[K := @R.Real, field := @ImportedAlgebra.field, scalar := @SharedReal.scalar].Inner[
+    V := @Target.Vector, space := @Target.space].Of[h := @Target.sharedForm] \as Generic,
+  @Generic.GramTypes[] \as GenericTypes,
+  @Generic.GramStepTerms[] \as Gram,
+  @Spaces.CoordinateSuccessorTerms[] \as Split,
+  @Smooth.SquareRootTerms[] \as SquareRoot,
+  @Smooth.ReciprocalTerms[] \as Reciprocal,
+  @Smooth.Sums[] \as Sums,
+  @Fin.Tuples[A := @R.Real] \as Tuples,
+  std.Data[].Option[] \as Options,
+};
+\definition FamilyAt[U: @Open.OpenSet][p: @N.Nat^]: \Set := @Open.Carrier U -> @Types.Map p;
+\definition RegularAt[U: @Open.OpenSet][p: @N.Nat^][A: (FamilyAt U) p]: \Prop := @Matrices.Regular p q U A;
+\definition InjectiveAt[U: @Open.OpenSet][p: @N.Nat^][A: (FamilyAt U) p]: \Prop :=
+  \forall (x: @Open.Carrier U) -> @Types.Injective p (A x);
+\structure FactorsAt[U: @Open.OpenSet, p: @N.Nat^, A: (FamilyAt U) p]: \Set := {
+  value: \forall (x: @Open.Carrier U) -> @Types.Factorization[p, A x],
+  frame: @Matrices.Regular p q U (\fun (x: @Open.Carrier U) => (value x).frame),
+  change: @Matrices.Regular p p U (\fun (x: @Open.Carrier U) => (value x).change.forward),
+  inverse: @Matrices.Regular p p U (\fun (x: @Open.Carrier U) => (value x).change.backward),
+};
+\definition Previous[U: @Open.OpenSet][p: @N.Nat^]: \Prop :=
+  \forall (A: (FamilyAt U) p) -> (RegularAt U) p A -> (InjectiveAt U) p A -> \exists FactorsAt[U, p, A];
+
+\definition zeroFrame: @Matrix.Isometry := \into[@Types.Map @N.Nat^::zero](@ZeroMaps.zeroMap, @Matrix.Isometry) \by {
+  \fun (v, w: @Empty.Vector) => @Target.form.zeroLeft @Target.space.zero
+};
+\definition zeroChange: @Isomorphisms.Isomorphism := @Isomorphisms.Isomorphism {
+  forward := @End.identity, backward := @End.identity,
+  leftInverse := \fun (v: @Empty.Vector) => \refl(v), rightInverse := \fun (v: @Empty.Vector) => \refl(v),
+};
+\definition zeroValue[U: @Open.OpenSet][A: (FamilyAt U) @N.Nat^::zero][x: @Open.Carrier U]: @Types.Factorization[@N.Nat^::zero, A x] :=
+  @Types.Factorization[@N.Nat^::zero, A x] {
+    frame := zeroFrame, change := zeroChange,
+    formula := \fun (v: @Empty.Vector) => trans!{{@Target.Vector}} _ _ _
+      (congr!{{@Empty.Vector} {@Target.Vector}} (A x).apply _ _ (@Finite.emptyVector v)) (A x).preservesZero,
+  };
+\definition zeroFactors[U: @Open.OpenSet][A: (FamilyAt U) @N.Nat^::zero]: FactorsAt[U, @N.Nat^::zero, A] :=
+  FactorsAt[U, @N.Nat^::zero, A] {
+    value := (zeroValue U) A,
+    frame := \fun (i: @Fin.Fin q)(j: @Fin.Fin @N.Nat^::zero) =>
+      @Logic.falseElim _ (@Fin.zeroImpossible j (@Fin.bound @N.Nat^::zero j)),
+    change := \fun (i, j: @Fin.Fin @N.Nat^::zero) =>
+      @Logic.falseElim _ (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i)),
+    inverse := \fun (i, j: @Fin.Fin @N.Nat^::zero) =>
+      @Logic.falseElim _ (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i)),
+  };
+\definition zeroExists[U: @Open.OpenSet]: (Previous U) @N.Nat^::zero :=
+  \fun (A: (FamilyAt U) @N.Nat^::zero)(regular: (RegularAt U) @N.Nat^::zero A)
+    (injective: (InjectiveAt U) @N.Nat^::zero A) => \exact((zeroFactors U) A, FactorsAt[U, @N.Nat^::zero, A]);
+\definition succ[p: @N.Nat^]: @N.Nat^ := @N.Nat^::succ p;
+\structure Input[U: @Open.OpenSet, p: @N.Nat^]: \Set := {
+  family: (FamilyAt U) (succ p),
+  regular: (RegularAt U) (succ p) family,
+  injective: (InjectiveAt U) (succ p) family,
+};
+\definition dotSmooth[U: @Open.OpenSet][n: @N.Nat^][v, w: @Open.Carrier U -> @Geometry.vector n]
+  [left: @Matrices.VectorSmooth n n U v][right: @Matrices.VectorSmooth n n U w]:
+  @Smooth.SmoothOn U (\fun (x: @Open.Carrier U) => @Geometry.dot n (v x) (w x)) :=
+  @Sums.smooth U n (\fun (i: @Fin.Fin n)(x: @Open.Carrier U) => @R.mul (v x i) (w x i))
+    (\fun (i: @Fin.Fin n) => @Operations.mulSmooth U (\fun (x: @Open.Carrier U) => v x i)
+      (\fun (x: @Open.Carrier U) => w x i) (left i) (right i));
+\definition joinCases[U: @Open.OpenSet][p: @N.Nat^][a: @Open.ScalarFunction U][v: @Open.Carrier U -> @Geometry.vector p]
+  [first: @Smooth.SmoothOn U a][rest: @Matrices.VectorSmooth p p U v]:
+  \forall (option: @Options.Option[@Fin.Fin p]) ->
+    @Smooth.SmoothOn U (\fun (x: @Open.Carrier U) => @Tuples.evaluate p (a x) (v x) option) :=
+  \induction (option: @Options.Option[@Fin.Fin p])
+    \return @Smooth.SmoothOn U (\fun (x: @Open.Carrier U) => @Tuples.evaluate p (a x) (v x) option) \with {
+      | none: \idelim a = (\fun (x: @Open.Carrier U) => a x) \with f: @Open.ScalarFunction U => @Smooth.SmoothOn U f \by {
+        base: first, equality: \axiom:funext(a, (\fun (x: @Open.Carrier U) => a x), \fun (x: @Open.Carrier U) => \refl(a x))
+      }
+      | some: \fun (i: @Fin.Fin p) => rest i
+    };
+\definition joinSmooth[U: @Open.OpenSet][p: @N.Nat^][a: @Open.ScalarFunction U][v: @Open.Carrier U -> @Geometry.vector p]
+  [first: @Smooth.SmoothOn U a][rest: @Matrices.VectorSmooth p p U v]:
+  \forall (i: @Fin.Fin (succ p)) -> @Smooth.SmoothOn U (\fun (x: @Open.Carrier U) => @Geometry.join p (a x) (v x) i) :=
+  \fun (i: @Fin.Fin (succ p)) => (joinCases U) p a v first rest (@Fin.split p i);
+\definition column[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][x: @Open.Carrier U]: @Target.Vector :=
+  (input.family x).apply (@Split.first p);
+\definition columnRegular[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Matrices.VectorSmooth (succ p) q U ((column U) p input) :=
+  @Matrices.evaluate (succ p) q U (input.family) (input.regular) (@Split.first p);
+\definition squared[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][x: @Open.Carrier U]: @R.Real := @Target.squared ((column U) p input x);
+\definition squaredSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Smooth.SmoothOn U ((squared U) p input) :=
+  (dotSmooth U) q ((column U) p input) ((column U) p input) ((columnRegular U) p input) ((columnRegular U) p input);
+\definition positiveSquared[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: \forall (x: @Open.Carrier U) -> @Order.Lt @R.zero ((squared U) p input x) :=
+  \fun (x: @Open.Carrier U) => @Gram.columnPositive p (input.family x) (input.injective x) @Target.sharedPositive;
+\definition squaredFunction[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Smooth.SmoothFunction U :=
+  \into[@Open.ScalarFunction U]((squared U) p input, @Smooth.SmoothFunction U) \by { (squaredSmooth U) p input };
+\definition lengthFunction[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Smooth.SmoothFunction U :=
+  \into[@Open.ScalarFunction U](@SquareRoot.value U ((squaredFunction U) p input), @Smooth.SmoothFunction U) \by {
+    @SquareRoot.smooth U ((squaredFunction U) p input) ((positiveSquared U) p input)
+  };
+\definition lengthNonzero[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: \forall (x: @Open.Carrier U) -> @Logic.Not ((lengthFunction U) p input x = @R.zero) :=
+  \fun (x: @Open.Carrier U) => @Generic.normalizeLengthNonzero ((column U) p input x) ((positiveSquared U) p input x);
+\definition inverseLength[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Open.ScalarFunction U := @Reciprocal.value U ((lengthFunction U) p input);
+\definition inverseSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Smooth.SmoothOn U ((inverseLength U) p input) :=
+  @Reciprocal.smooth U ((lengthFunction U) p input) ((lengthNonzero U) p input);
+\definition unit[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][x: @Open.Carrier U]: @Target.Vector :=
+  @Gram.unit p (input.family x) (input.injective x) @Target.sharedPositive;
+\definition unitRegular[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Matrices.VectorSmooth p q U ((unit U) p input) :=
+  \fun (i: @Fin.Fin q) => @Operations.mulSmooth U ((inverseLength U) p input)
+    (\fun (x: @Open.Carrier U) => (column U) p input x i) ((inverseSmooth U) p input) ((columnRegular U) p input i);
+\definition tail[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][x: @Open.Carrier U]: @Geometry.linearMap p q :=
+  @Gram.tailMap p (input.family x) (input.injective x) @Target.sharedPositive;
+\definition tailRegular[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: @Matrices.Regular p q U ((tail U) p input) :=
+  \fun (i: @Fin.Fin q)(j: @Fin.Fin p) =>
+    @Matrices.evaluate (succ p) q U (input.family) (input.regular) ((@Split.embedding p).apply (@Finite.basis p j)) i;
+\definition residual[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][x: @Open.Carrier U]: @Geometry.linearMap p q :=
+  @Gram.residual p (input.family x) (input.injective x) @Target.sharedPositive;
+\definition residualRegular[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: (RegularAt U) p ((residual U) p input) :=
+  \fun (i: @Fin.Fin q)(j: @Fin.Fin p) => \block {
+    \let b: @Geometry.vector p := @Finite.basis p j \then
+    \let tailVector: @Open.Carrier U -> @Target.Vector := \fun (x: @Open.Carrier U) => ((tail U) p input x).apply b \then
+    \let paired: @Open.ScalarFunction U := \fun (x: @Open.Carrier U) => @Target.dot ((unit U) p input x) (tailVector x) \then
+    \return @Operations.subSmooth U (\fun (x: @Open.Carrier U) => tailVector x i)
+      (\fun (x: @Open.Carrier U) => @R.mul (paired x) ((unit U) p input x i)) ((tailRegular U) p input i j)
+      (@Operations.mulSmooth U paired (\fun (x: @Open.Carrier U) => (unit U) p input x i)
+        ((dotSmooth U) q ((unit U) p input) tailVector ((unitRegular U) p input)
+          (@Matrices.evaluate p q U ((tail U) p input) ((tailRegular U) p input) b)) ((unitRegular U) p input i))
+  };
+\definition residualInjective[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p]: (InjectiveAt U) p ((residual U) p input) :=
+  \fun (x: @Open.Carrier U) => @Gram.residualInjective p (input.family x) (input.injective x) @Target.sharedPositive;
+\definition value[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][x: @Open.Carrier U]:
+  @Types.Factorization[succ p, input.family x] := \block {
+  \let old: @Types.Factorization[p, (residual U) p input x] := prior.value x \then
+  \let generic: @GenericTypes.Factorization[p, (residual U) p input x] :=
+    @GenericTypes.Factorization[p, (residual U) p input x] {
+      frame := old.frame, isometry := @Geometry.isometryLaws p q (old.frame), change := old.change, formula := old.formula,
+    } \then
+  \let result: @GenericTypes.Factorization[succ p, input.family x] :=
+    @Gram.factorization p (input.family x) (input.injective x) @Target.sharedPositive generic \then
+  \return @Types.Factorization[succ p, input.family x] {
+    frame := \into[@Geometry.linearMap (succ p) q](result.frame, @Geometry.Isometry (succ p) q) \by { result.isometry },
+    change := result.change, formula := result.formula,
+  }
+};
+\definition frameRegular[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]]:
+  @Matrices.Regular (succ p) q U (\fun (x: @Open.Carrier U) => ((value U) p input prior x).frame) :=
+  \fun (i: @Fin.Fin q)(j: @Fin.Fin (succ p)) => \block {
+    \let b: @Geometry.vector (succ p) := @Finite.basis (succ p) j \then
+    \let first: @R.Real := @Split.head p b \then
+    \let rest: @Geometry.vector p := @Split.tail p b \then
+    \return @Operations.addSmooth U (\fun (x: @Open.Carrier U) => @R.mul first ((unit U) p input x i))
+      (\fun (x: @Open.Carrier U) => (prior.value x).frame.apply rest i)
+      (@Operations.scaleSmooth U first (\fun (x: @Open.Carrier U) => (unit U) p input x i) ((unitRegular U) p input i))
+      (@Matrices.evaluate p q U (\fun (x: @Open.Carrier U) => (prior.value x).frame) (prior.frame) rest i)
+  };
+\definition tailOfBasis[p: @N.Nat^][j: @Fin.Fin (succ p)]: @Geometry.vector p :=
+  @Split.tail p (@Finite.basis (succ p) j);
+\definition headOfBasis[p: @N.Nat^][j: @Fin.Fin (succ p)]: @R.Real :=
+  @Split.head p (@Finite.basis (succ p) j);
+\definition rowValue[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][j: @Fin.Fin (succ p)][x: @Open.Carrier U]: @R.Real :=
+  @Target.dot ((unit U) p input x) (((tail U) p input x).apply (tailOfBasis p j));
+\definition rowSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][j: @Fin.Fin (succ p)]: @Smooth.SmoothOn U ((rowValue U) p input j) :=
+  (dotSmooth U) q ((unit U) p input) (\fun (x: @Open.Carrier U) => ((tail U) p input x).apply (tailOfBasis p j)) ((unitRegular U) p input)
+    (@Matrices.evaluate p q U ((tail U) p input) ((tailRegular U) p input) (tailOfBasis p j));
+\definition lowerForward[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)][x: @Open.Carrier U]: @Geometry.vector p :=
+  (prior.value x).change.forward.apply (tailOfBasis p j);
+\definition lowerBackward[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)][x: @Open.Carrier U]: @Geometry.vector p :=
+  (prior.value x).change.backward.apply (tailOfBasis p j);
+\definition lowerForwardSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)]:
+  @Matrices.VectorSmooth p p U ((lowerForward U) p input prior j) :=
+  @Matrices.evaluate p p U (\fun (x: @Open.Carrier U) => (prior.value x).change.forward) (prior.change) (tailOfBasis p j);
+\definition lowerBackwardSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)]:
+  @Matrices.VectorSmooth p p U ((lowerBackward U) p input prior j) :=
+  @Matrices.evaluate p p U (\fun (x: @Open.Carrier U) => (prior.value x).change.backward) (prior.inverse) (tailOfBasis p j);
+\definition forwardSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)]:
+  \forall (i: @Fin.Fin (succ p)) ->
+    @Smooth.SmoothOn U (\fun (x: @Open.Carrier U) => ((value U) p input prior x).change.forward.apply (@Finite.basis (succ p) j) i) := \block {
+  \let a: @R.Real := headOfBasis p j \then
+  \let main: @Open.ScalarFunction U := \fun (x: @Open.Carrier U) => @R.mul ((lengthFunction U) p input x) a \then
+  \return (joinSmooth U) p (\fun (x: @Open.Carrier U) => @R.add (main x) ((rowValue U) p input j x)) ((lowerForward U) p input prior j)
+    (@Operations.addSmooth U main ((rowValue U) p input j)
+      (@Operations.mulSmooth U ((lengthFunction U) p input) (\fun (x: @Open.Carrier U) => a)
+        (@SquareRoot.smooth U ((squaredFunction U) p input) ((positiveSquared U) p input)) (@Operations.constantSmooth U a))
+      ((rowSmooth U) p input j)) ((lowerForwardSmooth U) p input prior j)
+};
+\definition movingRow[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)][x: @Open.Carrier U]: @R.Real :=
+  @Target.dot ((unit U) p input x) (((tail U) p input x).apply ((lowerBackward U) p input prior j x));
+\definition movingRowSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)]:
+  @Smooth.SmoothOn U ((movingRow U) p input prior j) :=
+  (dotSmooth U) q ((unit U) p input) (\fun (x: @Open.Carrier U) => ((tail U) p input x).apply ((lowerBackward U) p input prior j x)) ((unitRegular U) p input)
+    (@Matrices.action p q U ((tail U) p input) ((tailRegular U) p input) ((lowerBackward U) p input prior j) ((lowerBackwardSmooth U) p input prior j));
+\definition backwardSmooth[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]][j: @Fin.Fin (succ p)]:
+  \forall (i: @Fin.Fin (succ p)) ->
+    @Smooth.SmoothOn U (\fun (x: @Open.Carrier U) => ((value U) p input prior x).change.backward.apply (@Finite.basis (succ p) j) i) := \block {
+  \let a: @R.Real := headOfBasis p j \then
+  \let difference: @Open.ScalarFunction U := \fun (x: @Open.Carrier U) => @R.add a (@R.mul (@R.neg @R.one) ((movingRow U) p input prior j x)) \then
+  \return (joinSmooth U) p (\fun (x: @Open.Carrier U) => @R.mul ((inverseLength U) p input x) (difference x)) ((lowerBackward U) p input prior j)
+    (@Operations.mulSmooth U ((inverseLength U) p input) difference ((inverseSmooth U) p input)
+      (@Operations.addSmooth U (\fun (x: @Open.Carrier U) => a)
+        (\fun (x: @Open.Carrier U) => @R.mul (@R.neg @R.one) ((movingRow U) p input prior j x))
+        (@Operations.constantSmooth U a) (@Operations.scaleSmooth U (@R.neg @R.one)
+          ((movingRow U) p input prior j) ((movingRowSmooth U) p input prior j))))
+    ((lowerBackwardSmooth U) p input prior j)
+};
+\definition factors[U: @Open.OpenSet][p: @N.Nat^][input: (Input U) p][prior: FactorsAt[U, p, (residual U) p input]]: FactorsAt[U, succ p, input.family] :=
+  FactorsAt[U, succ p, input.family] {
+    value := (value U) p input prior,
+    frame := (frameRegular U) p input prior,
+    change := \fun (i, j: @Fin.Fin (succ p)) => (forwardSmooth U) p input prior j i,
+    inverse := \fun (i, j: @Fin.Fin (succ p)) => (backwardSmooth U) p input prior j i,
+  };
+\definition successorExists[U: @Open.OpenSet][p: @N.Nat^][previous: (Previous U) p]: (Previous U) (succ p) := \block {
+  \fun (A: (FamilyAt U) (succ p))(regular: (RegularAt U) (succ p) A)(injective: (InjectiveAt U) (succ p) A) \then
+  \let input: (Input U) p := Input[U, p] { family := A, regular := regular, injective := injective } \then
+  \takefrom prior: FactorsAt[U, p, (residual U) p input] \by previous ((residual U) p input) ((residualRegular U) p input) ((residualInjective U) p input) \then
+  \return \exact((factors U) p input prior, FactorsAt[U, succ p, A])
+};
+
+\definition exists[U: @Open.OpenSet]: \forall (p: @N.Nat^) -> (Previous U) p :=
+  \induction (p: @N.Nat^) \return (Previous U) p \with {
+    | zero: (zeroExists U)
+    | succ: \fun (p: @N.Nat^)(previous: (Previous U) p) => (successorExists U) p previous
+  };
