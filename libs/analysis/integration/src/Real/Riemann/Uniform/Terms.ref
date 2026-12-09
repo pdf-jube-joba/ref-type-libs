@@ -1,0 +1,167 @@
+\import {
+  @D.Prefix[] \as Prefix,
+  @Prefix.Refinement[] \as PrefixRefinement,
+  @Sequence.Operations[] \as SequenceOperations,
+};
+\definition sums[f: Function][n: @N.Nat^]: Real := @D.sum f.function (@D.leftTags n a b) a b;
+\definition length: Real := sub b a;
+\definition lengthNonnegative: @R.Le zero length := @Metric.subNonnegative b a interval.ordered;
+\definition coefficient: Real := @Product.coefficient length zero;
+\definition coefficientPositive: @R.Lt zero coefficient := @Product.coefficientPositive length zero;
+\definition coefficientBound: @R.Le length coefficient := @R.leReplaceLeft (@Product.abs length) length coefficient
+  (@Product.absOfNonnegative length lengthNonnegative) (@Product.coefficientFirst length zero);
+\definition error[tolerance: Real]: Real := mul length tolerance;
+\definition tolerance[epsilon: Real]: Real := @Product.radius coefficient epsilon;
+\definition tolerancePositive: \forall (epsilon: Real) -> @R.Lt zero epsilon -> @R.Lt zero (tolerance epsilon) :=
+  \fun (epsilon: Real)(positive: _) => @Product.radiusPositive coefficient epsilon coefficientPositive positive;
+\definition errorSmall: \forall (epsilon: Real) -> @R.Lt zero epsilon -> @R.Lt (error (tolerance epsilon)) epsilon :=
+  \fun (epsilon: Real)(positive: _) => @R.leLtTrans _ _ _
+    (@R.leReplace (mul (tolerance epsilon) length) (mul length (tolerance epsilon)) (mul (tolerance epsilon) coefficient) (mul coefficient (tolerance epsilon))
+      (@Laws.fieldMulComm (tolerance epsilon) length) (@Laws.fieldMulComm (tolerance epsilon) coefficient)
+      (@E.mulMonotone (tolerance epsilon) length coefficient (@Order.leOfLt _ _ (tolerancePositive epsilon positive)) coefficientBound))
+    (@Product.radiusSmall coefficient epsilon coefficientPositive positive);
+\structure Tail[f: Function, tolerance: Real, k: @N.Nat^]: \Prop := {
+  compare: \forall (m: @N.Nat^)(tags: @D.Tags) -> @Nat.Le k m -> @D.Level tags m -> @D.Valid tags a b ->
+    @R.Le (distance ((sums f) k) (@D.sum f.function tags a b)) (error tolerance),
+};
+\definition tailExists[f: Function]: \forall (tolerance: Real) -> @R.Lt zero tolerance -> \exists ( k: @N.Nat^ \where Tail[f, tolerance, k] ) := \block {
+  \fun (tolerance: Real)(positive: @R.Lt zero tolerance) \then
+  \takefrom delta: \Cast[Real] ({ delta: Real \where Radius[f.function, tolerance, delta] }) \by f.uniform tolerance positive \then
+  \let radius: Radius[f.function, tolerance, delta] := \bysub(Real, { delta: Real \where Radius[f.function, tolerance, delta] }, delta) \then
+  \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @R.Lt (@Mesh.width k a b) delta }) \by @Mesh.arbitrarilyFine a b delta interval.ordered radius.positive \then
+  \let mesh: @Mesh.Fine (@D.leftTags k a b) a b delta := @Mesh.canonicalFine k a b delta (\bysub(@N.Nat^, { k: @N.Nat^ \where @R.Lt (@Mesh.width k a b) delta }, k)) \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where Tail[f, tolerance, k] }] k (Tail[f, tolerance, k] {
+    compare := \fun (m: @N.Nat^)(tags: @D.Tags)(later: _)(level: _)(valid: _) =>
+      @Refinement.comparison (@D.leftTags k a b) tags (@Refinement.canonicalRefines k tags m a b level later) f.function a b delta tolerance
+        interval.ordered (@D.leftTagsValid k a b interval.ordered) valid mesh radius.oscillation,
+  })
+};
+\definition pairBound[f: Function]: \forall (tolerance: Real)(k: @N.Nat^) -> Tail[f, tolerance, k] -> \forall (m, n: @N.Nat^)(left, right: @D.Tags) ->
+  @Nat.Le k m -> @Nat.Le k n -> @D.Level left m -> @D.Level right n -> @D.Valid left a b -> @D.Valid right a b ->
+  @R.Le (distance (@D.sum f.function left a b) (@D.sum f.function right a b)) (add (error tolerance) (error tolerance)) :=
+  \fun (tolerance: Real)(k: @N.Nat^)(tail: Tail[f, tolerance, k])(m, n: @N.Nat^)(left, right: @D.Tags)(hm: _)(hn: _)(lm: _)(ln: _)(vm: _)(vn: _) =>
+    @R.leTrans _ _ _ (@Metric.distanceTriangle (@D.sum f.function left a b) ((sums f) k) (@D.sum f.function right a b))
+      (@E.addLe _ _ _ _
+        (@R.leReplaceLeft (distance ((sums f) k) (@D.sum f.function left a b)) (distance (@D.sum f.function left a b) ((sums f) k)) (error tolerance)
+          (@Metric.distanceSymmetric ((sums f) k) (@D.sum f.function left a b)) (tail.compare m left hm lm vm))
+        (tail.compare n right hn ln vn));
+\definition cauchy[f: Function]: @Sequence.Cauchy (sums f) := \block {
+  \fun (epsilon: Real)(positive: @R.Lt zero epsilon) \then
+  \let r: Real := mul half epsilon \then
+  \let rp: @R.Lt zero r := @E.halfOfPositive epsilon positive \then
+  \let t: Real := tolerance r \then
+  \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where Tail[f, t, k] }) \by (tailExists f) t (tolerancePositive r rp) \then
+  \let tail: Tail[f, t, k] := \bysub(@N.Nat^, { k: @N.Nat^ \where Tail[f, t, k] }, k) \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Sequence.Control (sums f) epsilon k }] k
+    (\fun (m, n: @N.Nat^)(hm: _)(hn: _) => @R.leLtTrans _ _ _
+      ((pairBound f) t k tail m n (@D.leftTags m a b) (@D.leftTags n a b) hm hn (@D.leftTagsLevel m a b) (@D.leftTagsLevel n a b)
+        (@D.leftTagsValid m a b interval.ordered) (@D.leftTagsValid n a b interval.ordered))
+      (@R.ltReplaceRight _ (add r r) epsilon (@E.halfTwice epsilon) (@E.addLt _ _ _ _ (errorSmall r rp) (errorSmall r rp))))
+};
+\definition sequence[f: Function]: @Sequence.CauchySequence := \into[@N.Nat^ -> Real]((sums f), { s: @N.Nat^ -> Real \where @Sequence.Cauchy s }) \by { (cauchy f) };
+\definition value[f: Function]: Real := @Sequence.limit (sequence f);
+\definition approximation[f: Function]: @Integral.Approximates f.function (value f) := \block {
+  \fun (epsilon: Real)(positive: @R.Lt zero epsilon) \then
+  \let h: Real := mul half epsilon \then
+  \let hPositive: @R.Lt zero h := @E.halfOfPositive epsilon positive \then
+  \let r: Real := mul half h \then
+  \let rPositive: @R.Lt zero r := @E.halfOfPositive h hPositive \then
+  \let t: Real := tolerance r \then
+  \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where Tail[f, t, k] }) \by (tailExists f) t (tolerancePositive r rPositive) \then
+  \let tail: Tail[f, t, k] := \bysub(@N.Nat^, { k: @N.Nat^ \where Tail[f, t, k] }, k) \then
+  \takefrom j: \Cast[@N.Nat^] ({ j: @N.Nat^ \where @Sequence.LimitControl (sums f) (value f) h j }) \by @Sequence.limitLaw (sequence f) h hPositive \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Integral.Control f.function (value f) epsilon k }] (@NatOrder.commonBound k j)
+    (\fun (m: @N.Nat^)(later: _)(tags: @D.Tags)(level: _)(valid: _) => \block {
+      \let hm: @Nat.Le k m := @Nat.leTrans k (@NatOrder.commonBound k j) m (@NatOrder.leftLeCommonBound k j) later \then
+      \let jm: @Nat.Le j m := @Nat.leTrans j (@NatOrder.commonBound k j) m (@NatOrder.rightLeCommonBound k j) later \then
+      \let sumNear: @R.Lt (distance (@D.sum f.function tags a b) ((sums f) m)) h := @R.leLtTrans _ _ _
+        ((pairBound f) t k tail m m tags (@D.leftTags m a b) hm hm level (@D.leftTagsLevel m a b) valid (@D.leftTagsValid m a b interval.ordered))
+        (@R.ltReplaceRight _ (add r r) h (@E.halfTwice h) (@E.addLt _ _ _ _ (errorSmall r rPositive) (errorSmall r rPositive))) \then
+      \return @R.leLtTrans _ _ _ (@Metric.distanceTriangle (@D.sum f.function tags a b) ((sums f) m) (value f))
+        (@R.ltReplaceRight _ (add h h) epsilon (@E.halfTwice epsilon)
+          (@E.addLt _ _ _ _ sumNear ((\bysub(@N.Nat^, { j: @N.Nat^ \where @Sequence.LimitControl (sums f) (value f) h j }, j)) m jm)))
+    })
+};
+\definition hasIntegral[f: Function]: @Integral.HasIntegral[f.function, (value f)] := @Integral.HasIntegral[f.function, (value f)] {
+  bounded := f.bounded, approximation := (approximation f),
+};
+\definition integral[f: Function]: @Integral.Function := @Integral.Function { function := f.function, integral := (value f), hasIntegral := (hasIntegral f) };
+
+\definition indexedPrefixSums[f: Function][position: Real][n: @N.Nat^]: Real := @Prefix.value f.function (@D.leftTags n a b) position a b;
+\structure IndexedPrefixTail[f: Function, position, tolerance: Real, k: @N.Nat^]: \Prop := {
+  compare: \forall (m: @N.Nat^)(tags: @D.Tags) -> @Nat.Le k m -> @D.Level tags m -> @D.Valid tags a b ->
+    @R.Le (distance ((indexedPrefixSums f) position k) (@Prefix.value f.function tags position a b)) (error tolerance),
+};
+\definition indexedPrefixTailExists[f: Function][position: Real]: \forall (tolerance: Real) -> @R.Lt zero tolerance -> \exists ( k: @N.Nat^ \where IndexedPrefixTail[f, position, tolerance, k] ) := \block {
+  \fun (tolerance: Real)(positive: @R.Lt zero tolerance) \then
+  \takefrom delta: \Cast[Real] ({ delta: Real \where Radius[f.function, tolerance, delta] }) \by f.uniform tolerance positive \then
+  \let radius: Radius[f.function, tolerance, delta] := \bysub(Real, { delta: Real \where Radius[f.function, tolerance, delta] }, delta) \then
+  \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @R.Lt (@Mesh.width k a b) delta }) \by @Mesh.arbitrarilyFine a b delta interval.ordered radius.positive \then
+  \let mesh: @Mesh.Fine (@D.leftTags k a b) a b delta := @Mesh.canonicalFine k a b delta (\bysub(@N.Nat^, { k: @N.Nat^ \where @R.Lt (@Mesh.width k a b) delta }, k)) \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where IndexedPrefixTail[f, position, tolerance, k] }] k (IndexedPrefixTail[f, position, tolerance, k] {
+    compare := \fun (m: @N.Nat^)(tags: @D.Tags)(later: _)(level: _)(valid: _) => @R.leTrans _ _ _
+      (@PrefixRefinement.comparison (@D.leftTags k a b) tags (@Refinement.canonicalRefines k tags m a b level later) f.function position a b delta tolerance
+        interval.ordered (@D.leftTagsValid k a b interval.ordered) valid mesh radius.oscillation)
+      (@R.leReplace (mul tolerance (@Prefix.weight position a b)) (mul (@Prefix.weight position a b) tolerance) (mul tolerance length) (mul length tolerance)
+        (@Laws.fieldMulComm tolerance (@Prefix.weight position a b)) (@Laws.fieldMulComm tolerance length)
+        (@E.mulMonotone tolerance (@Prefix.weight position a b) length (@Order.leOfLt zero tolerance positive) (@Prefix.weightBound position a b interval.ordered))),
+  })
+};
+\definition indexedPrefixPairBound[f: Function][position: Real]: \forall (tolerance: Real)(k: @N.Nat^) -> IndexedPrefixTail[f, position, tolerance, k] -> \forall (m, n: @N.Nat^)(left, right: @D.Tags) ->
+  @Nat.Le k m -> @Nat.Le k n -> @D.Level left m -> @D.Level right n -> @D.Valid left a b -> @D.Valid right a b ->
+  @R.Le (distance (@Prefix.value f.function left position a b) (@Prefix.value f.function right position a b)) (add (error tolerance) (error tolerance)) :=
+  \fun (tolerance: Real)(k: @N.Nat^)(tail: IndexedPrefixTail[f, position, tolerance, k])(m, n: @N.Nat^)(left, right: @D.Tags)(hm: _)(hn: _)(lm: _)(ln: _)(vm: _)(vn: _) =>
+    @R.leTrans _ _ _ (@Metric.distanceTriangle (@Prefix.value f.function left position a b) ((indexedPrefixSums f) position k) (@Prefix.value f.function right position a b))
+      (@E.addLe _ _ _ _
+        (@R.leReplaceLeft (distance ((indexedPrefixSums f) position k) (@Prefix.value f.function left position a b)) (distance (@Prefix.value f.function left position a b) ((indexedPrefixSums f) position k)) (error tolerance)
+          (@Metric.distanceSymmetric ((indexedPrefixSums f) position k) (@Prefix.value f.function left position a b)) (tail.compare m left hm lm vm))
+        (tail.compare n right hn ln vn));
+\definition indexedPrefixCauchy[f: Function][position: Real]: @Sequence.Cauchy ((indexedPrefixSums f) position) := \block {
+  \fun (epsilon: Real)(positive: @R.Lt zero epsilon) \then
+  \let r: Real := mul half epsilon \then
+  \let rp: @R.Lt zero r := @E.halfOfPositive epsilon positive \then
+  \let threshold: Real := tolerance r \then
+  \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where IndexedPrefixTail[f, position, threshold, k] }) \by ((indexedPrefixTailExists f) position) threshold (tolerancePositive r rp) \then
+  \let tail: IndexedPrefixTail[f, position, threshold, k] := \bysub(@N.Nat^, { k: @N.Nat^ \where IndexedPrefixTail[f, position, threshold, k] }, k) \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Sequence.Control ((indexedPrefixSums f) position) epsilon k }] k
+    (\fun (m, n: @N.Nat^)(hm: _)(hn: _) => @R.leLtTrans _ _ _
+      (((indexedPrefixPairBound f) position) threshold k tail m n (@D.leftTags m a b) (@D.leftTags n a b) hm hn (@D.leftTagsLevel m a b) (@D.leftTagsLevel n a b)
+        (@D.leftTagsValid m a b interval.ordered) (@D.leftTagsValid n a b interval.ordered))
+      (@R.ltReplaceRight _ (add r r) epsilon (@E.halfTwice epsilon) (@E.addLt _ _ _ _ (errorSmall r rp) (errorSmall r rp))))
+};
+\definition indexedPrefixSequence[f: Function][position: Real]: @Sequence.CauchySequence := \into[@N.Nat^ -> Real](((indexedPrefixSums f) position), { s: @N.Nat^ -> Real \where @Sequence.Cauchy s }) \by { ((indexedPrefixCauchy f) position) };
+\definition primitiveAt[f: Function][position: Real]: Real := @Sequence.limit ((indexedPrefixSequence f) position);
+\definition primitiveConvergenceAt[f: Function][position: Real]: @Sequence.Converges ((indexedPrefixSums f) position) ((primitiveAt f) position) := @Sequence.limitLaw ((indexedPrefixSequence f) position);
+\definition primitiveLeftAt[f: Function][position: Real]: position = a -> ((primitiveAt f) position) = zero := \block {
+  \fun (endpoint: position = a) \then
+  \let early: @R.Le position a := @R.leReplaceLeft a position a (sym!{Real} _ _ endpoint) (@R.leRefl a) \then
+  \return @Sequence.limitUnique ((indexedPrefixSums f) position) ((primitiveAt f) position) zero ((primitiveConvergenceAt f) position)
+    (@SequenceOperations.congruent (\fun (n: @N.Nat^) => zero) ((indexedPrefixSums f) position) zero
+      (\fun (n: @N.Nat^) => sym!{Real} _ _ (@Prefix.before f.function (@D.leftTags n a b) position a b interval.ordered early))
+      (@Sequence.constantConverges zero))
+};
+\definition primitiveRightAt[f: Function][position: Real]: position = b -> ((primitiveAt f) position) = (value f) := \block {
+  \fun (endpoint: position = b) \then
+  \let late: @R.Le b position := @R.leReplaceRight b b position (sym!{Real} _ _ endpoint) (@R.leRefl b) \then
+  \return @Sequence.limitUnique ((indexedPrefixSums f) position) ((primitiveAt f) position) (value f) ((primitiveConvergenceAt f) position)
+    (@SequenceOperations.congruent (sums f) ((indexedPrefixSums f) position) (value f)
+      (\fun (n: @N.Nat^) => sym!{Real} _ _ (@Prefix.after f.function (@D.leftTags n a b) position a b interval.ordered late))
+      (@Sequence.limitLaw (sequence f)))
+};
+\definition primitiveBound[f: Function][position: Real]: \forall (bound: Real) ->
+  (\forall (x: Real) -> @R.Le a x -> @R.Le x b -> @R.Le (distance (f.function x) zero) bound) ->
+  @R.Le (distance ((primitiveAt f) position) zero) (mul (@Prefix.weight position a b) bound) :=
+  \fun (bound: Real)(pointwise: _) => @SequenceOperations.distanceBoundLimit ((indexedPrefixSums f) position) (\fun (n: @N.Nat^) => zero)
+    ((primitiveAt f) position) zero (mul (@Prefix.weight position a b) bound) @N.Nat^::zero ((primitiveConvergenceAt f) position) (@Sequence.constantConverges zero)
+    (\fun (n: @N.Nat^)(unused: _) => @R.leReplaceLeft
+      (distance ((indexedPrefixSums f) position n) (@Prefix.value (\fun (x: Real) => zero) (@D.leftTags n a b) position a b)) (distance ((indexedPrefixSums f) position n) zero) _
+      (congr!{Real Real} (distance ((indexedPrefixSums f) position n)) _ _ (trans!{Real} _ _ _
+        (@Prefix.constant zero (@D.leftTags n a b) position a b) (@Laws.fieldMulZeroRight (@Prefix.weight position a b))))
+      (@Prefix.distanceUniform f.function (\fun (x: Real) => zero) (@D.leftTags n a b) position a b bound interval.ordered
+        (@D.leftTagsValid n a b interval.ordered) pointwise));
+
+\definition primitiveSums[f: Function][t: Real][n: @N.Nat^]: Real := (indexedPrefixSums f) t n;
+\definition primitive[f: Function][t: Real]: Real := (primitiveAt f) t;
+\definition primitiveConverges[f: Function][t: Real]: @Sequence.Converges ((primitiveSums f) t) ((primitive f) t) := (primitiveConvergenceAt f) t;
+\definition primitiveLeft[f: Function]: (primitive f) a = zero := (primitiveLeftAt f) a (\refl(a));
+\definition primitiveRight[f: Function]: (primitive f) b = (value f) := (primitiveRightAt f) b (\refl(b));
