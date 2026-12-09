@@ -1,0 +1,48 @@
+\import { @Analysis[] \as Local };
+\definition localPartial: \forall (U, V: OpenSet)(included: Included U V)(f, df: ScalarFunction V)(i: Coordinate) ->
+  @Local.HasPartialDerivative V f i df -> @Local.HasPartialDerivative U (restrict U V included f) i (restrict U V included df) := \block {
+  \fun (U, V: _)(included: _)(f, df: _)(i: _)(derivative: _)(a: Carrier U)(epsilon: Real)(positive: _) \then
+  \let b: Carrier V := inclusion U V included a \then
+  \takefrom delta: \Cast[Real] ({ d: Real \where @Local.PartialControl[V, f, b, i, df b, epsilon, d] }) \by derivative b epsilon positive \then
+  \let control: @Local.PartialControl[V, f, b, i, df b, epsilon, delta] := \bysub(Real, { d: Real \where @Local.PartialControl[V, f, b, i, df b, epsilon, d] }, delta) \then
+  \return @Logic.existsIntro[Real, { d: Real \where @Local.PartialControl[U, restrict U V included f, a, i, restrict U V included df a, epsilon, d] }] delta
+    (@Local.PartialControl[U, restrict U V included f, a, i, restrict U V included df a, epsilon, delta] {
+        positive := control.positive,
+        estimate := \fun (t: Real)(x: Carrier U)(replaced: x = @Coordinates.replace a i t)(different: _)(near: _) =>
+          control.estimate t (inclusion U V included x) replaced different near,
+      })
+};
+\definition localFamily[U, V: OpenSet][included: Included U V][d: (@OpenTerms.PartialFamily n) V]: (@OpenTerms.PartialFamily n) U :=
+  \fun (directions: (@OpenTerms.Directions n)) => restrict U V included (d directions);
+\definition localContDiff: \forall (U, V: OpenSet)(included: Included U V)(k: @N.Nat^)(f: ScalarFunction V) ->
+  (@OpenTerms.ContDiffOn n) V k f -> (@OpenTerms.ContDiffOn n) U k (restrict U V included f) := \block {
+  \fun (U, V: _)(included: _)(k: _)(f: _)(regular: _) \then
+  \takefrom derivatives: \Cast[(@OpenTerms.PartialFamily n) V] ({ d: (@OpenTerms.PartialFamily n) V \where @OpenTerms.ContDiffLaws[n, V, f, k, d] }) \by regular \then
+  \let laws: @OpenTerms.ContDiffLaws[n, V, f, k, derivatives] := \bysub((@OpenTerms.PartialFamily n) V,
+    { d: (@OpenTerms.PartialFamily n) V \where @OpenTerms.ContDiffLaws[n, V, f, k, d] }, derivatives) \then
+  \return @Logic.existsIntro[(@OpenTerms.PartialFamily n) U, { d: (@OpenTerms.PartialFamily n) U \where @OpenTerms.ContDiffLaws[n, U, restrict U V included f, k, d] }] (localFamily U V included derivatives)
+    (@OpenTerms.ContDiffLaws[n, U, restrict U V included f, k, localFamily U V included derivatives] {
+        partials := @OpenTerms.PartialFamilyLaws[n, U, restrict U V included f, k, localFamily U V included derivatives] {
+          function := congr!{{ScalarFunction V} {ScalarFunction U}} (restrict U V included) _ _ ((laws.partials).function),
+          derivative := \fun (directions: (@OpenTerms.Directions n))(bound: _)(i: Coordinate) => localPartial U V included
+            (derivatives directions) (derivatives (@Lists.List[@Fin.Fin n]::cons i directions)) i ((laws.partials).derivative directions bound i),
+        },
+        continuous := \fun (directions: (@OpenTerms.Directions n))(bound: _) => @Local.restrictContinuous U V included (derivatives directions) (laws.continuous directions bound),
+      })
+};
+\definition localSmooth: \forall (U, V: OpenSet)(included: Included U V)(f: ScalarFunction V) ->
+  (@OpenTerms.SmoothOn n) V f -> (@OpenTerms.SmoothOn n) U (restrict U V included f) :=
+  \fun (U, V: _)(included: _)(f: _)(regular: _)(k: _) => localContDiff U V included k f (regular k);
+
+\definition localLaws: \forall (U, V: OpenSet)(included: Included U V)(k: @N.Nat^)(f: ScalarFunction V)(derivatives: (@OpenTerms.PartialFamily n) V) ->
+  @OpenTerms.ContDiffLaws[n, V, f, k, derivatives] ->
+  @OpenTerms.ContDiffLaws[n, U, restrict U V included f, k, localFamily U V included derivatives] :=
+  \fun (U, V: _)(included: _)(k: _)(f: _)(derivatives: _)(laws: _) =>
+    @OpenTerms.ContDiffLaws[n, U, restrict U V included f, k, localFamily U V included derivatives] {
+      partials := @OpenTerms.PartialFamilyLaws[n, U, restrict U V included f, k, localFamily U V included derivatives] {
+        function := congr!{{ScalarFunction V} {ScalarFunction U}} (restrict U V included) _ _ ((laws.partials).function),
+        derivative := \fun (directions: (@OpenTerms.Directions n))(bound: _)(i: Coordinate) => localPartial U V included
+          (derivatives directions) (derivatives (@Lists.List[@Fin.Fin n]::cons i directions)) i ((laws.partials).derivative directions bound i),
+      },
+      continuous := \fun (directions: (@OpenTerms.Directions n))(bound: _) => @Local.restrictContinuous U V included (derivatives directions) (laws.continuous directions bound),
+    };
