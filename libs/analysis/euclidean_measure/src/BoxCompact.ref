@@ -1,78 +1,147 @@
-\import std.Data[].Nat[] \as N;
-\import std.Data[].FinSet[] \as Fin;
-\import std.Data[].Bool[] \as Bool;
-\import Bool.Prop[] \as BoolLaws;
-\import std.Logic[].Proposition[] \as Logic;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.sym;
-\use Equality.congr;
-\import \root.Euclidean[n := n] \as E;
-\import topology.Topology[Carrier := E.Point] \as Space;
-\import Space.Compactness[] \as Compact;
-\import Space.Finite[] \as Finite;
-\import Space.IndexedIntersections[] \as Indexed;
-\import topological_algebra.Euclidean[].Dimension[n := n].Topology[] \as Topology;
-\import topological_algebra.Euclidean[].Dimension[n := n].Norm[] \as Norm;
-\import topological_algebra.Euclidean[].Dimension[n := n].Def[] \as Def;
-\import real.Analysis[] \as Real;
-\import Real.Distance[] \as Distance;
-\import Real.Estimates[].Product[] \as Product;
-\import dedekind_reals.DedekindReal[] \as R;
-\import R.Arithmetic[].Prop[] \as Laws;
-\import metric_spaces.RealLine[] \as Line;
-\import Line.Rays[] \as Rays;
-\import topology.Continuity[A := E.Point, B := Real.Real] \as Continuity;
-\definition side[b: E.Box] [i: Fin.Fin n]: \Pow E.Point :=
-  { x: E.Point \where Logic.And[R.Le (b.left i) (x i), R.Le (x i) (b.right i)] };
-\definition sideClosed: \forall (b: E.Box) (i: Fin.Fin n) -> Space.IsClosedIn Topology.topology (side b i) :=
-  \fun (b: E.Box) (i: Fin.Fin n) => Finite.intersectionClosed Topology.topology _ _
-    (Continuity.closedPreimage Topology.topology Line.topology (\fun (x: E.Point) => x i) (Topology.coordinateContinuous i) (Rays.AtLeast (b.left i)) (Rays.atLeastClosed (b.left i)))
-    (Continuity.closedPreimage Topology.topology Line.topology (\fun (x: E.Point) => x i) (Topology.coordinateContinuous i) (Rays.AtMost (b.right i)) (Rays.atMostClosed (b.right i)));
-\definition rectangle[b: E.Box]: \Pow E.Point := Indexed.All n (side b);
-\definition rectangleClosed: \forall (b: E.Box) -> Space.IsClosedIn Topology.topology (rectangle b) :=
-  \fun (b: E.Box) => Indexed.closed Topology.topology n (side b) (sideClosed b);
-\definition pointsWhen[b: E.Box] [active: Bool.Bool^]: \Pow E.Point :=
-  { x: E.Point \where Logic.And[Bool.IsTrue active, Space.Member (rectangle b) x] };
-\definition pointsClosed: \forall (b: E.Box) -> Space.IsClosedIn Topology.topology (E.points b) :=
-  \fun (b: E.Box) => Bool.cases (\fun (active: Bool.Bool^) => Space.IsClosedIn Topology.topology (pointsWhen b active))
-    (\idelim Space.Empty = pointsWhen b Bool.Bool^::false \with S: \Pow E.Point => Space.IsClosedIn Topology.topology S \by {
-      base: \idelim Space.Whole = Space.Complement Space.Empty \with S: \Pow E.Point => Space.IsOpenIn Topology.topology S \by {
-        base: (Space.topologyLaws Topology.topology).wholeOpen,
-        equality: \axiom:setext(Space.Whole, Space.Complement Space.Empty, \fun (_: E.Point) (_: _) (bad: Logic.False) => bad, \fun (x: E.Point) (_: _) => \refl(x)) },
-      equality: \axiom:setext(Space.Empty, pointsWhen b Bool.Bool^::false,
-        \fun (_: E.Point) (bad: Logic.False) => Logic.falseElim _ bad,
-        \fun (x: E.Point) (member: Space.Member (pointsWhen b Bool.Bool^::false) x) => BoolLaws.falseNeTrue member.left) })
-    (\idelim rectangle b = pointsWhen b Bool.Bool^::true \with S: \Pow E.Point => Space.IsClosedIn Topology.topology S \by {
+\import {
+  std.Data[].FinSet[] \as Fin,
+  std.Data[].Bool[] \as Bool,
+  @Bool.Prop[] \as BoolLaws,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  @Euclidean[n := n] \as E,
+  topology.Topology[Carrier := @E.Point] \as Space,
+  @Space.Compactness[] \as Compact,
+  @Space.Finite[] \as Finite,
+  @Space.IndexedIntersections[] \as Indexed,
+  topological_algebra.Euclidean[].Dimension[n := n] \as Dimension,
+  @Dimension.Topology[] \as Topology,
+  @Dimension.Norm[] \as Norm,
+  @Dimension.Def[] \as Def,
+  real.Analysis[] \as Real,
+  @Real.Distance[] \as Distance,
+  @Real.Estimates[] \as Estimates,
+  @Estimates.Product[] \as Product,
+  dedekind_reals.DedekindReal[] \as R,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @R.Order[] \as Order,
+  metric_spaces.RealLine[] \as Line,
+  @Line.Rays[] \as Rays,
+  topology.Continuity[A := @E.Point, B := @Real.Real] \as Continuity,
+  topology.Continuity[A := @E.Point, B := @E.Point] \as EndContinuity,
+  topology.Compactness[A := @E.Point, B := @E.Point] \as Images,
+  topology.Maps[A := @E.Point, B := @E.Point] \as EndMaps,
+  metric_spaces.RealFunctions[A := @E.Point] \as Functions,
+  @Functions.Product[] \as ContinuousProduct,
+  topological_algebra.CoordinateTerms[] \as Coordinates,
+  @CubeTerms[n := n] \as Cubes,
+  @CompactCube[n := n, a := (@Real.neg @Real.one), b := @Real.one] \as UnitCube,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
+\definition side[b: @E.Box] [i: @Fin.Fin n]: \Pow @E.Point :=
+  { x: @E.Point \where @Logic.And[@R.Le (b.left i) (x i), @R.Le (x i) (b.right i)] };
+\definition sideClosed: \forall (b: @E.Box) (i: @Fin.Fin n) -> @Space.IsClosedIn @Topology.topology (side b i) :=
+  \fun (b: @E.Box) (i: @Fin.Fin n) => @Finite.intersectionClosed @Topology.topology _ _
+    (@Continuity.closedPreimage @Topology.topology @Line.topology (\fun (x: @E.Point) => x i) (@Topology.coordinateContinuous i) (@Rays.AtLeast (b.left i)) (@Rays.atLeastClosed (b.left i)))
+    (@Continuity.closedPreimage @Topology.topology @Line.topology (\fun (x: @E.Point) => x i) (@Topology.coordinateContinuous i) (@Rays.AtMost (b.right i)) (@Rays.atMostClosed (b.right i)));
+\definition rectangle[b: @E.Box]: \Pow @E.Point := @Indexed.All n (side b);
+\definition rectangleClosed: \forall (b: @E.Box) -> @Space.IsClosedIn @Topology.topology (rectangle b) :=
+  \fun (b: @E.Box) => @Indexed.closed @Topology.topology n (side b) (sideClosed b);
+\definition pointsWhen[b: @E.Box] [active: @Bool.Bool^]: \Pow @E.Point :=
+  { x: @E.Point \where @Logic.And[@Bool.IsTrue active, @Space.Member (rectangle b) x] };
+\definition pointsClosed: \forall (b: @E.Box) -> @Space.IsClosedIn @Topology.topology (@E.points b) :=
+  \fun (b: @E.Box) => @Bool.cases (\fun (active: @Bool.Bool^) => @Space.IsClosedIn @Topology.topology (pointsWhen b active))
+    (\idelim @Space.Empty = pointsWhen b @Bool.Bool^::false \with S: \Pow @E.Point => @Space.IsClosedIn @Topology.topology S \by {
+      base: \idelim @Space.Whole = @Space.Complement @Space.Empty \with S: \Pow @E.Point => @Space.IsOpenIn @Topology.topology S \by {
+        base: (@Space.topologyLaws @Topology.topology).wholeOpen,
+        equality: \axiom:setext(@Space.Whole, @Space.Complement @Space.Empty, \fun (_: @E.Point) (_: _) (bad: @Logic.False) => bad, \fun (x: @E.Point) (_: _) => \refl(x)) },
+      equality: \axiom:setext(@Space.Empty, pointsWhen b @Bool.Bool^::false,
+        \fun (_: @E.Point) (bad: @Logic.False) => @Logic.falseElim _ bad,
+        \fun (x: @E.Point) (member: @Space.Member (pointsWhen b @Bool.Bool^::false) x) => @BoolLaws.falseNeTrue member.left) })
+    (\idelim rectangle b = pointsWhen b @Bool.Bool^::true \with S: \Pow @E.Point => @Space.IsClosedIn @Topology.topology S \by {
       base: rectangleClosed b,
-      equality: \axiom:setext(rectangle b, pointsWhen b Bool.Bool^::true,
-        \fun (x: E.Point) (member: Space.Member (rectangle b) x) => Logic.And[_, _]::# (\refl(Bool.Bool^::true)) member,
-        \fun (x: E.Point) (member: Space.Member (pointsWhen b Bool.Bool^::true) x) => member.right) }) b.active;
-\definition radius[b: E.Box]: Real.Real := Distance.max (Def.norm b.left) (Def.norm b.right);
-\definition absoluteBound: \forall (b: E.Box) (i: Fin.Fin n) ->
-  Logic.And[R.Le (Product.abs (b.left i)) (radius b), R.Le (Product.abs (b.right i)) (radius b)] :=
-  \fun (b: E.Box) (i: Fin.Fin n) => Logic.And[_, _]::#
-    (R.leTrans _ _ _ (R.leReplaceLeft (Real.distance (b.left i) Real.zero) (Product.abs (b.left i)) (Def.norm b.left)
-      (Distance.distanceSymmetric (b.left i) Real.zero) (Norm.coordinate b.left i)) (Distance.maxLeft (Def.norm b.left) (Def.norm b.right)))
-    (R.leTrans _ _ _ (R.leReplaceLeft (Real.distance (b.right i) Real.zero) (Product.abs (b.right i)) (Def.norm b.right)
-      (Distance.distanceSymmetric (b.right i) Real.zero) (Norm.coordinate b.right i)) (Distance.maxRight (Def.norm b.left) (Def.norm b.right)));
-\definition leftBound: \forall (b: E.Box) (i: Fin.Fin n) -> R.Le (Real.neg (radius b)) (b.left i) :=
-  \fun (b: E.Box) (i: Fin.Fin n) => R.leReplaceRight (Real.neg (radius b)) (Real.neg (Real.neg (b.left i))) (b.left i) (Laws.negInvolutive (b.left i))
-    (Laws.negAntitone (Real.neg (b.left i)) (radius b)
-      (R.leTrans _ _ _ (R.leReplaceRight (Real.neg (b.left i)) (Distance.max (Real.neg (b.left i)) (b.left i)) (Product.abs (b.left i))
-        (sym!{Real.Real} _ _ (Product.absExpression (b.left i))) (Distance.maxLeft (Real.neg (b.left i)) (b.left i)))
+      equality: \axiom:setext(rectangle b, pointsWhen b @Bool.Bool^::true,
+        \fun (x: @E.Point) (member: @Space.Member (rectangle b) x) => @Logic.And[_, _]::# (\refl(@Bool.Bool^::true)) member,
+        \fun (x: @E.Point) (member: @Space.Member (pointsWhen b @Bool.Bool^::true) x) => member.right) }) b.active;
+\definition radius[b: @E.Box]: @Real.Real := @Distance.max (@Def.norm b.left) (@Def.norm b.right);
+\definition absoluteBound: \forall (b: @E.Box) (i: @Fin.Fin n) ->
+  @Logic.And[@R.Le (@Product.abs (b.left i)) (radius b), @R.Le (@Product.abs (b.right i)) (radius b)] :=
+  \fun (b: @E.Box) (i: @Fin.Fin n) => @Logic.And[_, _]::#
+    (@R.leTrans _ _ _ (@R.leReplaceLeft (@Real.distance (b.left i) @Real.zero) (@Product.abs (b.left i)) (@Def.norm b.left)
+      (@Distance.distanceSymmetric (b.left i) @Real.zero) (@Norm.coordinate b.left i)) (@Distance.maxLeft (@Def.norm b.left) (@Def.norm b.right)))
+    (@R.leTrans _ _ _ (@R.leReplaceLeft (@Real.distance (b.right i) @Real.zero) (@Product.abs (b.right i)) (@Def.norm b.right)
+      (@Distance.distanceSymmetric (b.right i) @Real.zero) (@Norm.coordinate b.right i)) (@Distance.maxRight (@Def.norm b.left) (@Def.norm b.right)));
+\definition leftBound: \forall (b: @E.Box) (i: @Fin.Fin n) -> @R.Le (@Real.neg (radius b)) (b.left i) :=
+  \fun (b: @E.Box) (i: @Fin.Fin n) => @R.leReplaceRight (@Real.neg (radius b)) (@Real.neg (@Real.neg (b.left i))) (b.left i) (@Laws.negInvolutive (b.left i))
+    (@Laws.negAntitone (@Real.neg (b.left i)) (radius b)
+      (@R.leTrans _ _ _ (@R.leReplaceRight (@Real.neg (b.left i)) (@Distance.max (@Real.neg (b.left i)) (b.left i)) (@Product.abs (b.left i))
+        (sym!{@Real.Real} _ _ (@Product.absExpression (b.left i))) (@Distance.maxLeft (@Real.neg (b.left i)) (b.left i)))
         (absoluteBound b i).left));
-\definition rightBound: \forall (b: E.Box) (i: Fin.Fin n) -> R.Le (b.right i) (radius b) :=
-  \fun (b: E.Box) (i: Fin.Fin n) => R.leTrans _ _ _
-    (R.leReplaceRight (b.right i) (Distance.max (Real.neg (b.right i)) (b.right i)) (Product.abs (b.right i))
-      (sym!{Real.Real} _ _ (Product.absExpression (b.right i))) (Distance.maxRight (Real.neg (b.right i)) (b.right i)))
+\definition rightBound: \forall (b: @E.Box) (i: @Fin.Fin n) -> @R.Le (b.right i) (radius b) :=
+  \fun (b: @E.Box) (i: @Fin.Fin n) => @R.leTrans _ _ _
+    (@R.leReplaceRight (b.right i) (@Distance.max (@Real.neg (b.right i)) (b.right i)) (@Product.abs (b.right i))
+      (sym!{@Real.Real} _ _ (@Product.absExpression (b.right i))) (@Distance.maxRight (@Real.neg (b.right i)) (b.right i)))
     (absoluteBound b i).right;
-\definition cubeContains: \forall (b: E.Box) -> Space.Subset (E.points b) \root.CompactCube[n := n, a := Real.neg (radius b), b := radius b].cube :=
-  \fun (b: E.Box) (x: E.Point) (member: Space.Member (E.points b) x) =>
-    \root.CompactCube[n := n, a := Real.neg (radius b), b := radius b].contains x
-      (\fun (i: Fin.Fin n) => Logic.And[_, _]::#
-        (R.leTrans _ _ _ (leftBound b i) (member.right i).left)
-        (R.leTrans _ _ _ (member.right i).right (rightBound b i)));
-\definition compact: \forall (b: E.Box) -> Space.IsCompactIn Topology.topology (E.points b) :=
-  \fun (b: E.Box) => Compact.closedSubset Topology.topology
-    \root.CompactCube[n := n, a := Real.neg (radius b), b := radius b].cube (E.points b)
-    \root.CompactCube[n := n, a := Real.neg (radius b), b := radius b].compact (pointsClosed b) (cubeContains b);
+
+\definition cubeContains: \forall (b: @E.Box) -> @Space.Subset (@E.points b) (@Cubes.cube (@Real.neg (radius b)) (radius b)) :=
+  \fun (b: @E.Box) (x: @E.Point) (member: @Space.Member (@E.points b) x) =>
+    @Cubes.contains (@Real.neg (radius b)) (radius b) x
+      (\fun (i: @Fin.Fin n) => @Logic.And[_, _]::#
+        (@R.leTrans _ _ _ (leftBound b i) (member.right i).left)
+        (@R.leTrans _ _ _ (member.right i).right (rightBound b i)));
+
+\definition dilation[c: @Real.Real][x: @E.Point][i: @Fin.Fin n]: @Real.Real := @Real.mul c (x i);
+\definition dilationContinuous[c: @Real.Real]: @EndContinuity.Continuous @Topology.topology @Topology.topology (dilation c) :=
+  \fun (U: \Pow @E.Point)(open: @Space.IsOpenIn @Topology.topology U) =>
+    @Coordinates.continuous @E.Point @Real.Real (@Fin.Fin n) @Topology.topology @Line.topology (dilation c)
+      (\fun (i: @Fin.Fin n) =>
+        @ContinuousProduct.continuous @Topology.topology (\fun (_: @E.Point) => c) (\fun (x: @E.Point) => x i)
+          (@Functions.constantContinuous @Topology.topology c) (@Topology.coordinateContinuous i))
+      U (@Topology.metricOpen U open);
+\definition scale[b: @E.Box]: @Real.Real := @Distance.max @Real.one (radius b);
+\definition scalePositive[b: @E.Box]: @R.Lt @Real.zero (scale b) :=
+  @R.ltLeTrans _ _ _ @Product.onePositive (@Distance.maxLeft @Real.one (radius b));
+\definition scaleInverse[b: @E.Box]: @Real.mul (@Laws.fieldInv (scale b)) (scale b) = @Real.one :=
+  @Laws.fieldInverseNonzero (scale b)
+    (\fun (zero: scale b = @Real.zero) => @Order.ltNotEq @Real.zero (scale b) (scalePositive b) (sym!{@Real.Real} _ _ zero));
+\definition unscale[b: @E.Box][x: @E.Point]: @E.Point := dilation (@Laws.fieldInv (scale b)) x;
+\definition unscaledMember[b: @E.Box][x: @E.Point]:
+  @Space.Member (@E.points b) x -> @Space.Member @UnitCube.cube (unscale b x) :=
+  \fun (member: _) => @UnitCube.contains (unscale b x) (\fun (i: @Fin.Fin n) => \block {
+    \let c: @Real.Real := scale b \then
+    \let inverse: @Real.Real := @Laws.fieldInv c \then
+    \let positive: @R.Lt @Real.zero c := scalePositive b \then
+    \let nonnegative: @R.Le @Real.zero inverse := @Order.leOfLt _ _ (@Product.invPositive c positive) \then
+    \let atMost: @R.Le (radius b) c := @Distance.maxRight @Real.one (radius b) \then
+    \let lower: @R.Le (@Real.neg c) (x i) :=
+      @R.leTrans _ _ _ (@Laws.negAntitone (radius b) c atMost)
+        (@R.leTrans _ _ _ (leftBound b i) (member.right i).left) \then
+    \let upper: @R.Le (x i) c :=
+      @R.leTrans _ _ _ (@R.leTrans _ _ _ (member.right i).right (rightBound b i)) atMost \then
+    \let cancel: @Real.mul inverse c = @Real.one := scaleInverse b \then
+    \return @Logic.And[_, _]::#
+      (@R.leReplaceLeft (@Real.mul inverse (@Real.neg c)) (@Real.neg @Real.one) _
+        (eq_reason_in!{@Real.Real _
+          "=" _ "by" { @Laws.fieldMulNegRight inverse c }
+          "=" _ "by" { congr!{@Real.Real @Real.Real} @Real.neg _ _ cancel }
+        }) (@Estimates.mulMonotone inverse _ _ nonnegative lower))
+      (@R.leReplaceRight _ (@Real.mul inverse c) @Real.one cancel
+        (@Estimates.mulMonotone inverse _ _ nonnegative upper))
+  });
+\definition dilationCancels[b: @E.Box][x: @E.Point]: dilation (scale b) (unscale b x) = x :=
+  \axiom:funext(dilation (scale b) (unscale b x), x, \fun (i: @Fin.Fin n) => \block {
+    \let c: @Real.Real := scale b \then
+    \let inverse: @Real.Real := @Laws.fieldInv c \then
+    \return eq_reason_in!{@Real.Real _
+      "=" _ "by" { sym!{@Real.Real} _ _ (@Laws.fieldMulAssoc c inverse (x i)) }
+      "=" _ "by" { congr!{@Real.Real @Real.Real} (\fun (u: @Real.Real) => @Real.mul u (x i)) _ _ (@Laws.fieldMulComm c inverse) }
+      "=" _ "by" { congr!{@Real.Real @Real.Real} (\fun (u: @Real.Real) => @Real.mul u (x i)) _ _ (scaleInverse b) }
+      "=" _ "by" { @Laws.fieldMulOneLeft (x i) }
+    }
+  });
+\definition compact: \forall (b: @E.Box) -> @Space.IsCompactIn @Topology.topology (@E.points b) :=
+  \fun (b: @E.Box) => \block {
+    \let image: \Pow @E.Point := @EndMaps.Image (dilation (scale b)) @UnitCube.cube \then
+    \return @Compact.closedSubset @Topology.topology image (@E.points b)
+      (@Images.continuousImage @Topology.topology @Topology.topology (dilation (scale b)) (dilationContinuous (scale b))
+        @UnitCube.cube @UnitCube.compact) (pointsClosed b)
+      (\fun (x: @E.Point)(member: @Space.Member (@E.points b) x) =>
+        @Logic.existsIntro[@E.Point, { y: @E.Point \where
+          @Logic.And[@Space.Member @UnitCube.cube y, dilation (scale b) y = x] }]
+          (unscale b x) (@Logic.And[_, _]::# (unscaledMember b x member) (dilationCancels b x)))
+  };
