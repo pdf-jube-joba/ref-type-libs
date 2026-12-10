@@ -1,0 +1,145 @@
+\import {
+  @Matrix[m := n] \as EndFamilies,
+  @Geometry.Finite[n := k] \as Domain,
+  @Spaces.Linear[V := @Domain.Vector, W := @E.Vector, source := @Domain.space, target := @E.space] \as Forward,
+  @Spaces.Linear[V := @E.Vector, W := @Domain.Vector, source := @E.space, target := @Domain.space] \as Backward,
+  @SquareBase[n := k] \as Square,
+  matrix_invariants.Ring[K := K, scalars := @Fields.fieldAsCommutativeRing K field].At[n := k] \as Matrices,
+  matrix_invariants.Field[K := K, field := field].At[n := k] \as Inversion,
+  @FrameTerms[k := k] \as Frames,
+  topology.Structures[] \as TopologyTypes,
+  topology.SubspaceTerms[Carrier := X] \as Subspaces,
+  topology.ContinuityCore[] \as ContinuousMaps,
+  @Spaces.Linear[V := @Domain.Vector, W := @Domain.Vector, source := @Domain.space, target := @Domain.space] \as Small,
+  @End.Composition[U := @Domain.Vector, domain := @Domain.space] \as Project,
+  @Backward.Composition[U := @Domain.Vector, domain := @Domain.space] \as ToSmall,
+  @Backward.Composition[U := @E.Vector, domain := @E.space] \as Restrict,
+  @Small.Composition[U := @E.Vector, domain := @E.space] \as CoordinateCompose,
+  @Small.Composition[U := @Domain.Vector, domain := @Domain.space] \as SmallCompose,
+  @Spaces.Eigen[V := @Domain.Vector, space := @Domain.space] \as SmallEigen,
+  @Matrices.Representation[] \as Representation,
+  @MatrixFamilyTerms[n := k, m := n] \as BackwardFamilies,
+  @VectorFamilyTerms[n := k] \as SmallVectors,
+  @VectorFamilyTerms[n := n] \as Vectors,
+  @GramFamilyTerms[h := @E.form] \as GramFamilies,
+  @RankedTerms[h := @E.form] \as Ranked,
+  matrix_invariants.Topological[K := K, ring := @RingProvider.value K field scalar topological].At[n := k].Families[X := X] \as ContinuousMatrices,
+};
+
+\definition BasisAt[Q: Projection]: \Set := @Frames.Basis[Q];
+\definition FrameAt[Q: Projection]: \Set := @Frames.Frame[Q];
+\definition Regular[source: @Source.Topology][P: X -> Projection]: \Prop := @EndFamilies.Regular source (\fun (x: X) => (P x).map);
+\definition HasRank[P: X -> Projection]: \Prop := \forall (x: X) -> \exists (BasisAt (P x));
+\structure Local[source: @Source.Topology, P: X -> Projection, a: X]: \Set := {
+  domain: \Pow X,
+  open: @Source.IsOpenIn source domain,
+  contains: \In[X] domain a,
+  value: \forall (x: \Cast[X] domain) -> FrameAt (P x),
+  regular: \forall (v: @Domain.Vector)(i: @Fin.Fin n) ->
+    @ContinuousMaps.Continuous (\Cast[X] domain) K (@Subspaces.topology domain source) topological.space
+      (\fun (x: \Cast[X] domain) => (value x).basis.value.apply v i),
+  coordinates: \forall (w: Vector)(i: @Fin.Fin k) ->
+    @ContinuousMaps.Continuous (\Cast[X] domain) K (@Subspaces.topology domain source) topological.space
+      (\fun (x: \Cast[X] domain) => (value x).basis.coordinate.apply w i),
+};
+\structure Chart[source: @Source.Topology, P: X -> Projection]: \Set := {
+  point: X,
+  center: BasisAt (P point),
+  regular: Regular source P,
+  rank: HasRank P,
+};
+\definition forward[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: X]: @Forward.Map := @Project.compose (P x).map chart.center.value;
+\definition comparison[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: X]: @Small.Map := @ToSmall.compose chart.center.coordinate ((forward source P chart) x);
+\definition matrix[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: X]: @Matrices.Matrix := @Square.entries ((comparison source P chart) x);
+\definition atCenter[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: (comparison source P chart) chart.point = @SmallEigen.identity :=
+  @Small.ext _ _ (\axiom:funext(((comparison source P chart) chart.point).apply, (\fun (v: @Domain.Vector) => v),
+    \fun (v: @Domain.Vector) => trans!{{@Domain.Vector}} _ _ _ (congr!{Vector {@Domain.Vector}} chart.center.coordinate.apply _ _ (@Frames.fixed (P chart.point) chart.center v)) (chart.center.leftInverse v)));
+\definition centerMatrix[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: (matrix source P chart) chart.point = @Matrices.identity :=
+  congr!{{@Small.Map} {@Matrices.Matrix}} @Square.entries _ _ (atCenter source P chart);
+\definition domain[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \Pow X := { x: X \where @Inversion.Nonzero ((matrix source P chart) x) };
+\definition Carrier[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \Set := \Cast[X] (domain source P chart);
+\definition localTopology[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: @TopologyTypes.Topology[(Carrier source P chart)] := @Subspaces.topology (domain source P chart) source;
+\definition nonsingular[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)]: @Inversion.Nonsingular := \into[@Matrices.Matrix]((matrix source P chart) x, @Inversion.Nonsingular) \by { \bysub(X, (domain source P chart), x) };
+\definition backward[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)]: @Backward.Map := @CoordinateCompose.compose (@Square.inverseValue ((nonsingular source P chart) x)) (@Restrict.compose chart.center.coordinate (P x).map);
+\definition comparisonLeft[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \forall (x: (Carrier source P chart))(v: @Domain.Vector) -> (@Square.inverseValue ((nonsingular source P chart) x)).apply (((comparison source P chart) x).apply v) = v :=
+  \fun (x: (Carrier source P chart))(v: @Domain.Vector) => trans!{{@Domain.Vector}} _ _ _
+    (congr!{{@Small.Map} {@Domain.Vector}} (\fun (f: @Small.Map) => (@Square.inverseValue ((nonsingular source P chart) x)).apply (f.apply v)) _ _
+      (sym!{{@Small.Map}} _ _ (@Representation.linearEntries ((comparison source P chart) x))))
+    (@Square.inverseLeft ((nonsingular source P chart) x) v);
+\definition leftInverse[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \forall (x: (Carrier source P chart))(v: @Domain.Vector) -> ((backward source P chart) x).apply (((forward source P chart) x).apply v) = v :=
+  \fun (x: (Carrier source P chart))(v: @Domain.Vector) => trans!{{@Domain.Vector}} _ _ _
+    (congr!{Vector {@Domain.Vector}} (\fun (w: Vector) => (@Square.inverseValue ((nonsingular source P chart) x)).apply (chart.center.coordinate.apply w)) _ _ ((P x).idempotent (chart.center.value.apply v)))
+    ((comparisonLeft source P chart) x v);
+\definition pointForward[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)][candidate: BasisAt (P x)]: @Small.Map := @ToSmall.compose candidate.coordinate ((forward source P chart) x);
+\definition pointBackward[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)][candidate: BasisAt (P x)]: @Small.Map := @SmallCompose.compose (@Square.inverseValue ((nonsingular source P chart) x)) (@ToSmall.compose chart.center.coordinate candidate.value);
+\definition pointLeft[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)][candidate: BasisAt (P x)]: \forall (v: @Domain.Vector) -> ((pointBackward source P chart) x candidate).apply (((pointForward source P chart) x candidate).apply v) = v := \fun (v: @Domain.Vector) =>
+  trans!{{@Domain.Vector}} _ _ _ (congr!{Vector {@Domain.Vector}}
+    (\fun (w: Vector) => (@Square.inverseValue ((nonsingular source P chart) x)).apply (chart.center.coordinate.apply w)) _ _
+    (trans!{Vector} _ _ _ (candidate.reconstruction (((forward source P chart) x).apply v)) ((P x).idempotent (chart.center.value.apply v)))) ((comparisonLeft source P chart) x v);
+\definition pointRight[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)][candidate: BasisAt (P x)]: \forall (v: @Domain.Vector) -> ((pointForward source P chart) x candidate).apply (((pointBackward source P chart) x candidate).apply v) = v := @Square.leftInverseRight ((pointForward source P chart) x candidate) ((pointBackward source P chart) x candidate) ((pointLeft source P chart) x candidate);
+\definition pointReconstruction[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)][candidate: BasisAt (P x)]: \forall (w: Vector) -> ((forward source P chart) x).apply (((backward source P chart) x).apply w) = (P x).map.apply w := \fun (w: Vector) =>
+  eq_reason_in!{Vector _
+    "=" _ "by" { congr!{{@Domain.Vector} Vector} ((forward source P chart) x).apply _ _
+      (congr!{Vector {@Domain.Vector}} (\fun (v: Vector) => (@Square.inverseValue ((nonsingular source P chart) x)).apply (chart.center.coordinate.apply v)) _ _ (sym!{Vector} _ _ (candidate.reconstruction w))) }
+    "=" _ "by" { sym!{Vector} _ _ ((P x).idempotent (chart.center.value.apply (((pointBackward source P chart) x candidate).apply (candidate.coordinate.apply w)))) }
+    "=" _ "by" { sym!{Vector} _ _ (candidate.reconstruction (((forward source P chart) x).apply (((pointBackward source P chart) x candidate).apply (candidate.coordinate.apply w)))) }
+    "=" _ "by" { congr!{{@Domain.Vector} Vector} candidate.value.apply _ _ (((pointRight source P chart) x candidate) (candidate.coordinate.apply w)) }
+    "=" _ "by" { candidate.reconstruction w }
+  };
+\definition reconstruction[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \forall (x: (Carrier source P chart))(w: Vector) -> ((forward source P chart) x).apply (((backward source P chart) x).apply w) = (P x).map.apply w := \block {
+  \fun (x: (Carrier source P chart))(w: Vector) \then
+  \takefrom basis: BasisAt (P x) \by chart.rank x \then
+  \return (pointReconstruction source P chart) x basis w
+};
+\definition basis[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: (Carrier source P chart)]: BasisAt (P x) := @Frames.Basis[(P x)] {
+  value := (forward source P chart) x, coordinate := (backward source P chart) x, leftInverse := (leftInverse source P chart) x, reconstruction := (reconstruction source P chart) x,
+};
+\definition globalForward[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \forall (v: @Domain.Vector)(i: @Fin.Fin n) ->
+  @ContinuousMaps.Continuous X K source topological.space (\fun (x: X) => (forward source P chart x).apply v i) :=
+  \fun (v: @Domain.Vector) => chart.regular (chart.center.value.apply v);
+\definition globalComparison[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \forall (v: @Domain.Vector) ->
+  @SmallVectors.Continuous X source (\fun (x: X) => (comparison source P chart x).apply v) :=
+  \fun (v: @Domain.Vector) => @BackwardFamilies.evaluate X source (\fun (_: X) => chart.center.coordinate)
+    (\fun (x: X) => (forward source P chart x).apply v)
+    (\fun (j: @Fin.Fin n) => @SmallVectors.constant X source (chart.center.coordinate.apply (@E.basis j))) (globalForward source P chart v);
+\definition matrixRegular[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: @ContinuousMatrices.Regular source (matrix source P chart) :=
+  \fun (i, j: @Fin.Fin k) => globalComparison source P chart (@Domain.basis j) i;
+\definition opened[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: @Source.IsOpenIn source (domain source P chart) :=
+  @ContinuousMatrices.determinantContinuous source (matrix source P chart) (matrixRegular source P chart) (nonzeroPoints K field) topological.nonzeroOpen;
+\definition contains[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \In[X] (domain source P chart) chart.point :=
+  \fun (zero: @Matrices.determinant (matrix source P chart chart.point) = field.zero) => field.nontrivial
+    (eq_reason_in!{K {field.zero}
+      "=" {@Matrices.determinant (matrix source P chart chart.point)} "by" { sym!{K} _ _ zero }
+      "=" {@Matrices.determinant @Matrices.identity} "by" { congr!{{@Matrices.Matrix} K} @Matrices.determinant _ _ (centerMatrix source P chart) }
+      "=" {field.one} "by" { @Matrices.atIdentity }
+    });
+\definition localForward[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][x: Carrier source P chart]: @Forward.Map := forward source P chart x;
+\definition forwardRegular[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: @Ranked.Regular (Carrier source P chart) k (localTopology source P chart) (localForward source P chart) :=
+  \fun (v: @Domain.Vector)(i: @Fin.Fin n)(U: \Pow K)(open: _) =>
+    @Subspaces.traceOpen (domain source P chart) source
+      (@ContinuousMaps.Preimage X K (\fun (x: X) => (forward source P chart x).apply v i) U) (globalForward source P chart v i U open);
+\definition Factors[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \Set := @Ranked.Factors[(Carrier source P chart), k, (localForward source P chart), (localTopology source P chart)];
+\definition factorExistence[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \exists (Factors source P chart) :=
+  @GramFamilies.exists (Carrier source P chart) k (localTopology source P chart) (localForward source P chart) (forwardRegular source P chart)
+    (\fun (x: Carrier source P chart) => @Frames.injective (P x) (basis source P chart x)) @E.positive;
+\definition normalizedAt[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][factors: Factors source P chart][x: Carrier source P chart]: FrameAt (P x) :=
+  @Frames.orthonormalFrame (P x) (basis source P chart x) (factors.value x);
+\definition local[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]][factors: Factors source P chart]: Local[source, P, chart.point] := Local[source, P, chart.point] {
+  domain := domain source P chart,
+  open := opened source P chart,
+  contains := contains source P chart,
+  value := normalizedAt source P chart factors,
+  regular := factors.frame,
+  coordinates := \fun (w: Vector)(i: @Fin.Fin k) => @Vectors.dotContinuous (Carrier source P chart) (localTopology source P chart)
+    (\fun (x: Carrier source P chart) => (factors.value x).frame.apply (@Domain.basis i)) (\fun (_: Carrier source P chart) => w)
+    (factors.frame (@Domain.basis i)) (@Vectors.constant (Carrier source P chart) (localTopology source P chart) w),
+};
+\definition localExists[source: @Source.Topology][P: X -> Projection][chart: Chart[source, P]]: \exists Local[source, P, chart.point] := \block {
+  \takefrom factors: Factors source P chart \by factorExistence source P chart \then
+  \return \exact(local source P chart factors, Local[source, P, chart.point])
+};
+\definition exists[source: @Source.Topology][P: X -> Projection]: Regular source P -> HasRank P -> \forall (a: X) -> \exists Local[source, P, a] := \block {
+  \fun (regular: Regular source P)(rank: HasRank P)(a: X) \then
+  \takefrom center: BasisAt (P a) \by rank a \then
+  \return localExists source P (Chart[source, P] { point := a, center := center, regular := regular, rank := rank })
+};
