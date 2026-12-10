@@ -1,0 +1,196 @@
+\import {
+  @JacobianDifferentiation[] \as JacobianPartial,
+  @Spaces.Shuffle[I := @TargetVectors.Vector] \as TargetShuffle,
+  @Fin.FromList[A := @Vectors.Vector] \as SourceList,
+  @Fin.Tuples[A := @Vectors.Vector] \as Tuples,
+  @Lists.Replace[A := @TargetVectors.Vector] \as Replacement,
+  @Shuffle.Boundary[] \as SourceBoundary,
+  @Shuffle.Alternation[] \as Alternation,
+  @Spaces.ShuffleCore[I := @TargetVectors.Vector] \as TargetCore,
+  @Spaces.Sign[] \as Sign,
+  @TargetCore.ScalarLists[T := @Fin.Fin n] \as Scalars,
+  @Scalars.From[space := @TargetVectors.space] \as VectorSums,
+  @Spaces.Linear[V := @TargetVectors.Vector, W := @Reals.Real, source := @TargetVectors.space, target := @Spaces.scalarSpace] \as Maps,
+  std.Data[].Bool[] \as Bool,
+};
+\definition mapped[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]: @Lists.List[@TargetVectors.Vector] := @Lists.map @Vectors.Vector @TargetVectors.Vector (jacobian x).apply xs;
+\definition insertRec[x: @Open.Carrier U][change: @Vectors.Vector -> @TargetVectors.Vector]: @Lists.List[@Vectors.Vector] -> @TargetShuffle.Function -> @Reals.Real :=
+  \induction (xs: @Lists.List[@Vectors.Vector]) \return @TargetShuffle.Function -> @Reals.Real \with {
+    | nil: \fun (f: @TargetShuffle.Function) => @Spaces.zero
+    | cons: \fun (head: @Vectors.Vector)(tail: @Lists.List[@Vectors.Vector])(previous: @TargetShuffle.Function -> @Reals.Real)(f: @TargetShuffle.Function) =>
+      @Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons (change head) ((mapped x) tail))) (previous (@TargetShuffle.shift ((jacobian x).apply head) f))
+  };
+\definition insert[x: @Open.Carrier U][change: @Vectors.Vector -> @TargetVectors.Vector][f: @TargetShuffle.Function]: @Shuffle.Function := \fun (xs: @Lists.List[@Vectors.Vector]) => (insertRec x) change xs f;
+\definition diagonal[x: @Open.Carrier U][f: @TargetShuffle.Function][v: @Vectors.Vector]: @Vectors.Vector -> @Shuffle.Function := \fun (w: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector]) => f (@Lists.List[@TargetVectors.Vector]::cons ((@JacobianPartial.hessian x) w v) ((mapped x) xs));
+\definition variation[x: @Open.Carrier U][f: @TargetShuffle.Function]: @Vectors.Vector -> @Shuffle.Function := \fun (v: @Vectors.Vector) => (insert x) ((@JacobianPartial.hessian x) v) f;
+\definition positional[x: @Open.Carrier U][change: @Vectors.Vector -> @TargetVectors.Vector][f: @TargetShuffle.Function][xs: @Lists.List[@Vectors.Vector]]: @Reals.Real :=
+  @Spaces.basisSum (@Fin.Fin (@Lists.length @Vectors.Vector xs)) (@Fin.elements (@Lists.length @Vectors.Vector xs))
+    (\fun (slot: @Fin.Fin (@Lists.length @Vectors.Vector xs)) => f (@Replacement.apply ((mapped x) xs) slot (change (@SourceList.tuple xs slot))));
+\definition termAt[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]][head: @Vectors.Vector][change: @Vectors.Vector -> @TargetVectors.Vector][f: @TargetShuffle.Function][slot: @Fin.Fin (@N.Nat^::succ (@Lists.length @Vectors.Vector xs))]: @Reals.Real :=
+  f (@Replacement.apply ((mapped x) (@Lists.List[@Vectors.Vector]::cons head xs)) slot (change (@SourceList.tuple (@Lists.List[@Vectors.Vector]::cons head xs) slot)));
+\definition headTermAt[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]: \forall (head: @Vectors.Vector)(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) -> (termAt x) xs head change f (@Fin.zero (@Lists.length @Vectors.Vector xs)) = f (@Lists.List[@TargetVectors.Vector]::cons (change head) ((mapped x) xs)) :=
+  \fun (head: @Vectors.Vector)(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) => congr!{@Vectors.Vector @Reals.Real} (\fun (v: @Vectors.Vector) => f (@Lists.List[@TargetVectors.Vector]::cons (change v) ((mapped x) xs)))
+    (@SourceList.tuple (@Lists.List[@Vectors.Vector]::cons head xs) (@Fin.zero (@Lists.length @Vectors.Vector xs))) head (@Tuples.atZero (@Lists.length @Vectors.Vector xs) head (@SourceList.tuple xs));
+\definition tailTermAt[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]: \forall (head: @Vectors.Vector)(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function)(slot: @Fin.Fin (@Lists.length @Vectors.Vector xs)) ->
+  (termAt x) xs head change f (@Fin.succ (@Lists.length @Vectors.Vector xs) slot) = @TargetShuffle.shift ((jacobian x).apply head) f (@Replacement.apply ((mapped x) xs) slot (change (@SourceList.tuple xs slot))) :=
+  \fun (head: @Vectors.Vector)(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function)(slot: @Fin.Fin (@Lists.length @Vectors.Vector xs)) => congr!{@Vectors.Vector @Reals.Real}
+    (\fun (v: @Vectors.Vector) => f (@Lists.List[@TargetVectors.Vector]::cons ((jacobian x).apply head) (@Replacement.apply ((mapped x) xs) slot (change v))))
+    (@SourceList.tuple (@Lists.List[@Vectors.Vector]::cons head xs) (@Fin.succ (@Lists.length @Vectors.Vector xs) slot)) (@SourceList.tuple xs slot) (@Tuples.atSuccessor (@Lists.length @Vectors.Vector xs) head (@SourceList.tuple xs) slot);
+\definition successorAt[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]: \forall (head: @Vectors.Vector)(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) -> (positional x) change f (@Lists.List[@Vectors.Vector]::cons head xs) =
+  @Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons (change head) ((mapped x) xs))) ((positional x) change (@TargetShuffle.shift ((jacobian x).apply head) f) xs) :=
+  \fun (head: @Vectors.Vector)(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) => congr!{@Reals.Real @Reals.Real @Reals.Real} @Spaces.add
+    _ _ _ _ ((headTermAt x) xs head change f)
+    (trans!{@Reals.Real}
+      _ _ _
+      (@Spaces.basisSumMap (@Fin.Fin (@Lists.length @Vectors.Vector xs)) (@Fin.Fin (@N.Nat^::succ (@Lists.length @Vectors.Vector xs))) (@Fin.elements (@Lists.length @Vectors.Vector xs)) (@Fin.succ (@Lists.length @Vectors.Vector xs)) ((termAt x) xs head change f))
+      (congr!{{@Fin.Fin (@Lists.length @Vectors.Vector xs) -> @Reals.Real} @Reals.Real}
+        (@Spaces.basisSum (@Fin.Fin (@Lists.length @Vectors.Vector xs)) (@Fin.elements (@Lists.length @Vectors.Vector xs))) _ _
+        (\axiom:funext(
+          (\fun (slot: @Fin.Fin (@Lists.length @Vectors.Vector xs)) => (termAt x) xs head change f (@Fin.succ (@Lists.length @Vectors.Vector xs) slot)),
+          (\fun (slot: @Fin.Fin (@Lists.length @Vectors.Vector xs)) => @TargetShuffle.shift ((jacobian x).apply head) f (@Replacement.apply ((mapped x) xs) slot (change (@SourceList.tuple xs slot)))),
+          (tailTermAt x) xs head change f))));
+
+\definition law[x: @Open.Carrier U]: \forall (xs: @Lists.List[@Vectors.Vector])(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) -> (insert x) change f xs = (positional x) change f xs :=
+  \induction (xs: @Lists.List[@Vectors.Vector]) \return \forall (change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) -> (insert x) change f xs = (positional x) change f xs \with {
+    | nil: \fun (change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) => \refl(@Spaces.zero)
+    | cons: \fun (head: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])
+      (previous: \forall (change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) -> (insert x) change f xs = (positional x) change f xs)(change: @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetShuffle.Function) =>
+      trans!{@Reals.Real} _ _ _
+        (congr!{@Reals.Real @Reals.Real} (@Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons (change head) ((mapped x) xs))))
+          ((insert x) change (@TargetShuffle.shift ((jacobian x).apply head) f) xs) ((positional x) change (@TargetShuffle.shift ((jacobian x).apply head) f) xs) (previous change (@TargetShuffle.shift ((jacobian x).apply head) f)))
+        (sym!{@Reals.Real} _ _
+          ((successorAt x) xs head change f))
+  };
+
+\definition sumCongruent[I: \Set]: \forall (indices: @Lists.List[I])(f, g: I -> @Reals.Real) ->
+  (\forall (i: I) -> f i = g i) -> @Spaces.basisSum I indices f = @Spaces.basisSum I indices g :=
+  \fun (indices: @Lists.List[I])(f, g: I -> @Reals.Real)(same: \forall (i: I) -> f i = g i) =>
+    congr!{{I -> @Reals.Real} @Reals.Real} (@Spaces.basisSum I indices) f g (\axiom:funext(f, g, same));
+
+\definition Symmetric[x: @Open.Carrier U]: \Prop := \forall (v, w: @Vectors.Vector) -> @JacobianPartial.hessian x v w = @JacobianPartial.hessian x w v;
+\definition pulled[x: @Open.Carrier U][H: @TargetVectors.Vector -> @TargetCore.Function]: @Vectors.Vector -> @Shuffle.Function := \fun (i: @Vectors.Vector)(ys: @Lists.List[@Vectors.Vector]) => H ((jacobian x).apply i) (@Lists.map @Vectors.Vector @TargetVectors.Vector (jacobian x).apply ys);
+\definition mappingLaw[x: @Open.Carrier U]: \forall (xs: @Lists.List[@Vectors.Vector])(H: @TargetVectors.Vector -> @TargetCore.Function) -> @TargetCore.boundaryApply H (@Lists.map @Vectors.Vector @TargetVectors.Vector (jacobian x).apply xs) = @SourceBoundary.apply ((pulled x) H) xs :=
+  \induction (xs: @Lists.List[@Vectors.Vector]) \return \forall (H: @TargetVectors.Vector -> @TargetCore.Function) -> @TargetCore.boundaryApply H (@Lists.map @Vectors.Vector @TargetVectors.Vector (jacobian x).apply xs) = @SourceBoundary.apply ((pulled x) H) xs \with {
+    | nil: \fun (H: @TargetVectors.Vector -> @TargetCore.Function) => \refl(@Spaces.zero)
+    | cons: \fun (head: @Vectors.Vector)(tail: @Lists.List[@Vectors.Vector])
+      (previous: \forall (H: @TargetVectors.Vector -> @TargetCore.Function) -> @TargetCore.boundaryApply H (@Lists.map @Vectors.Vector @TargetVectors.Vector (jacobian x).apply tail) = @SourceBoundary.apply ((pulled x) H) tail)(H: @TargetVectors.Vector -> @TargetCore.Function) =>
+      congr!{@Reals.Real @Reals.Real} (\fun (v: @Reals.Real) => @Spaces.add (H ((jacobian x).apply head) (@Lists.map @Vectors.Vector @TargetVectors.Vector (jacobian x).apply tail)) (@Spaces.neg v))
+        _ _
+        (previous (\fun (j: @TargetVectors.Vector) => @TargetCore.shift ((jacobian x).apply head) (H j)))
+  };
+\definition diagonalStep[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]:
+  (\forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> \forall (v: @Vectors.Vector) -> (Symmetric x) -> @SourceBoundary.apply ((diagonal x) f v) xs = (insert x) ((@JacobianPartial.hessian x) v) f xs) ->
+  \forall (head: @Vectors.Vector)(f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> \forall (v: @Vectors.Vector) -> (Symmetric x) ->
+  @SourceBoundary.apply ((diagonal x) f v) (@Lists.List[@Vectors.Vector]::cons head xs) = (insert x) ((@JacobianPartial.hessian x) v) f (@Lists.List[@Vectors.Vector]::cons head xs) := \block {
+  \fun (previous: \forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> \forall (v: @Vectors.Vector) -> (Symmetric x) -> @SourceBoundary.apply ((diagonal x) f v) xs = (insert x) ((@JacobianPartial.hessian x) v) f xs)
+    (head: @Vectors.Vector)(f: @TargetCore.Function)(alternating: @TargetCore.AlternatingLaws[f])(v: @Vectors.Vector)(symmetric: (Symmetric x)) \then
+  \let shifted: @TargetCore.Function := @TargetCore.shift ((jacobian x).apply head) f \then
+  \let H: @Vectors.Vector -> @Shuffle.Function := \fun (w: @Vectors.Vector) => @Shuffle.shift head ((diagonal x) f v w) \then
+  \let G: @Vectors.Vector -> @Shuffle.Function := (diagonal x) shifted v \then
+  \let opposite: \forall (w: @Vectors.Vector)(ys: @Lists.List[@Vectors.Vector]) -> H w ys = @Spaces.neg (G w ys) := \fun (w: @Vectors.Vector)(ys: @Lists.List[@Vectors.Vector]) =>
+    alternating.swap @Lists.List[@TargetVectors.Vector]::nil ((@JacobianPartial.hessian x) w v) ((jacobian x).apply head) ((mapped x) ys) \then
+  \return eq_reason!{
+    {@SourceBoundary.apply ((diagonal x) f v) (@Lists.List[@Vectors.Vector]::cons head xs)}
+    "=" {@Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons ((@JacobianPartial.hessian x) v head) ((mapped x) xs))) (@Spaces.neg (@SourceBoundary.apply H xs))} "by" {
+      congr!{@Reals.Real @Reals.Real} (\fun (value: @Reals.Real) => @Spaces.add value (@Spaces.neg (@SourceBoundary.apply H xs))) _ _
+        (congr!{@TargetVectors.Vector @Reals.Real} (\fun (z: @TargetVectors.Vector) => f (@Lists.List[@TargetVectors.Vector]::cons z ((mapped x) xs))) ((@JacobianPartial.hessian x) head v) ((@JacobianPartial.hessian x) v head) (symmetric head v))}
+    "=" {@Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons ((@JacobianPartial.hessian x) v head) ((mapped x) xs))) (@Spaces.neg (@Spaces.neg (@SourceBoundary.apply G xs)))} "by" {
+      congr!{@Reals.Real @Reals.Real} (\fun (value: @Reals.Real) => @Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons ((@JacobianPartial.hessian x) v head) ((mapped x) xs))) (@Spaces.neg value)) _ _
+        (trans!{@Reals.Real} (@SourceBoundary.apply H xs) (@SourceBoundary.apply (\fun (w: @Vectors.Vector) => @Alternation.negative (G w)) xs) (@Spaces.neg (@SourceBoundary.apply G xs))
+          (@SourceBoundary.congruent xs H (\fun (w: @Vectors.Vector) => @Alternation.negative (G w)) opposite) (@SourceBoundary.negative xs G))}
+    "=" {@Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons ((@JacobianPartial.hessian x) v head) ((mapped x) xs))) (@SourceBoundary.apply G xs)} "by" {
+      congr!{@Reals.Real @Reals.Real} (@Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons ((@JacobianPartial.hessian x) v head) ((mapped x) xs)))) _ _ (@Sign.doubleNegative (@SourceBoundary.apply G xs))}
+    "=" {(insert x) ((@JacobianPartial.hessian x) v) f (@Lists.List[@Vectors.Vector]::cons head xs)} "by" {
+      congr!{@Reals.Real @Reals.Real} (@Spaces.add (f (@Lists.List[@TargetVectors.Vector]::cons ((@JacobianPartial.hessian x) v head) ((mapped x) xs)))) _ _
+        (previous shifted (@TargetCore.shifted f alternating ((jacobian x).apply head)) v symmetric)}
+  }
+};
+\definition diagonalLaw[x: @Open.Carrier U]: \forall (xs: @Lists.List[@Vectors.Vector])(f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] ->
+  \forall (v: @Vectors.Vector) -> (Symmetric x) -> @SourceBoundary.apply ((diagonal x) f v) xs = (insert x) ((@JacobianPartial.hessian x) v) f xs :=
+  \induction (xs: @Lists.List[@Vectors.Vector]) \return \forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] ->
+    \forall (v: @Vectors.Vector) -> (Symmetric x) -> @SourceBoundary.apply ((diagonal x) f v) xs = (insert x) ((@JacobianPartial.hessian x) v) f xs \with {
+      | nil: \fun (f: @TargetCore.Function)(alternating: @TargetCore.AlternatingLaws[f])(v: @Vectors.Vector)(symmetric: (Symmetric x)) => \refl(@Spaces.zero)
+      | cons: \fun (head: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])(previous: \forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] ->
+        \forall (v: @Vectors.Vector) -> (Symmetric x) -> @SourceBoundary.apply ((diagonal x) f v) xs = (insert x) ((@JacobianPartial.hessian x) v) f xs) => (diagonalStep x) xs previous head
+    };
+\definition cancellationStep[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]:
+  (\forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> (Symmetric x) -> @SourceBoundary.apply ((variation x) f) xs = @Spaces.zero) ->
+  \forall (head: @Vectors.Vector)(f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> (Symmetric x) -> @SourceBoundary.apply ((variation x) f) (@Lists.List[@Vectors.Vector]::cons head xs) = @Spaces.zero := \block {
+  \fun (previous: \forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> (Symmetric x) -> @SourceBoundary.apply ((variation x) f) xs = @Spaces.zero)
+    (head: @Vectors.Vector)(f: @TargetCore.Function)(alternating: @TargetCore.AlternatingLaws[f])(symmetric: (Symmetric x)) \then
+  \let shifted: @TargetCore.Function := @TargetCore.shift ((jacobian x).apply head) f \then
+  \let H: @Vectors.Vector -> @Shuffle.Function := \fun (w: @Vectors.Vector) => @Shuffle.shift head ((variation x) f w) \then
+  \let diagonalTerms: @Vectors.Vector -> @Shuffle.Function := (diagonal x) f head \then
+  \let remaining: @Vectors.Vector -> @Shuffle.Function := (variation x) shifted \then
+  \return eq_reason!{
+    {@SourceBoundary.apply ((variation x) f) (@Lists.List[@Vectors.Vector]::cons head xs)}
+    "=" {@Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg (@SourceBoundary.apply (\fun (w: @Vectors.Vector) => @Shuffle.plus (diagonalTerms w) (remaining w)) xs))} "by" {
+      congr!{@Reals.Real @Reals.Real} (\fun (v: @Reals.Real) => @Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg v)) _ _
+        (@SourceBoundary.congruent xs H (\fun (w: @Vectors.Vector) => @Shuffle.plus (diagonalTerms w) (remaining w)) (\fun (w: @Vectors.Vector)(ys: @Lists.List[@Vectors.Vector]) => \refl(H w ys)))}
+    "=" {@Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg (@Spaces.add (@SourceBoundary.apply diagonalTerms xs) (@SourceBoundary.apply remaining xs)))} "by" {
+      congr!{@Reals.Real @Reals.Real} (\fun (v: @Reals.Real) => @Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg v)) _ _ (@SourceBoundary.addition xs diagonalTerms remaining)}
+    "=" {@Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg (@Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) @Spaces.zero))} "by" {
+      congr!{@Reals.Real @Reals.Real} (\fun (v: @Reals.Real) => @Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg v)) _ _
+        (congr!{@Reals.Real @Reals.Real @Reals.Real} @Spaces.add (@SourceBoundary.apply diagonalTerms xs) ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@SourceBoundary.apply remaining xs) @Spaces.zero
+          ((diagonalLaw x) xs f alternating head symmetric) (previous shifted (@TargetCore.shifted f alternating ((jacobian x).apply head)) symmetric))}
+    "=" {@Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg ((insert x) ((@JacobianPartial.hessian x) head) f xs))} "by" {
+      congr!{@Reals.Real @Reals.Real} (\fun (v: @Reals.Real) => @Spaces.add ((insert x) ((@JacobianPartial.hessian x) head) f xs) (@Spaces.neg v)) _ _ (@Spaces.addZeroRight ((insert x) ((@JacobianPartial.hessian x) head) f xs))}
+    "=" {@Spaces.zero} "by" {@Spaces.addNegRight ((insert x) ((@JacobianPartial.hessian x) head) f xs)}
+  }
+};
+\definition cancellation[x: @Open.Carrier U]: \forall (xs: @Lists.List[@Vectors.Vector])(f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> (Symmetric x) -> @SourceBoundary.apply ((variation x) f) xs = @Spaces.zero :=
+  \induction (xs: @Lists.List[@Vectors.Vector]) \return \forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> (Symmetric x) -> @SourceBoundary.apply ((variation x) f) xs = @Spaces.zero \with {
+    | nil: \fun (f: @TargetCore.Function)(alternating: @TargetCore.AlternatingLaws[f])(symmetric: (Symmetric x)) => \refl(@Spaces.zero)
+    | cons: \fun (head: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])(previous: \forall (f: @TargetCore.Function) -> @TargetCore.AlternatingLaws[f] -> (Symmetric x) -> @SourceBoundary.apply ((variation x) f) xs = @Spaces.zero) => (cancellationStep x) xs previous head
+  };
+\definition headMap[f: @TargetCore.Function][linear: @TargetMultilinear.SeriesLaws[f]][tail: @Lists.List[@TargetVectors.Vector]]: @Maps.Map := @Maps.Map {
+  apply := \fun (v: @TargetVectors.Vector) => f (@Lists.List[@TargetVectors.Vector]::cons v tail),
+  preservesAdd := \fun (v, w: @TargetVectors.Vector) => linear.addition (@Lists.List[@TargetVectors.Vector]::cons v tail) @N.Nat^::zero (\refl(@Bool.Bool^::true)) v w,
+  preservesScale := \fun (a: @Reals.Real)(v: @TargetVectors.Vector) => linear.scalar (@Lists.List[@TargetVectors.Vector]::cons v tail) @N.Nat^::zero (\refl(@Bool.Bool^::true)) a v,
+};
+\definition sumChange[indices: @Lists.List[(@Fin.Fin n)]][weights: (@Fin.Fin n) -> @Reals.Real][changes: (@Fin.Fin n) -> @Vectors.Vector -> @TargetVectors.Vector]: @Vectors.Vector -> @TargetVectors.Vector :=
+  \fun (v: @Vectors.Vector) => @VectorSums.sum indices (\fun (t: (@Fin.Fin n)) => @TargetVectors.space.smul (weights t) (changes t v));
+\definition headLaw: \forall (indices: @Lists.List[(@Fin.Fin n)])(weights: (@Fin.Fin n) -> @Reals.Real)(changes: (@Fin.Fin n) -> @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetCore.Function) -> @TargetMultilinear.SeriesLaws[f] ->
+  \forall (v: @Vectors.Vector)(tail: @Lists.List[@TargetVectors.Vector]) -> f (@Lists.List[@TargetVectors.Vector]::cons (sumChange indices weights changes v) tail) =
+    @Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) (f (@Lists.List[@TargetVectors.Vector]::cons (changes t v) tail))) :=
+  \fun (indices: @Lists.List[(@Fin.Fin n)])(weights: (@Fin.Fin n) -> @Reals.Real)(changes: (@Fin.Fin n) -> @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetCore.Function)(linear: @TargetMultilinear.SeriesLaws[f])(v: @Vectors.Vector)(tail: @Lists.List[@TargetVectors.Vector]) =>
+    trans!{@Reals.Real} _ _ _
+      (@VectorSums.law (headMap f linear tail) indices (\fun (t: (@Fin.Fin n)) => @TargetVectors.space.smul (weights t) (changes t v)))
+      (@Scalars.congruent indices (\fun (t: (@Fin.Fin n)) => f (@Lists.List[@TargetVectors.Vector]::cons (@TargetVectors.space.smul (weights t) (changes t v)) tail))
+        (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) (f (@Lists.List[@TargetVectors.Vector]::cons (changes t v) tail)))
+        (\fun (t: (@Fin.Fin n)) => (headMap f linear tail).preservesScale (weights t) (changes t v)));
+\definition SumLaw[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]: \Prop := \forall (indices: @Lists.List[(@Fin.Fin n)])(weights: (@Fin.Fin n) -> @Reals.Real)(changes: (@Fin.Fin n) -> @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetCore.Function) -> @TargetMultilinear.SeriesLaws[f] ->
+  (insert x) (sumChange indices weights changes) f xs = @Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) ((insert x) (changes t) f xs));
+\definition stepLaw[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]: (SumLaw x) xs -> \forall (head: @Vectors.Vector) -> (SumLaw x) (@Lists.List[@Vectors.Vector]::cons head xs) :=
+  \fun (previous: (SumLaw x) xs)(head: @Vectors.Vector)(indices: @Lists.List[(@Fin.Fin n)])(weights: (@Fin.Fin n) -> @Reals.Real)(changes: (@Fin.Fin n) -> @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetCore.Function)(linear: @TargetMultilinear.SeriesLaws[f]) =>
+    eq_reason!{
+      {(insert x) (sumChange indices weights changes) f (@Lists.List[@Vectors.Vector]::cons head xs)}
+      "=" {@Spaces.add (@Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) (f (@Lists.List[@TargetVectors.Vector]::cons (changes t head) ((mapped x) xs)))))
+        (@Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) ((insert x) (changes t) (@TargetCore.shift ((jacobian x).apply head) f) xs)))} "by" {
+          congr!{@Reals.Real @Reals.Real @Reals.Real} @Spaces.add
+            _ _ _ _
+            (headLaw indices weights changes f linear head ((mapped x) xs))
+            (previous indices weights changes (@TargetCore.shift ((jacobian x).apply head) f) (@TargetMultilinear.shiftedSeries f linear ((jacobian x).apply head)))}
+      "=" {@Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.add (@Spaces.mul (weights t) (f (@Lists.List[@TargetVectors.Vector]::cons (changes t head) ((mapped x) xs))))
+        (@Spaces.mul (weights t) ((insert x) (changes t) (@TargetCore.shift ((jacobian x).apply head) f) xs)))} "by" {
+          sym!{@Reals.Real}
+            _ _
+            (@Scalars.additive indices (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) (f (@Lists.List[@TargetVectors.Vector]::cons (changes t head) ((mapped x) xs))))
+              (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) ((insert x) (changes t) (@TargetCore.shift ((jacobian x).apply head) f) xs)))}
+      "=" {@Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) ((insert x) (changes t) f (@Lists.List[@Vectors.Vector]::cons head xs)))} "by" {
+        @Scalars.congruent indices
+          (\fun (t: (@Fin.Fin n)) => @Spaces.add (@Spaces.mul (weights t) (f (@Lists.List[@TargetVectors.Vector]::cons (changes t head) ((mapped x) xs)))) (@Spaces.mul (weights t) ((insert x) (changes t) (@TargetCore.shift ((jacobian x).apply head) f) xs)))
+          (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) ((insert x) (changes t) f (@Lists.List[@Vectors.Vector]::cons head xs)))
+          (\fun (t: (@Fin.Fin n)) => sym!{@Reals.Real}
+            _ _
+            (@Spaces.mulAdd (weights t) (f (@Lists.List[@TargetVectors.Vector]::cons (changes t head) ((mapped x) xs))) ((insert x) (changes t) (@TargetCore.shift ((jacobian x).apply head) f) xs)))}
+    };
+\definition sumLaw[x: @Open.Carrier U]: \forall (xs: @Lists.List[@Vectors.Vector]) -> (SumLaw x) xs :=
+  \induction (xs: @Lists.List[@Vectors.Vector]) \return (SumLaw x) xs \with {
+    | nil: \fun (indices: @Lists.List[(@Fin.Fin n)])(weights: (@Fin.Fin n) -> @Reals.Real)(changes: (@Fin.Fin n) -> @Vectors.Vector -> @TargetVectors.Vector)(f: @TargetCore.Function)(linear: @TargetMultilinear.SeriesLaws[f]) =>
+      trans!{@Reals.Real} @Spaces.zero (@Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.zero)) (@Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) @Spaces.zero))
+        (sym!{@Reals.Real} (@Scalars.sum indices (\fun (t: (@Fin.Fin n)) => @Spaces.zero)) @Spaces.zero (@Scalars.zeroSum indices))
+        (@Scalars.congruent indices (\fun (t: (@Fin.Fin n)) => @Spaces.zero) (\fun (t: (@Fin.Fin n)) => @Spaces.mul (weights t) @Spaces.zero)
+          (\fun (t: (@Fin.Fin n)) => sym!{@Reals.Real} (@Spaces.mul (weights t) @Spaces.zero) @Spaces.zero (@Spaces.mulZeroRight (weights t))))
+    | cons: \fun (head: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])(previous: (SumLaw x) xs) => (stepLaw x) xs previous head
+  };
