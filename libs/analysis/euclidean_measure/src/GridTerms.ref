@@ -1,0 +1,115 @@
+\import {
+  std.Data[].Nat[] \as N,
+  @N.Basic[].Def[] \as Nat,
+  std.Data[].FinSet[] \as Fin,
+  std.Data[].Option[] \as Option,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as ImportedEquality,
+  std.Data[].Pair[] \as Pair,
+  std.Data[].Sum[] \as Sum,
+  functional_analysis.FiniteAppendTerms[] \as Append,
+};
+\use { @ImportedEquality.congr, @ImportedEquality.sym, @ImportedEquality.eq_reason_in };
+
+\definition emptyValue[A: \Set][i: @Fin.Fin @N.Nat^::zero]: A := \choice A \by {
+  existence: @Logic.falseElim (\exists A) (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i)),
+  uniqueness: \fun (x, y: A) => @Logic.falseElim (x = y) (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i))
+};
+\definition size[columns: @N.Nat^]: @N.Nat^ -> @N.Nat^ :=
+  \induction (rows: @N.Nat^) \return @N.Nat^ \with {
+    | zero: @N.Nat^::zero
+    | succ: \fun (_: @N.Nat^) (previous: @N.Nat^) => @Nat.add previous columns
+  };
+\definition encode[columns: @N.Nat^]: \forall (rows: @N.Nat^) -> @Fin.Fin rows -> @Fin.Fin columns -> @Fin.Fin (size columns rows) :=
+  \induction (rows: @N.Nat^) \return @Fin.Fin rows -> @Fin.Fin columns -> @Fin.Fin (size columns rows) \with {
+    | zero: \fun (row: @Fin.Fin @N.Nat^::zero) (_: @Fin.Fin columns) => emptyValue (@Fin.Fin @N.Nat^::zero) row
+    | succ: \fun (rows: @N.Nat^) (previous: @Fin.Fin rows -> @Fin.Fin columns -> @Fin.Fin (size columns rows))
+      (row: @Fin.Fin (@N.Nat^::succ rows)) (column: @Fin.Fin columns) =>
+      (\induction (part: @Option.Option[@Fin.Fin rows]) \return @Fin.Fin (size columns (@N.Nat^::succ rows)) \with {
+        | none: @Append.left columns (size columns rows) column
+        | some: \fun (i: @Fin.Fin rows) => @Append.right columns (size columns rows) (previous i column)
+      }) (@Fin.split rows row)
+  };
+\definition head[columns: @N.Nat^]: \forall (rows: @N.Nat^) (column: @Fin.Fin columns) ->
+  encode columns (@N.Nat^::succ rows) (@Fin.zero rows) column = @Append.left columns (size columns rows) column :=
+  \fun (rows: @N.Nat^) (column: @Fin.Fin columns) =>
+    congr!{{@Option.Option[@Fin.Fin rows]} {@Fin.Fin (size columns (@N.Nat^::succ rows))}}
+      (\induction (part: @Option.Option[@Fin.Fin rows]) \return @Fin.Fin (size columns (@N.Nat^::succ rows)) \with {
+        | none: @Append.left columns (size columns rows) column
+        | some: \fun (i: @Fin.Fin rows) => @Append.right columns (size columns rows) (encode columns rows i column)
+      }) _ _ (@Fin.splitInflate rows @Option.Option[@Fin.Fin rows]::none);
+\definition tail[columns: @N.Nat^]: \forall (rows: @N.Nat^) (row: @Fin.Fin rows) (column: @Fin.Fin columns) ->
+  encode columns (@N.Nat^::succ rows) (@Fin.succ rows row) column = @Append.right columns (size columns rows) (encode columns rows row column) :=
+  \fun (rows: @N.Nat^) (row: @Fin.Fin rows) (column: @Fin.Fin columns) =>
+    congr!{{@Option.Option[@Fin.Fin rows]} {@Fin.Fin (size columns (@N.Nat^::succ rows))}}
+      (\induction (part: @Option.Option[@Fin.Fin rows]) \return @Fin.Fin (size columns (@N.Nat^::succ rows)) \with {
+        | none: @Append.left columns (size columns rows) column
+        | some: \fun (i: @Fin.Fin rows) => @Append.right columns (size columns rows) (encode columns rows i column)
+      }) _ _ (@Fin.splitInflate rows (@Option.Option[@Fin.Fin rows]::some row));
+\definition GridPoint[columns: @N.Nat^][rows: @N.Nat^]: \Set := @Pair.Times^[@Fin.Fin rows, @Fin.Fin columns];
+\definition point[columns: @N.Nat^][rows: @N.Nat^] [row: @Fin.Fin rows] [column: @Fin.Fin columns]: GridPoint columns rows :=
+  @Pair.pair (@Fin.Fin rows) (@Fin.Fin columns) row column;
+\definition lift[columns: @N.Nat^][rows: @N.Nat^] [p: GridPoint columns rows]: GridPoint columns (@N.Nat^::succ rows) :=
+  point columns (@N.Nat^::succ rows) (@Fin.succ rows (@Pair.first (@Fin.Fin rows) (@Fin.Fin columns) p)) (@Pair.second (@Fin.Fin rows) (@Fin.Fin columns) p);
+\definition decode[columns: @N.Nat^]: \forall (rows: @N.Nat^) -> @Fin.Fin (size columns rows) -> GridPoint columns rows :=
+  \induction (rows: @N.Nat^) \return @Fin.Fin (size columns rows) -> GridPoint columns rows \with {
+    | zero: \fun (i: @Fin.Fin @N.Nat^::zero) => emptyValue (GridPoint columns @N.Nat^::zero) i
+    | succ: \fun (rows: @N.Nat^) (previous: @Fin.Fin (size columns rows) -> GridPoint columns rows) (i: @Fin.Fin (size columns (@N.Nat^::succ rows))) =>
+      (\induction (part: @Append.Index columns (size columns rows)) \return GridPoint columns (@N.Nat^::succ rows) \with {
+        | inl: \fun (column: @Fin.Fin columns) => point columns (@N.Nat^::succ rows) (@Fin.zero rows) column
+        | inr: \fun (j: @Fin.Fin (size columns rows)) => lift columns rows (previous j)
+      }) (@Append.split columns (size columns rows) i)
+  };
+\definition decodeHead[columns: @N.Nat^]: \forall (rows: @N.Nat^) (column: @Fin.Fin columns) ->
+  decode columns (@N.Nat^::succ rows) (@Append.left columns (size columns rows) column) = point columns (@N.Nat^::succ rows) (@Fin.zero rows) column :=
+  \fun (rows: @N.Nat^) (column: @Fin.Fin columns) =>
+    congr!{{@Append.Index columns (size columns rows)} {GridPoint columns (@N.Nat^::succ rows)}}
+      (\induction (part: @Append.Index columns (size columns rows)) \return GridPoint columns (@N.Nat^::succ rows) \with {
+        | inl: \fun (c: @Fin.Fin columns) => point columns (@N.Nat^::succ rows) (@Fin.zero rows) c
+        | inr: \fun (j: @Fin.Fin (size columns rows)) => lift columns rows (decode columns rows j)
+      }) _ _ (@Append.splitInflate columns (size columns rows) (@Sum.Sum[@Fin.Fin columns, @Fin.Fin (size columns rows)]::inl column));
+\definition decodeTail[columns: @N.Nat^]: \forall (rows: @N.Nat^) (j: @Fin.Fin (size columns rows)) ->
+  decode columns (@N.Nat^::succ rows) (@Append.right columns (size columns rows) j) = lift columns rows (decode columns rows j) :=
+  \fun (rows: @N.Nat^) (j: @Fin.Fin (size columns rows)) =>
+    congr!{{@Append.Index columns (size columns rows)} {GridPoint columns (@N.Nat^::succ rows)}}
+      (\induction (part: @Append.Index columns (size columns rows)) \return GridPoint columns (@N.Nat^::succ rows) \with {
+        | inl: \fun (c: @Fin.Fin columns) => point columns (@N.Nat^::succ rows) (@Fin.zero rows) c
+        | inr: \fun (k: @Fin.Fin (size columns rows)) => lift columns rows (decode columns rows k)
+      }) _ _ (@Append.splitInflate columns (size columns rows) (@Sum.Sum[@Fin.Fin columns, @Fin.Fin (size columns rows)]::inr j));
+\definition decodeEncode[columns: @N.Nat^]: \forall (rows: @N.Nat^) (row: @Fin.Fin rows) (column: @Fin.Fin columns) ->
+  decode columns rows (encode columns rows row column) = point columns rows row column :=
+  \induction (rows: @N.Nat^) \return \forall (row: @Fin.Fin rows) (column: @Fin.Fin columns) ->
+    decode columns rows (encode columns rows row column) = point columns rows row column \with {
+      | zero: \fun (row: @Fin.Fin @N.Nat^::zero) (_: @Fin.Fin columns) => @Logic.falseElim _ (@Fin.zeroImpossible row (@Fin.bound @N.Nat^::zero row))
+      | succ: \fun (rows: @N.Nat^) (prior: \forall (row: @Fin.Fin rows) (column: @Fin.Fin columns) -> decode columns rows (encode columns rows row column) = point columns rows row column)
+        (row: @Fin.Fin (@N.Nat^::succ rows)) (column: @Fin.Fin columns) => \block {
+          \let cases: \forall (part: @Option.Option[@Fin.Fin rows]) ->
+            decode columns (@N.Nat^::succ rows) (encode columns (@N.Nat^::succ rows) (@Fin.inflate rows part) column) = point columns (@N.Nat^::succ rows) (@Fin.inflate rows part) column :=
+            \induction (part: @Option.Option[@Fin.Fin rows]) \return
+              decode columns (@N.Nat^::succ rows) (encode columns (@N.Nat^::succ rows) (@Fin.inflate rows part) column) = point columns (@N.Nat^::succ rows) (@Fin.inflate rows part) column \with {
+                | none: eq_reason_in!{{GridPoint columns (@N.Nat^::succ rows)} _
+                  "=" _ "by" { congr!{{@Fin.Fin (size columns (@N.Nat^::succ rows))} {GridPoint columns (@N.Nat^::succ rows)}} (decode columns (@N.Nat^::succ rows)) _ _ (head columns rows column) }
+                  "=" _ "by" { decodeHead columns rows column }
+                }
+                | some: \fun (i: @Fin.Fin rows) => eq_reason_in!{{GridPoint columns (@N.Nat^::succ rows)} _
+                  "=" _ "by" { congr!{{@Fin.Fin (size columns (@N.Nat^::succ rows))} {GridPoint columns (@N.Nat^::succ rows)}} (decode columns (@N.Nat^::succ rows)) _ _ (tail columns rows i column) }
+                  "=" _ "by" { decodeTail columns rows (encode columns rows i column) }
+                  "=" _ "by" { congr!{{GridPoint columns rows} {GridPoint columns (@N.Nat^::succ rows)}} (lift columns rows) _ _ (prior i column) }
+                }
+              } \then
+          \return \idelim @Fin.inflate rows (@Fin.split rows row) = row \with i: @Fin.Fin (@N.Nat^::succ rows) =>
+            decode columns (@N.Nat^::succ rows) (encode columns (@N.Nat^::succ rows) i column) = point columns (@N.Nat^::succ rows) i column
+            \by { base: cases (@Fin.split rows row), equality: @Fin.inflateSplit rows row }
+        }
+    };
+\definition encodeInjective[columns: @N.Nat^]: \forall (rows: @N.Nat^) (a, b: @Fin.Fin rows) (c, d: @Fin.Fin columns) ->
+  encode columns rows a c = encode columns rows b d -> @Logic.And[a = b, c = d] :=
+  \fun (rows: @N.Nat^) (a, b: @Fin.Fin rows) (c, d: @Fin.Fin columns) (equal: encode columns rows a c = encode columns rows b d) => \block {
+    \let pointsEqual: point columns rows a c = point columns rows b d := eq_reason_in!{{GridPoint columns rows} _
+      "=" _ "by" { sym!{{GridPoint columns rows}} _ _ (decodeEncode columns rows a c) }
+      "=" _ "by" { congr!{{@Fin.Fin (size columns rows)} {GridPoint columns rows}} (decode columns rows) _ _ equal }
+      "=" _ "by" { decodeEncode columns rows b d }
+    } \then
+    \return @Logic.And[_, _]::# (congr!{{GridPoint columns rows} {@Fin.Fin rows}} (@Pair.first (@Fin.Fin rows) (@Fin.Fin columns)) _ _ pointsEqual)
+      (congr!{{GridPoint columns rows} {@Fin.Fin columns}} (@Pair.second (@Fin.Fin rows) (@Fin.Fin columns)) _ _ pointsEqual)
+  };
