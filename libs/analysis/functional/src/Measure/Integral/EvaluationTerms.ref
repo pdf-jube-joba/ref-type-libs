@@ -1,225 +1,27 @@
-\import {
-  std.Logic[].Equality[] \as ImportedEquality,
-  std.Data[].Bool[].Classical[] \as Classical,
-  @FiniteUnion[mu := mu] \as FiniteUnion,
-  @Sigma[] \as Sigma,
-  @ValueLaws[] \as Values,
-  @Values.ScalarAdd[] \as ScalarAdd,
-  @Finite[mu := mu] \as FiniteMeasure,
-  @Values.Matrix[] \as Matrix,
-};
-\use { @ImportedEquality.sym, @ImportedEquality.trans, @ImportedEquality.congr, @ImportedEquality.eq_reason_in };
-\definition covers[n: @N.Nat^][s: CompleteSimple[n]]: \forall (x: A) -> \exists ( i: @Fin.Fin n \where @Sets.Member (s.cells i) x ) :=
-  \bysub(Simple[n], { t: Simple[n] \where \forall (x: A) -> \exists ( i: @Fin.Fin n \where @Sets.Member (t.cells i) x ) }, s);
-
-\definition Candidate[n: @N.Nat^][s: CompleteSimple[n]][x: A]: \Set := \Cast[@Real.Real] ({ r: @Real.Real \where
-  \exists ( i: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells i) x, r = s.coefficients i] ) });
-
-\definition exists[n: @N.Nat^][s: CompleteSimple[n]]: \forall (x: A) -> \exists ( r: @Real.Real \where \exists ( i: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells i) x, r = s.coefficients i] ) ) :=
-  \fun (x: A) => \block {
-    \takefrom i: \Cast[@Fin.Fin n] ({ i: @Fin.Fin n \where @Sets.Member (s.cells i) x }) \by (covers n s) x \then
-    \return @Logic.existsIntro[@Real.Real, { r: @Real.Real \where \exists ( i: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells i) x, r = s.coefficients i] ) }] (s.coefficients i)
-      (@Logic.existsIntro[@Fin.Fin n, { j: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells j) x, s.coefficients i = s.coefficients j] }] i
-        (@Logic.And[_, _]::# (\bysub(@Fin.Fin n, { i: @Fin.Fin n \where @Sets.Member (s.cells i) x }, i)) (\refl(s.coefficients i))))
-  };
-
-\definition unique[n: @N.Nat^][s: CompleteSimple[n]]: \forall (x: A) (u, v: (Candidate n s) x) -> u = v :=
-  \fun (x: A) (u, v: (Candidate n s) x) => \block {
-    \takefrom i: \Cast[@Fin.Fin n] ({ i: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells i) x, u = s.coefficients i] })
-      \by (\bysub(@Real.Real, { r: @Real.Real \where \exists ( i: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells i) x, r = s.coefficients i] ) }, u)) \then
-    \takefrom j: \Cast[@Fin.Fin n] ({ j: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells j) x, v = s.coefficients j] })
-      \by (\bysub(@Real.Real, { r: @Real.Real \where \exists ( j: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells j) x, r = s.coefficients j] ) }, v)) \then
-    \let ui: @Logic.And[@Sets.Member (s.cells i) x, u = s.coefficients i] := \bysub(@Fin.Fin n, { i: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells i) x, u = s.coefficients i] }, i) \then
-    \let vj: @Logic.And[@Sets.Member (s.cells j) x, v = s.coefficients j] := \bysub(@Fin.Fin n, { j: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells j) x, v = s.coefficients j] }, j) \then
-    \let equal: i = j := @Logic.orElim _ _ (i = j) (@Classical.excludedMiddle (i = j)) (\fun (equal: i = j) => equal) (\fun (different: @Logic.Not (i = j)) => @Logic.falseElim _ (s.disjoint i j different x ui.left vj.left)) \then
-    \return trans!{@Real.Real} u (s.coefficients i) v ui.right
-      (trans!{@Real.Real} (s.coefficients i) (s.coefficients j) v (congr!{{@Fin.Fin n} @Real.Real} s.coefficients i j equal) (sym!{@Real.Real} v (s.coefficients j) vj.right))
-  };
-
-\definition value[n: @N.Nat^][s: CompleteSimple[n]]: A -> @Real.Real := \fun (x: A) => \choice (Candidate n s) x \by { existence: (exists n s) x, uniqueness: (unique n s) x };
-
-\definition atCell[n: @N.Nat^][s: CompleteSimple[n]]: \forall (i: @Fin.Fin n) (x: A) -> @Sets.Member (s.cells i) x -> (value n s) x = s.coefficients i :=
-  \fun (i: @Fin.Fin n) (x: A) (member: @Sets.Member (s.cells i) x) => \block {
-    \let candidate: (Candidate n s) x := \into[@Real.Real] (s.coefficients i, { r: @Real.Real \where
-      \exists ( j: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells j) x, r = s.coefficients j] ) }) \by {
-        @Logic.existsIntro[@Fin.Fin n, { j: @Fin.Fin n \where @Logic.And[@Sets.Member (s.cells j) x, s.coefficients i = s.coefficients j] }] i
-          (@Logic.And[_, _]::# member (\refl(s.coefficients i)))
-      } \then
-    \return (unique n s) x (\choice (Candidate n s) x \by { existence: (exists n s) x, uniqueness: (unique n s) x }) candidate
-  };
-
-\definition nonnegative[n: @N.Nat^][s: CompleteSimple[n]]: \forall (x: A) -> @R.Le @Real.zero ((value n s) x) := \fun (x: A) => \block {
-  \takefrom i: \Cast[@Fin.Fin n] ({ i: @Fin.Fin n \where @Sets.Member (s.cells i) x }) \by (covers n s) x \then
-  \return @R.leReplaceRight @Real.zero (s.coefficients i) ((value n s) x) (sym!{@Real.Real} _ _ ((atCell n s) i x (\bysub(@Fin.Fin n, { i: @Fin.Fin n \where @Sets.Member (s.cells i) x }, i)))) (s.nonnegative i)
-};
-
-\definition selected[n: @N.Nat^][s: CompleteSimple[n]][r: @Real.Real] [i: @Fin.Fin n]: \Pow A :=
-  { x: A \where @Logic.And[@Sets.Member (s.cells i) x, @R.Lt r (s.coefficients i)] };
-
-\definition selectedMeasurable[n: @N.Nat^][s: CompleteSimple[n]]: \forall (r: @Real.Real) (i: @Fin.Fin n) -> Measurable mu.sigma ((selected n s) r i) :=
-  \fun (r: @Real.Real) (i: @Fin.Fin n) => @Logic.orElim _ _ _ (@Classical.excludedMiddle (@R.Lt r (s.coefficients i)))
-    (\fun (less: @R.Lt r (s.coefficients i)) => \idelim s.cells i = (selected n s) r i \with S: \Pow A => Measurable mu.sigma S \by {
-      base: s.measurable i,
-      equality: \axiom:setext(s.cells i, (selected n s) r i,
-        \fun (x: A) (member: @Sets.Member (s.cells i) x) => @Logic.And[_, _]::# member less,
-        \fun (x: A) (member: @Sets.Member ((selected n s) r i) x) => member.left)
-    })
-    (\fun (notLess: @Logic.Not (@R.Lt r (s.coefficients i))) => \idelim @Sets.Empty = (selected n s) r i \with S: \Pow A => Measurable mu.sigma S \by {
-      base: (@Sigma.laws mu.sigma).empty,
-      equality: \axiom:setext(@Sets.Empty, (selected n s) r i,
-        \fun (x: A) (impossible: @Logic.False) => @Logic.falseElim _ impossible,
-        \fun (x: A) (member: @Sets.Member ((selected n s) r i) x) => notLess member.right)
-    });
-
-\definition superlevel[n: @N.Nat^][s: CompleteSimple[n]]: \forall (r: @Real.Real) -> @FiniteUnion.union n ((selected n s) r) = { x: A \where @R.Lt r ((value n s) x) } :=
-  \fun (r: @Real.Real) => \axiom:setext(@FiniteUnion.union n ((selected n s) r), { x: A \where @R.Lt r ((value n s) x) },
-    \fun (x: A) (member: @Sets.Member (@FiniteUnion.union n ((selected n s) r)) x) => \block {
-      \takefrom i: \Cast[@Fin.Fin n] ({ i: @Fin.Fin n \where @Sets.Member ((selected n s) r i) x }) \by @FiniteUnion.member n ((selected n s) r) x member \then
-      \let data: @Sets.Member ((selected n s) r i) x := \bysub(@Fin.Fin n, { i: @Fin.Fin n \where @Sets.Member ((selected n s) r i) x }, i) \then
-      \return @R.ltReplaceRight r (s.coefficients i) ((value n s) x) (sym!{@Real.Real} _ _ ((atCell n s) i x data.left)) data.right
-    },
-    \fun (x: A) (less: @R.Lt r ((value n s) x)) => \block {
-      \takefrom i: \Cast[@Fin.Fin n] ({ i: @Fin.Fin n \where @Sets.Member (s.cells i) x }) \by (covers n s) x \then
-      \let member: @Sets.Member (s.cells i) x := \bysub(@Fin.Fin n, { i: @Fin.Fin n \where @Sets.Member (s.cells i) x }, i) \then
-      \return @FiniteUnion.contains n ((selected n s) r) i x
-        (@Logic.And[_, _]::# member (@R.ltReplaceRight r ((value n s) x) (s.coefficients i) ((atCell n s) i x member) less))
-    });
-
-\definition measurable[n: @N.Nat^][s: CompleteSimple[n]]: IsMeasurable mu (value n s) := \fun (r: @Real.Real) =>
-  \idelim @FiniteUnion.union n ((selected n s) r) = { x: A \where @R.Lt r ((value n s) x) } \with S: \Pow A => Measurable mu.sigma S \by {
-    base: @FiniteUnion.measurable n ((selected n s) r) ((selectedMeasurable n s) r), equality: (superlevel n s) r
-  };
-
-\definition compareIntersection[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]][i: @Fin.Fin m] [j: @Fin.Fin n]: \Pow A := @Sets.Intersection (t.cells i) (s.cells j);
-
-\definition compareMeasurable[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: \forall (i: @Fin.Fin m) (j: @Fin.Fin n) -> Measurable mu.sigma ((compareIntersection n s m t) i j) :=
-  \fun (i: @Fin.Fin m) (j: @Fin.Fin n) => @Sigma.intersectionMeasurable mu.sigma (t.cells i) (s.cells j) (t.measurable i) (s.measurable j);
-
-\definition compareTerm[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: Dominated m t (value n s) -> \forall (i: @Fin.Fin m) (j: @Fin.Fin n) ->
-  @Values.Included (scale (t.coefficients i) (mu.value ((compareIntersection n s m t) i j))) (scale (s.coefficients j) (mu.value ((compareIntersection n s m t) i j))) :=
-  \fun (dominated: Dominated m t (value n s)) (i: @Fin.Fin m) (j: @Fin.Fin n) =>
-    @Logic.orElim _ _ _ (@Classical.excludedMiddle (\exists \Cast[A] ((compareIntersection n s m t) i j)))
-      (\fun (inhabited: \exists \Cast[A] ((compareIntersection n s m t) i j)) => \block {
-        \takefrom x: \Cast[A] ((compareIntersection n s m t) i j) \by inhabited \then
-        \let member: @Sets.Member ((compareIntersection n s m t) i j) x := \bysub(A, (compareIntersection n s m t) i j, x) \then
-        \let ordered: @R.Le (t.coefficients i) (s.coefficients j) := @R.leReplaceRight (t.coefficients i) ((value n s) x) (s.coefficients j)
-          ((atCell n s) j x member.right) (dominated i x member.left) \then
-        \return @ScalarAdd.monotone (t.coefficients i) (s.coefficients j) (mu.value ((compareIntersection n s m t) i j)) (t.nonnegative i) ordered
-          (@FiniteMeasure.laws.nonnegative ((compareIntersection n s m t) i j) ((compareMeasurable n s m t) i j))
-      })
-      (\fun (empty: @Logic.Not (\exists \Cast[A] ((compareIntersection n s m t) i j))) => \block {
-        \let eq: (compareIntersection n s m t) i j = @Sets.Empty := \axiom:setext((compareIntersection n s m t) i j, @Sets.Empty,
-          \fun (x: A) (member: @Sets.Member ((compareIntersection n s m t) i j) x) => empty (\exact(\into[A](x, (compareIntersection n s m t) i j) \by { member }, \Cast[A] ((compareIntersection n s m t) i j))),
-          \fun (x: A) (impossible: @Logic.False) => @Logic.falseElim _ impossible) \then
-        \let measureZero: mu.value ((compareIntersection n s m t) i j) = zero :=
-          trans!{Value} _ _ _ (congr!{{\Pow A} Value} mu.value _ _ eq) @FiniteMeasure.laws.empty \then
-        \return \fun (r: @Real.Real) (member: below (scale (t.coefficients i) (mu.value ((compareIntersection n s m t) i j))) r) =>
-          \idelim zero = scale (s.coefficients j) (mu.value ((compareIntersection n s m t) i j)) \with v: Value => below v r \by {
-            base: \idelim scale (t.coefficients i) (mu.value ((compareIntersection n s m t) i j)) = zero \with v: Value => below v r \by {
-              base: member, equality: trans!{Value} _ _ _
-                (congr!{Value Value} (scale (t.coefficients i)) _ _ measureZero) (@Values.scaleZeroValue (t.coefficients i) (t.nonnegative i))
-            },
-            equality: sym!{Value} _ _ (trans!{Value} _ _ _
-              (congr!{Value Value} (scale (s.coefficients j)) _ _ measureZero) (@Values.scaleZeroValue (s.coefficients j) (s.nonnegative j)))
-          }
-      });
-
-\definition compareMatrixT[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]][i: @Fin.Fin m] [j: @Fin.Fin n]: Value := scale (t.coefficients i) (mu.value ((compareIntersection n s m t) i j));
-
-\definition compareMatrixS[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]][i: @Fin.Fin m] [j: @Fin.Fin n]: Value := scale (s.coefficients j) (mu.value ((compareIntersection n s m t) i j));
-
-\definition compareMatrixTN[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: \forall (i: @Fin.Fin m) (j: @Fin.Fin n) -> NonnegativeValue[(compareMatrixT n s m t) i j] :=
-  \fun (i: @Fin.Fin m) (j: @Fin.Fin n) => @Values.scaleNonnegative (t.coefficients i) (mu.value ((compareIntersection n s m t) i j))
-    (t.nonnegative i) (@FiniteMeasure.laws.nonnegative ((compareIntersection n s m t) i j) ((compareMeasurable n s m t) i j));
-
-\definition compareMatrixSN[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: \forall (i: @Fin.Fin m) (j: @Fin.Fin n) -> NonnegativeValue[(compareMatrixS n s m t) i j] :=
-  \fun (i: @Fin.Fin m) (j: @Fin.Fin n) => @Values.scaleNonnegative (s.coefficients j) (mu.value ((compareIntersection n s m t) i j))
-    (s.nonnegative j) (@FiniteMeasure.laws.nonnegative ((compareIntersection n s m t) i j) ((compareMeasurable n s m t) i j));
-
-\definition compareFullUnion[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: @FiniteUnion.union n s.cells = @Sets.Whole :=
-  \axiom:setext(@FiniteUnion.union n s.cells, @Sets.Whole,
-    \fun (x: A) (_: @Sets.Member (@FiniteUnion.union n s.cells) x) => \refl(x),
-    \fun (x: A) (_: x = x) => \block {
-      \takefrom j: \Cast[@Fin.Fin n] ({ j: @Fin.Fin n \where @Sets.Member (s.cells j) x }) \by (covers n s) x \then
-      \return @FiniteUnion.contains n s.cells j x (\bysub(@Fin.Fin n, { j: @Fin.Fin n \where @Sets.Member (s.cells j) x }, j))
-    });
-
-\definition compareSourceCell[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: \forall (i: @Fin.Fin m) ->
-  mu.value (t.cells i) = sum n (\fun (j: @Fin.Fin n) => mu.value ((compareIntersection n s m t) i j)) :=
-  \fun (i: @Fin.Fin m) => eq_reason_in!{Value _
-    "=" _ "by" { congr!{{\Pow A} Value} mu.value _ _ (\axiom:setext(t.cells i, @Sets.Intersection (t.cells i) (@FiniteUnion.union n s.cells),
-      \fun (x: A) (member: @Sets.Member (t.cells i) x) => @Logic.And[_, _]::# member
-        (\idelim @Sets.Whole = @FiniteUnion.union n s.cells \with S: \Pow A => @Sets.Member S x \by { base: \refl(x), equality: sym!{\Pow A} _ _ (compareFullUnion n s m t) }),
-      \fun (x: A) (member: @Sets.Member (@Sets.Intersection (t.cells i) (@FiniteUnion.union n s.cells)) x) => member.left)) }
-    "=" _ "by" { @FiniteUnion.intersectionMeasure n (t.cells i) s.cells (t.measurable i) s.measurable s.disjoint }
-  };
-
-\definition compareSource[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: simpleIntegral m t = sum m (\fun (i: @Fin.Fin m) => sum n ((compareMatrixT n s m t) i)) :=
-  congr!{{@Fin.Fin m -> Value} Value} (sum m) _ _
-    (\axiom:funext((\fun (i: @Fin.Fin m) => scale (t.coefficients i) (mu.value (t.cells i))),
-      (\fun (i: @Fin.Fin m) => sum n ((compareMatrixT n s m t) i)), \fun (i: @Fin.Fin m) => eq_reason_in!{Value _
-        "=" _ "by" { congr!{Value Value} (scale (t.coefficients i)) _ _ ((compareSourceCell n s m t) i) }
-        "=" _ "by" { @Values.scaleSum n (t.coefficients i) (\fun (j: @Fin.Fin n) => mu.value ((compareIntersection n s m t) i j))
-          (t.nonnegative i) (\fun (j: @Fin.Fin n) => @FiniteMeasure.laws.nonnegative ((compareIntersection n s m t) i j) ((compareMeasurable n s m t) i j)) }
-      }));
-
-\definition compareSwap[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: \forall (S, T: \Pow A) -> @Sets.Intersection S T = @Sets.Intersection T S :=
-  \fun (S, T: \Pow A) => \axiom:setext(@Sets.Intersection S T, @Sets.Intersection T S,
-    \fun (x: A) (both: @Sets.Member (@Sets.Intersection S T) x) => @Logic.And[_, _]::# both.right both.left,
-    \fun (x: A) (both: @Sets.Member (@Sets.Intersection T S) x) => @Logic.And[_, _]::# both.right both.left);
-
-\definition compareTargetCell[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: \forall (j: @Fin.Fin n) ->
-  sum m (\fun (i: @Fin.Fin m) => (compareMatrixS n s m t) i j) = scale (s.coefficients j) (mu.value (@Sets.Intersection (s.cells j) (@FiniteUnion.union m t.cells))) :=
-  \fun (j: @Fin.Fin n) => eq_reason_in!{Value _
-    "=" _ "by" { sym!{Value} _ _ (@Values.scaleSum m (s.coefficients j) (\fun (i: @Fin.Fin m) => mu.value ((compareIntersection n s m t) i j))
-      (s.nonnegative j) (\fun (i: @Fin.Fin m) => @FiniteMeasure.laws.nonnegative ((compareIntersection n s m t) i j) ((compareMeasurable n s m t) i j))) }
-    "=" _ "by" { congr!{Value Value} (scale (s.coefficients j)) _ _
-      (congr!{{@Fin.Fin m -> Value} Value} (sum m) _ _
-        (\axiom:funext((\fun (i: @Fin.Fin m) => mu.value ((compareIntersection n s m t) i j)),
-          (\fun (i: @Fin.Fin m) => mu.value (@Sets.Intersection (s.cells j) (t.cells i))),
-          \fun (i: @Fin.Fin m) => congr!{{\Pow A} Value} mu.value _ _ ((compareSwap n s m t) (t.cells i) (s.cells j))))) }
-    "=" _ "by" { congr!{Value Value} (scale (s.coefficients j)) _ _
-      (sym!{Value} _ _ (@FiniteUnion.intersectionMeasure m (s.cells j) t.cells (s.measurable j) t.measurable t.disjoint)) }
-  };
-
-\definition compareBound[n: @N.Nat^][s: CompleteSimple[n]][m: @N.Nat^][t: Simple[m]]: Dominated m t (value n s) -> @Values.Included (simpleIntegral m t) (simpleIntegral n s) :=
-  \fun (dominated: Dominated m t (value n s)) (r: @Real.Real) (member: below (simpleIntegral m t) r) => \block {
-    \let reordered: below (sum n (\fun (j: @Fin.Fin n) => sum m (\fun (i: @Fin.Fin m) => (compareMatrixT n s m t) i j))) r :=
-      \idelim simpleIntegral m t = sum n (\fun (j: @Fin.Fin n) => sum m (\fun (i: @Fin.Fin m) => (compareMatrixT n s m t) i j))
-        \with v: Value => below v r \by { base: member, equality: trans!{Value} _ _ _ (compareSource n s m t) (@Matrix.transpose m n (compareMatrixT n s m t) (compareMatrixTN n s m t)) } \then
-    \let compared: below (sum n (\fun (j: @Fin.Fin n) => sum m (\fun (i: @Fin.Fin m) => (compareMatrixS n s m t) i j))) r :=
-      @Values.sumMono n (\fun (j: @Fin.Fin n) => sum m (\fun (i: @Fin.Fin m) => (compareMatrixT n s m t) i j))
-        (\fun (j: @Fin.Fin n) => sum m (\fun (i: @Fin.Fin m) => (compareMatrixS n s m t) i j))
-        (\fun (j: @Fin.Fin n) => @Values.sumMono m (\fun (i: @Fin.Fin m) => (compareMatrixT n s m t) i j) (\fun (i: @Fin.Fin m) => (compareMatrixS n s m t) i j)
-          (\fun (i: @Fin.Fin m) => (compareTerm n s m t) dominated i j)) r reordered \then
-    \let converted: below (sum n (\fun (j: @Fin.Fin n) => scale (s.coefficients j) (mu.value (@Sets.Intersection (s.cells j) (@FiniteUnion.union m t.cells))))) r :=
-      \idelim sum n (\fun (j: @Fin.Fin n) => sum m (\fun (i: @Fin.Fin m) => (compareMatrixS n s m t) i j)) =
-        sum n (\fun (j: @Fin.Fin n) => scale (s.coefficients j) (mu.value (@Sets.Intersection (s.cells j) (@FiniteUnion.union m t.cells))))
-        \with v: Value => below v r \by { base: compared, equality: congr!{{@Fin.Fin n -> Value} Value} (sum n) _ _
-          (\axiom:funext((\fun (j: @Fin.Fin n) => sum m (\fun (i: @Fin.Fin m) => (compareMatrixS n s m t) i j)),
-            (\fun (j: @Fin.Fin n) => scale (s.coefficients j) (mu.value (@Sets.Intersection (s.cells j) (@FiniteUnion.union m t.cells)))), (compareTargetCell n s m t))) } \then
-    \return @Values.sumMono n (\fun (j: @Fin.Fin n) => scale (s.coefficients j) (mu.value (@Sets.Intersection (s.cells j) (@FiniteUnion.union m t.cells))))
-      (\fun (j: @Fin.Fin n) => scale (s.coefficients j) (mu.value (s.cells j)))
-      (\fun (j: @Fin.Fin n) => @Values.scaleMono (s.coefficients j) _ _
-        (@FiniteMeasure.monotone (@Sets.Intersection (s.cells j) (@FiniteUnion.union m t.cells)) (s.cells j)
-          (@Sigma.intersectionMeasurable mu.sigma (s.cells j) (@FiniteUnion.union m t.cells) (s.measurable j) (@FiniteUnion.measurable m t.cells t.measurable))
-          (s.measurable j) (\fun (x: A) (both: @Sets.Member (@Sets.Intersection (s.cells j) (@FiniteUnion.union m t.cells)) x) => both.left))) r converted
-  };
-
-\definition exactDominated[n: @N.Nat^][s: CompleteSimple[n]]: Dominated n s (value n s) := \fun (i: @Fin.Fin n) (x: A) (member: @Sets.Member (s.cells i) x) =>
-  @R.leReplaceRight (s.coefficients i) (s.coefficients i) ((value n s) x)
-    (sym!{@Real.Real} _ _ ((atCell n s) i x member)) (@R.leRefl (s.coefficients i));
-
-\definition exactLower[n: @N.Nat^][s: CompleteSimple[n]]: lowerIntegral (value n s) = simpleIntegral n s :=
-  \axiom:setext(lowerIntegral (value n s), simpleIntegral n s,
-    \fun (r: @Real.Real) (member: below (lowerIntegral (value n s)) r) => \block {
-      \takefrom m: \Cast[@N.Nat^] ({ m: @N.Nat^ \where \exists ( t: Simple[m] \where @Logic.And[Dominated m t (value n s), below (simpleIntegral m t) r] ) }) \by member \then
-      \takefrom t: \Cast[Simple[m]] ({ t: Simple[m] \where @Logic.And[Dominated m t (value n s), below (simpleIntegral m t) r] })
-        \by (\bysub(@N.Nat^, { m: @N.Nat^ \where \exists ( t: Simple[m] \where @Logic.And[Dominated m t (value n s), below (simpleIntegral m t) r] ) }, m)) \then
-      \let data: @Logic.And[Dominated m t (value n s), below (simpleIntegral m t) r] := \bysub(Simple[m], { t: Simple[m] \where @Logic.And[Dominated m t (value n s), below (simpleIntegral m t) r] }, t) \then
-      \return (compareBound n s m t) data.left r data.right
-    },
-    \fun (r: @Real.Real) (member: below (simpleIntegral n s) r) =>
-      @Logic.existsIntro[@N.Nat^, { m: @N.Nat^ \where \exists ( t: Simple[m] \where @Logic.And[Dominated m t (value n s), below (simpleIntegral m t) r] ) }] n
-        (@Logic.existsIntro[Simple[n], { t: Simple[n] \where @Logic.And[Dominated n t (value n s), below (simpleIntegral n t) r] }] s
-          (@Logic.And[_, _]::# (exactDominated n s) member)));
+\import { @SimpleEvaluationTerms[] \as Terms };
+\definition covers: _ := @Terms.covers mu;
+\definition Candidate: _ := @Terms.Candidate mu;
+\definition exists: _ := @Terms.exists mu;
+\definition unique: _ := @Terms.unique mu;
+\definition value: _ := @Terms.value mu;
+\definition atCell: _ := @Terms.atCell mu;
+\definition nonnegative: _ := @Terms.nonnegative mu;
+\definition selected: _ := @Terms.selected mu;
+\definition selectedMeasurable: _ := @Terms.selectedMeasurable mu;
+\definition superlevel: _ := @Terms.superlevel mu;
+\definition measurable: _ := @Terms.measurable mu;
+\definition compareIntersection: _ := @Terms.compareIntersection mu;
+\definition compareMeasurable: _ := @Terms.compareMeasurable mu;
+\definition compareTerm: _ := @Terms.compareTerm mu;
+\definition compareMatrixT: _ := @Terms.compareMatrixT mu;
+\definition compareMatrixS: _ := @Terms.compareMatrixS mu;
+\definition compareMatrixTN: _ := @Terms.compareMatrixTN mu;
+\definition compareMatrixSN: _ := @Terms.compareMatrixSN mu;
+\definition compareFullUnion: _ := @Terms.compareFullUnion mu;
+\definition compareSourceCell: _ := @Terms.compareSourceCell mu;
+\definition compareSource: _ := @Terms.compareSource mu;
+\definition compareSwap: _ := @Terms.compareSwap mu;
+\definition compareTargetCell: _ := @Terms.compareTargetCell mu;
+\definition compareBound: _ := @Terms.compareBound mu;
+\definition exactDominated: _ := @Terms.exactDominated mu;
+\definition exactLower: _ := @Terms.exactLower mu;
