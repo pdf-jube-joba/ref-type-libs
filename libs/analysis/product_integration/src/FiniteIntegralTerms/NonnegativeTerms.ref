@@ -1,0 +1,135 @@
+\import {
+  @PI.Convergence[] \as PC,
+  @PC.PointwiseSum[] \as Increasing,
+  @PI.Absolute[] \as Absolute,
+  @RI.Absolute[] \as RightAbsolute,
+  @RI.SimpleLaws[] \as RightSimple,
+  @LI.Absolute[] \as LeftAbsolute,
+  @RI.Convergence[] \as RC,
+  @RC.Monotone[] \as RightMonotone,
+  @MonotoneIntegrals[A := A, mu := mu] \as Monotone,
+  @Real.Estimates[].Product[] \as Bounds,
+  @Real.Sequence[] \as Sequence,
+  @Sequence.Operations[] \as Operations,
+  @ScalarSup[] \as ScalarSup,
+  @ApproximatingTerms[] \as Approximations,
+  @Monotone.IndexedLimit[] \as Limit,
+  @Monotone.IndexedDivergence[] \as Divergence,
+  @PI.DominatedTerms[] \as JointLimit,
+  @RI.Zero[] \as SectionZero,
+  std.Data[].Bool[].Classical[] \as Classical,
+  std.Logic[].Equality[] \as ImportedEquality,
+  @N.Basic[].Prop[] \as Nat,
+};
+\use { @ImportedEquality.trans };
+\definition joint[data: IntegrableData]: @PI.Representatives := \into[@Sigma.Point -> @Real.Real](data.function.function, @PI.Representatives) \by { data.integrable };
+\definition stage[data: IntegrableData][k: @N.Nat^]: SimpleData[((@ApproxTerms.stages data.function) k).size] := @Approximations.stage data.function data.witnesses k;
+\definition approximate[data: IntegrableData][k: @N.Nat^]: @PI.Representatives := @Approximations.approximate data.function data.witnesses k;
+\definition approximateOuter[data: IntegrableData][k: @N.Nat^]: @LI.Representatives := @Approximations.approximateOuter data.function data.witnesses k;
+\definition approximateSection[data: IntegrableData][k: @N.Nat^] [x: A]: @RI.Representatives := @Approximations.approximateSection data.function data.witnesses k x;
+\definition sectionIntegral[data: IntegrableData]: \forall (k: @N.Nat^) (x: A) -> @RI.integral ((approximateSection data) k x) = (approximateOuter data) k x := @Approximations.sectionIntegral data.function data.witnesses;
+\definition simpleFubini[data: IntegrableData]: \forall (k: @N.Nat^) -> @PI.integral ((approximate data) k) = @LI.integral ((approximateOuter data) k) := @Approximations.simpleFubini data.function data.witnesses;
+\definition outerNonnegative[data: IntegrableData]: \forall (k: @N.Nat^) (x: A) -> @R.Le @Real.zero ((approximateOuter data) k x) := @Approximations.outerNonnegative data.function data.witnesses;
+\definition outerIncreasing[data: IntegrableData]: \forall (k: @N.Nat^) (x: A) -> @R.Le ((approximateOuter data) k x) ((approximateOuter data) (@N.Nat^::succ k) x) := @Approximations.outerIncreasing data.function data.witnesses;
+\definition integralBound[data: IntegrableData]: @Scaling.NonnegativeScalar := \into[@Real.Real](@PI.integral (joint data), @Scaling.NonnegativeScalar) \by {
+  @Absolute.integralNonnegative (joint data) (@PI.integral (joint data)) data.function.nonnegative (@PI.integralLaw (joint data))
+};
+\definition monotoneData[data: IntegrableData]: @Monotone.Conditions := @Monotone.Conditions {
+  sequence := (approximateOuter data),
+  nonnegative := (outerNonnegative data),
+  increasing := (outerIncreasing data),
+  bound := (integralBound data),
+  integralBound := \fun (k: @N.Nat^) => @R.leReplaceLeft (@PI.integral ((approximate data) k)) (@LI.integral ((approximateOuter data) k)) (integralBound data) ((simpleFubini data) k)
+    (@Absolute.integralMono ((approximate data) k) (joint data) ((@ApproxTerms.bounded data.function) k)),
+};
+\definition measurableSection[data: IntegrableData]: \forall (x: A) -> @RM.IsMeasurable nu (\fun (y: B) => data.function.function (@Pair.pair A B x y)) :=
+  \fun (x: A) (r: @Real.Real) => @Sigma.sectionMeasurable ({ p: @Sigma.Point \where @R.Lt r (data.function.function p) }) (data.function.measurable r) x;
+\definition pointwiseConverges[data: IntegrableData]: \forall (p: @Sigma.Point) -> @Sequence.Converges (\fun (k: @N.Nat^) => (@ApproxTerms.value data.function) k p) (data.function.function p) :=
+  \fun (p: @Sigma.Point) => @ScalarSup.converges (\fun (k: @N.Nat^) => (@ApproxTerms.value data.function) k p) (data.function.function p)
+    (\fun (i, j: @N.Nat^) (later: @Nat.Le i j) => @Increasing.increasingAll (@ApproxTerms.value data.function) (@ApproxTerms.increasing data.function) j i later p) ((@ApproxTerms.pointwiseSup data.function) p);
+\definition sectionFunction[data: IntegrableData][x: A]: B -> @Real.Real := \fun (y: B) => data.function.function (@Pair.pair A B x y);
+\definition sectionSequence[data: IntegrableData][x: A]: @RC.MeasurableSequence := \into[@N.Nat^ -> B -> @Real.Real]
+  ((\fun (k: @N.Nat^) (y: B) => (approximateSection data) k x y), @RC.MeasurableSequence) \by {
+    \fun (k: @N.Nat^) => (@RI.integralLaw ((approximateSection data) k x)).integrable.left
+  };
+\definition sectionLower[data: IntegrableData][x: A]: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x) -> @RI.lowerIntegral ((sectionFunction data) x) = @RightCuts.cut ((@Limit.value (monotoneData data)) x) :=
+  \fun (outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) => eq_reason_in!{@RM.Value _
+    "=" _ "by" { @RightMonotone.monotone ((sectionSequence data) x) ((sectionFunction data) x) (\fun (y: B) => (@ApproxTerms.pointwiseSup data.function) (@Pair.pair A B x y))
+      (\fun (k: @N.Nat^) (y: B) => (@ApproxTerms.increasing data.function) k (@Pair.pair A B x y)) }
+    "=" _ "by" { congr!{{@N.Nat^ -> @RM.Value} @RM.Value} @RC.Sup _ _ (\axiom:funext(
+      (\fun (k: @N.Nat^) => @RI.lowerIntegral ((approximateSection data) k x)),
+      (\fun (k: @N.Nat^) => @RightCuts.cut ((approximateOuter data) k x)),
+      \fun (k: @N.Nat^) => eq_reason_in!{@RM.Value _
+        "=" _ "by" { @RightCuts.fromSup (@RI.lowerIntegral ((approximateSection data) k x)) (@RI.integral ((approximateSection data) k x))
+          (@RightSimple.lowerNonnegative ((approximateSection data) k x))
+          (@RightAbsolute.nonnegativeIntegralSup ((approximateSection data) k x) (@RI.integral ((approximateSection data) k x))
+            (\fun (y: B) => (@ApproxTerms.nonnegative data.function) k (@Pair.pair A B x y)) (@RI.integralLaw ((approximateSection data) k x))) }
+        "=" _ "by" { congr!{@Real.Real @RM.Value} @RightCuts.cut _ _ ((sectionIntegral data) k x) }
+      })) }
+    "=" _ "by" { @RightCuts.sup (\fun (k: @N.Nat^) => (approximateOuter data) k x) ((@Limit.value (monotoneData data)) x) ((@Limit.outsideSup (monotoneData data)) x outside) }
+  };
+\definition sectionHasIntegral[data: IntegrableData][x: A]: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x) -> @RI.HasIntegral[((sectionFunction data) x), (@Limit.value (monotoneData data)) x] :=
+  \fun (outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) => @Right.nonnegativeSup ((sectionFunction data) x) ((@Limit.value (monotoneData data)) x)
+    (\fun (y: B) => data.function.nonnegative (@Pair.pair A B x y)) ((measurableSection data) x)
+    (\idelim @RightCuts.cut ((@Limit.value (monotoneData data)) x) = @RI.lowerIntegral ((sectionFunction data) x) \with v: @RM.Value => @Complete.LeastUpperBound[v, (@Limit.value (monotoneData data)) x] \by {
+      base: @RightCuts.supremum ((@Limit.value (monotoneData data)) x), equality: sym!{@RM.Value} _ _ (((sectionLower data) x) outside) });
+\definition sectionRaw[data: IntegrableData][x: A][outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)]: @RI.Representatives :=
+  \into[B -> @Real.Real](((sectionFunction data) x), @RI.Representatives) \by { (((sectionHasIntegral data) x) outside).integrable };
+\definition sectionRawIntegral[data: IntegrableData][x: A]: \forall (outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) -> @RI.integral (((sectionRaw data) x) outside) = (@Limit.value (monotoneData data)) x :=
+  \fun (outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) => @RI.integralUnique ((sectionFunction data) x) (@RI.integral (((sectionRaw data) x) outside)) ((@Limit.value (monotoneData data)) x)
+    (@RI.integralLaw (((sectionRaw data) x) outside)) (((sectionHasIntegral data) x) outside);
+\structure SectionLawsFor[data: IntegrableData, x: A, f: @RI.Representatives]: \Prop := {
+  inside: @ASets.Member (@Divergence.exception (monotoneData data)) x -> \forall (y: B) -> f y = @Real.zero,
+  outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x) -> \forall (y: B) -> f y = ((sectionFunction data) x) y,
+  integral: @RI.integral f = (@Limit.value (monotoneData data)) x,
+};
+\definition sectionCandidate[data: IntegrableData][x: A]: \Set := \Cast[@RI.Representatives] ({ f: @RI.Representatives \where SectionLawsFor[data, x, f] });
+\definition sectionExists[data: IntegrableData][x: A]: \exists ( f: @RI.Representatives \where SectionLawsFor[data, x, f] ) := @Logic.orElim _ _ _ (@Classical.excludedMiddle (@ASets.Member (@Divergence.exception (monotoneData data)) x))
+  (\fun (inside: @ASets.Member (@Divergence.exception (monotoneData data)) x) => @Logic.existsIntro[@RI.Representatives, { f: @RI.Representatives \where SectionLawsFor[data, x, f] }] @SectionZero.representative
+    (SectionLawsFor[data, x, @SectionZero.representative] {
+      inside := \fun (_: @ASets.Member (@Divergence.exception (monotoneData data)) x) (_: B) => \refl(@Real.zero),
+      outside := \fun (outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) => @Logic.falseElim _ (outside inside),
+      integral := eq_reason_in!{@Real.Real _
+        "=" _ "by" { @SectionZero.integralZero }
+        "=" _ "by" { sym!{@Real.Real} _ _ ((@Limit.insideZero (monotoneData data)) x inside) }
+      },
+    }))
+  (\fun (outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) => @Logic.existsIntro[@RI.Representatives, { f: @RI.Representatives \where SectionLawsFor[data, x, f] }] (((sectionRaw data) x) outside)
+    (SectionLawsFor[data, x, ((sectionRaw data) x) outside] {
+      inside := \fun (inside: @ASets.Member (@Divergence.exception (monotoneData data)) x) => @Logic.falseElim _ (outside inside),
+      outside := \fun (_: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) (y: B) => \refl(((sectionFunction data) x) y),
+      integral := ((sectionRawIntegral data) x) outside,
+    }));
+\definition sectionLaw[data: IntegrableData][x: A][f: ((sectionCandidate data) x)]: SectionLawsFor[data, x, f] := \bysub(@RI.Representatives, { f: @RI.Representatives \where SectionLawsFor[data, x, f] }, f);
+\definition sectionUnique[data: IntegrableData][x: A]: \forall (u, v: ((sectionCandidate data) x)) -> u = v := \fun (u, v: ((sectionCandidate data) x)) => \axiom:funext(u, v,
+  \fun (y: B) => @Logic.orElim _ _ (u y = v y) (@Classical.excludedMiddle (@ASets.Member (@Divergence.exception (monotoneData data)) x))
+    (\fun (inside: @ASets.Member (@Divergence.exception (monotoneData data)) x) => trans!{@Real.Real} _ _ _ ((((sectionLaw data) x) u).inside inside y) (sym!{@Real.Real} _ _ ((((sectionLaw data) x) v).inside inside y)))
+    (\fun (outside: @Logic.Not (@ASets.Member (@Divergence.exception (monotoneData data)) x)) => trans!{@Real.Real} _ _ _ ((((sectionLaw data) x) u).outside outside y) (sym!{@Real.Real} _ _ ((((sectionLaw data) x) v).outside outside y))));
+\definition sectionRepresentative[data: IntegrableData][x: A]: @RI.Representatives := \choice ((sectionCandidate data) x) \by { existence: ((sectionExists data) x), uniqueness: ((sectionUnique data) x) };
+\definition sectionLaws[data: IntegrableData][x: A]: SectionLawsFor[data, x, ((sectionRepresentative data) x)] := \bysub(@RI.Representatives, { f: @RI.Representatives \where SectionLawsFor[data, x, f] },
+  \choice ((sectionCandidate data) x) \by { existence: ((sectionExists data) x), uniqueness: ((sectionUnique data) x) });
+\definition divergenceSet[data: IntegrableData]: \Pow A := @Divergence.exception (monotoneData data);
+\definition jointData[data: IntegrableData]: @PI.DominatedSequence := @PI.DominatedSequence {
+  sequence := (approximate data),
+  limit := data.function.function,
+  bound := (joint data),
+  dominated := \fun (k: @N.Nat^) (p: @Sigma.Point) => @R.leReplaceLeft ((@ApproxTerms.value data.function) k p) (@Bounds.abs ((@ApproxTerms.value data.function) k p)) ((joint data) p)
+    (sym!{@Real.Real} _ _ (@Bounds.absOfNonnegative ((@ApproxTerms.value data.function) k p) ((@ApproxTerms.nonnegative data.function) k p))) ((@ApproxTerms.bounded data.function) k p),
+  converges := (pointwiseConverges data),
+};
+\definition jointIntegral[data: IntegrableData]: @PI.integral (@JointLimit.limitRepresentative (jointData data)) = @PI.integral (joint data) :=
+  congr!{@PI.Representatives @Real.Real} @PI.integral _ _ (\axiom:funext((@JointLimit.limitRepresentative (jointData data)), (joint data), \fun (p: @Sigma.Point) => \refl(data.function.function p)));
+\definition exchange[data: IntegrableData]: @PI.integral (joint data) = @LI.integral (@Limit.representative (monotoneData data)) := @Sequence.limitUnique
+  (\fun (k: @N.Nat^) => @PI.integral ((approximate data) k)) (@PI.integral (joint data)) (@LI.integral (@Limit.representative (monotoneData data)))
+    (\idelim @PI.integral (@JointLimit.limitRepresentative (jointData data)) = @PI.integral (joint data) \with v: @Real.Real => @Sequence.Converges (\fun (k: @N.Nat^) => @PI.integral ((approximate data) k)) v \by {
+      base: (@JointLimit.convergence (jointData data)), equality: (jointIntegral data) })
+    (@Operations.congruent (\fun (k: @N.Nat^) => @LI.integral ((approximateOuter data) k)) (\fun (k: @N.Nat^) => @PI.integral ((approximate data) k)) (@LI.integral (@Limit.representative (monotoneData data)))
+      (\fun (k: @N.Nat^) => sym!{@Real.Real} _ _ ((simpleFubini data) k)) (@Limit.convergence (monotoneData data)));
+\definition certificate[data: IntegrableData]: AEFubini[(joint data)] := AEFubini[(joint data)] {
+  exception := (@Divergence.exception (monotoneData data)),
+  sections := \fun (x: A) => (sectionRepresentative data) x,
+  sectionValues := \fun (x: A) => ((sectionLaws data) x).outside,
+  outer := (@Limit.representative (monotoneData data)),
+  outerValues := \fun (x: A) => sym!{@Real.Real} _ _ (((sectionLaws data) x).integral),
+  exchange := (exchange data),
+};
