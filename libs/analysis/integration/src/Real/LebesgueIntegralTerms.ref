@@ -1,0 +1,142 @@
+\import {
+  @LebesgueFunctionTerms[] \as Def,
+  @RiemannFunctionTerms[] \as RI,
+  @RiemannBoundTerms[] \as RP,
+  std.Logic[].Relation[] \as Rel,
+  real.Analysis[].Estimates[] \as E,
+  real.Analysis[].Sequence[] \as S,
+};
+
+\definition equivalentReflexive[domain: Interval]: \forall (s: (@Def.Representation domain)) -> (@Def.Equivalent domain) s s :=
+  \fun (s: (@Def.Representation domain)) (epsilon: _) (positive: _) =>
+    @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where (@Def.EquivalenceControl domain) s s epsilon k }] (@N.Nat^::zero)
+    (\fun (n: _) (later: _) => (@RP.smallSelf domain) (s n).function epsilon positive);
+
+\definition equivalentSymmetric[domain: Interval]: \forall (s, t: (@Def.Representation domain)) -> (@Def.Equivalent domain) s t -> (@Def.Equivalent domain) t s :=
+  \fun (s, t: (@Def.Representation domain)) (same: (@Def.Equivalent domain) s t) (epsilon: _) (positive: _) => \block {
+    \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where (@Def.EquivalenceControl domain) s t epsilon k }) \by same epsilon positive \then
+    \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where (@Def.EquivalenceControl domain) t s epsilon k }] k
+      (\fun (n: _) (later: _) => (@RP.smallSymmetric domain) _ _ epsilon
+        ((\bysub(@N.Nat^, { k: @N.Nat^ \where (@Def.EquivalenceControl domain) s t epsilon k }, k)) n later))
+  };
+
+\definition equivalentTransitive[domain: Interval]: \forall (s, t, u: (@Def.Representation domain)) -> (@Def.Equivalent domain) s t -> (@Def.Equivalent domain) t u -> (@Def.Equivalent domain) s u :=
+  \fun (s, t, u: (@Def.Representation domain)) (st: (@Def.Equivalent domain) s t) (tu: (@Def.Equivalent domain) t u) (epsilon: _) (positive: _) => \block {
+    \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where (@Def.EquivalenceControl domain) s t (mul half epsilon) k })
+      \by st (mul half epsilon) (@E.halfOfPositive epsilon positive) \then
+    \takefrom l: \Cast[@N.Nat^] ({ k: @N.Nat^ \where (@Def.EquivalenceControl domain) t u (mul half epsilon) k })
+      \by tu (mul half epsilon) (@E.halfOfPositive epsilon positive) \then
+    \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where (@Def.EquivalenceControl domain) s u epsilon k }] (@NatOrder.commonBound k l)
+      (\fun (n: _) (later: _) => (@RP.smallTriangle domain) (s n).function (t n).function (u n).function epsilon
+        ((\bysub(@N.Nat^, { k: @N.Nat^ \where (@Def.EquivalenceControl domain) s t (mul half epsilon) k }, k))
+          n (@Nat.leTrans _ _ _ (@NatOrder.leftLeCommonBound k l) later))
+        ((\bysub(@N.Nat^, { k: @N.Nat^ \where (@Def.EquivalenceControl domain) t u (mul half epsilon) k }, l))
+          n (@Nat.leTrans _ _ _ (@NatOrder.rightLeCommonBound k l) later)))
+  };
+
+\definition equivalenceLaws[domain: Interval]: (@Def.EquivalenceLaws domain) := @Rel.Equivalence[@Def.Representation domain, @Def.Equivalent domain] {
+  refl := (equivalentReflexive domain),
+  sym := (equivalentSymmetric domain),
+  trans := (equivalentTransitive domain),
+};
+
+\definition integralSequenceCauchy[domain: Interval]: \forall (s: (@Def.Representation domain)) -> @S.Cauchy ((@Def.integralSequence domain) s) :=
+  \fun (s: (@Def.Representation domain)) (epsilon: _) (positive: _) => \block {
+    \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where (@Def.Control domain) s (mul half epsilon) k })
+      \by (@Def.cauchyLaw domain) s (mul half epsilon) (@E.halfOfPositive epsilon positive) \then
+    \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @S.Control ((@Def.integralSequence domain) s) epsilon k }] k
+      (\fun (m, n: _) (laterM: _) (laterN: _) => @R.leLtTrans _ _ _
+        ((@RP.integralClose domain) (s m) (s n) (mul half epsilon)
+          ((\bysub(@N.Nat^, { k: @N.Nat^ \where (@Def.Control domain) s (mul half epsilon) k }, k)) m n laterM laterN))
+        (@E.halfStrict epsilon positive))
+  };
+
+\definition numericSequence[domain: Interval][s: (@Def.Representation domain)]: @S.CauchySequence :=
+  \into[@N.Nat^ -> Real]((@Def.integralSequence domain) s, { sequence: @N.Nat^ -> Real \where @S.Cauchy sequence })
+    \by { (integralSequenceCauchy domain) s };
+
+\definition representativeIntegral[domain: Interval][s: (@Def.Representation domain)]: Real := @S.limit ((numericSequence domain) s);
+\definition representativeLaw[domain: Interval]: \forall (s: (@Def.Representation domain)) -> @S.Converges ((@Def.integralSequence domain) s) ((representativeIntegral domain) s) :=
+  \fun (s: (@Def.Representation domain)) => @S.limitLaw ((numericSequence domain) s);
+
+\definition representativesAgree[domain: Interval]: \forall (s, t: (@Def.Representation domain)) -> (@Def.Equivalent domain) s t -> (representativeIntegral domain) s = (representativeIntegral domain) t :=
+  \fun (s, t: (@Def.Representation domain)) (same: (@Def.Equivalent domain) s t) =>
+  @E.separatedBySmall ((representativeIntegral domain) s) ((representativeIntegral domain) t) (\fun (epsilon: _) (positive: _) => \block {
+    \let radius: Real := mul half (mul half epsilon) \then
+    \let radiusPositive: @R.Lt zero radius := @E.halfOfPositive (mul half epsilon) (@E.halfOfPositive epsilon positive) \then
+    \takefrom ks: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @S.LimitControl ((@Def.integralSequence domain) s) ((representativeIntegral domain) s) radius k })
+      \by (representativeLaw domain) s radius radiusPositive \then
+    \takefrom kt: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @S.LimitControl ((@Def.integralSequence domain) t) ((representativeIntegral domain) t) radius k })
+      \by (representativeLaw domain) t radius radiusPositive \then
+    \takefrom kd: \Cast[@N.Nat^] ({ k: @N.Nat^ \where (@Def.EquivalenceControl domain) s t radius k }) \by same radius radiusPositive \then
+    \let n: @N.Nat^ := @NatOrder.fourBound ks kt kd @N.Nat^::zero \then
+    \let nearS: @R.Le (distance ((representativeIntegral domain) s) (s n).integral) radius := @Order.leOfLt _ _
+      (@R.ltReplaceLeft _ _ _ (@Metric.distanceSymmetric _ _)
+        ((\bysub(@N.Nat^, { k: @N.Nat^ \where @S.LimitControl ((@Def.integralSequence domain) s) ((representativeIntegral domain) s) radius k }, ks))
+          n (@NatOrder.firstLeFourBound ks kt kd @N.Nat^::zero))) \then
+    \let nearT: @R.Le (distance (t n).integral ((representativeIntegral domain) t)) radius := @Order.leOfLt _ _
+      ((\bysub(@N.Nat^, { k: @N.Nat^ \where @S.LimitControl ((@Def.integralSequence domain) t) ((representativeIntegral domain) t) radius k }, kt))
+        n (@NatOrder.secondLeFourBound ks kt kd @N.Nat^::zero)) \then
+    \let nearPair: @R.Le (distance (s n).integral (t n).integral) radius :=
+      (@RP.integralClose domain) (s n) (t n) radius
+        ((\bysub(@N.Nat^, { k: @N.Nat^ \where (@Def.EquivalenceControl domain) s t radius k }, kd))
+          n (@NatOrder.thirdLeFourBound ks kt kd @N.Nat^::zero)) \then
+    \return @R.leTrans (distance ((representativeIntegral domain) s) ((representativeIntegral domain) t)) (add radius (add radius radius)) epsilon
+      (@R.leTrans _ _ _ (@E.distanceBridge ((representativeIntegral domain) s) (s n).integral (t n).integral ((representativeIntegral domain) t))
+        (@E.addLe _ _ _ _ nearS (@E.addLe _ _ _ _ nearPair nearT)))
+      (@E.threeQuarterLe epsilon (@Order.leOfLt zero epsilon positive))
+  });
+
+\definition candidateLaw[domain: Interval][f: (@Def.Function domain)] [value: (@Def.IntegralCandidate domain) f]: (@Def.IntegralLaw domain) f value :=
+  \bysub(Real, { value: Real \where (@Def.IntegralLaw domain) f value }, value);
+
+\definition classIntegralLaw[domain: Interval]: \forall (s: (@Def.Representation domain)) -> (@Def.IntegralLaw domain) ((@Def.class domain) s) ((representativeIntegral domain) s) :=
+  \fun (s, t: (@Def.Representation domain)) (member: (@Def.mem domain) ((@Def.class domain) s) t) =>
+    \idelim (representativeIntegral domain) t = (representativeIntegral domain) s \with value: Real => @S.Converges ((@Def.integralSequence domain) t) value
+      \by { base: (representativeLaw domain) t,
+        equality: sym!{Real} _ _ ((representativesAgree domain) s t ((@Def.relatedOfClassMem domain) s t member)) };
+
+\definition candidateExists[domain: Interval]: \forall (f: (@Def.Function domain)) -> \exists (@Def.IntegralCandidate domain) f :=
+  (@Def.induction domain) (\fun (f: (@Def.Function domain)) => \exists (@Def.IntegralCandidate domain) f)
+    (\fun (s: (@Def.Representation domain)) =>
+      \exact(\into[Real]((representativeIntegral domain) s, { value: Real \where (@Def.IntegralLaw domain) ((@Def.class domain) s) value })
+        \by { (classIntegralLaw domain) s }, (@Def.IntegralCandidate domain) ((@Def.class domain) s)));
+
+\definition candidateUnique[domain: Interval]: \forall (f: (@Def.Function domain)) -> \forall (u, v: (@Def.IntegralCandidate domain) f) -> u = v :=
+  (@Def.induction domain) (\fun (f: (@Def.Function domain)) => \forall (u, v: (@Def.IntegralCandidate domain) f) -> u = v)
+    (\fun (s: (@Def.Representation domain)) (u, v: (@Def.IntegralCandidate domain) ((@Def.class domain) s)) =>
+      @S.limitUnique ((@Def.integralSequence domain) s) u v
+        ((candidateLaw domain) ((@Def.class domain) s) u s ((@Def.classMem domain) s s ((equivalentReflexive domain) s)))
+        ((candidateLaw domain) ((@Def.class domain) s) v s ((@Def.classMem domain) s s ((equivalentReflexive domain) s))));
+
+\definition integral[domain: Interval][f: (@Def.Function domain)]: Real :=
+  \choice (@Def.IntegralCandidate domain) f \by { existence: (candidateExists domain) f, uniqueness: (candidateUnique domain) f };
+
+\definition integralLaw[domain: Interval]: \forall (f: (@Def.Function domain)) -> (@Def.IntegralLaw domain) f ((integral domain) f) :=
+  \fun (f: (@Def.Function domain)) => (candidateLaw domain) f
+    (\choice (@Def.IntegralCandidate domain) f \by { existence: (candidateExists domain) f, uniqueness: (candidateUnique domain) f });
+
+\definition integralOfClass[domain: Interval]: \forall (s: (@Def.Representation domain)) -> (integral domain) ((@Def.class domain) s) = (representativeIntegral domain) s :=
+  \fun (s: (@Def.Representation domain)) => @S.limitUnique ((@Def.integralSequence domain) s) ((integral domain) ((@Def.class domain) s)) ((representativeIntegral domain) s)
+    ((integralLaw domain) ((@Def.class domain) s) s ((@Def.classMem domain) s s ((equivalentReflexive domain) s))) ((representativeLaw domain) s);
+
+\definition equivalentClasses[domain: Interval]: \forall (s, t: (@Def.Representation domain)) -> (@Def.Equivalent domain) s t -> (@Def.class domain) s = (@Def.class domain) t :=
+  \fun (s, t: (@Def.Representation domain)) (same: (@Def.Equivalent domain) s t) =>
+    \axiom:setext((@Def.ClassOf domain) s, (@Def.ClassOf domain) t,
+      (\fun (u: (@Def.Representation domain)) (su: (@Def.Equivalent domain) s u) => (equivalentTransitive domain) t s u ((equivalentSymmetric domain) s t same) su),
+      (\fun (u: (@Def.Representation domain)) (tu: (@Def.Equivalent domain) t u) => (equivalentTransitive domain) s t u same tu));
+
+\definition constantRepresentation[domain: Interval][f: @RI.Function[domain]]: (@Def.Representation domain) :=
+  \into[@N.Nat^ -> @RI.Function[domain]](\fun (n: @N.Nat^) => f, { sequence: @N.Nat^ -> @RI.Function[domain] \where (@Def.Cauchy domain) sequence }) \by {
+    \fun (epsilon: _) (positive: _) =>
+      @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where (@Def.Control domain) (\fun (n: @N.Nat^) => f) epsilon k }] (@N.Nat^::zero)
+      (\fun (m, n: _) (laterM: _) (laterN: _) => (@RP.smallSelf domain) f.function epsilon positive) };
+
+\definition ofRiemann[domain: Interval][f: @RI.Function[domain]]: (@Def.Function domain) := (@Def.class domain) ((constantRepresentation domain) f);
+
+\definition riemannAgreement[domain: Interval]: \forall (f: @RI.Function[domain]) -> (integral domain) ((ofRiemann domain) f) = f.integral :=
+  \fun (f: @RI.Function[domain]) => @S.limitUnique ((@Def.integralSequence domain) ((constantRepresentation domain) f)) ((integral domain) ((ofRiemann domain) f)) f.integral
+    ((integralLaw domain) ((ofRiemann domain) f) ((constantRepresentation domain) f)
+      ((@Def.classMem domain) ((constantRepresentation domain) f) ((constantRepresentation domain) f) ((equivalentReflexive domain) ((constantRepresentation domain) f))))
+    (@S.constantConverges f.integral);
+
