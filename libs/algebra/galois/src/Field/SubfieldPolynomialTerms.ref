@@ -1,0 +1,69 @@
+\import {
+  @SubfieldTerms[K := K, field := field] \as Subfields,
+  @PolynomialTerms[] \as Polynomials,
+  @MorphismTerms[] \as Morphisms,
+  std.Data[].List[] \as Lists,
+  std.Data[].Nat[] \as N,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.congr, @Equality.trans, @Equality.sym, @Equality.eq_reason_in };
+\definition forget[S: @Subfields.Subfield][x: @Subfields.modelCarrier S]: K := x;
+\structure Lifted[S: @Subfields.Subfield, p: @Polynomials.Coefficients K]: \Set := {
+  coefficients: @Polynomials.Coefficients (@Subfields.modelCarrier S),
+  image: @Lists.map (@Subfields.modelCarrier S) K (forget S) coefficients = p,
+};
+\definition lift[S: @Subfields.Subfield]: \forall (p: @Polynomials.Coefficients K) ->
+  @Polynomials.Over K (@Subfields.Member S) p -> \exists Lifted[S, p] :=
+  \induction (p: @Polynomials.Coefficients K) \return @Polynomials.Over K (@Subfields.Member S) p -> \exists Lifted[S, p] \with {
+    | nil: \fun (over: _) => \exact(Lifted[S, @Lists.List[K]::nil] {
+      coefficients := @Lists.List[@Subfields.modelCarrier S]::nil, image := \refl(@Lists.List[K]::nil),
+    }, Lifted[S, @Lists.List[K]::nil])
+    | cons: \block {
+      \fun (a: K)(tail: @Polynomials.Coefficients K)(previous: _)
+        (over: @Logic.And[@Subfields.Member S a, @Polynomials.Over K (@Subfields.Member S) tail]) \then
+      \takefrom rest: Lifted[S, tail] \by previous over.right \then
+      \return \exact(Lifted[S, @Lists.List[K]::cons a tail] {
+        coefficients := @Lists.List[@Subfields.modelCarrier S]::cons (\into[K](a, S) \by { over.left }) rest.coefficients,
+        image := congr!{{@Polynomials.Coefficients K} {@Polynomials.Coefficients K}} (@Lists.List[K]::cons a) _ _ rest.image,
+      }, Lifted[S, @Lists.List[K]::cons a tail])
+    }
+  };
+\definition agrees[S: @Subfields.Subfield][a: K]:
+  \forall (p: @Polynomials.Coefficients (@Subfields.modelCarrier S)) ->
+  @Polynomials.monicValue (@Subfields.modelCarrier S) K field (forget S) a p =
+    @Polynomials.monicEvaluate K field (@Lists.map (@Subfields.modelCarrier S) K (forget S) p) a :=
+  \induction (p: @Polynomials.Coefficients (@Subfields.modelCarrier S)) \return
+    @Polynomials.monicValue (@Subfields.modelCarrier S) K field (forget S) a p =
+      @Polynomials.monicEvaluate K field (@Lists.map (@Subfields.modelCarrier S) K (forget S) p) a \with {
+    | nil: \refl(field.one)
+    | cons: \fun (b: @Subfields.modelCarrier S)(tail: @Polynomials.Coefficients (@Subfields.modelCarrier S))(previous: _) =>
+      congr!{K K} (\fun (v: K) => field.add b (field.mul a v)) _ _ previous
+  };
+\definition algebraic[S: @Subfields.Subfield]
+  [baseInverse: @Subfields.modelCarrier S -> @Subfields.modelCarrier S][ambientInverse: K -> K]
+  [inclusion: @Morphisms.Map[@Subfields.modelCarrier S, K, @Subfields.modelSubfield S, field, baseInverse, ambientInverse]]
+  [underlying: inclusion.apply = forget S][a: K]:
+  @Polynomials.Algebraic K field (@Subfields.Member S) a ->
+    \exists @Polynomials.EmbeddedRoot[@Subfields.modelCarrier S, K, @Subfields.modelSubfield S, field, baseInverse, ambientInverse, inclusion, a] :=
+  \fun (algebraic: _) => \block {
+    \takefrom witness: @Polynomials.AlgebraicWitness[K, field, { b: K \where @Subfields.Member S b }, a] \by algebraic \then
+    \takefrom lifted: Lifted[S, witness.coefficients] \by lift S witness.coefficients witness.over \then
+    \let degree: @Polynomials.degree (@Subfields.modelCarrier S) lifted.coefficients = @Polynomials.degree K witness.coefficients :=
+      trans!{@N.Nat^} _ _ _ (sym!{@N.Nat^} _ _ (@Lists.mappedLength (@Subfields.modelCarrier S) K (forget S) lifted.coefficients))
+        (congr!{{@Polynomials.Coefficients K} @N.Nat^} (@Polynomials.degree K) _ _ lifted.image) \then
+    \let embedded: @Polynomials.EmbeddedRoot[@Subfields.modelCarrier S, K, @Subfields.modelSubfield S, field, baseInverse, ambientInverse, inclusion, a] :=
+      @Polynomials.EmbeddedRoot[@Subfields.modelCarrier S, K, @Subfields.modelSubfield S, field, baseInverse, ambientInverse, inclusion, a] {
+        coefficients := lifted.coefficients,
+        positive := \fun (same: _) => witness.positive (trans!{@N.Nat^} _ _ _ (sym!{@N.Nat^} _ _ degree) same),
+        root := eq_reason_in!{K _
+          "=" _ "by" { congr!{{@Subfields.modelCarrier S -> K} K}
+            (\fun (f: @Subfields.modelCarrier S -> K) => @Polynomials.monicValue (@Subfields.modelCarrier S) K field f a lifted.coefficients) _ _ underlying }
+          "=" _ "by" { agrees S a lifted.coefficients }
+          "=" _ "by" { congr!{{@Polynomials.Coefficients K} K}
+            (\fun (p: @Polynomials.Coefficients K) => @Polynomials.monicEvaluate K field p a) _ _ lifted.image }
+          "=" _ "by" witness.root
+        },
+      } \then
+    \return \exact(embedded, @Polynomials.EmbeddedRoot[@Subfields.modelCarrier S, K, @Subfields.modelSubfield S, field, baseInverse, ambientInverse, inclusion, a])
+  };
