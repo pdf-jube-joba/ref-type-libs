@@ -1,4 +1,5 @@
 \import {
+  @Canonical2.ExtensionEvaluation[L := L, target := target] \as Canonical4,
   @Morphism[L := L, target := target] \as Maps,
   @Operations[K := L, field := target] \as Target,
   @ArithmeticTerms[K := L, field := target] \as Arithmetic,
@@ -19,167 +20,29 @@
 };
 \use { @ImportedEquality.eq_reason_in };
 \module Arithmetic;
-\definition valueAt[embedding: @Maps.Map][x: L]: Coefficients -> L := (@Into.valueAt (@Maps.ringMap embedding) x);
-\definition monicValueAt[embedding: @Maps.Map][x: L]: Coefficients -> L := (@Into.monicValueAt (@Maps.ringMap embedding) x);
-\definition RootAt[embedding: @Maps.Map][x: L]: \Set := @IndexedTerms.EmbeddedRoot[K, L, field, target, inv, @Target.inv, embedding, x];
-\definition AlgebraicAt[embedding: @Maps.Map][x: L]: \Prop := \exists (RootAt embedding x);
-\structure MinimalAt[embedding: @Maps.Map, x: L]: \Set := {
-  polynomial: (RootAt embedding x),
-  least: \forall (q: (RootAt embedding x)) -> @Nat.Le (degree polynomial.coefficients) (degree q.coefficients),
-};
-\definition minimalExistsAt[embedding: @Maps.Map][x: L]: (AlgebraicAt embedding x) -> \exists MinimalAt[embedding, x] := \block {
-  \fun (algebraic: (AlgebraicAt embedding x)) \then
-  \let HasDegree: @N.Nat^ -> \Prop := \fun (n: @N.Nat^) => \exists \Cast[(RootAt embedding x)] ({ q: (RootAt embedding x) \where degree q.coefficients = n }) \then
-  \takefrom initial: (RootAt embedding x) \by algebraic \then
-  \let someDegree: \exists ( n: @N.Nat^ \where HasDegree n ) :=
-    @Logic.existsIntro[@N.Nat^, { n: @N.Nat^ \where HasDegree n }] (degree initial.coefficients)
-      (@Logic.existsIntro[(RootAt embedding x), { q: (RootAt embedding x) \where degree q.coefficients = degree initial.coefficients }] initial (\refl(degree initial.coefficients))) \then
-  \takefrom least: @Induction.LeastValue HasDegree \by @Induction.leastExists HasDegree someDegree \then
-  \let laws: @Induction.LeastLaws[HasDegree, least] := \bysub(@N.Nat^, @Induction.LeastValue HasDegree, least) \then
-  \takefrom q: \Cast[(RootAt embedding x)] ({ q: (RootAt embedding x) \where degree q.coefficients = least }) \by laws.member \then
-  \return \exact(MinimalAt[embedding, x] {
-    polynomial := q,
-    least := \fun (r: (RootAt embedding x)) => \idelim least = degree q.coefficients \with n: @N.Nat^ => @Nat.Le n (degree r.coefficients) \by {
-      base: laws.least (degree r.coefficients)
-        (@Logic.existsIntro[(RootAt embedding x), { q: (RootAt embedding x) \where degree q.coefficients = degree r.coefficients }] r (\refl(degree r.coefficients))),
-      equality: sym!{@N.Nat^} _ _ (\bysub((RootAt embedding x), { q: (RootAt embedding x) \where degree q.coefficients = least }, q))
-    },
-  }, MinimalAt[embedding, x])
-};
-\definition rootPositiveAt[embedding: @Maps.Map][x: L]: \forall (p: Coefficients) -> (monicValueAt embedding x) p = @Target.zero -> Positive p :=
-  \induction (p: Coefficients) \return (monicValueAt embedding x) p = @Target.zero -> Positive p \with {
-    | nil: \fun (impossible: _) => @Logic.falseElim _ (@Arithmetic.oneNonzero impossible)
-    | cons: \fun (a: K)(tail: Coefficients)(unused: _)(root: _) => @Nat.succNeZero (degree tail)
-  };
-\structure SmallerAt[embedding: @Maps.Map, x: L, p: Coefficients]: \Set := {
-  polynomial: (RootAt embedding x),
-  bound: @Nat.Lt (degree polynomial.coefficients) (@Lists.length K p),
-};
+\definition valueAt[embedding: @Maps.Map][x: L]: Coefficients -> L := @Canonical4.valueAt embedding x;
+\definition monicValueAt[embedding: @Maps.Map][x: L]: Coefficients -> L := @Canonical4.monicValueAt embedding x;
+\definition RootAt[embedding: @Maps.Map][x: L]: \Set := @Canonical4.RootAt embedding x;
+\definition AlgebraicAt[embedding: @Maps.Map][x: L]: \Prop := @Canonical4.AlgebraicAt embedding x;
+\definition MinimalAt[embedding: @Maps.Map, x: L]: \Set := @Canonical4.MinimalAt[embedding, x];
+\definition minimalExistsAt[embedding: @Maps.Map][x: L]: (AlgebraicAt embedding x) -> \exists MinimalAt[embedding, x] := @Canonical4.minimalExistsAt embedding x;
+\definition rootPositiveAt[embedding: @Maps.Map][x: L]: \forall (p: Coefficients) -> (monicValueAt embedding x) p = @Target.zero -> Positive p := @Canonical4.rootPositiveAt embedding x;
+\definition SmallerAt[embedding: @Maps.Map, x: L, p: Coefficients]: \Set := @Canonical4.SmallerAt[embedding, x, p];
 \definition normalizeRootAt[embedding: @Maps.Map][x: L]: \forall (p: Coefficients) -> (valueAt embedding x) p = @Target.zero ->
-  @Logic.Or[@Normalization.AllZero p, \exists SmallerAt[embedding, x, p]] :=
-  \fun (p: Coefficients)(root: _) =>
-    @Logic.orElim (@Normalization.AllZero p) (\exists @Normalization.NonzeroForm[\fun (a: K) => @Logic.True, p])
-      (@Logic.Or[@Normalization.AllZero p, \exists SmallerAt[embedding, x, p]])
-      (@Normalization.normalize (\fun (a: K) => @Logic.True) (@Subfields.laws @Subfields.whole) p (@Nonzero.allCoefficients p))
-      (@Logic.Or[_, _]::left)
-      (\block {
-        \fun (nonzero: _) \then
-        \takefrom f: @Normalization.NonzeroForm[\fun (a: K) => @Logic.True, p] \by nonzero \then
-        \let productZero: @Target.mul (embedding.apply f.leading) ((monicValueAt embedding x) f.coefficients) = @Target.zero := eq_reason!{
-          {@Target.mul (embedding.apply f.leading) ((monicValueAt embedding x) f.coefficients)}
-          "=" {@Target.mul ((@Into.applyAt (@Maps.ringMap embedding) x) (@Abstract.constant f.leading)) ((@Into.applyAt (@Maps.ringMap embedding) x) (asPolynomial f.coefficients))}
-          "by" {congr!{L L L} @Target.mul _ _ _ _
-            (sym!{L} _ _ (@Universal.constants (@Maps.ringMap embedding) x f.leading))
-            (sym!{L} _ _ ((@Into.monicAgreesAt (@Maps.ringMap embedding) x) f.coefficients))}
-          "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Abstract.mul (@Abstract.constant f.leading) (asPolynomial f.coefficients))}
-          "by" {sym!{L} _ _ ((@Into.lawsAt (@Maps.ringMap embedding) x).mul (@Abstract.constant f.leading) (asPolynomial f.coefficients))}
-          "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial p)}
-          "by" {congr!{@Abstract.Carrier L} (@Into.applyAt (@Maps.ringMap embedding) x) _ _ (sym!{@Abstract.Carrier} _ _ f.factorization)}
-          "=" {(valueAt embedding x) p} "by" {(@Into.rawAgreesAt (@Maps.ringMap embedding) x) p}
-          "=" {@Target.zero} "by" root} \then
-        \let monicRoot: (monicValueAt embedding x) f.coefficients = @Target.zero :=
-          @Arithmetic.cancelLeft (embedding.apply f.leading) ((monicValueAt embedding x) f.coefficients) @Target.zero
-            (@Maps.nonzeroImage embedding f.leading f.leadingNonzero)
-            (trans!{L} _ _ _ productZero (sym!{L} _ _ (target.ring.ring.semiring.zeroAbsorbsRight (embedding.apply f.leading)))) \then
-        \return @Logic.Or[@Normalization.AllZero p, \exists SmallerAt[embedding, x, p]]::right (\exact(SmallerAt[embedding, x, p] {
-          polynomial := @IndexedTerms.EmbeddedRoot[K, L, field, target, inv, @Target.inv, embedding, x] { coefficients := f.coefficients, positive := (rootPositiveAt embedding x) f.coefficients monicRoot, root := monicRoot },
-          bound := f.bound,
-        }, SmallerAt[embedding, x, p]))
-      });
+  @Logic.Or[@Normalization.AllZero p, \exists SmallerAt[embedding, x, p]] := @Canonical4.normalizeRootAt embedding x;
 \definition smallKernelAt[embedding: @Maps.Map][x: L]: \forall (minimal: MinimalAt[embedding, x])(p: Coefficients) ->
-  @Nat.Le (@Lists.length K p) (degree minimal.polynomial.coefficients) -> (valueAt embedding x) p = @Target.zero -> @Normalization.AllZero p :=
-  \fun (minimal: MinimalAt[embedding, x])(p: Coefficients)(bound: _)(root: _) =>
-    @Logic.orElim (@Normalization.AllZero p) (\exists SmallerAt[embedding, x, p]) (@Normalization.AllZero p) ((normalizeRootAt embedding x) p root)
-      (\fun (all: _) => all)
-      (\block {
-        \fun (smaller: _) \then
-        \takefrom q: SmallerAt[embedding, x, p] \by smaller \then
-        \return @Logic.falseElim (@Normalization.AllZero p)
-          (@Nat.ltIrrefl (degree minimal.polynomial.coefficients)
-            (@Nat.leLtTrans _ _ _ (minimal.least q.polynomial) (@Nat.ltLeTrans _ _ _ q.bound bound)))
-      });
+  @Nat.Le (@Lists.length K p) (degree minimal.polynomial.coefficients) -> (valueAt embedding x) p = @Target.zero -> @Normalization.AllZero p := @Canonical4.smallKernelAt embedding x;
 \definition remainderRootAt[embedding: @Maps.Map][x: L]: \forall (minimal: MinimalAt[embedding, x])(p: Coefficients)(quotient, remainder: Coefficients) ->
   @Raw.asPolynomial p = @Abstract.add (@Abstract.mul (asPolynomial minimal.polynomial.coefficients) (@Raw.asPolynomial quotient)) (@Raw.asPolynomial remainder) ->
-  (valueAt embedding x) p = @Target.zero -> (valueAt embedding x) remainder = @Target.zero :=
-  \fun (minimal: MinimalAt[embedding, x])(p: Coefficients)(quotient, remainder: Coefficients)(equation: _)(root: _) => eq_reason!{{(valueAt embedding x) remainder}
-    "=" {@Target.add (@Target.mul @Target.zero ((valueAt embedding x) quotient)) ((valueAt embedding x) remainder)}
-    "by" {sym!{L} _ _ (trans!{L} _ _ _
-      (congr!{L L} (\fun (v: L) => @Target.add v ((valueAt embedding x) remainder)) _ _ (target.ring.ring.semiring.zeroAbsorbsLeft ((valueAt embedding x) quotient))) (@TargetSum.zeroLeft _))}
-    "=" {@Target.add (@Target.mul ((monicValueAt embedding x) minimal.polynomial.coefficients) ((valueAt embedding x) quotient)) ((valueAt embedding x) remainder)}
-    "by" {congr!{L L} (\fun (v: L) => @Target.add (@Target.mul v ((valueAt embedding x) quotient)) ((valueAt embedding x) remainder)) _ _ (sym!{L} _ _ minimal.polynomial.root)}
-    "=" {@Target.add (@Target.mul ((@Into.applyAt (@Maps.ringMap embedding) x) (asPolynomial minimal.polynomial.coefficients)) ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial quotient)))
-      ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial remainder))}
-    "by" {congr!{L L L} @Target.add _ _ _ _
-      (congr!{L L L} @Target.mul _ _ _ _ (sym!{L} _ _ ((@Into.monicAgreesAt (@Maps.ringMap embedding) x) minimal.polynomial.coefficients)) (sym!{L} _ _ ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) quotient)))
-      (sym!{L} _ _ ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) remainder))}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Abstract.add (@Abstract.mul (asPolynomial minimal.polynomial.coefficients) (@Raw.asPolynomial quotient)) (@Raw.asPolynomial remainder))}
-    "by" {trans!{L} _ _ _
-      (congr!{L L} (\fun (v: L) => @Target.add v ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial remainder))) _ _
-        (sym!{L} _ _ ((@Into.lawsAt (@Maps.ringMap embedding) x).mul (asPolynomial minimal.polynomial.coefficients) (@Raw.asPolynomial quotient))))
-      (sym!{L} _ _ ((@Into.lawsAt (@Maps.ringMap embedding) x).add (@Abstract.mul (asPolynomial minimal.polynomial.coefficients) (@Raw.asPolynomial quotient)) (@Raw.asPolynomial remainder)))}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial p)} "by" {congr!{@Abstract.Carrier L} (@Into.applyAt (@Maps.ringMap embedding) x) _ _ (sym!{@Abstract.Carrier} _ _ equation)}
-    "=" {(valueAt embedding x) p} "by" {(@Into.rawAgreesAt (@Maps.ringMap embedding) x) p}
-    "=" {@Target.zero} "by" root};
-\structure DividesAt[embedding: @Maps.Map, x: L, minimal: MinimalAt[embedding, x], p: Coefficients]: \Set := {
-  quotient: Coefficients,
-  bound: @Nat.Le (@Lists.length K quotient) (@NatOp.sub (@Lists.length K p) (degree minimal.polynomial.coefficients)),
-  equation: @Raw.asPolynomial p = @Abstract.mul (asPolynomial minimal.polynomial.coefficients) (@Raw.asPolynomial quotient),
-};
-\definition dividesAt[embedding: @Maps.Map][x: L]: \forall (minimal: MinimalAt[embedding, x])(p: Coefficients) -> (valueAt embedding x) p = @Target.zero -> \exists DividesAt[embedding, x, minimal, p] := \block {
-  \fun (minimal: MinimalAt[embedding, x])(p: Coefficients)(root: _) \then
-  \takefrom division: @Division.Result[\fun (a: K) => @Logic.True, p, minimal.polynomial.coefficients] \by
-    @Division.exists (\fun (a: K) => @Logic.True) (@Subfields.laws @Subfields.whole) minimal.polynomial.coefficients (@Nonzero.allCoefficients minimal.polynomial.coefficients) p (@Nonzero.allCoefficients p) \then
-  \let remainderZero: @Raw.asPolynomial division.remainder = @Abstract.zero := @Normalization.zeroLaw division.remainder
-    ((smallKernelAt embedding x) minimal division.remainder division.bound ((remainderRootAt embedding x) minimal p division.quotient division.remainder division.equation root)) \then
-  \return \exact(DividesAt[embedding, x, minimal, p] {
-    quotient := division.quotient, bound := division.quotientBound,
-    equation := eq_reason_in!{@Abstract.Carrier _
-      "=" _ "by" division.equation
-      "=" _ "by" { congr!{@Abstract.Carrier @Abstract.Carrier} (@Abstract.add (@Abstract.mul (asPolynomial minimal.polynomial.coefficients) (@Raw.asPolynomial division.quotient))) _ _ remainderZero }
-      "=" _ "by" { @PolynomialSum.zeroRight _ }
-    },
-  }, DividesAt[embedding, x, minimal, p])
-};
-\definition constantCoefficientsAt[embedding: @Maps.Map][x: L][a: K]: Coefficients := @Lists.List[K]::cons a @Lists.List[K]::nil;
-\definition constantValueAt[embedding: @Maps.Map][x: L]: \forall (a: K) -> (valueAt embedding x) ((constantCoefficientsAt embedding x) a) = embedding.apply a :=
-  \fun (a: K) => trans!{L} _ _ _
-    (congr!{L L} (@Target.add (embedding.apply a)) _ _ (target.ring.ring.semiring.zeroAbsorbsRight x)) (@TargetSum.zeroRight _);
-\definition plusValueAt[embedding: @Maps.Map][x: L]: \forall (p, q: Coefficients) -> (valueAt embedding x) (@Raw.plus p q) = @Target.add ((valueAt embedding x) p) ((valueAt embedding x) q) :=
-  \fun (p, q: Coefficients) => eq_reason!{{(valueAt embedding x) (@Raw.plus p q)}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial (@Raw.plus p q))} "by" {sym!{L} _ _ ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) (@Raw.plus p q))}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Abstract.add (@Raw.asPolynomial p) (@Raw.asPolynomial q))}
-    "by" {congr!{@Abstract.Carrier L} (@Into.applyAt (@Maps.ringMap embedding) x) _ _ (@Raw.plusLaw p q)}
-    "=" {@Target.add ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial p)) ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial q))}
-    "by" {(@Into.lawsAt (@Maps.ringMap embedding) x).add (@Raw.asPolynomial p) (@Raw.asPolynomial q)}
-    "=" {@Target.add ((valueAt embedding x) p) ((valueAt embedding x) q)} "by" {congr!{L L L} @Target.add _ _ _ _ ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) p) ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) q)}};
-\definition timesValueAt[embedding: @Maps.Map][x: L]: \forall (p, q: Coefficients) -> (valueAt embedding x) (@Raw.times p q) = @Target.mul ((valueAt embedding x) p) ((valueAt embedding x) q) :=
-  \fun (p, q: Coefficients) => eq_reason!{{(valueAt embedding x) (@Raw.times p q)}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial (@Raw.times p q))} "by" {sym!{L} _ _ ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) (@Raw.times p q))}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Abstract.mul (@Raw.asPolynomial p) (@Raw.asPolynomial q))}
-    "by" {congr!{@Abstract.Carrier L} (@Into.applyAt (@Maps.ringMap embedding) x) _ _ (@Raw.timesLaw p q)}
-    "=" {@Target.mul ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial p)) ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial q))}
-    "by" {(@Into.lawsAt (@Maps.ringMap embedding) x).mul (@Raw.asPolynomial p) (@Raw.asPolynomial q)}
-    "=" {@Target.mul ((valueAt embedding x) p) ((valueAt embedding x) q)} "by" {congr!{L L L} @Target.mul _ _ _ _ ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) p) ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) q)}};
-\definition scaleValueAt[embedding: @Maps.Map][x: L]: \forall (a: K)(p: Coefficients) -> (valueAt embedding x) (@Raw.scale a p) = @Target.mul (embedding.apply a) ((valueAt embedding x) p) :=
-  \fun (a: K)(p: Coefficients) => eq_reason!{{(valueAt embedding x) (@Raw.scale a p)}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial (@Raw.scale a p))} "by" {sym!{L} _ _ ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) (@Raw.scale a p))}
-    "=" {(@Into.applyAt (@Maps.ringMap embedding) x) (@Abstract.mul (@Abstract.constant a) (@Raw.asPolynomial p))}
-    "by" {congr!{@Abstract.Carrier L} (@Into.applyAt (@Maps.ringMap embedding) x) _ _ (@Raw.scaleLaw a p)}
-    "=" {@Target.mul ((@Into.applyAt (@Maps.ringMap embedding) x) (@Abstract.constant a)) ((@Into.applyAt (@Maps.ringMap embedding) x) (@Raw.asPolynomial p))}
-    "by" {(@Into.lawsAt (@Maps.ringMap embedding) x).mul (@Abstract.constant a) (@Raw.asPolynomial p)}
-    "=" {@Target.mul (embedding.apply a) ((valueAt embedding x) p)} "by" {congr!{L L L} @Target.mul _ _ _ _ (@Universal.constants (@Maps.ringMap embedding) x a) ((@Into.rawAgreesAt (@Maps.ringMap embedding) x) p)}};
-\definition negativeValueAt[embedding: @Maps.Map][x: L]: \forall (p: Coefficients) -> (valueAt embedding x) (@Raw.scale (neg one) p) = @Target.neg ((valueAt embedding x) p) :=
-  \fun (p: Coefficients) => eq_reason_in!{L _
-    "=" _ "by" { (scaleValueAt embedding x) (neg one) p }
-    "=" _ "by" { congr!{L L} (\fun (a: L) => @Target.mul a ((valueAt embedding x) p)) _ _
-      (trans!{L} _ _ _ (embedding.preservesNeg one) (congr!{L L} @Target.neg _ _ embedding.preservesOne)) }
-    "=" _ "by" { @Arithmetic.negOneMul ((valueAt embedding x) p) }
-  };
-\definition variableCoefficientsAt[embedding: @Maps.Map][x: L]: Coefficients := @Lists.List[K]::cons zero ((constantCoefficientsAt embedding x) one);
-\definition variableValueAt[embedding: @Maps.Map][x: L]: (valueAt embedding x) (variableCoefficientsAt embedding x) = x := eq_reason!{{(valueAt embedding x) (variableCoefficientsAt embedding x)}
-  "=" {@Target.add @Target.zero (@Target.mul x ((valueAt embedding x) ((constantCoefficientsAt embedding x) one)))}
-  "by" {congr!{L L} (\fun (a: L) => @Target.add a (@Target.mul x ((valueAt embedding x) ((constantCoefficientsAt embedding x) one)))) _ _ embedding.preservesZero}
-  "=" {@Target.mul x ((valueAt embedding x) ((constantCoefficientsAt embedding x) one))} "by" {@TargetSum.zeroLeft _}
-  "=" {@Target.mul x @Target.one} "by" {congr!{L L} (@Target.mul x) _ _ (trans!{L} _ _ _ ((constantValueAt embedding x) one) embedding.preservesOne)}
-  "=" x "by" {@TargetProduct.zeroRight x}};
+  (valueAt embedding x) p = @Target.zero -> (valueAt embedding x) remainder = @Target.zero := @Canonical4.remainderRootAt embedding x;
+\definition DividesAt[embedding: @Maps.Map, x: L, minimal: MinimalAt[embedding, x], p: Coefficients]: \Set := @Canonical4.DividesAt[embedding, x, minimal, p];
+\definition dividesAt[embedding: @Maps.Map][x: L]: \forall (minimal: MinimalAt[embedding, x])(p: Coefficients) -> (valueAt embedding x) p = @Target.zero -> \exists DividesAt[embedding, x, minimal, p] := @Canonical4.dividesAt embedding x;
+\definition constantCoefficientsAt[embedding: @Maps.Map][x: L][a: K]: Coefficients := @Canonical4.constantCoefficientsAt embedding x a;
+\definition constantValueAt[embedding: @Maps.Map][x: L]: \forall (a: K) -> (valueAt embedding x) ((constantCoefficientsAt embedding x) a) = embedding.apply a := @Canonical4.constantValueAt embedding x;
+\definition plusValueAt[embedding: @Maps.Map][x: L]: \forall (p, q: Coefficients) -> (valueAt embedding x) (@Raw.plus p q) = @Target.add ((valueAt embedding x) p) ((valueAt embedding x) q) := @Canonical4.plusValueAt embedding x;
+\definition timesValueAt[embedding: @Maps.Map][x: L]: \forall (p, q: Coefficients) -> (valueAt embedding x) (@Raw.times p q) = @Target.mul ((valueAt embedding x) p) ((valueAt embedding x) q) := @Canonical4.timesValueAt embedding x;
+\definition scaleValueAt[embedding: @Maps.Map][x: L]: \forall (a: K)(p: Coefficients) -> (valueAt embedding x) (@Raw.scale a p) = @Target.mul (embedding.apply a) ((valueAt embedding x) p) := @Canonical4.scaleValueAt embedding x;
+\definition negativeValueAt[embedding: @Maps.Map][x: L]: \forall (p: Coefficients) -> (valueAt embedding x) (@Raw.scale (neg one) p) = @Target.neg ((valueAt embedding x) p) := @Canonical4.negativeValueAt embedding x;
+\definition variableCoefficientsAt[embedding: @Maps.Map][x: L]: Coefficients := @Canonical4.variableCoefficientsAt embedding x;
+\definition variableValueAt[embedding: @Maps.Map][x: L]: (valueAt embedding x) (variableCoefficientsAt embedding x) = x := @Canonical4.variableValueAt embedding x;
 \module At(embedding: @Maps.Map, x: L);
