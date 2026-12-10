@@ -1,0 +1,55 @@
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @CollapseMapCore[A := A, B := B, subset := subset, targetSubset := targetSubset] \as Mapping,
+  topology.Continuity[A := @QuotientCylinder.Carrier, B := @Target.Carrier] \as CylinderMaps,
+  topology.Topology[Carrier := @Target.Carrier] \as QuotientSpace,
+  topology.Topology[Carrier := @Cylinder.Carrier] \as OriginalCylinderSpace,
+};
+\use { @ImportedEquality.eq_reason_in };
+
+\definition original[h: Data]: @Original.Homotopy[source, target, f, g] := (h).homotopy;
+\definition originalLaws[h: Data]: @Original.Laws[source, target, f, g, (original h)] := @Original.laws source target f g (original h);
+\definition startPreserves[h: Data]: Preserves f := \fun (x: A)(member: \In[A] subset x) =>
+  \idelim (original h) (@Cylinder.at @Interval.start x) = f x \with y: B => \In[B] targetSubset y
+    \by { base: (h).preserves @Interval.start x member, equality: ((originalLaws h)).start x };
+\definition endPreserves[h: Data]: Preserves g := \fun (x: A)(member: \In[A] subset x) =>
+  \idelim (original h) (@Cylinder.at @Interval.end x) = g x \with y: B => \In[B] targetSubset y
+    \by { base: (h).preserves @Interval.end x member, equality: ((originalLaws h)).end x };
+\definition slice[h: Data][t: @Interval.Carrier][x: A]: B := (original h) (@Cylinder.at t x);
+\definition slicePreserves[h: Data][t: @Interval.Carrier]: Preserves ((slice h) t) := (h).preserves t;
+\definition apply[h: Data][p: @QuotientCylinder.Carrier]: @Target.Carrier :=
+  @Mapping.apply ((slice h) (@QuotientCylinder.time p)) ((slicePreserves h) (@QuotientCylinder.time p)) (@QuotientCylinder.point p);
+\definition onLift[h: Data]: \forall (p: @Cylinder.Carrier) -> (apply h) (@Product.map class p) = @Target.class ((original h) p) :=
+  \fun (p: @Cylinder.Carrier) => trans!{@Target.Carrier} _ _ _
+    (@Mapping.onClass ((slice h) (@Cylinder.time p)) ((slicePreserves h) (@Cylinder.time p)) (@Cylinder.point p))
+    (congr!{@Cylinder.Carrier @Target.Carrier} (\fun (q: @Cylinder.Carrier) => @Target.class ((original h) q)) _ _ (@Pairs.eta p));
+\definition continuous[h: Data]: @CylinderMaps.Continuous (@QuotientCylinder.topology (topology source)) (@Target.topology target) (apply h) :=
+  \fun (U: \Pow @Target.Carrier)(open: @QuotientSpace.IsOpenIn (@Target.topology target) U) =>
+    (@Product.quotientMap @Interval.topology @Interval.compact @Interval.hausdorff source (topology source) class (@Quotient.quotientMap source)).reflectsOpen
+      ({ p: @QuotientCylinder.Carrier \where \In[@Target.Carrier] U ((apply h) p) })
+      (\idelim (\fun (p: @Cylinder.Carrier) => @Target.class ((original h) p)) = (\fun (p: @Cylinder.Carrier) => (apply h) (@Product.map class p))
+        \with k: (@Cylinder.Carrier -> @Target.Carrier) =>
+          @OriginalCylinderSpace.IsOpenIn (@Cylinder.topology source) ({ p: @Cylinder.Carrier \where \In[@Target.Carrier] U (k p) })
+        \by {
+          base: @Projection.composeContinuous (@Cylinder.topology source) target (@Target.topology target) (original h) @Target.class ((originalLaws h)).continuous (@Target.projectionContinuous target) U open,
+          equality: \axiom:funext((\fun (p: @Cylinder.Carrier) => @Target.class ((original h) p)), (\fun (p: @Cylinder.Carrier) => (apply h) (@Product.map class p)),
+            \fun (p: @Cylinder.Carrier) => sym!{@Target.Carrier} ((apply h) (@Product.map class p)) (@Target.class ((original h) p)) ((onLift h) p))
+        });
+\definition start[h: Data]: \forall (q: Carrier) -> (apply h) (@QuotientCylinder.at @Interval.start q) = @Mapping.apply f (startPreserves h) q :=
+  induction (\fun (q: Carrier) => (apply h) (@QuotientCylinder.at @Interval.start q) = @Mapping.apply f (startPreserves h) q)
+    (\fun (x: A) => eq_reason_in!{@Target.Carrier _
+      "=" _ "by" { (onLift h) (@Cylinder.at @Interval.start x) }
+      "=" _ "by" { congr!{B @Target.Carrier} @Target.class _ _ (((originalLaws h)).start x) }
+      "=" _ "by" { sym!{@Target.Carrier} _ _ (@Mapping.onClass f (startPreserves h) x) }
+    });
+\definition end[h: Data]: \forall (q: Carrier) -> (apply h) (@QuotientCylinder.at @Interval.end q) = @Mapping.apply g (endPreserves h) q :=
+  induction (\fun (q: Carrier) => (apply h) (@QuotientCylinder.at @Interval.end q) = @Mapping.apply g (endPreserves h) q)
+    (\fun (x: A) => eq_reason_in!{@Target.Carrier _
+      "=" _ "by" { (onLift h) (@Cylinder.at @Interval.end x) }
+      "=" _ "by" { congr!{B @Target.Carrier} @Target.class _ _ (((originalLaws h)).end x) }
+      "=" _ "by" { sym!{@Target.Carrier} _ _ (@Mapping.onClass g (endPreserves h) x) }
+    });
+\definition homotopy[h: Data]: @DescendedHomotopy.Homotopy[topology source, @Target.topology target, @Mapping.apply f (startPreserves h), @Mapping.apply g (endPreserves h)] :=
+  \into[@DescendedHomotopy.Family]((apply h), @DescendedHomotopy.Homotopy[topology source, @Target.topology target, @Mapping.apply f (startPreserves h), @Mapping.apply g (endPreserves h)]) \by {
+    @DescendedHomotopy.Laws[_, _, _, _, (apply h)] { continuous := (continuous h), start := (start h), end := (end h) }
+  };
