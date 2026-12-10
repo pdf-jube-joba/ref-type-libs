@@ -1,0 +1,46 @@
+\import {
+  @RefinementTerms[] \as Refinement,
+  @EvaluationTerms[] \as Eval,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
+\definition covers[m, n: @N.Nat^][s: CompleteSimple[m]][t: CompleteSimple[n]]: \forall (x: A) -> \exists ( k: @Fin.Fin (@Refinement.count m n s t) \where @Sets.Member ((@Refinement.simple m n s t).cells k) x ) :=
+  \fun (x: A) => \block {
+    \takefrom i: \Cast[@Fin.Fin m] ({ i: @Fin.Fin m \where @Sets.Member (s.cells i) x }) \by (@Eval.covers m s) x \then
+    \takefrom j: \Cast[@Fin.Fin n] ({ j: @Fin.Fin n \where @Sets.Member (t.cells j) x }) \by (@Eval.covers n t) x \then
+    \takefrom k: \Cast[@Fin.Fin (@Refinement.count m n s t)] ({ k: @Fin.Fin (@Refinement.count m n s t) \where @Logic.And[@Sets.Member ((@Refinement.simple m n s t).cells k) x,
+      (@Refinement.simple m n s t).coefficients k = @Real.add (s.coefficients i) (t.coefficients j)] }) \by (@Refinement.overlapCell m n s t) i j x
+        (\bysub(@Fin.Fin m, { i: @Fin.Fin m \where @Sets.Member (s.cells i) x }, i))
+        (\bysub(@Fin.Fin n, { j: @Fin.Fin n \where @Sets.Member (t.cells j) x }, j)) \then
+    \return @Logic.existsIntro[@Fin.Fin (@Refinement.count m n s t), { k: @Fin.Fin (@Refinement.count m n s t) \where @Sets.Member ((@Refinement.simple m n s t).cells k) x }] k
+      (\bysub(@Fin.Fin (@Refinement.count m n s t), { k: @Fin.Fin (@Refinement.count m n s t) \where @Logic.And[@Sets.Member ((@Refinement.simple m n s t).cells k) x,
+        (@Refinement.simple m n s t).coefficients k = @Real.add (s.coefficients i) (t.coefficients j)] }, k)).left
+  };
+
+\definition size[m, n: @N.Nat^][s: CompleteSimple[m]][t: CompleteSimple[n]]: @N.Nat^ := (@Refinement.count m n s t);
+
+\definition simple[m, n: @N.Nat^][s: CompleteSimple[m]][t: CompleteSimple[n]]: CompleteSimple[(size m n s t)] := \into[Simple[(size m n s t)]] ((@Refinement.simple m n s t),
+  { u: Simple[(size m n s t)] \where \forall (x: A) -> \exists ( k: @Fin.Fin (size m n s t) \where @Sets.Member (u.cells k) x ) }) \by { (covers m n s t) };
+
+\definition value[m, n: @N.Nat^][s: CompleteSimple[m]][t: CompleteSimple[n]]: \forall (x: A) -> (@Eval.value (size m n s t) (simple m n s t)) x = @Real.add ((@Eval.value m s) x) ((@Eval.value n t) x) := \fun (x: A) => \block {
+  \takefrom i: \Cast[@Fin.Fin m] ({ i: @Fin.Fin m \where @Sets.Member (s.cells i) x }) \by (@Eval.covers m s) x \then
+  \takefrom j: \Cast[@Fin.Fin n] ({ j: @Fin.Fin n \where @Sets.Member (t.cells j) x }) \by (@Eval.covers n t) x \then
+  \let si: @Sets.Member (s.cells i) x := \bysub(@Fin.Fin m, { i: @Fin.Fin m \where @Sets.Member (s.cells i) x }, i) \then
+  \let tj: @Sets.Member (t.cells j) x := \bysub(@Fin.Fin n, { j: @Fin.Fin n \where @Sets.Member (t.cells j) x }, j) \then
+  \takefrom k: \Cast[@Fin.Fin (size m n s t)] ({ k: @Fin.Fin (size m n s t) \where @Logic.And[@Sets.Member ((@Refinement.simple m n s t).cells k) x,
+    (@Refinement.simple m n s t).coefficients k = @Real.add (s.coefficients i) (t.coefficients j)] }) \by (@Refinement.overlapCell m n s t) i j x si tj \then
+  \let data: @Logic.And[@Sets.Member ((@Refinement.simple m n s t).cells k) x, (@Refinement.simple m n s t).coefficients k = @Real.add (s.coefficients i) (t.coefficients j)] :=
+    \bysub(@Fin.Fin (size m n s t), { k: @Fin.Fin (size m n s t) \where @Logic.And[@Sets.Member ((@Refinement.simple m n s t).cells k) x,
+      (@Refinement.simple m n s t).coefficients k = @Real.add (s.coefficients i) (t.coefficients j)] }, k) \then
+  \return trans!{@Real.Real} _ _ _ ((@Eval.atCell (size m n s t) (simple m n s t)) k x data.left)
+    (trans!{@Real.Real} _ _ _ data.right (congr!{@Real.Real @Real.Real @Real.Real} @Real.add _ _ _ _
+      (sym!{@Real.Real} _ _ ((@Eval.atCell m s) i x si)) (sym!{@Real.Real} _ _ ((@Eval.atCell n t) j x tj))))
+};
+
+\definition lowerIntegralAdd[m, n: @N.Nat^][s: CompleteSimple[m]][t: CompleteSimple[n]]: lowerIntegral (\fun (x: A) => @Real.add ((@Eval.value m s) x) ((@Eval.value n t) x)) = add (lowerIntegral (@Eval.value m s)) (lowerIntegral (@Eval.value n t)) := eq_reason_in!{Value _
+  "=" _ "by" { congr!{{A -> @Real.Real} Value} lowerIntegral _ _ (sym!{{A -> @Real.Real}} _ _
+    (\axiom:funext((@Eval.value (size m n s t) (simple m n s t)), (\fun (x: A) => @Real.add ((@Eval.value m s) x) ((@Eval.value n t) x)), (value m n s t)))) }
+  "=" _ "by" { (@Eval.exactLower (size m n s t) (simple m n s t)) }
+  "=" _ "by" { (@Refinement.integral m n s t) }
+  "=" _ "by" { congr!{Value Value Value} add _ _ _ _ (sym!{Value} _ _ (@Eval.exactLower m s)) (sym!{Value} _ _ (@Eval.exactLower n t)) }
+};

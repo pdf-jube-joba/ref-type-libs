@@ -1,0 +1,165 @@
+\import {
+  @Sigma[] \as Sigma,
+  @FiniteUnion[mu := mu] \as FiniteUnion,
+  @Partition[] \as Partition,
+  @OverlapTerms[] \as Overlap,
+  @AssemblyTerms[] \as Assembly,
+  @FiniteAppendTerms[] \as Indices,
+  @CombinedTerms[] \as Combined,
+  @Real.Distance[] \as Distance,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @ValueLaws[] \as Values,
+  @Values.Matrix[] \as Matrix,
+  @Finite[mu := mu] \as MeasureFinite,
+  @SimpleLaws[] \as SimpleLaws,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
+\definition sUnion[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \Pow A := @FiniteUnion.union m s.cells;
+
+\definition tUnion[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \Pow A := @FiniteUnion.union n t.cells;
+
+\definition sSet[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: @Partition.MeasurableSet := \into[\Pow A] ((sUnion m n s t), { S: \Pow A \where Measurable mu.sigma S }) \by { @FiniteUnion.measurable m s.cells s.measurable };
+
+\definition tSet[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: @Partition.MeasurableSet := \into[\Pow A] ((tUnion m n s t), { S: \Pow A \where Measurable mu.sigma S }) \by { @FiniteUnion.measurable n t.cells t.measurable };
+
+\definition left[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: Simple[m] := @Partition.outside (tSet m n s t) m s;
+
+\definition right[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: Simple[n] := @Partition.outside (sSet m n s t) n t;
+
+\definition overlapInS[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (k: @Fin.Fin ((@Assembly.count m n))) -> @Sets.Subset ((@Overlap.matrix m n s t).simple.cells k) (sUnion m n s t) :=
+  (@Overlap.matrix m n s t).contained (sUnion m n s t) (\fun (j: @Fin.Fin n) (i: @Fin.Fin m) (x: A)
+    (member: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x) => @FiniteUnion.contains m s.cells i x member.left);
+
+\definition overlapInT[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (k: @Fin.Fin ((@Assembly.count m n))) -> @Sets.Subset ((@Overlap.matrix m n s t).simple.cells k) (tUnion m n s t) :=
+  (@Overlap.matrix m n s t).contained (tUnion m n s t) (\fun (j: @Fin.Fin n) (i: @Fin.Fin m) (x: A)
+    (member: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x) => @FiniteUnion.contains n t.cells j x member.right);
+
+\definition firstPair[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: SimplePair[(@Assembly.count m n), m] := SimplePair[(@Assembly.count m n), m] { left := (@Overlap.matrix m n s t).simple, right := (left m n s t) };
+
+\definition firstSeparated[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: SeparatedPairs[(@Assembly.count m n), m] := \into[SimplePair[(@Assembly.count m n), m]] ((firstPair m n s t),
+  { p: SimplePair[(@Assembly.count m n), m] \where \forall (i: @Fin.Fin ((@Assembly.count m n))) (j: @Fin.Fin m) -> @Sets.Disjoint (p.left.cells i) (p.right.cells j) }) \by {
+    \fun (i: @Fin.Fin ((@Assembly.count m n))) (j: @Fin.Fin m) (x: A) (inside: @Sets.Member ((@Overlap.matrix m n s t).simple.cells i) x)
+      (outside: @Sets.Member (@Sigma.difference (s.cells j) (tUnion m n s t)) x) => outside.right ((overlapInT m n s t) i x inside)
+  };
+
+\definition firstInS[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (k: @Fin.Fin (@Indices.total (@Assembly.count m n) m)) -> @Sets.Subset ((@Combined.simple (@Assembly.count m n) m (firstSeparated m n s t)).cells k) (sUnion m n s t) :=
+  (@Combined.contained (@Assembly.count m n) m (firstSeparated m n s t)) (sUnion m n s t) (overlapInS m n s t) (\fun (i: @Fin.Fin m) (x: A) (member: @Sets.Member (@Sigma.difference (s.cells i) (tUnion m n s t)) x) =>
+    @FiniteUnion.contains m s.cells i x member.left);
+
+\definition allPair[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: SimplePair[(@Indices.total (@Assembly.count m n) m), n] := SimplePair[(@Indices.total (@Assembly.count m n) m), n] { left := (@Combined.simple (@Assembly.count m n) m (firstSeparated m n s t)), right := (right m n s t) };
+
+\definition allSeparated[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: SeparatedPairs[(@Indices.total (@Assembly.count m n) m), n] := \into[SimplePair[(@Indices.total (@Assembly.count m n) m), n]] ((allPair m n s t),
+  { p: SimplePair[(@Indices.total (@Assembly.count m n) m), n] \where \forall (i: @Fin.Fin (@Indices.total (@Assembly.count m n) m)) (j: @Fin.Fin n) -> @Sets.Disjoint (p.left.cells i) (p.right.cells j) }) \by {
+    \fun (i: @Fin.Fin (@Indices.total (@Assembly.count m n) m)) (j: @Fin.Fin n) (x: A) (inside: @Sets.Member ((@Combined.simple (@Assembly.count m n) m (firstSeparated m n s t)).cells i) x)
+      (outside: @Sets.Member (@Sigma.difference (t.cells j) (sUnion m n s t)) x) => outside.right ((firstInS m n s t) i x inside)
+  };
+
+\definition count[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: @N.Nat^ := (@Indices.total (@Indices.total (@Assembly.count m n) m) n);
+
+\definition simple[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: Simple[(@Indices.total (@Indices.total (@Assembly.count m n) m) n)] := (@Combined.simple (@Indices.total (@Assembly.count m n) m) n (allSeparated m n s t));
+
+\definition dominated[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (f, g: A -> @Real.Real) ->
+  (\forall (x: A) -> @R.Le @Real.zero (f x)) -> (\forall (x: A) -> @R.Le @Real.zero (g x)) ->
+  Dominated m s f -> Dominated n t g -> Dominated (@Indices.total (@Indices.total (@Assembly.count m n) m) n) (simple m n s t) (\fun (x: A) => @Real.add (f x) (g x)) :=
+  \fun (f, g: A -> @Real.Real) (fn: _) (gn: _) (sf: Dominated m s f) (tg: Dominated n t g) =>
+    (@Combined.dominatedSame (@Indices.total (@Assembly.count m n) m) n (allSeparated m n s t)) (\fun (x: A) => @Real.add (f x) (g x))
+      ((@Combined.dominatedSame (@Assembly.count m n) m (firstSeparated m n s t)) (\fun (x: A) => @Real.add (f x) (g x)) ((@Overlap.matrixDominated m n s t) f g sf tg)
+        (dominatedMono m (left m n s t) f (\fun (x: A) => @Real.add (f x) (g x))
+          (\fun (i: @Fin.Fin m) (x: A) (member: @Sets.Member (@Sigma.difference (s.cells i) (tUnion m n s t)) x) => sf i x member.left)
+          (\fun (x: A) => @Distance.leAddOfNonnegative (f x) (g x) (gn x))))
+      (dominatedMono n (right m n s t) g (\fun (x: A) => @Real.add (f x) (g x))
+        (\fun (i: @Fin.Fin n) (x: A) (member: @Sets.Member (@Sigma.difference (t.cells i) (sUnion m n s t)) x) => tg i x member.left)
+        (\fun (x: A) => @R.leReplaceRight (g x) (@Real.add (g x) (f x)) (@Real.add (f x) (g x))
+          (@Laws.addComm (g x) (f x))
+          (@Distance.leAddOfNonnegative (g x) (f x) (fn x))));
+
+\definition insideS[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: Simple[m] := @Partition.inside (tSet m n s t) m s;
+
+\definition insideT[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: Simple[n] := @Partition.inside (sSet m n s t) n t;
+
+\definition inter[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) (i: @Fin.Fin m) -> Value :=
+  \fun (j: @Fin.Fin n) (i: @Fin.Fin m) => mu.value (@Sets.Intersection (s.cells i) (t.cells j));
+
+\definition interNonnegative[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) (i: @Fin.Fin m) -> NonnegativeValue[(inter m n s t) j i] :=
+  \fun (j: @Fin.Fin n) (i: @Fin.Fin m) => @MeasureFinite.laws.nonnegative _ (((@Overlap.row m n s t) j).measurable i);
+
+\definition a[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) (i: @Fin.Fin m) -> Value := \fun (j: @Fin.Fin n) (i: @Fin.Fin m) => scale (s.coefficients i) ((inter m n s t) j i);
+
+\definition b[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) (i: @Fin.Fin m) -> Value := \fun (j: @Fin.Fin n) (i: @Fin.Fin m) => scale (t.coefficients j) ((inter m n s t) j i);
+
+\definition aNonnegative[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) (i: @Fin.Fin m) -> NonnegativeValue[(a m n s t) j i] :=
+  \fun (j: @Fin.Fin n) (i: @Fin.Fin m) => @Values.scaleNonnegative (s.coefficients i) ((inter m n s t) j i) (s.nonnegative i) ((interNonnegative m n s t) j i);
+
+\definition bNonnegative[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) (i: @Fin.Fin m) -> NonnegativeValue[(b m n s t) j i] :=
+  \fun (j: @Fin.Fin n) (i: @Fin.Fin m) => @Values.scaleNonnegative (t.coefficients j) ((inter m n s t) j i) (t.nonnegative j) ((interNonnegative m n s t) j i);
+
+\definition sumA[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: sum n (\fun (j: @Fin.Fin n) => sum m ((a m n s t) j)) = simpleIntegral m (insideS m n s t) := eq_reason_in!{Value _
+  "=" _ "by" { @Matrix.transpose n m (a m n s t) (aNonnegative m n s t) }
+  "=" _ "by" { congr!{{@Fin.Fin m -> Value} Value} (sum m) _ _
+    (\axiom:funext((\fun (i: @Fin.Fin m) => sum n (\fun (j: @Fin.Fin n) => (a m n s t) j i)),
+      (\fun (i: @Fin.Fin m) => scale (s.coefficients i) (mu.value (@Sets.Intersection (s.cells i) (tUnion m n s t)))),
+      \fun (i: @Fin.Fin m) => eq_reason_in!{Value _
+        "=" _ "by" { sym!{Value} _ _ (@Values.scaleSum n (s.coefficients i) (\fun (j: @Fin.Fin n) => (inter m n s t) j i) (s.nonnegative i) (\fun (j: @Fin.Fin n) => (interNonnegative m n s t) j i)) }
+        "=" _ "by" { congr!{Value Value} (scale (s.coefficients i)) _ _ (sym!{Value} _ _
+          (@FiniteUnion.intersectionMeasure n (s.cells i) t.cells (s.measurable i) t.measurable t.disjoint)) }
+      })) }
+};
+
+\definition swap: \forall (S, T: \Pow A) -> @Sets.Intersection S T = @Sets.Intersection T S :=
+  \fun (S, T: \Pow A) => \axiom:setext(@Sets.Intersection S T, @Sets.Intersection T S,
+    \fun (x: A) (both: @Sets.Member (@Sets.Intersection S T) x) => @Logic.And[_, _]::# both.right both.left,
+    \fun (x: A) (both: @Sets.Member (@Sets.Intersection T S) x) => @Logic.And[_, _]::# both.right both.left);
+
+\definition sumB[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: sum n (\fun (j: @Fin.Fin n) => sum m ((b m n s t) j)) = simpleIntegral n (insideT m n s t) :=
+  congr!{{@Fin.Fin n -> Value} Value} (sum n) _ _
+    (\axiom:funext((\fun (j: @Fin.Fin n) => sum m ((b m n s t) j)),
+      (\fun (j: @Fin.Fin n) => scale (t.coefficients j) (mu.value (@Sets.Intersection (t.cells j) (sUnion m n s t)))),
+      \fun (j: @Fin.Fin n) => eq_reason_in!{Value _
+        "=" _ "by" { sym!{Value} _ _ (@Values.scaleSum m (t.coefficients j) ((inter m n s t) j) (t.nonnegative j) ((interNonnegative m n s t) j)) }
+        "=" _ "by" { congr!{Value Value} (scale (t.coefficients j)) _ _
+          (congr!{{@Fin.Fin m -> Value} Value} (sum m) _ _
+            (\axiom:funext(((inter m n s t) j), (\fun (i: @Fin.Fin m) => mu.value (@Sets.Intersection (t.cells j) (s.cells i))),
+              \fun (i: @Fin.Fin m) => congr!{{\Pow A} Value} mu.value _ _ (swap (s.cells i) (t.cells j))))) }
+        "=" _ "by" { congr!{Value Value} (scale (t.coefficients j)) _ _ (sym!{Value} _ _
+          (@FiniteUnion.intersectionMeasure m (t.cells j) s.cells (t.measurable j) s.measurable s.disjoint)) }
+      }));
+
+\definition overlapIntegral[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: simpleIntegral ((@Assembly.count m n)) (@Overlap.matrix m n s t).simple = add (simpleIntegral m (insideS m n s t)) (simpleIntegral n (insideT m n s t)) := eq_reason_in!{Value _
+  "=" _ "by" { (@Overlap.matrix m n s t).integral }
+  "=" _ "by" { congr!{{@Fin.Fin n -> Value} Value} (sum n) _ _
+    (\axiom:funext((\fun (j: @Fin.Fin n) => simpleIntegral m ((@Overlap.row m n s t) j)),
+      (\fun (j: @Fin.Fin n) => add (sum m ((a m n s t) j)) (sum m ((b m n s t) j))), (@Overlap.rowIntegral m n s t))) }
+  "=" _ "by" { @Values.sumAdd n (\fun (j: @Fin.Fin n) => sum m ((a m n s t) j)) (\fun (j: @Fin.Fin n) => sum m ((b m n s t) j))
+    (\fun (j: @Fin.Fin n) => @Values.sumNonnegative m ((a m n s t) j) ((aNonnegative m n s t) j))
+    (\fun (j: @Fin.Fin n) => @Values.sumNonnegative m ((b m n s t) j) ((bNonnegative m n s t) j)) }
+  "=" _ "by" { congr!{Value Value Value} add _ _ _ _ (sumA m n s t) (sumB m n s t) }
+};
+
+\definition integral[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: simpleIntegral (@Indices.total (@Indices.total (@Assembly.count m n) m) n) (simple m n s t) = add (simpleIntegral m s) (simpleIntegral n t) := eq_reason_in!{Value _
+  "=" _ "by" { (@Combined.integral (@Indices.total (@Assembly.count m n) m) n (allSeparated m n s t)) }
+  "=" _ "by" { congr!{Value Value} (\fun (v: Value) => add v (simpleIntegral n (right m n s t))) _ _ (@Combined.integral (@Assembly.count m n) m (firstSeparated m n s t)) }
+  "=" _ "by" { congr!{Value Value} (\fun (v: Value) => add (add v (simpleIntegral m (left m n s t))) (simpleIntegral n (right m n s t))) _ _ (overlapIntegral m n s t) }
+  "=" _ "by" { @Values.addAssoc (add (simpleIntegral m (insideS m n s t)) (simpleIntegral n (insideT m n s t))) (simpleIntegral m (left m n s t)) (simpleIntegral n (right m n s t)) }
+  "=" _ "by" { @Values.addShuffle (simpleIntegral m (insideS m n s t)) (simpleIntegral n (insideT m n s t)) (simpleIntegral m (left m n s t)) (simpleIntegral n (right m n s t)) }
+  "=" _ "by" { congr!{Value Value Value} add _ _ _ _ (sym!{Value} _ _ (@Partition.integralSplit (tSet m n s t) m s)) (sym!{Value} _ _ (@Partition.integralSplit (sSet m n s t) n t)) }
+};
+
+\definition overlapCell[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (i: @Fin.Fin m) (j: @Fin.Fin n) (x: A) ->
+  @Sets.Member (s.cells i) x -> @Sets.Member (t.cells j) x ->
+  \exists ( k: @Fin.Fin (count m n s t) \where @Logic.And[@Sets.Member ((simple m n s t).cells k) x, (simple m n s t).coefficients k = @Real.add (s.coefficients i) (t.coefficients j)] ) :=
+  \fun (i: @Fin.Fin m) (j: @Fin.Fin n) (x: A) (si: @Sets.Member (s.cells i) x) (tj: @Sets.Member (t.cells j) x) => \block {
+    \takefrom k: \Cast[@Fin.Fin ((@Assembly.count m n))] ({ k: @Fin.Fin ((@Assembly.count m n)) \where @Logic.And[@Sets.Member ((@Overlap.matrix m n s t).simple.cells k) x,
+      (@Overlap.matrix m n s t).simple.coefficients k = ((@Overlap.row m n s t) j).coefficients i] }) \by (@Overlap.matrix m n s t).origin j i x (@Logic.And[_, _]::# si tj) \then
+    \let data: @Logic.And[@Sets.Member ((@Overlap.matrix m n s t).simple.cells k) x, (@Overlap.matrix m n s t).simple.coefficients k = ((@Overlap.row m n s t) j).coefficients i] :=
+      \bysub(@Fin.Fin ((@Assembly.count m n)), { k: @Fin.Fin ((@Assembly.count m n)) \where @Logic.And[@Sets.Member ((@Overlap.matrix m n s t).simple.cells k) x,
+        (@Overlap.matrix m n s t).simple.coefficients k = ((@Overlap.row m n s t) j).coefficients i] }, k) \then
+    \let firstIndex: @Fin.Fin (@Indices.total (@Assembly.count m n) m) := (@Indices.left (@Assembly.count m n) m) k \then
+    \let finalIndex: @Fin.Fin (count m n s t) := (@Indices.left (@Indices.total (@Assembly.count m n) m) n) firstIndex \then
+    \let firstMember: @Sets.Member ((@Combined.simple (@Assembly.count m n) m (firstSeparated m n s t)).cells firstIndex) x := (@Combined.containsLeft (@Assembly.count m n) m (firstSeparated m n s t)) k x data.left \then
+    \let firstCoefficient: (@Combined.simple (@Assembly.count m n) m (firstSeparated m n s t)).coefficients firstIndex = @Real.add (s.coefficients i) (t.coefficients j) :=
+      trans!{@Real.Real} _ _ _ ((@Combined.coefficientLeft (@Assembly.count m n) m (firstSeparated m n s t)) k) data.right \then
+    \return @Logic.existsIntro[@Fin.Fin (count m n s t), { finalIndex: @Fin.Fin (count m n s t) \where @Logic.And[@Sets.Member ((simple m n s t).cells finalIndex) x,
+      (simple m n s t).coefficients finalIndex = @Real.add (s.coefficients i) (t.coefficients j)] }] finalIndex
+      (@Logic.And[_, _]::# ((@Combined.containsLeft (@Indices.total (@Assembly.count m n) m) n (allSeparated m n s t)) firstIndex x firstMember) (trans!{@Real.Real} _ _ _ ((@Combined.coefficientLeft (@Indices.total (@Assembly.count m n) m) n (allSeparated m n s t)) firstIndex) firstCoefficient))
+  };
