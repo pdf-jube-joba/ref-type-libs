@@ -1,7 +1,46 @@
-\import topology.Topology[Carrier := B] \as Target;
-\import topology.Continuity[A := Carrier, B := B] \as Continuous;
-\import \parent.Subdivision[] \as Subdivision;
-\import \parent.Halves[] \as Halves;
-\module Along(f: Carrier -> B, continuous: Continuous.Continuous topology Target.Discrete f);
-\definition endpoints: \forall (f: Carrier -> B) -> Continuous.Continuous topology Target.Discrete f -> f start = f end :=
-  \fun (f: Carrier -> B)(continuous: _) => Along[f := f, continuous := continuous].endpoints;
+\import {
+  topology.Topology[Carrier := B] \as Target,
+  topology.Continuity[A := @Sub.CarrierSet, B := B] \as Continuous,
+  @Subdivision[] \as Subdivision,
+  @Halves[] \as Halves,
+  std.Logic[].Equality[] \as Equations,
+};
+\use { @Equations.eq_reason_in };
+
+\definition preimage[f: Carrier -> B][t: Carrier]: \Pow Carrier := { s: Carrier \where f s = f t };
+\definition fiberFamily[f: Carrier -> B]: \Pow (\Pow Carrier) := { V: \Pow Carrier \where \exists ( t: Carrier \where V = (preimage f) t ) };
+\definition fiberCover[f: Carrier -> B][continuous: @Continuous.Continuous topology @Target.Discrete f]: @Space.IsOpenCover[topology, (fiberFamily f), @Space.Whole] := @Space.IsOpenCover[topology, (fiberFamily f), @Space.Whole] {
+  open := \block {
+    \fun (V: \Pow Carrier)(member: \In[\Pow Carrier] (fiberFamily f) V) \then
+    \takefrom t: \Cast[Carrier] ({ t: Carrier \where V = (preimage f) t }) \by member \then
+    \return \idelim (preimage f) t = V \with W: \Pow Carrier => @Space.IsOpenIn topology W \by {
+      base: continuous (@Target.Singleton (f t)) (@Target.discreteOpen (@Target.Singleton (f t))),
+      equality: sym!{\Pow Carrier} _ _ (\bysub(Carrier, { t: Carrier \where V = (preimage f) t }, t))
+    }
+  },
+  covers := \fun (t: Carrier)(_ : t = t) => @Space.unionMemberOf (fiberFamily f) ((preimage f) t) t
+    (@Logic.existsIntro[Carrier, { s: Carrier \where (preimage f) t = (preimage f) s }] t (\refl((preimage f) t))) (\refl(f t)),
+};
+\definition sameValue[f: Carrier -> B][g: Carrier -> Carrier]: \Prop := f (g start) = f (g end);
+\definition combineHalves[f: Carrier -> B]: \forall (g: Carrier -> Carrier) -> (sameValue f) (@Subdivision.left g) -> (sameValue f) (@Subdivision.right g) -> (sameValue f) g :=
+  \fun (g: Carrier -> Carrier)(left: _)(right: _) => eq_reason_in!{B _
+    "=" _ "by" { congr!{Carrier B} (\fun (t: Carrier) => f (g t)) _ _ (sym!{Carrier} _ _ @Halves.lowerStart) }
+    "=" _ "by" left
+    "=" _ "by" { congr!{Carrier B} (\fun (t: Carrier) => f (g t)) _ _ (trans!{Carrier} _ _ _ @Halves.lowerEnd (sym!{Carrier} _ _ @Halves.upperStart)) }
+    "=" _ "by" right
+    "=" _ "by" { congr!{Carrier B} (\fun (t: Carrier) => f (g t)) _ _ @Halves.upperEnd }
+  };
+\definition constantOnFiber[f: Carrier -> B]: \forall (g: Carrier -> Carrier) -> @Maps.Continuous topology topology g ->
+  \forall (V: \Pow Carrier) -> \In[\Pow Carrier] (fiberFamily f) V -> @Subdivision.within g V -> (sameValue f) g := \block {
+  \fun (g: Carrier -> Carrier)(gc: _)(V: _)(member: _)(within: _) \then
+  \takefrom t: \Cast[Carrier] ({ t: Carrier \where V = (preimage f) t }) \by member \then
+  \let same: V = (preimage f) t := \bysub(Carrier, { t: Carrier \where V = (preimage f) t }, t) \then
+  \let atStart: f (g start) = f t := \idelim V = (preimage f) t \with W: \Pow Carrier => \In[Carrier] W (g start)
+    \by { base: within start, equality: same } \then
+  \let atEnd: f (g end) = f t := \idelim V = (preimage f) t \with W: \Pow Carrier => \In[Carrier] W (g end)
+    \by { base: within end, equality: same } \then
+  \return trans!{B} _ _ _ atStart (sym!{B} _ _ atEnd)
+};
+\definition endpointEquality[f: Carrier -> B][continuous: @Continuous.Continuous topology @Target.Discrete f]: f start = f end := @Subdivision.coverLocalToGlobal (fiberFamily f) (fiberCover f continuous) (sameValue f) (combineHalves f) (constantOnFiber f);
+\module Along(f: Carrier -> B, continuous: @Continuous.Continuous topology @Target.Discrete f);
+\definition endpoints: _ := endpointEquality;
