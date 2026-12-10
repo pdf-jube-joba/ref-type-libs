@@ -1,0 +1,94 @@
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @Smooth.Algebra[U := U] \as Functions,
+  @Smooth.Derivative[] \as Derivatives,
+  @Derivatives.Linear[U := U] \as Differentiation,
+  @Smooth.Mixed[] \as Mixed,
+};
+\use { @ImportedEquality.eq_reason_in };
+
+\definition partialFunction[k: @N.Nat^][i: @Fin.Fin n][omega: Form k][x: @Open.Carrier U]: @Multilinear.Function k :=
+  \fun (arguments: @Multilinear.Arguments k) => @Derivatives.derivative U (evaluate k omega arguments) i x;
+\definition partialEvaluationAddition[k: @N.Nat^]: \forall (omega: Form k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(v, w: @Vectors.Vector) ->
+  evaluate k omega (@Multilinear.update k arguments j (@Vectors.plus v w)) =
+    @Functions.plus (evaluate k omega (@Multilinear.update k arguments j v)) (evaluate k omega (@Multilinear.update k arguments j w)) :=
+  \fun (omega: Form k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(v, w: @Vectors.Vector) =>
+    @Functions.ext (evaluate k omega (@Multilinear.update k arguments j (@Vectors.plus v w)))
+      (@Functions.plus (evaluate k omega (@Multilinear.update k arguments j v)) (evaluate k omega (@Multilinear.update k arguments j w))) (\fun (x: @Open.Carrier U) => ((\bysub(@Multilinear.Function k, @Alternating.Form k, omega x)).linear).addition arguments j v w);
+\definition partialEvaluationScalar[k: @N.Nat^]: \forall (omega: Form k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(a: @Reals.Real)(v: @Vectors.Vector) ->
+  evaluate k omega (@Multilinear.update k arguments j (@Vectors.scale a v)) =
+    @Functions.scale a (evaluate k omega (@Multilinear.update k arguments j v)) :=
+  \fun (omega: Form k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(a: @Reals.Real)(v: @Vectors.Vector) =>
+    @Functions.ext (evaluate k omega (@Multilinear.update k arguments j (@Vectors.scale a v)))
+      (@Functions.scale a (evaluate k omega (@Multilinear.update k arguments j v))) (\fun (x: @Open.Carrier U) => ((\bysub(@Multilinear.Function k, @Alternating.Form k, omega x)).linear).scalar arguments j a v);
+\definition partialEvaluationZero[k: @N.Nat^]: \forall (omega: Form k)(arguments: @Multilinear.Arguments k)(j, l: @Fin.Fin k) -> @Logic.Not (j = l) -> arguments j = arguments l ->
+  evaluate k omega arguments = @Functions.origin :=
+  \fun (omega: Form k)(arguments: @Multilinear.Arguments k)(j, l: @Fin.Fin k)(different: @Logic.Not (j = l))(equal: arguments j = arguments l) =>
+    @Functions.ext (evaluate k omega arguments) @Functions.origin (\fun (x: @Open.Carrier U) => (\bysub(@Multilinear.Function k, @Alternating.Form k, omega x)).alternating arguments j l different equal);
+\definition partialLinear[k: @N.Nat^]: \forall (i: @Fin.Fin n)(omega: Form k)(x: @Open.Carrier U) -> @Multilinear.Laws[k, (partialFunction k) i omega x] :=
+  \fun (i: @Fin.Fin n)(omega: Form k)(x: @Open.Carrier U) => @Multilinear.Laws[k, (partialFunction k) i omega x] {
+    addition := \fun (arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(v, w: @Vectors.Vector) =>
+      trans!{{@Reals.Real}} _ _ _
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f i x) _ _ ((partialEvaluationAddition k) omega arguments j v w))
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x) _ _
+          (@Differentiation.addition i (evaluate k omega (@Multilinear.update k arguments j v)) (evaluate k omega (@Multilinear.update k arguments j w)))),
+    scalar := \fun (arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(a: @Reals.Real)(v: @Vectors.Vector) =>
+      trans!{{@Reals.Real}} _ _ _
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f i x) _ _ ((partialEvaluationScalar k) omega arguments j a v))
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x) _ _
+          (@Differentiation.scalar i a (evaluate k omega (@Multilinear.update k arguments j v)))),
+  };
+\definition partialAlternating[k: @N.Nat^]: \forall (i: @Fin.Fin n)(omega: Form k)(x: @Open.Carrier U)(arguments: @Multilinear.Arguments k)(j, l: @Fin.Fin k) ->
+  @Logic.Not (j = l) -> arguments j = arguments l -> (partialFunction k) i omega x arguments = @Spaces.zero :=
+  \fun (i: @Fin.Fin n)(omega: Form k)(x: @Open.Carrier U)(arguments: @Multilinear.Arguments k)(j, l: @Fin.Fin k)(different: @Logic.Not (j = l))(equal: arguments j = arguments l) =>
+    trans!{{@Reals.Real}} _ _ _
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f i x) _ _ ((partialEvaluationZero k) omega arguments j l different equal))
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x) _ _ ((@Differentiation.map i).preservesZero));
+\definition partialValue[k: @N.Nat^][i: @Fin.Fin n][omega: Form k][x: @Open.Carrier U]: @Alternating.Form k :=
+  \into[@Multilinear.Function k]((partialFunction k) i omega x, @Alternating.Form k) \by {
+    @Alternating.AlternatingLaws[k, (partialFunction k) i omega x] { linear := (partialLinear k) i omega x, alternating := (partialAlternating k) i omega x }
+  };
+\definition partialApply[k: @N.Nat^][i: @Fin.Fin n][omega: Form k]: Form k :=
+  \into[Family k]((partialValue k) i omega, { omega: Family k \where SmoothFamily k omega }) \by {
+    \fun (arguments: @Multilinear.Arguments k) => smoothOfEqual
+      (@Derivatives.derivative U (evaluate k omega arguments) i) (\fun (x: @Open.Carrier U) => (partialValue k) i omega x arguments)
+      (\fun (x: @Open.Carrier U) => \refl((partialFunction k) i omega x arguments))
+      (@Derivatives.partialSmooth U (evaluate k omega arguments) i)
+  };
+\definition partialEvaluation[k: @N.Nat^]: \forall (i: @Fin.Fin n)(omega: Form k)(arguments: @Multilinear.Arguments k) ->
+  evaluate k ((partialApply k) i omega) arguments = @Derivatives.derivative U (evaluate k omega arguments) i :=
+  \fun (i: @Fin.Fin n)(omega: Form k)(arguments: @Multilinear.Arguments k) => @Functions.ext (evaluate k ((partialApply k) i omega) arguments) (@Derivatives.derivative U (evaluate k omega arguments) i)
+    (\fun (x: @Open.Carrier U) => \refl((partialFunction k) i omega x arguments));
+\definition partialAddition[k: @N.Nat^]: \forall (i: @Fin.Fin n)(omega, eta: Form k) -> (partialApply k) i (((space k).add) omega eta) = ((space k).add) ((partialApply k) i omega) ((partialApply k) i eta) :=
+  \fun (i: @Fin.Fin n)(omega, eta: Form k) => ext k ((partialApply k) i (((space k).add) omega eta)) (((space k).add) ((partialApply k) i omega) ((partialApply k) i eta)) (\fun (x: @Open.Carrier U)(arguments: @Multilinear.Arguments k) =>
+    trans!{{@Reals.Real}} _ _ _
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f i x) _ _
+        (@Functions.ext (evaluate k (((space k).add) omega eta) arguments) (@Functions.plus (evaluate k omega arguments) (evaluate k eta arguments))
+          (\fun (x: @Open.Carrier U) => \refl(@Spaces.add (omega x arguments) (eta x arguments)))))
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x) _ _
+        (@Differentiation.addition i (evaluate k omega arguments) (evaluate k eta arguments))));
+\definition partialScalar[k: @N.Nat^]: \forall (i: @Fin.Fin n)(a: @Reals.Real)(omega: Form k) -> (partialApply k) i (((space k).smul) a omega) = ((space k).smul) a ((partialApply k) i omega) :=
+  \fun (i: @Fin.Fin n)(a: @Reals.Real)(omega: Form k) => ext k ((partialApply k) i (((space k).smul) a omega)) (((space k).smul) a ((partialApply k) i omega)) (\fun (x: @Open.Carrier U)(arguments: @Multilinear.Arguments k) =>
+    trans!{{@Reals.Real}} _ _ _
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f i x) _ _
+        (@Functions.ext (evaluate k (((space k).smul) a omega) arguments) (@Functions.scale a (evaluate k omega arguments))
+          (\fun (x: @Open.Carrier U) => \refl(@Spaces.mul a (omega x arguments)))))
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x) _ _
+        (@Differentiation.scalar i a (evaluate k omega arguments))));
+\definition partialCommute[k: @N.Nat^]: \forall (i, j: @Fin.Fin n)(omega: Form k) -> (partialApply k) j ((partialApply k) i omega) = (partialApply k) i ((partialApply k) j omega) :=
+  \fun (i, j: @Fin.Fin n)(omega: Form k) => ext k ((partialApply k) j ((partialApply k) i omega)) ((partialApply k) i ((partialApply k) j omega)) (\fun (x: @Open.Carrier U)(arguments: @Multilinear.Arguments k) =>
+    eq_reason_in!{{@Reals.Real} _
+      "=" _ "by" { congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f j x) _ _ ((partialEvaluation k) i omega arguments) }
+      "=" _ "by" { congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x) _ _ (@Mixed.commute U (evaluate k omega arguments) i j) }
+      "=" _ "by" { sym!{{@Reals.Real}} _ _
+          (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f i x) _ _ ((partialEvaluation k) j omega arguments)) }
+    });
+\definition partialMap[k: @N.Nat^][i: @Fin.Fin n]: @Spaces.mapFor (Form k) (Form k) (space k) (space k) :=
+  @Spaces.makeLinearMap (Form k) (Form k) (space k) (space k) ((partialApply k) i) ((partialAddition k) i) ((partialScalar k) i);
+\definition partialConstant[k: @N.Nat^]: \forall (i: @Fin.Fin n)(omega: @Alternating.Form k) -> (partialApply k) i ((@Terms.constant U k) omega) = (space k).zero :=
+  \fun (i: @Fin.Fin n)(omega: @Alternating.Form k) => ext k ((partialApply k) i ((@Terms.constant U k) omega)) (space k).zero
+    (\fun (x: @Open.Carrier U)(arguments: @Multilinear.Arguments k) => trans!{{@Reals.Real}} _ _ _
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => @Derivatives.derivative U f i x)
+        (evaluate k ((@Terms.constant U k) omega) arguments) (@Functions.constant (omega arguments))
+        (@Functions.ext (evaluate k ((@Terms.constant U k) omega) arguments) (@Functions.constant (omega arguments)) (\fun (x: @Open.Carrier U) => \refl(omega arguments))))
+      (congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x) _ _ (@Differentiation.constant i (omega arguments))));
