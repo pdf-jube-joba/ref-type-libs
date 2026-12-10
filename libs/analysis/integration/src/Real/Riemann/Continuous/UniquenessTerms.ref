@@ -1,0 +1,136 @@
+\import {
+  @Terms[] \as Primitive,
+  calculus.Real[].Derivative[].Def[] \as Derivatives,
+  calculus.Real[].Derivative[].Operations[] \as Operations,
+  calculus.Real[].Limit[].Topology[].Subset[S := @Line.ClosedInterval (((interval).left \of @R.Real)) (((interval).right \of @R.Real))] \as Relative,
+  metric_spaces.RealFunctions[A := (\Cast[@R.Real] (@Line.ClosedInterval (((interval).left \of @R.Real)) (((interval).right \of @R.Real))))] \as ScalarMaps,
+  std.Data[].Bool[].Classical[] \as Classical,
+  calculus.Real[].MeanValue[].Increment[] \as Mean,
+  @Line.Rays[] \as Rays,
+  real.Analysis[].Estimates[].Product[] \as Product,
+};
+\use { @Logic.either, @Equality.eq_reason };
+\definition difference[f: Function][g: Real -> Real][t: Real]: Real := sub (g t) ((@Primitive.primitive f) t);
+\definition differenceContinuous[f: Function][g: Real -> Real]: IsContinuous g -> @Relative.ContinuousOn (difference f g) :=
+  \fun (continuous: _) => @Relative.continuousOfTopological (difference f g)
+    (@ScalarMaps.subContinuous topology (restrict g) (restrict (@Primitive.primitive f)) continuous (@Primitive.primitiveContinuous f));
+\definition DerivativeLaw[f: Function][g: Real -> Real]: \Prop := \forall (x: Real) -> @R.Lt a x -> @R.Lt x b -> @Derivatives.HasDerivativeAt g x (f x);
+\definition derivativeZero[f: Function][g: Real -> Real]: (DerivativeLaw f g) -> \forall (x: Real) -> @R.Lt a x -> @R.Lt x b -> @Derivatives.HasDerivativeAt (difference f g) x zero :=
+  \fun (derivatives: (DerivativeLaw f g))(x: Real)(left: _)(right: _) => \idelim sub (f x) (f x) = zero \with d: Real => @Derivatives.HasDerivativeAt (difference f g) x d \by {
+    base: @Operations.subDerivative g (@Primitive.primitive f) x (f x) (f x) (derivatives x left right) ((@Primitive.fundamentalTheorem f) x left right), equality: @Laws.subSelf (f x)
+  };
+\definition constantBetween[f: Function][g: Real -> Real][x, y: Real][derivatives: (DerivativeLaw f g)]
+  [ax: @R.Lt a x][xy: @R.Lt x y][yb: @R.Lt y b]: (difference f g) y = (difference f g) x := \block {
+  \let velocity: Real -> Real := \fun (z: Real) => zero \then
+  \let derivative: \forall (z: \Cast[Real] (@Line.ClosedInterval x y)) -> @Derivatives.HasDerivativeAt (difference f g) z zero :=
+    \fun (z: \Cast[Real] (@Line.ClosedInterval x y)) => \block {
+      \let bounds: @Logic.And[@R.Le x z, @R.Le z y] := \bysub(Real, @Line.ClosedInterval x y, z) \then
+      \return (derivativeZero f g) derivatives z (@R.ltLeTrans a x z ax bounds.left) (@R.leLtTrans z y b bounds.right yb)
+    } \then
+  \takefrom z: \Cast[Real] ({ z: Real \where @Mean.SecantWitness x y (difference f g) velocity z }) \by
+    @Mean.secant x y (difference f g) velocity xy derivative \then
+  \let witness: @Mean.SecantWitness x y (difference f g) velocity z :=
+    \bysub(Real, { z: Real \where @Mean.SecantWitness x y (difference f g) velocity z }, z) \then
+  \let unequal: @Logic.Not (y = x) := \fun (same: y = x) => @Order.ltNotEq x y xy (sym!{Real} y x same) \then
+  \return @Metric.subZeroEq ((difference f g) y) ((difference f g) x)
+    (trans!{Real} (sub ((difference f g) y) ((difference f g) x)) (mul (@Derivatives.slope (difference f g) x y) (sub y x)) zero
+      (sym!{Real} _ _ (@Operations.slopeIncrement (difference f g) x y unequal))
+      (trans!{Real} _ (mul zero (sub y x)) zero
+        (congr!{Real Real} (\fun (v: Real) => mul v (sub y x)) _ zero witness.right)
+        (@Laws.fieldMulZeroLeft (sub y x))))
+};
+\definition addPositive[x, r: Real][positive: @R.Lt zero r]: @R.Lt x (add x r) :=
+  @R.ltReplaceLeft (add x zero) x (add x r) (@Laws.addZeroRight x) (@Laws.ltAddLeft x zero r positive);
+\definition subPositive[x, r: Real][positive: @R.Lt zero r]: @R.Lt (sub x r) x :=
+  @Laws.ltAddCancelRight (sub x r) x r
+    (@R.ltReplaceLeft x (add (sub x r) r) (add x r) (sym!{Real} (add (sub x r) r) x (@Metric.subAddCancel x r)) (addPositive x r positive));
+\definition endpointDistance[f: Function][g: Real -> Real][t: Real][continuous: IsContinuous g][derivatives: (DerivativeLaw f g)]
+  [at: @R.Lt a t][tb: @R.Le t b][epsilon: Real][positive: @R.Lt zero epsilon]:
+  @R.Lt (distance ((difference f g) t) ((difference f g) a)) epsilon := \block {
+  \let left: @Relative.Carrier := \into[Real](a, @Line.ClosedInterval a b) \by { @Logic.And[_, _]::# (@R.leRefl a) interval.ordered } \then
+  \let right: @Relative.Carrier := \into[Real](t, @Line.ClosedInterval a b) \by { @Logic.And[_, _]::# (@Order.leOfLt a t at) tb } \then
+  \let e: Real := mul half epsilon \then
+  \let ep: @R.Lt zero e := @E.halfOfPositive epsilon positive \then
+  \takefrom dl: \Cast[Real] ({ d: Real \where @Relative.Control[(difference f g), left, e, d] }) \by (differenceContinuous f g) continuous left e ep \then
+  \let lc: @Relative.Control[(difference f g), left, e, dl] := \bysub(Real, { d: Real \where @Relative.Control[(difference f g), left, e, d] }, dl) \then
+  \takefrom dr: \Cast[Real] ({ d: Real \where @Relative.Control[(difference f g), right, e, d] }) \by (differenceContinuous f g) continuous right e ep \then
+  \let rc: @Relative.Control[(difference f g), right, e, dr] := \bysub(Real, { d: Real \where @Relative.Control[(difference f g), right, e, d] }, dr) \then
+  \let gap: Real := sub t a \then
+  \let h: Real := mul half gap \then
+  \let hp: @R.Lt zero h := @E.halfOfPositive gap (@Rays.subPositive t a at) \then
+  \let cap: Real := @Metric.min dl (@Metric.min dr h) \then
+  \let cp: @R.Lt zero cap := @Product.minPositive dl (@Metric.min dr h) lc.positive (@Product.minPositive dr h rc.positive hp) \then
+  \let r: Real := mul half cap \then
+  \let rp: @R.Lt zero r := @E.halfOfPositive cap cp \then
+  \let rcap: @R.Lt r cap := @E.halfStrict cap cp \then
+  \let rl: @R.Lt r dl := @R.ltLeTrans r cap dl rcap (@Metric.minLeft dl (@Metric.min dr h)) \then
+  \let rr: @R.Lt r dr := @R.ltLeTrans r cap dr rcap
+    (@R.leTrans cap (@Metric.min dr h) dr (@Metric.minRight dl (@Metric.min dr h)) (@Metric.minLeft dr h)) \then
+  \let rh: @R.Lt r h := @R.ltLeTrans r cap h rcap
+    (@R.leTrans cap (@Metric.min dr h) h (@Metric.minRight dl (@Metric.min dr h)) (@Metric.minRight dr h)) \then
+  \let x: Real := add a r \then
+  \let y: Real := sub t r \then
+  \let ax: @R.Lt a x := addPositive a r rp \then
+  \let yt: @R.Lt y t := subPositive t r rp \then
+  \let double: @R.Lt (add r r) gap := @R.ltReplaceRight (add r r) (add h h) gap (@E.halfTwice gap) (@E.addLt r r h h rh rh) \then
+  \let xt: @R.Lt (add x r) t := @R.ltReplaceLeft (add (add r r) a) (add x r) t
+    (trans!{Real} _ (add a (add r r)) _ (@Laws.addComm (add r r) a) (sym!{Real} _ _ (@Laws.addAssoc a r r)))
+    (@R.ltReplaceRight (add (add r r) a) (add gap a) t (@Metric.subAddCancel t a)
+      (@Laws.ltAddRight (add r r) gap a double)) \then
+  \let xy: @R.Lt x y := @Laws.ltAddCancelRight x y r
+    (@R.ltReplaceRight (add x r) t (add y r) (sym!{Real} _ _ (@Metric.subAddCancel t r)) xt) \then
+  \let yb: @R.Lt y b := @R.ltLeTrans y t b yt tb \then
+  \let xx: @Relative.Carrier := \into[Real](x, @Line.ClosedInterval a b) \by {
+    @Logic.And[_, _]::# (@Order.leOfLt a x ax) (@Order.leOfLt x b (@Order.ltTrans x y b xy yb))
+  } \then
+  \let yy: @Relative.Carrier := \into[Real](y, @Line.ClosedInterval a b) \by {
+    @Logic.And[_, _]::# (@Order.leOfLt a y (@Order.ltTrans a x y ax xy)) (@Order.leOfLt y b yb)
+  } \then
+  \let nearLeft: @R.Lt (distance x a) dl := @R.ltReplaceLeft (distance a x) (distance x a) dl (@Metric.distanceSymmetric a x)
+    (@Metric.distanceLtOfInterval a x dl
+      (@Order.ltTrans (sub a dl) a x (subPositive a dl lc.positive) ax) (@Laws.ltAddLeft a r dl rl)) \then
+  \let nearRight: @R.Lt (distance y t) dr := @R.ltReplaceLeft (distance t y) (distance y t) dr (@Metric.distanceSymmetric t y)
+    (@Metric.distanceLtOfInterval t y dr
+      (@Laws.ltAddCancelRight (sub t dr) y dr
+        (@R.ltReplaceLeft t (add (sub t dr) dr) (add y dr) (sym!{Real} _ _ (@Metric.subAddCancel t dr))
+          (@R.ltReplaceLeft (add y r) t (add y dr) (@Metric.subAddCancel t r) (@Laws.ltAddLeft y r dr rr))))
+      (@Order.ltTrans y t (add t dr) yt (addPositive t dr rc.positive))) \then
+  \let equal: (difference f g) y = (difference f g) x := (constantBetween f g) x y derivatives ax xy yb \then
+  \let first: @R.Lt (distance ((difference f g) t) ((difference f g) y)) e :=
+    @R.ltReplaceLeft (distance ((difference f g) y) ((difference f g) t)) (distance ((difference f g) t) ((difference f g) y)) e
+      (@Metric.distanceSymmetric ((difference f g) y) ((difference f g) t)) (rc.estimate yy nearRight) \then
+  \let last: @R.Lt (distance ((difference f g) y) ((difference f g) a)) e :=
+    @R.ltReplaceLeft (distance ((difference f g) x) ((difference f g) a)) (distance ((difference f g) y) ((difference f g) a)) e
+      (@Metric.distanceReplace ((difference f g) x) ((difference f g) y) ((difference f g) a) ((difference f g) a)
+        (sym!{Real} _ _ equal) (\refl((difference f g) a))) (lc.estimate xx nearLeft) \then
+  \return @R.leLtTrans _ _ _ (@Metric.distanceTriangle ((difference f g) t) ((difference f g) y) ((difference f g) a))
+    (@R.ltReplaceRight _ (add e e) epsilon (@E.halfTwice epsilon) (@E.addLt _ _ e e first last))
+};
+\definition constantAt[f: Function][g: Real -> Real][t: Real]: IsContinuous g -> (DerivativeLaw f g) -> @R.Lt a t -> @R.Le t b -> (difference f g) t = (difference f g) a :=
+  \fun (continuous: _)(derivatives: (DerivativeLaw f g))(at: _)(tb: _) => @Metric.distanceSeparated ((difference f g) t) ((difference f g) a)
+    (either!{{(@Classical.excludedMiddle (distance ((difference f g) t) ((difference f g) a) = zero))}
+      {distance ((difference f g) t) ((difference f g) a) = zero}
+      {\fun (equal: distance ((difference f g) t) ((difference f g) a) = zero) => equal}
+      {\fun (different: @Logic.Not (distance ((difference f g) t) ((difference f g) a) = zero)) => @Logic.falseElim (distance ((difference f g) t) ((difference f g) a) = zero)
+        (@R.ltIrrefl (distance ((difference f g) t) ((difference f g) a))
+          ((endpointDistance f g) t continuous derivatives at tb (distance ((difference f g) t) ((difference f g) a))
+            (@Order.ltOfLeNotEq zero (distance ((difference f g) t) ((difference f g) a))
+              (@Metric.distanceNonnegative ((difference f g) t) ((difference f g) a))
+              (\fun (equal: zero = distance ((difference f g) t) ((difference f g) a)) => different (sym!{Real} _ _ equal)))))}
+    });
+\definition agreesAt[f: Function][g: Real -> Real][t: Real]: IsContinuous g -> (DerivativeLaw f g) -> @R.Lt a t -> @R.Le t b -> g t = add (g a) ((@Primitive.primitive f) t) :=
+  \fun (continuous: _)(derivatives: _)(at: _)(tb: _) => eq_reason!{
+    {g t} "=" {add ((difference f g) t) ((@Primitive.primitive f) t)} "by" {sym!{Real} _ _ (@Metric.subAddCancel (g t) ((@Primitive.primitive f) t))}
+    "=" {add ((difference f g) a) ((@Primitive.primitive f) t)} "by" {congr!{Real Real} (\fun (x: Real) => add x ((@Primitive.primitive f) t)) _ _ ((constantAt f g) t continuous derivatives at tb)}
+    "=" {add (g a) ((@Primitive.primitive f) t)} "by" {congr!{Real Real} (\fun (x: Real) => add x ((@Primitive.primitive f) t)) _ _
+      (trans!{Real} _ _ _ (congr!{Real Real} (sub (g a)) _ _ (@Primitive.primitiveLeft f)) (@Laws.subZeroRight (g a)))}
+  };
+
+\definition agrees[f: Function][g: Real -> Real]: IsContinuous g -> (DerivativeLaw f g) -> \forall (t: Real) -> @R.Le a t -> @R.Le t b -> g t = add (g a) ((@Primitive.primitive f) t) :=
+  \fun (continuous: _)(derivatives: _)(t: Real)(at: _)(tb: _) => either!{{(@Classical.excludedMiddle (t = a))} {g t = add (g a) ((@Primitive.primitive f) t)}
+    {\fun (same: t = a) => \idelim a = t \with x: Real => g x = add (g a) ((@Primitive.primitive f) x) \by {
+      base: sym!{Real} _ _ (trans!{Real} _ _ _ (congr!{Real Real} (add (g a)) _ _ (@Primitive.primitiveLeft f)) (@Laws.addZeroRight (g a))), equality: sym!{Real} _ _ same
+    }}
+    {\fun (different: @Logic.Not (t = a)) => (agreesAt f g) t continuous derivatives
+      (@Order.ltOfLeNotEq a t at (\fun (same: a = t) => different (sym!{Real} _ _ same))) tb}
+  };
