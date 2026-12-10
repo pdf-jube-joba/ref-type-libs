@@ -1,0 +1,48 @@
+\import {
+  @CollapseCore[A := A, subset := subset] \as Core,
+  @CollapseRelations[] \as Relations,
+  topological_constructions.RelationQuotient[A := A, relation := @Relations.Related A subset] \as Quotient,
+  topology.Topology[Carrier := A] \as Source,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  @CollapseCore[A := B, subset := targetSubset] \as Target,
+  @Quotient.Descent[C := @Target.Carrier] \as Descent,
+  topology.Topology[Carrier := B] \as TargetSpace,
+  topology.Continuity[A := A, B := B] \as Maps,
+  topology.Continuity[A := @Core.Carrier, B := @Target.Carrier] \as Descended,
+  topology.Composition[A := A, B := B, C := @Target.Carrier] \as Composition,
+};
+\use { @Logic.either, @Equality.congr, @Equality.sym, @Equality.trans };
+
+\definition Preserves[f: A -> B]: \Prop := \forall (x: A) -> \In[A] subset x -> \In[B] targetSubset (f x);
+\definition respects: \forall (f: A -> B) -> Preserves f -> @Descent.Respects (\fun (x: A) => @Target.class (f x)) :=
+  \fun (f: _)(preserves: _)(x, y: A)(related: @Core.Related x y) =>
+    either!{related {@Target.class (f x) = @Target.class (f y)}
+      {\fun (equal: x = y) => congr!{A @Target.Carrier} (\fun (z: A) => @Target.class (f z)) _ _ equal}
+      {\fun (members: @Logic.And[\In[A] subset x, \In[A] subset y]) =>
+        @Target.collapsed (f x) (f y) (preserves x (members).left) (preserves y (members).right)}
+    };
+\definition apply[f: A -> B][preserves: Preserves f]: @Core.Carrier -> @Target.Carrier :=
+  @Descent.apply @Core.equivalence (\fun (x: A) => @Target.class (f x)) (respects f preserves);
+\definition onClass: \forall (f: A -> B)(preserves: Preserves f)(x: A) -> apply f preserves (@Core.class x) = @Target.class (f x) :=
+  \fun (f: _)(preserves: _)(x: A) => @Descent.onClass @Core.equivalence (\fun (x: A) => @Target.class (f x)) (respects f preserves) x;
+\definition continuous: \forall (source: @Source.Topology)(target: @TargetSpace.Topology)(f: A -> B)(preserves: Preserves f) ->
+  @Maps.Continuous source target f -> @Descended.Continuous (@Core.topology source) (@Target.topology target) (apply f preserves) :=
+  \fun (source: _)(target: _)(f: _)(preserves: _)(continuous: _) =>
+    @Descent.continuous source (@Target.topology target) @Core.equivalence (\fun (x: A) => @Target.class (f x)) (respects f preserves)
+      (@Composition.composeContinuous source target (@Target.topology target) f @Target.class continuous (@Target.projectionContinuous target));
+
+\definition injective: \forall (f: A -> B)(preserves: Preserves f) ->
+  (\forall (x, y: A) -> f x = f y -> x = y) ->
+  (\forall (x: A) -> \In[B] targetSubset (f x) -> \In[A] subset x) ->
+  \forall (q, r: @Core.Carrier) -> apply f preserves q = apply f preserves r -> q = r :=
+  \fun (f: A -> B)(preserves: Preserves f)(oneToOne: _)(reflects: _) =>
+  @Core.induction (\fun (q: @Core.Carrier) => \forall (r: @Core.Carrier) -> apply f preserves q = apply f preserves r -> q = r)
+    (\fun (x: A) => @Core.induction (\fun (r: @Core.Carrier) => apply f preserves (@Core.class x) = apply f preserves r -> @Core.class x = r)
+      (\fun (y: A)(same: apply f preserves (@Core.class x) = apply f preserves (@Core.class y)) =>
+        either!{{(@Target.equalRelated (f x) (f y)
+          (trans!{{@Target.Carrier}} _ _ _ (sym!{{@Target.Carrier}} _ _ (onClass f preserves x))
+            (trans!{{@Target.Carrier}} _ _ _ same (onClass f preserves y))))} {@Core.class x = @Core.class y}
+          {\fun (equal: f x = f y) => congr!{A @Core.Carrier} @Core.class _ _ (oneToOne x y equal)}
+          {\fun (both: @Logic.And[\In[B] targetSubset (f x), \In[B] targetSubset (f y)]) => @Core.collapsed x y (reflects x both.left) (reflects y both.right)}
+        }));
