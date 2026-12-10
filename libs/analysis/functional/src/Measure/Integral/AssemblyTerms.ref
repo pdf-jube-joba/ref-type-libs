@@ -1,0 +1,88 @@
+\import {
+  @FiniteAppendTerms[] \as Indices,
+  @CombinedTerms[] \as Combined,
+  @N.Basic[].Prop[] \as Nat,
+  std.Logic[].Equality[] \as ImportedEquality,
+};
+\use { @ImportedEquality.eq_reason_in, @ImportedEquality.congr, @ImportedEquality.trans };
+\definition count[m: @N.Nat^]: \forall (n: @N.Nat^) -> @N.Nat^ :=
+  \induction (n: @N.Nat^) \return @N.Nat^ \with {
+    | zero: @N.Nat^::zero
+    | succ: \fun (n: @N.Nat^) (previous: @N.Nat^) => (@Indices.total m previous)
+  };
+\definition Apart[m: @N.Nat^][n: @N.Nat^] [rows: @Fin.Fin n -> Simple[m]]: \Prop :=
+  \forall (j, k: @Fin.Fin n) -> @Logic.Not (j = k) -> \forall (i, h: @Fin.Fin m) -> @Sets.Disjoint ((rows j).cells i) ((rows k).cells h);
+\definition Rows[m: @N.Nat^][n: @N.Nat^]: \Set := \Cast[@Fin.Fin n -> Simple[m]] ({ rows: @Fin.Fin n -> Simple[m] \where (Apart m) n rows });
+\definition rowLaw[m: @N.Nat^]: \forall (n: @N.Nat^) (rows: (Rows m) n) -> (Apart m) n rows :=
+  \fun (n: @N.Nat^) (rows: (Rows m) n) => \bysub(@Fin.Fin n -> Simple[m], { rows: @Fin.Fin n -> Simple[m] \where (Apart m) n rows }, rows);
+\structure Data[m, n: @N.Nat^, rows: (Rows m) n]: \Set := {
+  simple: Simple[(count m) n],
+  integral: simpleIntegral ((count m) n) simple = sum n (\fun (j: @Fin.Fin n) => simpleIntegral m (rows j)),
+  contained: \forall (S: \Pow A) -> (\forall (j: @Fin.Fin n) (i: @Fin.Fin m) -> @Sets.Subset ((rows j).cells i) S) ->
+    \forall (k: @Fin.Fin ((count m) n)) -> @Sets.Subset (simple.cells k) S,
+  origin: \forall (j: @Fin.Fin n) (i: @Fin.Fin m) (x: A) -> @Sets.Member ((rows j).cells i) x ->
+    \exists ( k: @Fin.Fin ((count m) n) \where @Logic.And[@Sets.Member (simple.cells k) x, simple.coefficients k = (rows j).coefficients i] ),
+  dominated: \forall (f: A -> @Real.Real) -> (\forall (j: @Fin.Fin n) -> Dominated m (rows j) f) -> Dominated ((count m) n) simple f,
+};
+\definition assemble[m: @N.Nat^]: \forall (n: @N.Nat^) (rows: (Rows m) n) -> Data[m, n, rows] :=
+  \induction (n: @N.Nat^) \return \forall (rows: (Rows m) n) -> Data[m, n, rows] \with {
+    | zero: \fun (rows: (Rows m) @N.Nat^::zero) => Data[m, @N.Nat^::zero, rows] {
+      simple := emptySimple,
+      integral := \refl(zero),
+      contained := \fun (S: \Pow A) (_: _) (k: @Fin.Fin @N.Nat^::zero) => @Logic.falseElim _ (@Fin.zeroImpossible k (@Fin.bound @N.Nat^::zero k)),
+      origin := \fun (j: @Fin.Fin @N.Nat^::zero) => @Logic.falseElim _ (@Fin.zeroImpossible j (@Fin.bound @N.Nat^::zero j)),
+      dominated := \fun (f: A -> @Real.Real) (_: _) => emptyDominated f,
+    }
+    | succ: \fun (n: @N.Nat^) (previous: _) (rows: (Rows m) (@N.Nat^::succ n)) => \block {
+      \let tail: @Fin.Fin n -> Simple[m] := \fun (j: @Fin.Fin n) => rows (@Fin.succ n j) \then
+      \let tailApart: (Apart m) n tail := \fun (j, k: @Fin.Fin n) (different: @Logic.Not (j = k)) =>
+        (rowLaw m) (@N.Nat^::succ n) rows (@Fin.succ n j) (@Fin.succ n k)
+          (\fun (equal: @Fin.succ n j = @Fin.succ n k) => different (@Nat.succInjective j k equal)) \then
+      \let goodTail: (Rows m) n := \into[@Fin.Fin n -> Simple[m]] (tail, { r: @Fin.Fin n -> Simple[m] \where (Apart m) n r }) \by { tailApart } \then
+      \let rest: Data[m, n, goodTail] := previous goodTail \then
+      \let head: Simple[m] := rows (@Fin.zero n) \then
+      \let cross: \forall (i: @Fin.Fin m) (k: @Fin.Fin ((count m) n)) -> @Sets.Disjoint (head.cells i) (rest.simple.cells k) :=
+        \fun (i: @Fin.Fin m) (k: @Fin.Fin ((count m) n)) (x: A) (inHead: @Sets.Member (head.cells i) x) (inRest: @Sets.Member (rest.simple.cells k) x) =>
+          rest.contained (@Sets.Complement (head.cells i))
+            (\fun (j: @Fin.Fin n) (h: @Fin.Fin m) (y: A) (inRow: @Sets.Member ((tail j).cells h) y) (inCell: @Sets.Member (head.cells i) y) =>
+              (rowLaw m) (@N.Nat^::succ n) rows (@Fin.zero n) (@Fin.succ n j) (@Nat.zeroNeSucc j) i h y inCell inRow) k x inRest inHead \then
+      \let pair: SimplePair[m, (count m) n] := SimplePair[m, (count m) n] { left := head, right := rest.simple } \then
+      \let separated: SeparatedPairs[m, (count m) n] := \into[SimplePair[m, (count m) n]] (pair,
+        { p: SimplePair[m, (count m) n] \where \forall (i: @Fin.Fin m) (j: @Fin.Fin ((count m) n)) -> @Sets.Disjoint (p.left.cells i) (p.right.cells j) }) \by { cross } \then
+      \return Data[m, @N.Nat^::succ n, rows] {
+        simple := (@Combined.simple m ((count m) n) separated),
+        integral := eq_reason_in!{Value _
+          "=" _ "by" { (@Combined.integral m ((count m) n) separated) }
+          "=" _ "by" { congr!{Value Value} (add (simpleIntegral m head)) _ _ rest.integral }
+        },
+        contained := \fun (S: \Pow A) (covers: _) =>
+          (@Combined.contained m ((count m) n) separated) S
+            (covers (@Fin.zero n)) (rest.contained S (\fun (j: @Fin.Fin n) => covers (@Fin.succ n j))),
+        origin := @Fin.cases n (\fun (j: @Fin.Fin (@N.Nat^::succ n)) => \forall (i: @Fin.Fin m) (x: A) ->
+          @Sets.Member ((rows j).cells i) x -> \exists ( k: @Fin.Fin ((count m) (@N.Nat^::succ n)) \where @Logic.And[@Sets.Member
+            (((@Combined.simple m ((count m) n) separated)).cells k) x,
+            ((@Combined.simple m ((count m) n) separated)).coefficients k = (rows j).coefficients i] ))
+          (\fun (i: @Fin.Fin m) (x: A) (member: @Sets.Member (head.cells i) x) =>
+            @Logic.existsIntro[@Fin.Fin ((count m) (@N.Nat^::succ n)), { k: @Fin.Fin ((count m) (@N.Nat^::succ n)) \where @Logic.And[@Sets.Member
+              (((@Combined.simple m ((count m) n) separated)).cells k) x,
+              ((@Combined.simple m ((count m) n) separated)).coefficients k = head.coefficients i] }]
+              ((@Indices.left m ((count m) n)) i)
+              (@Logic.And[_, _]::# ((@Combined.containsLeft m ((count m) n) separated) i x member)
+                ((@Combined.coefficientLeft m ((count m) n) separated) i)))
+          (\fun (j: @Fin.Fin n) (i: @Fin.Fin m) (x: A) (member: @Sets.Member ((tail j).cells i) x) => \block {
+            \takefrom k: \Cast[@Fin.Fin ((count m) n)] ({ k: @Fin.Fin ((count m) n) \where @Logic.And[@Sets.Member (rest.simple.cells k) x, rest.simple.coefficients k = (tail j).coefficients i] }) \by rest.origin j i x member \then
+            \return @Logic.existsIntro[@Fin.Fin ((count m) (@N.Nat^::succ n)), { l: @Fin.Fin ((count m) (@N.Nat^::succ n)) \where @Logic.And[@Sets.Member
+              (((@Combined.simple m ((count m) n) separated)).cells l) x,
+              ((@Combined.simple m ((count m) n) separated)).coefficients l = (tail j).coefficients i] }]
+                ((@Indices.right m ((count m) n)) k)
+                (@Logic.And[_, _]::# ((@Combined.containsRight m ((count m) n) separated) k x
+                  (\bysub(@Fin.Fin ((count m) n), { k: @Fin.Fin ((count m) n) \where @Logic.And[@Sets.Member (rest.simple.cells k) x, rest.simple.coefficients k = (tail j).coefficients i] }, k)).left)
+                  (trans!{@Real.Real} _ _ _ ((@Combined.coefficientRight m ((count m) n) separated) k)
+                    (\bysub(@Fin.Fin ((count m) n), { k: @Fin.Fin ((count m) n) \where @Logic.And[@Sets.Member (rest.simple.cells k) x, rest.simple.coefficients k = (tail j).coefficients i] }, k)).right))
+          }),
+        dominated := \fun (f: A -> @Real.Real) (law: _) =>
+          (@Combined.dominatedSame m ((count m) n) separated) f
+            (law (@Fin.zero n)) (rest.dominated f (\fun (j: @Fin.Fin n) => law (@Fin.succ n j))),
+      }
+    }
+  };
