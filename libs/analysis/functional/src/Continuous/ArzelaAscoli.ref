@@ -1,132 +1,252 @@
-\import \parent.Uniform[] \as Uniform;
-\import \root.Filters[A := Function] \as Filters;
-\import Filters.Compactness[topology := Uniform.topology] \as Compact;
-\import topology.Topology[Carrier := Function] \as Space;
-\import topology.Topology[Carrier := Real.Real] \as LineSpace;
-\import metric_spaces.RealLine[] \as Line;
-\import Line.CompactIntervals[] \as Intervals;
-\import metric_spaces.RealMetric[] \as RealMetric;
-\import metric_spaces.MetricSpace[Carrier := Real.Real] \as RealMetrics;
-\import RealMetrics.Topology[] \as RealTopology;
-\import \root.Filters[A := Real.Real] \as ScalarFilters;
-\import ScalarFilters.Compactness[topology := Line.topology] \as ScalarCompact;
-\import std.Set[].FiniteSubset[A := \Pow A] \as Finite;
-\import R.Arithmetic[].Prop[] \as Laws;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.trans;
-\use Equality.congr;
-\definition At[x: A, a, epsilon: Real.Real]: \Pow Function := { g: Function \where R.Lt (Real.distance a (g x)) epsilon };
-\definition Pointwise[F: Filters.Filter, f: A -> Real.Real]: \Prop := \forall (x: A) (epsilon: Real.Real) -> R.Lt Real.zero epsilon -> Filters.Member F (At x (f x) epsilon);
-\definition ValueLimit[F: Filters.Filter, x: A, a: Real.Real]: \Prop := \forall (epsilon: Real.Real) -> R.Lt Real.zero epsilon -> Filters.Member F (At x a epsilon);
-\module Evaluation(x: A) {
-  \import Filters.Mapping[B := Real.Real, map := \fun (g: Function) => g x] \as Image;
-  \definition valueExists: \forall (family: \Pow Function) -> PointwiseBounded family -> \forall (F: Filters.Ultrafilter) -> Filters.Member F family ->
-    \exists ( a: Real.Real \where ValueLimit[F, x, a] ) := \block {
-    \fun (family: \Pow Function) (bounded: PointwiseBounded family) (F: Filters.Ultrafilter) (member: Filters.Member F family) \then
-    \takefrom b: \Cast[Real.Real] ({ b: Real.Real \where \forall (g: Function) -> Space.Member family g -> R.Le (Product.abs (g x)) b }) \by bounded x \then
-    \let bound: \forall (g: Function) -> Space.Member family g -> R.Le (Product.abs (g x)) b :=
-      \bysub(Real.Real, { b: Real.Real \where \forall (g: Function) -> Space.Member family g -> R.Le (Product.abs (g x)) b }, b) \then
-    \let interval: \Pow Real.Real := Line.ClosedInterval (Real.neg b) b \then
-    \let included: Space.Subset family (Image.preimage interval) := \block {
-      \fun (g: Function) (inFamily: Space.Member family g) \then
-      \return Logic.And[_, _]::#
-        (R.leReplaceLeft (Real.sub Real.zero b) (Real.neg b) (g x) (Laws.addZeroLeft (Real.neg b)) (E.distanceLeLower Real.zero (g x) b (bound g inFamily)))
-        (R.leReplaceRight (g x) (Real.add Real.zero b) b (Laws.addZeroLeft b) (E.distanceLeUpper Real.zero (g x) b (bound g inFamily)))
-    } \then
-    \takefrom a: \Cast[Real.Real] ({ a: Real.Real \where ScalarCompact.LimitIn[Image.ultrafilter F, interval, a] })
-      \by ScalarCompact.compactLimit interval (Intervals.intervalCompact (Real.neg b) b) (Image.ultrafilter F)
-        ((Filters.laws F).upward family (Image.preimage interval) member included) \then
-    \let limit: ScalarCompact.LimitIn[Image.ultrafilter F, interval, a] :=
-      \bysub(Real.Real, { a: Real.Real \where ScalarCompact.LimitIn[Image.ultrafilter F, interval, a] }, a) \then
-    \return Logic.existsIntro[Real.Real, { a: Real.Real \where ValueLimit[F, x, a] }] a
-      (\fun (epsilon: Real.Real) (positive: R.Lt Real.zero epsilon) => limit.limit (RealMetrics.Ball RealMetric.metric a epsilon)
-        (RealTopology.ballOpenIn RealMetric.metric a epsilon) (RealMetrics.ballCenter RealMetric.metric a epsilon positive))
-  };
-}
-\definition pointwiseExists: \forall (family: \Pow Function) -> PointwiseBounded family -> \forall (F: Filters.Ultrafilter) -> Filters.Member F family ->
-  \exists ( f: A -> Real.Real \where Pointwise[F, f] ) := \block {
-  \fun (family: \Pow Function) (bounded: PointwiseBounded family) (F: Filters.Ultrafilter) (member: Filters.Member F family) \then
-  \takefrom values: \forall (x: A) -> \Cast[Real.Real] ({ a: Real.Real \where ValueLimit[F, x, a] })
-    \by \axiom:classicalIndefiniteChoice(A, (\fun (x: A) => \Cast[Real.Real] ({ a: Real.Real \where ValueLimit[F, x, a] })),
-      \fun (x: A) => Evaluation[x := x].valueExists family bounded F member) \then
-  \return Logic.existsIntro[A -> Real.Real, { f: A -> Real.Real \where Pointwise[F, f] }] (\fun (x: A) => values x)
-    (\fun (x: A) => \bysub(Real.Real, { a: Real.Real \where ValueLimit[F, x, a] }, values x))
+\import {
+  @Uniform[] \as Uniform,
+  @Filters[A := @FunctionTerms.Carrier A topology] \as Filters,
+  @Filters.Compactness[topology := @Uniform.topology] \as Compact,
+  topology.Topology[Carrier := @FunctionTerms.Carrier A topology] \as Space,
+  topology.Topology[Carrier := @Real.Real] \as LineSpace,
+  metric_spaces.RealLine[] \as Line,
+  @Line.CompactIntervals[] \as Intervals,
+  metric_spaces.RealMetric[] \as RealMetric,
+  metric_spaces.MetricSpace[Carrier := @Real.Real] \as RealMetrics,
+  @RealMetrics.Topology[] \as RealTopology,
+  @Filters[A := @Real.Real] \as ScalarFilters,
+  @ScalarFilters.Compactness[topology := @Line.topology] \as ScalarCompact,
+  std.Set[].FiniteSubset[A := \Pow A] \as Finite,
+  @R.Arithmetic[].Prop[] \as Laws,
+  std.Logic[].Equality[] \as Equality,
+  @Space.Closure[] \as Closure,
+  @FilterTerms[] \as IndexedFilters,
 };
-\module Limit(family: \Pow Function, F: Filters.Ultrafilter, f: A -> Real.Real);
-\definition arzelaAscoli: Source.IsCompact topology -> \forall (family: \Pow Function) ->
-  Equicontinuous family -> PointwiseBounded family -> Space.IsClosedIn (Uniform.topology) family -> Space.IsCompactIn (Uniform.topology) family := \block {
-  \fun (compact: Source.IsCompact topology) (family: \Pow Function) (equicontinuous: Equicontinuous family) (bounded: PointwiseBounded family)
-    (closed: Space.IsClosedIn (Uniform.topology) family) \then
-  \return Compact.compactOfLimits family (\block {
-    \fun (F: Filters.Ultrafilter) (member: Filters.Member F family) \then
-    \takefrom f: \Cast[A -> Real.Real] ({ f: A -> Real.Real \where Pointwise[F, f] }) \by pointwiseExists family bounded F member \then
-    \let pointwise: Pointwise[F, f] := \bysub(A -> Real.Real, { f: A -> Real.Real \where Pointwise[F, f] }, f) \then
-    \let fc: Functions.Continuous topology f := Limit[family := family, F := F, f := f].continuous equicontinuous member pointwise \then
-    \let g: Function := \into[A -> Real.Real](f, { f: A -> Real.Real \where Functions.Continuous topology f }) \by { fc } \then
-    \let limit: Compact.Limit[F, g] := \block {
-      \fun (U: \Pow Function) (open: Space.IsOpenIn (Uniform.topology) U) (inU: Space.Member U g) \then
-      \takefrom r: \Cast[Real.Real] ({ r: Real.Real \where Uniform.Neighborhood[U, g, r] }) \by open g inU \then
-      \let neighborhood: Uniform.Neighborhood[U, g, r] := \bysub(Real.Real, { r: Real.Real \where Uniform.Neighborhood[U, g, r] }, r) \then
-      \return (Filters.laws F).upward ({ h: Function \where Uniform.Near g h r }) U
-        (Limit[family := family, F := F, f := f].Uniformization[epsilon := r].uniform compact (neighborhood.positive) equicontinuous member pointwise fc)
+\use { @Equality.trans, @Equality.congr };
+\definition At[x: A, a, epsilon: @Real.Real]: \Pow Function := { g: Function \where @R.Lt (@Real.distance a (g x)) epsilon };
+\definition Pointwise[F: @Filters.Filter, f: A -> @Real.Real]: \Prop := \forall (x: A) (epsilon: @Real.Real) -> @R.Lt @Real.zero epsilon -> @Filters.Member F (At x (f x) epsilon);
+\definition ValueLimit[F: @Filters.Filter, x: A, a: @Real.Real]: \Prop := \forall (epsilon: @Real.Real) -> @R.Lt @Real.zero epsilon -> @Filters.Member F (At x a epsilon);
+
+\definition preimage[x: A][S: \Pow @Real.Real]: \Pow Function :=
+  @IndexedFilters.preimage Function @Real.Real (\fun (g: Function) => g x) S;
+\definition evaluated[x: A][F: @Filters.Ultrafilter]: @ScalarFilters.Ultrafilter :=
+  @IndexedFilters.ultrafilter Function @Real.Real (\fun (g: Function) => g x) F;
+\definition evaluationExists[x: A]: \forall (family: \Pow Function) -> PointwiseBounded family -> \forall (F: @Filters.Ultrafilter) -> @Filters.Member F family ->
+  \exists ( a: @Real.Real \where ValueLimit[F, x, a] ) := \block {
+  \fun (family: \Pow Function) (bounded: PointwiseBounded family) (F: @Filters.Ultrafilter) (member: @Filters.Member F family) \then
+  \takefrom b: \Cast[@Real.Real] ({ b: @Real.Real \where \forall (g: Function) -> @Space.Member family g -> @R.Le (@Product.abs (g x)) b }) \by bounded x \then
+  \let bound: \forall (g: Function) -> @Space.Member family g -> @R.Le (@Product.abs (g x)) b :=
+    \bysub(@Real.Real, { b: @Real.Real \where \forall (g: Function) -> @Space.Member family g -> @R.Le (@Product.abs (g x)) b }, b) \then
+  \let interval: \Pow @Real.Real := @Line.ClosedInterval (@Real.neg b) b \then
+  \let included: @Space.Subset family ((preimage x) interval) := \block {
+    \fun (g: Function) (inFamily: @Space.Member family g) \then
+    \return @Logic.And[_, _]::#
+      (@R.leReplaceLeft (@Real.sub @Real.zero b) (@Real.neg b) (g x) (@Laws.addZeroLeft (@Real.neg b)) (@E.distanceLeLower @Real.zero (g x) b (bound g inFamily)))
+      (@R.leReplaceRight (g x) (@Real.add @Real.zero b) b (@Laws.addZeroLeft b) (@E.distanceLeUpper @Real.zero (g x) b (bound g inFamily)))
+  } \then
+  \takefrom a: \Cast[@Real.Real] ({ a: @Real.Real \where @ScalarCompact.LimitIn[(evaluated x) F, interval, a] })
+    \by @ScalarCompact.compactLimit interval (@Intervals.intervalCompact (@Real.neg b) b) ((evaluated x) F)
+      ((@Filters.laws F).upward family ((preimage x) interval) member included) \then
+  \let limit: @ScalarCompact.LimitIn[(evaluated x) F, interval, a] :=
+    \bysub(@Real.Real, { a: @Real.Real \where @ScalarCompact.LimitIn[(evaluated x) F, interval, a] }, a) \then
+  \return @Logic.existsIntro[@Real.Real, { a: @Real.Real \where ValueLimit[F, x, a] }] a
+    (\fun (epsilon: @Real.Real) (positive: @R.Lt @Real.zero epsilon) => limit.limit (@RealMetrics.Ball @RealMetric.metric a epsilon)
+      (@RealTopology.ballOpenIn @RealMetric.metric a epsilon) (@RealMetrics.ballCenter @RealMetric.metric a epsilon positive))
+};
+\module Evaluation(x: A) {
+  \definition valueExists: _ := evaluationExists x;
+}
+\definition continuousLimit[family: \Pow Function][F: @Filters.Filter][f: A -> @Real.Real]: Equicontinuous family -> @Filters.Member F family -> Pointwise[F, f] -> @Functions.Continuous topology f :=
+  \fun (equicontinuous: Equicontinuous family) (member: @Filters.Member F family) (pointwise: Pointwise[F, f]) => @Functions.continuousOfLocal topology f (\block {
+    \fun (x: A) (epsilon: @Real.Real) (positive: @R.Lt @Real.zero epsilon) \then
+    \let delta: @Real.Real := @Real.mul @Real.half (@Real.mul @Real.half epsilon) \then
+    \let dp: @R.Lt @Real.zero delta := @E.halfOfPositive _ (@E.halfOfPositive epsilon positive) \then
+    \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where EquicontinuousNeighborhood[family, x, delta, U] }) \by equicontinuous x delta dp \then
+    \let neighborhood: EquicontinuousNeighborhood[family, x, delta, U] := \bysub(\Pow A, { U: \Pow A \where EquicontinuousNeighborhood[family, x, delta, U] }, U) \then
+    \return @Logic.existsIntro[\Pow A, { U: \Pow A \where @Source.OpenNeighborhood[topology, x, @Functions.Small f x epsilon, U] }] U
+      (@Source.OpenNeighborhood[topology, x, @Functions.Small f x epsilon, U] {
+        open := neighborhood.open, contains := neighborhood.contains,
+        within := \block {
+          \fun (y: A) (inU: @Source.Member U y) \then
+          \let selected: \Pow Function := @Space.Intersection family (@Space.Intersection (At x (f x) delta) (At y (f y) delta)) \then
+          \takefrom g: \Cast[Function] selected \by (@Filters.laws F).proper selected
+            ((@Filters.laws F).intersection family (@Space.Intersection (At x (f x) delta) (At y (f y) delta)) member
+              ((@Filters.laws F).intersection (At x (f x) delta) (At y (f y) delta) (pointwise x delta dp) (pointwise y delta dp))) \then
+          \let data: @Space.Member selected g := \bysub(Function, selected, g) \then
+          \return @R.leLtTrans _ (@Real.add (@Real.distance (f x) (g x)) (@Real.add (@Real.distance (g x) (g y)) (@Real.distance (g y) (f y)))) epsilon
+            (@E.distanceBridge (f x) (g x) (g y) (f y))
+            (@R.ltLeTrans _ (@Real.add delta (@Real.add delta delta)) epsilon
+              (@E.addLt _ _ delta (@Real.add delta delta) (data.right.left)
+                (@E.addLt _ _ delta delta (neighborhood.estimate g (data.left) y inU)
+                  (@R.ltReplaceLeft _ _ delta (@Distance.distanceSymmetric (f y) (g y)) (data.right.right))))
+              (@E.threeQuarterLe epsilon (@Order.leOfLt _ _ positive)))
+        },
+      })
+  });
+\definition radius[epsilon: @Real.Real]: @Real.Real := @Real.mul @Real.half (@Real.mul @Real.half epsilon);
+\structure LimitPatch[family: \Pow Function, f: A -> @Real.Real, epsilon: @Real.Real, x: A, U: \Pow A]: \Prop := {
+  open: @Source.IsOpenIn topology U,
+  contains: @Source.Member U x,
+  equicontinuous: \forall (g: Function) -> @Space.Member family g -> \forall (y: A) -> @Source.Member U y -> @R.Lt (@Real.distance (g x) (g y)) (radius epsilon),
+  limit: \forall (y: A) -> @Source.Member U y -> @R.Lt (@Real.distance (f x) (f y)) (radius epsilon),
+};
+\definition patchesOf[family: \Pow Function][f: A -> @Real.Real][epsilon: @Real.Real]: \Pow (\Pow A) := { U: \Pow A \where \exists ( x: A \where LimitPatch[family, f, epsilon, x, U] ) };
+\definition patchCover[family: \Pow Function][f: A -> @Real.Real][epsilon: @Real.Real]: @R.Lt @Real.zero epsilon -> Equicontinuous family -> @Functions.Continuous topology f -> @Source.IsOpenCover[topology, (patchesOf family f epsilon), @Source.Whole] := \block {
+  \fun (positive: @R.Lt @Real.zero epsilon) (equicontinuous: Equicontinuous family) (fc: @Functions.Continuous topology f) \then
+  \let dp: @R.Lt @Real.zero (radius epsilon) := @E.halfOfPositive _ (@E.halfOfPositive epsilon positive) \then
+  \return @Source.IsOpenCover[topology, (patchesOf family f epsilon), @Source.Whole] {
+    open := \block {
+      \fun (U: \Pow A) (member: @Source.FamilyMember (patchesOf family f epsilon) U) \then
+      \takefrom x: \Cast[A] ({ x: A \where LimitPatch[family, f, epsilon, x, U] }) \by member \then
+      \return (\bysub(A, { x: A \where LimitPatch[family, f, epsilon, x, U] }, x)).open
+    },
+    covers := \block {
+      \fun (x: A) (member: x = x) \then
+      \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where EquicontinuousNeighborhood[family, x, (radius epsilon), U] }) \by equicontinuous x (radius epsilon) dp \then
+      \takefrom V: \Cast[\Pow A] ({ V: \Pow A \where @Source.OpenNeighborhood[topology, x, @Functions.Small f x (radius epsilon), V] }) \by @Functions.localOfContinuous topology f fc x (radius epsilon) dp \then
+      \let u: EquicontinuousNeighborhood[family, x, (radius epsilon), U] := \bysub(\Pow A, { U: \Pow A \where EquicontinuousNeighborhood[family, x, (radius epsilon), U] }, U) \then
+      \let v: @Source.OpenNeighborhood[topology, x, @Functions.Small f x (radius epsilon), V] := \bysub(\Pow A, { V: \Pow A \where @Source.OpenNeighborhood[topology, x, @Functions.Small f x (radius epsilon), V] }, V) \then
+      \let W: \Pow A := @Source.Intersection U V \then
+      \let patch: LimitPatch[family, f, epsilon, x, W] := LimitPatch[family, f, epsilon, x, W] {
+        open := (@Source.topologyLaws topology).intersectionOpen U V (u.open) (v.open),
+        contains := @Logic.And[_, _]::# (u.contains) (v.contains),
+        equicontinuous := \fun (g: Function) (inFamily: @Space.Member family g) (y: A) (inW: @Source.Member W y) => u.estimate g inFamily y (inW.left),
+        limit := \fun (y: A) (inW: @Source.Member W y) => v.within y (inW.right),
+      } \then
+      \return @Source.unionMemberOf (patchesOf family f epsilon) W x (@Logic.existsIntro[A, { x: A \where LimitPatch[family, f, epsilon, x, W] }] x patch) (patch.contains)
+    },
+  }
+};
+\structure LimitControl[family: \Pow Function, F: @Filters.Filter, f: A -> @Real.Real, epsilon: @Real.Real, patches: \Pow (\Pow A), G: \Pow Function]: \Prop := {
+  member: @Filters.Member F G,
+  included: @Space.Subset G family,
+  estimate: \forall (g: Function) -> @Space.Member G g -> \forall (U: \Pow A) -> @Source.FamilyMember patches U ->
+    \forall (y: A) -> @Source.Member U y -> @R.Lt (@Real.distance (f y) (g y)) epsilon,
+};
+\definition finiteControlAt[family: \Pow Function][F: @Filters.Filter][f: A -> @Real.Real][epsilon: @Real.Real]: @R.Lt @Real.zero epsilon -> @Filters.Member F family -> Pointwise[F, f] -> \forall (finite: @Finite.FiniteSubset) ->
+  (\forall (U: \Pow A) -> @Finite.Member finite U -> @Source.FamilyMember (patchesOf family f epsilon) U) -> \exists ( G: \Pow Function \where LimitControl[family, F, f, epsilon, finite, G] ) :=
+  \fun (positive: @R.Lt @Real.zero epsilon) (member: @Filters.Member F family) (pointwise: Pointwise[F, f]) => @Finite.induction
+    ({ patches: \Pow (\Pow A) \where (\forall (U: \Pow A) -> @Source.FamilyMember patches U -> @Source.FamilyMember (patchesOf family f epsilon) U) -> \exists ( G: \Pow Function \where LimitControl[family, F, f, epsilon, patches, G] ) })
+    (\fun (included: _) => @Logic.existsIntro[\Pow Function, { G: \Pow Function \where LimitControl[family, F, f, epsilon, @Finite.Empty, G] }] family
+      (LimitControl[family, F, f, epsilon, @Finite.Empty, family] { member := member, included := \fun (g: Function) (inFamily: @Space.Member family g) => inFamily,
+        estimate := \fun (g: Function) (inFamily: @Space.Member family g) (U: \Pow A) (empty: @Logic.False) (y: A) (inU: @Source.Member U y) => @Logic.falseElim _ empty }))
+    (\block {
+      \fun (patches: \Pow (\Pow A)) (ih: _) (U: \Pow A) (included: _) \then
+      \takefrom G: \Cast[\Pow Function] ({ G: \Pow Function \where LimitControl[family, F, f, epsilon, patches, G] }) \by ih (\fun (V: \Pow A) (member: @Source.FamilyMember patches V) => included V (@Finite.inInsertOld U patches V member)) \then
+      \let previous: LimitControl[family, F, f, epsilon, patches, G] := \bysub(\Pow Function, { G: \Pow Function \where LimitControl[family, F, f, epsilon, patches, G] }, G) \then
+      \takefrom x: \Cast[A] ({ x: A \where LimitPatch[family, f, epsilon, x, U] }) \by included U (@Finite.inInsertNew U patches) \then
+      \let patch: LimitPatch[family, f, epsilon, x, U] := \bysub(A, { x: A \where LimitPatch[family, f, epsilon, x, U] }, x) \then
+      \let H: \Pow Function := @Space.Intersection G (At x (f x) (radius epsilon)) \then
+      \return @Logic.existsIntro[\Pow Function, { H: \Pow Function \where LimitControl[family, F, f, epsilon, @Finite.Insert U patches, H] }] H
+        (LimitControl[family, F, f, epsilon, @Finite.Insert U patches, H] {
+          member := (@Filters.laws F).intersection G (At x (f x) (radius epsilon)) (previous.member)
+            (pointwise x (radius epsilon) (@E.halfOfPositive _ (@E.halfOfPositive epsilon positive))),
+          included := \fun (g: Function) (inH: @Space.Member H g) => previous.included g (inH.left),
+          estimate := \fun (g: Function) (inH: @Space.Member H g) (V: \Pow A) (inV: @Source.FamilyMember (@Finite.Insert U patches) V) (y: A) (inY: @Source.Member V y) =>
+            @Logic.orElim _ _ _ inV
+              (\fun (same: V = U) => @R.leLtTrans _ _ epsilon (@E.distanceBridge (f y) (f x) (g x) (g y))
+                (@R.ltLeTrans _ (@Real.add (radius epsilon) (@Real.add (radius epsilon) (radius epsilon))) epsilon
+                  (@E.addLt _ _ (radius epsilon) (@Real.add (radius epsilon) (radius epsilon))
+                    (@R.ltReplaceLeft _ _ (radius epsilon) (@Distance.distanceSymmetric (f x) (f y))
+                      (patch.limit y (\idelim V = U \with W: \Pow A => @Source.Member W y \by { base: inY, equality: same })))
+                    (@E.addLt _ _ (radius epsilon) (radius epsilon) (inH.right)
+                      (patch.equicontinuous g (previous.included g (inH.left)) y (\idelim V = U \with W: \Pow A => @Source.Member W y \by { base: inY, equality: same }))))
+                  (@E.threeQuarterLe epsilon (@Order.leOfLt _ _ positive))))
+              (\fun (old: @Source.FamilyMember patches V) => previous.estimate g (inH.left) V old y inY),
+        })
+    });
+\definition uniformAt[family: \Pow Function][F: @Filters.Filter][f: A -> @Real.Real][epsilon: @Real.Real]: @Source.IsCompact topology -> @R.Lt @Real.zero epsilon -> Equicontinuous family -> @Filters.Member F family -> Pointwise[F, f] ->
+  @Functions.Continuous topology f -> @Filters.Member F ({ g: Function \where \forall (x: A) -> @R.Lt (@Real.distance (f x) (g x)) epsilon }) := \block {
+  \fun (compact: @Source.IsCompact topology) (positive: @R.Lt @Real.zero epsilon) (equicontinuous: Equicontinuous family) (member: @Filters.Member F family)
+    (pointwise: Pointwise[F, f]) (fc: @Functions.Continuous topology f) \then
+  \takefrom finite: \Cast[@Finite.FiniteSubset] ({ finite: @Finite.FiniteSubset \where @Source.FiniteSubcover[(patchesOf family f epsilon), @Source.Whole, finite] }) \by compact (patchesOf family f epsilon) (patchCover family f epsilon positive equicontinuous fc) \then
+  \let subcover: @Source.FiniteSubcover[(patchesOf family f epsilon), @Source.Whole, finite] := \bysub(@Finite.FiniteSubset, { finite: @Finite.FiniteSubset \where @Source.FiniteSubcover[(patchesOf family f epsilon), @Source.Whole, finite] }, finite) \then
+  \takefrom G: \Cast[\Pow Function] ({ G: \Pow Function \where LimitControl[family, F, f, epsilon, finite, G] }) \by finiteControlAt family F f epsilon positive member pointwise finite (subcover.included) \then
+  \let control: LimitControl[family, F, f, epsilon, finite, G] := \bysub(\Pow Function, { G: \Pow Function \where LimitControl[family, F, f, epsilon, finite, G] }, G) \then
+  \return (@Filters.laws F).upward G ({ g: Function \where \forall (x: A) -> @R.Lt (@Real.distance (f x) (g x)) epsilon }) (control.member)
+    (\fun (g: Function) (inG: @Space.Member G g) (x: A) => @Source.unionMemberElim finite x (@R.Lt (@Real.distance (f x) (g x)) epsilon)
+      (\fun (U: \Pow A) (inFinite: @Finite.Member finite U) (inU: @Source.Member U x) => control.estimate g inG U inFinite x inU)
+      (subcover.covers x (\refl(x))))
+};
+\module Limit(family: \Pow Function, F: @Filters.Ultrafilter, f: A -> @Real.Real);
+\definition pointwiseExists: \forall (family: \Pow Function) -> PointwiseBounded family -> \forall (F: @Filters.Ultrafilter) -> @Filters.Member F family ->
+  \exists ( f: A -> @Real.Real \where Pointwise[F, f] ) := \block {
+  \fun (family: \Pow Function) (bounded: PointwiseBounded family) (F: @Filters.Ultrafilter) (member: @Filters.Member F family) \then
+  \takefrom values: \forall (x: A) -> \Cast[@Real.Real] ({ a: @Real.Real \where ValueLimit[F, x, a] })
+    \by \axiom:classicalIndefiniteChoice(A, (\fun (x: A) => \Cast[@Real.Real] ({ a: @Real.Real \where ValueLimit[F, x, a] })),
+      \fun (x: A) => evaluationExists x family bounded F member) \then
+  \return @Logic.existsIntro[A -> @Real.Real, { f: A -> @Real.Real \where Pointwise[F, f] }] (\fun (x: A) => values x)
+    (\fun (x: A) => \bysub(@Real.Real, { a: @Real.Real \where ValueLimit[F, x, a] }, values x))
+};
+
+\definition arzelaAscoli: @Source.IsCompact topology -> \forall (family: \Pow Function) ->
+  Equicontinuous family -> PointwiseBounded family -> @Space.IsClosedIn (@Uniform.topology) family -> @Space.IsCompactIn (@Uniform.topology) family := \block {
+  \fun (compact: @Source.IsCompact topology) (family: \Pow Function) (equicontinuous: Equicontinuous family) (bounded: PointwiseBounded family)
+    (closed: @Space.IsClosedIn (@Uniform.topology) family) \then
+  \return @Compact.compactOfLimits family (\block {
+    \fun (F: @Filters.Ultrafilter) (member: @Filters.Member F family) \then
+    \takefrom f: \Cast[A -> @Real.Real] ({ f: A -> @Real.Real \where Pointwise[F, f] }) \by pointwiseExists family bounded F member \then
+    \let pointwise: Pointwise[F, f] := \bysub(A -> @Real.Real, { f: A -> @Real.Real \where Pointwise[F, f] }, f) \then
+    \let fc: @Functions.Continuous topology f := continuousLimit family F f equicontinuous member pointwise \then
+    \let g: Function := \into[A -> @Real.Real](f, { f: A -> @Real.Real \where @Functions.Continuous topology f }) \by { fc } \then
+    \let limit: @Compact.Limit[F, g] := \block {
+      \fun (U: \Pow Function) (open: @Space.IsOpenIn (@Uniform.topology) U) (inU: @Space.Member U g) \then
+      \takefrom r: \Cast[@Real.Real] ({ r: @Real.Real \where @Uniform.Neighborhood[U, g, r] }) \by open g inU \then
+      \let neighborhood: @Uniform.Neighborhood[U, g, r] := \bysub(@Real.Real, { r: @Real.Real \where @Uniform.Neighborhood[U, g, r] }, r) \then
+      \return (@Filters.laws F).upward ({ h: Function \where @Uniform.Near g h r }) U
+        (uniformAt family F f r compact (neighborhood.positive) equicontinuous member pointwise fc)
         (neighborhood.included)
     } \then
-    \let inFamily: Space.Member family g := Filters.byContradiction (Space.Member family g)
-      (\fun (outside: Logic.Not (Space.Member family g)) => Filters.incompatible F family member (limit (Space.Complement family) closed outside)) \then
-    \return Logic.existsIntro[Function, { g: Function \where Compact.LimitIn[F, family, g] }] g
-      (Compact.LimitIn[F, family, g] { member := inFamily, limit := limit })
+    \let inFamily: @Space.Member family g := @Filters.byContradiction (@Space.Member family g)
+      (\fun (outside: @Logic.Not (@Space.Member family g)) => @Filters.incompatible F family member (limit (@Space.Complement family) closed outside)) \then
+    \return @Logic.existsIntro[Function, { g: Function \where @Compact.LimitIn[F, family, g] }] g
+      (@Compact.LimitIn[F, family, g] { member := inFamily, limit := limit })
   })
 };
-\import Space.Closure[] \as Closure;
-\definition closureNear: \forall (family: \Pow Function) (f: Function) -> Space.Member (Closure.closure (Uniform.topology) family) f ->
-  \forall (epsilon: Real.Real) -> R.Lt Real.zero epsilon ->
-  \exists ( g: Function \where Logic.And[Space.Member family g, Uniform.Near f g epsilon] ) := \block {
-  \fun (family: \Pow Function) (f: Function) (member: Space.Member (Closure.closure (Uniform.topology) family) f) (epsilon: Real.Real) (positive: R.Lt Real.zero epsilon) \then
-  \enough _ \by { Filters.byContradiction (\exists ( g: Function \where Logic.And[Space.Member family g, Uniform.Near f g epsilon] )) } \then
-  \fun (none: Logic.Not (\exists ( g: Function \where Logic.And[Space.Member family g, Uniform.Near f g epsilon] ))) \then
-  \let ball: \Pow Function := Uniform.Ball f epsilon \then
-  \let avoiding: Space.FamilyMember (Closure.Avoiding (Uniform.topology) family) ball := Logic.And[_, _]::# (Uniform.ballOpen f epsilon)
-    (\fun (g: Function) (inBall: Space.Member ball g) (inFamily: Space.Member family g) => none
-      (Logic.existsIntro[Function, { g: Function \where Logic.And[Space.Member family g, Uniform.Near f g epsilon] }] g
-        (Logic.And[_, _]::# inFamily (Uniform.ballNear f g epsilon inBall)))) \then
-  \return member (Space.unionMemberOf (Closure.Avoiding (Uniform.topology) family) ball f avoiding (Uniform.ballCenter f epsilon positive))
+\definition closureNear: \forall (family: \Pow Function) (f: Function) -> @Space.Member (@Closure.closure (@Uniform.topology) family) f ->
+  \forall (epsilon: @Real.Real) -> @R.Lt @Real.zero epsilon ->
+  \exists ( g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g epsilon] ) := \block {
+  \fun (family: \Pow Function) (f: Function) (member: @Space.Member (@Closure.closure (@Uniform.topology) family) f) (epsilon: @Real.Real) (positive: @R.Lt @Real.zero epsilon) \then
+  \enough _ \by { @Filters.byContradiction (\exists ( g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g epsilon] )) } \then
+  \fun (none: @Logic.Not (\exists ( g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g epsilon] ))) \then
+  \let ball: \Pow Function := @Uniform.Ball f epsilon \then
+  \let avoiding: @Space.FamilyMember (@Closure.Avoiding (@Uniform.topology) family) ball := @Logic.And[_, _]::# (@Uniform.ballOpen f epsilon)
+    (\fun (g: Function) (inBall: @Space.Member ball g) (inFamily: @Space.Member family g) => none
+      (@Logic.existsIntro[Function, { g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g epsilon] }] g
+        (@Logic.And[_, _]::# inFamily (@Uniform.ballNear f g epsilon inBall)))) \then
+  \return member (@Space.unionMemberOf (@Closure.Avoiding (@Uniform.topology) family) ball f avoiding (@Uniform.ballCenter f epsilon positive))
 };
-\definition closurePointwiseBounded: \forall (family: \Pow Function) -> PointwiseBounded family -> PointwiseBounded (Closure.closure (Uniform.topology) family) := \block {
+\definition closurePointwiseBounded: \forall (family: \Pow Function) -> PointwiseBounded family -> PointwiseBounded (@Closure.closure (@Uniform.topology) family) := \block {
   \fun (family: \Pow Function) (bounded: PointwiseBounded family) (x: A) \then
-  \takefrom b: \Cast[Real.Real] ({ b: Real.Real \where \forall (f: Function) -> Space.Member family f -> R.Le (Product.abs (f x)) b }) \by bounded x \then
-  \let bound: \forall (f: Function) -> Space.Member family f -> R.Le (Product.abs (f x)) b := \bysub(Real.Real, { b: Real.Real \where \forall (f: Function) -> Space.Member family f -> R.Le (Product.abs (f x)) b }, b) \then
-  \return Logic.existsIntro[Real.Real, { c: Real.Real \where \forall (f: Function) -> Space.Member (Closure.closure (Uniform.topology) family) f -> R.Le (Product.abs (f x)) c }] (Real.add b Real.one) (\block {
-    \fun (f: Function) (member: Space.Member (Closure.closure (Uniform.topology) family) f) \then
-    \takefrom g: \Cast[Function] ({ g: Function \where Logic.And[Space.Member family g, Uniform.Near f g Real.one] }) \by closureNear family f member Real.one Product.onePositive \then
-    \let data: Logic.And[Space.Member family g, Uniform.Near f g Real.one] := \bysub(Function, { g: Function \where Logic.And[Space.Member family g, Uniform.Near f g Real.one] }, g) \then
-    \return R.leTrans _ (Real.add (Product.abs (g x)) (Real.distance (g x) (f x))) _ (Distance.distanceTriangle Real.zero (g x) (f x))
-      (E.addLe _ _ b Real.one (bound g (data.left)) (Order.leOfLt _ _ (R.ltReplaceLeft _ _ Real.one (Distance.distanceSymmetric (f x) (g x)) (data.right x))))
+  \takefrom b: \Cast[@Real.Real] ({ b: @Real.Real \where \forall (f: Function) -> @Space.Member family f -> @R.Le (@Product.abs (f x)) b }) \by bounded x \then
+  \let bound: \forall (f: Function) -> @Space.Member family f -> @R.Le (@Product.abs (f x)) b := \bysub(@Real.Real, { b: @Real.Real \where \forall (f: Function) -> @Space.Member family f -> @R.Le (@Product.abs (f x)) b }, b) \then
+  \return @Logic.existsIntro[@Real.Real, { c: @Real.Real \where \forall (f: Function) -> @Space.Member (@Closure.closure (@Uniform.topology) family) f -> @R.Le (@Product.abs (f x)) c }] (@Real.add b @Real.one) (\block {
+    \fun (f: Function) (member: @Space.Member (@Closure.closure (@Uniform.topology) family) f) \then
+    \takefrom g: \Cast[Function] ({ g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g @Real.one] }) \by closureNear family f member @Real.one @Product.onePositive \then
+    \let data: @Logic.And[@Space.Member family g, @Uniform.Near f g @Real.one] := \bysub(Function, { g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g @Real.one] }, g) \then
+    \return @R.leTrans _ (@Real.add (@Product.abs (g x)) (@Real.distance (g x) (f x))) _ (@Distance.distanceTriangle @Real.zero (g x) (f x))
+      (@E.addLe _ _ b @Real.one (bound g (data.left)) (@Order.leOfLt _ _ (@R.ltReplaceLeft _ _ @Real.one (@Distance.distanceSymmetric (f x) (g x)) (data.right x))))
   })
 };
-\definition closureEquicontinuous: \forall (family: \Pow Function) -> Equicontinuous family -> Equicontinuous (Closure.closure (Uniform.topology) family) := \block {
-  \fun (family: \Pow Function) (equicontinuous: Equicontinuous family) (x: A) (epsilon: Real.Real) (positive: R.Lt Real.zero epsilon) \then
-  \let delta: Real.Real := Real.mul Real.half (Real.mul Real.half epsilon) \then
-  \let dp: R.Lt Real.zero delta := E.halfOfPositive _ (E.halfOfPositive epsilon positive) \then
+\definition closureEquicontinuous: \forall (family: \Pow Function) -> Equicontinuous family -> Equicontinuous (@Closure.closure (@Uniform.topology) family) := \block {
+  \fun (family: \Pow Function) (equicontinuous: Equicontinuous family) (x: A) (epsilon: @Real.Real) (positive: @R.Lt @Real.zero epsilon) \then
+  \let delta: @Real.Real := @Real.mul @Real.half (@Real.mul @Real.half epsilon) \then
+  \let dp: @R.Lt @Real.zero delta := @E.halfOfPositive _ (@E.halfOfPositive epsilon positive) \then
   \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where EquicontinuousNeighborhood[family, x, delta, U] }) \by equicontinuous x delta dp \then
   \let neighborhood: EquicontinuousNeighborhood[family, x, delta, U] := \bysub(\Pow A, { U: \Pow A \where EquicontinuousNeighborhood[family, x, delta, U] }, U) \then
-  \return Logic.existsIntro[\Pow A, { U: \Pow A \where EquicontinuousNeighborhood[Closure.closure (Uniform.topology) family, x, epsilon, U] }] U
-    (EquicontinuousNeighborhood[Closure.closure (Uniform.topology) family, x, epsilon, U] {
+  \return @Logic.existsIntro[\Pow A, { U: \Pow A \where EquicontinuousNeighborhood[@Closure.closure (@Uniform.topology) family, x, epsilon, U] }] U
+    (EquicontinuousNeighborhood[@Closure.closure (@Uniform.topology) family, x, epsilon, U] {
       open := neighborhood.open, contains := neighborhood.contains,
       estimate := \block {
-        \fun (f: Function) (member: Space.Member (Closure.closure (Uniform.topology) family) f) (y: A) (inU: Source.Member U y) \then
-        \takefrom g: \Cast[Function] ({ g: Function \where Logic.And[Space.Member family g, Uniform.Near f g delta] }) \by closureNear family f member delta dp \then
-        \let data: Logic.And[Space.Member family g, Uniform.Near f g delta] := \bysub(Function, { g: Function \where Logic.And[Space.Member family g, Uniform.Near f g delta] }, g) \then
-        \return R.leLtTrans _ _ epsilon (E.distanceBridge (f x) (g x) (g y) (f y))
-          (R.ltLeTrans _ (Real.add delta (Real.add delta delta)) epsilon
-            (E.addLt _ _ delta (Real.add delta delta) (data.right x)
-              (E.addLt _ _ delta delta (neighborhood.estimate g (data.left) y inU)
-                (R.ltReplaceLeft _ _ delta (Distance.distanceSymmetric (f y) (g y)) (data.right y))))
-            (E.threeQuarterLe epsilon (Order.leOfLt _ _ positive)))
+        \fun (f: Function) (member: @Space.Member (@Closure.closure (@Uniform.topology) family) f) (y: A) (inU: @Source.Member U y) \then
+        \takefrom g: \Cast[Function] ({ g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g delta] }) \by closureNear family f member delta dp \then
+        \let data: @Logic.And[@Space.Member family g, @Uniform.Near f g delta] := \bysub(Function, { g: Function \where @Logic.And[@Space.Member family g, @Uniform.Near f g delta] }, g) \then
+        \return @R.leLtTrans _ _ epsilon (@E.distanceBridge (f x) (g x) (g y) (f y))
+          (@R.ltLeTrans _ (@Real.add delta (@Real.add delta delta)) epsilon
+            (@E.addLt _ _ delta (@Real.add delta delta) (data.right x)
+              (@E.addLt _ _ delta delta (neighborhood.estimate g (data.left) y inU)
+                (@R.ltReplaceLeft _ _ delta (@Distance.distanceSymmetric (f y) (g y)) (data.right y))))
+            (@E.threeQuarterLe epsilon (@Order.leOfLt _ _ positive)))
       },
     })
 };
-\definition RelativelyCompact[family: \Pow Function]: \Prop := Space.IsCompactIn (Uniform.topology) (Closure.closure (Uniform.topology) family);
-\definition arzelaAscoliClosure: Source.IsCompact topology -> \forall (family: \Pow Function) -> Equicontinuous family -> PointwiseBounded family -> RelativelyCompact family :=
-  \fun (compact: Source.IsCompact topology) (family: \Pow Function) (equicontinuous: Equicontinuous family) (bounded: PointwiseBounded family) =>
-    arzelaAscoli compact (Closure.closure (Uniform.topology) family) (closureEquicontinuous family equicontinuous)
-      (closurePointwiseBounded family bounded) (Closure.closed (Uniform.topology) family);
+\definition RelativelyCompact[family: \Pow Function]: \Prop := @Space.IsCompactIn (@Uniform.topology) (@Closure.closure (@Uniform.topology) family);
+\definition arzelaAscoliClosure: @Source.IsCompact topology -> \forall (family: \Pow Function) -> Equicontinuous family -> PointwiseBounded family -> RelativelyCompact family :=
+  \fun (compact: @Source.IsCompact topology) (family: \Pow Function) (equicontinuous: Equicontinuous family) (bounded: PointwiseBounded family) =>
+    arzelaAscoli compact (@Closure.closure (@Uniform.topology) family) (closureEquicontinuous family equicontinuous)
+      (closurePointwiseBounded family bounded) (@Closure.closed (@Uniform.topology) family);

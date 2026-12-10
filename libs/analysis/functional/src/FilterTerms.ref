@@ -1,0 +1,48 @@
+\import {
+  topology.TopologyGeneration[] \as Sets,
+  std.Logic[].Proposition[] \as Logic,
+};
+\definition Family[A: \Set]: \Set := \Pow (\Pow A);
+\definition Member[A: \Set][F: Family A][S: \Pow A]: \Prop := \In[\Pow A] F S;
+\definition Included[A: \Set][F, G: Family A]: \Prop :=
+  \forall (S: \Pow A) -> Member A F S -> Member A G S;
+\definition Subset[A: \Set][S, U: \Pow A]: \Prop :=
+  \forall (x: A) -> \In[A] S x -> \In[A] U x;
+\definition Complement[A: \Set][S: \Pow A]: \Pow A :=
+  { x: A \where @Logic.Not (\In[A] S x) };
+\structure FilterLaws[A: \Set, F: Family A]: \Prop := {
+  whole: Member A F (@Sets.Whole A),
+  intersection: \forall (S, U: \Pow A) -> Member A F S -> Member A F U -> Member A F (@Sets.Intersection A S U),
+  upward: \forall (S, U: \Pow A) -> Member A F S -> Subset A S U -> Member A F U,
+  proper: \forall (S: \Pow A) -> Member A F S -> \exists \Cast[A] S,
+};
+\definition Filter[A: \Set]: \Set := \Cast[Family A] ({ F: Family A \where FilterLaws[A, F] });
+\definition laws[A: \Set][F: Filter A]: FilterLaws[A, F] := \bysub(Family A, { F: Family A \where FilterLaws[A, F] }, F);
+\definition Disjunction[A: \Set][F: Filter A]: \Prop :=
+  \forall (S: \Pow A) -> @Logic.Or[Member A F S, Member A F (Complement A S)];
+\definition Ultrafilter[A: \Set]: \Set := \Cast[Filter A] ({ F: Filter A \where Disjunction A F });
+\definition dichotomy[A: \Set][F: Ultrafilter A]: Disjunction A F := \bysub(Filter A, { F: Filter A \where Disjunction A F }, F);
+\definition preimage[A, B: \Set][map: A -> B][S: \Pow B]: \Pow A := { x: A \where \In[B] S (map x) };
+\definition family[A, B: \Set][map: A -> B][F: Filter A]: Family B :=
+  { S: \Pow B \where Member A F (preimage A B map S) };
+\definition push[A, B: \Set][map: A -> B][F: Filter A]: Filter B :=
+  \into[Family B](family A B map F, { G: Family B \where FilterLaws[B, G] }) \by {
+    FilterLaws[B, family A B map F] {
+      whole := (laws A F).upward (@Sets.Whole A) (preimage A B map (@Sets.Whole B)) (laws A F).whole
+        (\fun (x: A)(_: x = x) => \refl(map x)),
+      intersection := \fun (S, U: \Pow B)(ms: Member A F (preimage A B map S))(mu: Member A F (preimage A B map U)) =>
+        (laws A F).intersection (preimage A B map S) (preimage A B map U) ms mu,
+      upward := \fun (S, U: \Pow B)(member: Member A F (preimage A B map S))(subset: Subset B S U) =>
+        (laws A F).upward (preimage A B map S) (preimage A B map U) member
+          (\fun (x: A)(mx: \In[A] (preimage A B map S) x) => subset (map x) mx),
+      proper := \block {
+        \fun (S: \Pow B)(member: Member A F (preimage A B map S)) \then
+        \takefrom x: \Cast[A] (preimage A B map S) \by (laws A F).proper (preimage A B map S) member \then
+        \return @Logic.existsIntro[B, S] (map x) (\bysub(A, preimage A B map S, x))
+      },
+    }
+  };
+\definition ultrafilter[A, B: \Set][map: A -> B][F: Ultrafilter A]: Ultrafilter B :=
+  \into[Filter B](push A B map F, { G: Filter B \where Disjunction B G }) \by {
+    \fun (S: \Pow B) => dichotomy A F (preimage A B map S)
+  };
