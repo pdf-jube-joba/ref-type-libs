@@ -1,11 +1,173 @@
+\import {
+  std.Logic[].Equality[] \as ImportedEquality,
+  @SourceForms.ExteriorDerivative[k := k] \as SourceD,
+  @TargetForms.ExteriorDerivative[k := k] \as TargetD,
+  @Exterior.Components[k := (@N.Nat^::succ k)] \as Components,
+  @SourceD.SeriesBoundary[] \as Source,
+  @TargetD.SeriesBoundary[] \as Target,
+  @Shuffle.Boundary[] \as Boundary,
+  @BoundaryTerms[] \as BoundaryRaw,
+  @Spaces.Shuffle[I := @TargetVectors.Vector].Boundary[] \as TargetBoundary,
+  @Spaces.Exterior[V := @TargetVectors.Vector, space := @TargetVectors.space] \as TargetExterior,
+  @JacobianDifferentiation[] \as JacobianPartial,
+  @SeriesDifferentiation[k := k] \as Derivative,
+  @PointPullback.Components[k := (@N.Nat^::succ k)] \as Pulled,
+  @Spaces.Sums[I := @Fin.Fin n] \as SourceSums,
+  @Spaces.Sums[I := @Fin.Fin m] \as TargetSums,
+  @SourceSums.Prop[] \as SourceLaws,
+  @TargetSums.Prop[] \as TargetLaws,
+  @SourceLaws.Exchange[J := @Fin.Fin m] \as Exchange,
+  @Spaces.FiniteCoordinateEnumeration[] \as Enumeration,
+  @SourceSums.Vector[V := @TargetVectors.Vector, space := @TargetVectors.space] \as VectorSums,
+  @VectorSums.Mapping[W := @Reals.Real, target := @Spaces.scalarSpace] \as VectorEvaluation,
+  @Spaces.Linear[V := @TargetVectors.Vector, W := @Reals.Real, source := @TargetVectors.space, target := @Spaces.scalarSpace] \as Projections,
+  @TargetMultilinear.ListSeries[k := k] \as ImportedListSeries,
+  @TargetForms.Partial[k := k] \as ImportedPartial,
+  @SourceForms.Partial[k := k] \as ImportedPartial2,
+};
+\use { @ImportedEquality.eq_reason_in };
+\definition next: @N.Nat^ := @N.Nat^::succ k;
 
-\definition next: N.Nat^ := N.Nat^::succ k;
-\import SourceForms.ExteriorDerivative[k := k] \as SourceD;
-\import TargetForms.ExteriorDerivative[k := k] \as TargetD;
-\import Exterior.Components[k := next] \as Components;
-\module At(x: Open.Carrier U);
-\definition law: \forall (omega: TargetForms.Form k) -> SourceD.apply (apply k omega) = apply next (TargetD.apply omega) :=
-  \fun (omega: TargetForms.Form k) => \axiom:funext(SourceD.apply (apply k omega), apply next (TargetD.apply omega),
-    \fun (x: Open.Carrier U) => Components.ext (SourceD.apply (apply k omega) x) (apply next (TargetD.apply omega) x)
-      (\axiom:funext(Exterior.component next (SourceD.apply (apply k omega) x), Exterior.component next (apply next (TargetD.apply omega) x),
-        At[x := x].law omega)));
+\definition targetPoint[x: @Open.Carrier U]: @TargetOpen.Carrier V := @Maps.apply U V f x;
+\definition mappedAt[x: @Open.Carrier U][xs: @Lists.List[@Vectors.Vector]]: @Lists.List[@TargetVectors.Vector] := @Lists.map (@Vectors.Vector) (@TargetVectors.Vector) ((jacobian x).apply) xs;
+\definition pulledAt[x: @Open.Carrier U][omega: @TargetForms.Form k]: @Vectors.Vector -> @Shuffle.Function := (@BoundaryRaw.pulled x) (@Target.directional omega (targetPoint x));
+\definition varyingAt[x: @Open.Carrier U][omega: @TargetForms.Form k]: @Vectors.Vector -> @Shuffle.Function := (@BoundaryRaw.variation x) (@TargetExterior.component k (omega (targetPoint x)));
+\definition directionalProjection[j: @Fin.Fin m]: @Projections.Map := @Projections.Map {
+  apply := \fun (v: @TargetVectors.Vector) => v j,
+  preservesAdd := \fun (v, w: @TargetVectors.Vector) => \refl(@Spaces.add (v j) (w j)),
+  preservesScale := \fun (a: @Reals.Real)(v: @TargetVectors.Vector) => \refl(@Spaces.mul a (v j)),
+};
+\definition directionalVectorSum: \forall (values: @Fin.Fin n -> @TargetVectors.Vector)(j: @Fin.Fin m) ->
+  @VectorSums.sum (@Fin.elements n) values j = @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => values i j) :=
+  \fun (values: @Fin.Fin n -> @TargetVectors.Vector)(j: @Fin.Fin m) => @VectorEvaluation.law (directionalProjection j) (@Fin.elements n) values;
+\definition directionalWeightedHessian[x: @Open.Carrier U]: \forall (v, w: @Vectors.Vector) ->
+  @BoundaryRaw.sumChange (@Fin.elements n) v (\fun (i: @Fin.Fin n)(u: @Vectors.Vector) => @JacobianPartial.partial i u x) w = @JacobianPartial.hessian x v w :=
+  \fun (v, w: @Vectors.Vector) => \axiom:funext(
+    @BoundaryRaw.sumChange (@Fin.elements n) v (\fun (i: @Fin.Fin n)(u: @Vectors.Vector) => @JacobianPartial.partial i u x) w, @JacobianPartial.hessian x v w,
+    \fun (j: @Fin.Fin m) => directionalVectorSum (\fun (i: @Fin.Fin n) => @TargetVectors.scale (v i) (@JacobianPartial.partial i w x)) j);
+\definition directionalVariationLaw[x: @Open.Carrier U]: \forall (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector]) ->
+  @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Derivative.variation omega i x xs)) = (varyingAt x) omega v xs :=
+  \fun (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector]) => trans!{{@Reals.Real}}
+    _ _ _
+    (sym!{{@Reals.Real}}
+      _ _
+      ((@BoundaryRaw.sumLaw x) xs (@Fin.elements n) v (\fun (i: @Fin.Fin n)(u: @Vectors.Vector) => @JacobianPartial.partial i u x)
+        (@TargetExterior.component k (omega (targetPoint x))) (@ImportedListSeries.linear (@TargetAlternating.asMultilinear k (omega (targetPoint x))))))
+    (congr!{{@Vectors.Vector -> @TargetVectors.Vector} {@Reals.Real}}
+      (\fun (change: @Vectors.Vector -> @TargetVectors.Vector) => (@BoundaryRaw.insert x) change (@TargetExterior.component k (omega (targetPoint x))) xs)
+      (@BoundaryRaw.sumChange (@Fin.elements n) v (\fun (i: @Fin.Fin n)(u: @Vectors.Vector) => @JacobianPartial.partial i u x)) (@JacobianPartial.hessian x v)
+      (\axiom:funext(@BoundaryRaw.sumChange (@Fin.elements n) v (\fun (i: @Fin.Fin n)(u: @Vectors.Vector) => @JacobianPartial.partial i u x), @JacobianPartial.hessian x v, (directionalWeightedHessian x) v)));
+\definition directionalFormValue[x: @Open.Carrier U][omega: @TargetForms.Form k][j: @Fin.Fin m][xs: @Lists.List[@Vectors.Vector]]: @Reals.Real :=
+  @TargetExterior.component k (@ImportedPartial.apply j omega (targetPoint x)) ((mappedAt x) xs);
+\definition directionalGrid[x: @Open.Carrier U][omega: @TargetForms.Form k][v: @Vectors.Vector][xs: @Lists.List[@Vectors.Vector]][i: @Fin.Fin n][j: @Fin.Fin m]: @Reals.Real :=
+  @Spaces.mul ((directionalFormValue x) omega j xs) (@Spaces.mul (matrix j i x) (v i));
+\definition directionalSwap: \forall (a, b, c: @Reals.Real) -> @Spaces.mul a (@Spaces.mul b c) = @Spaces.mul b (@Spaces.mul c a) :=
+  \fun (a, b, c: @Reals.Real) => trans!{{@Reals.Real}} (@Spaces.mul a (@Spaces.mul b c)) (@Spaces.mul b (@Spaces.mul a c)) (@Spaces.mul b (@Spaces.mul c a))
+    (@Algebra.mulSwap a b c) (congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.mul b) (@Spaces.mul a c) (@Spaces.mul c a) (@Spaces.mulComm a c));
+\definition directionalColumnLaw[x: @Open.Carrier U]: \forall (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])(i: @Fin.Fin n) ->
+  @Spaces.mul (v i) (@Derivative.coefficients omega i x xs) = @TargetSums.sum (@Fin.elements m) ((directionalGrid x) omega v xs i) :=
+  \fun (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])(i: @Fin.Fin n) =>
+    trans!{{@Reals.Real}} _ _ _
+      (sym!{{@Reals.Real}} _ _ (@TargetLaws.multiplyLeft (@Fin.elements m) (v i) (\fun (j: @Fin.Fin m) => @Spaces.mul ((directionalFormValue x) omega j xs) (matrix j i x))))
+      (@TargetLaws.congruent (@Fin.elements m) (\fun (j: @Fin.Fin m) => @Spaces.mul (v i) (@Spaces.mul ((directionalFormValue x) omega j xs) (matrix j i x)))
+        ((directionalGrid x) omega v xs i) (\fun (j: @Fin.Fin m) => directionalSwap (v i) ((directionalFormValue x) omega j xs) (matrix j i x)));
+\definition directionalRowLaw[x: @Open.Carrier U]: \forall (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])(j: @Fin.Fin m) ->
+  @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => (directionalGrid x) omega v xs i j) = @Spaces.mul ((jacobian x).apply v j) ((directionalFormValue x) omega j xs) :=
+  \fun (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector])(j: @Fin.Fin m) => eq_reason!{
+    {@SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => (directionalGrid x) omega v xs i j)}
+    "=" {@Spaces.mul ((directionalFormValue x) omega j xs) (@SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (matrix j i x) (v i)))} "by" {
+      @SourceLaws.multiplyLeft (@Fin.elements n) ((directionalFormValue x) omega j xs) (\fun (i: @Fin.Fin n) => @Spaces.mul (matrix j i x) (v i))}
+    "=" {@Spaces.mul ((directionalFormValue x) omega j xs) ((jacobian x).apply v j)} "by" {
+      congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.mul ((directionalFormValue x) omega j xs))
+        (@SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (matrix j i x) (v i))) ((jacobian x).apply v j)
+        (@Enumeration.sumLaw n (\fun (i: @Fin.Fin n) => @Spaces.mul (matrix j i x) (v i)))}
+    "=" {@Spaces.mul ((jacobian x).apply v j) ((directionalFormValue x) omega j xs)} "by" {@Spaces.mulComm ((directionalFormValue x) omega j xs) ((jacobian x).apply v j)}
+  };
+\definition directionalCoefficientLaw[x: @Open.Carrier U]: \forall (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector]) ->
+  @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Derivative.coefficients omega i x xs)) = (pulledAt x) omega v xs :=
+  \fun (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector]) => eq_reason!{
+    {@SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Derivative.coefficients omega i x xs))}
+    "=" {@SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @TargetSums.sum (@Fin.elements m) ((directionalGrid x) omega v xs i))} "by" {
+      @SourceLaws.congruent (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Derivative.coefficients omega i x xs))
+        (\fun (i: @Fin.Fin n) => @TargetSums.sum (@Fin.elements m) ((directionalGrid x) omega v xs i)) ((directionalColumnLaw x) omega v xs)}
+    "=" {@TargetSums.sum (@Fin.elements m) (\fun (j: @Fin.Fin m) => @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => (directionalGrid x) omega v xs i j))} "by" {
+      @Exchange.exchange (@Fin.elements n) (@Fin.elements m) ((directionalGrid x) omega v xs)}
+    "=" {(pulledAt x) omega v xs} "by" {
+      @TargetLaws.congruent (@Fin.elements m) (\fun (j: @Fin.Fin m) => @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => (directionalGrid x) omega v xs i j))
+        (\fun (j: @Fin.Fin m) => @Spaces.mul ((jacobian x).apply v j) ((directionalFormValue x) omega j xs)) ((directionalRowLaw x) omega v xs)}
+  };
+
+\definition directionalLaw[x: @Open.Carrier U]: \forall (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector]) ->
+  @Source.directional (apply k omega) x v xs = @Spaces.add ((pulledAt x) omega v xs) ((varyingAt x) omega v xs) := \block {
+  \fun (omega: @TargetForms.Form k)(v: @Vectors.Vector)(xs: @Lists.List[@Vectors.Vector]) \then
+  \let a: @Fin.Fin n -> @Reals.Real := \fun (i: @Fin.Fin n) => @Derivative.coefficients omega i x xs \then
+  \let b: @Fin.Fin n -> @Reals.Real := \fun (i: @Fin.Fin n) => @Derivative.variation omega i x xs \then
+  \let expanded: @Reals.Real := @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Spaces.add (a i) (b i))) \then
+  \let distributed: @Reals.Real := @SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.add (@Spaces.mul (v i) (a i)) (@Spaces.mul (v i) (b i))) \then
+  \let summed: @Reals.Real := @Spaces.add (@SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (a i)))
+    (@SourceSums.sum (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (b i))) \then
+  \let first: @Source.directional (apply k omega) x v xs = expanded :=
+    @SourceLaws.congruent (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Exterior.component k (@ImportedPartial2.apply i (apply k omega) x) xs))
+      (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Spaces.add (a i) (b i)))
+      (\fun (i: @Fin.Fin n) => congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.mul (v i))
+        (@Exterior.component k (@ImportedPartial2.apply i (apply k omega) x) xs) (@Spaces.add (a i) (b i)) (@Derivative.law omega i x xs)) \then
+  \let second: expanded = distributed := @SourceLaws.congruent (@Fin.elements n)
+    (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (@Spaces.add (a i) (b i)))
+    (\fun (i: @Fin.Fin n) => @Spaces.add (@Spaces.mul (v i) (a i)) (@Spaces.mul (v i) (b i)))
+    (\fun (i: @Fin.Fin n) => @Spaces.mulAdd (v i) (a i) (b i)) \then
+  \let third: distributed = summed := @SourceLaws.additive (@Fin.elements n)
+    (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (a i)) (\fun (i: @Fin.Fin n) => @Spaces.mul (v i) (b i)) \then
+  \let fourth: summed = @Spaces.add ((pulledAt x) omega v xs) ((varyingAt x) omega v xs) := congr!{{@Reals.Real} {@Reals.Real} {@Reals.Real}} @Spaces.add
+    _ _ _ _
+    ((directionalCoefficientLaw x) omega v xs) ((directionalVariationLaw x) omega v xs) \then
+  \return eq_reason_in!{{@Reals.Real} { @Source.directional (apply k omega) x v xs }
+    "=" expanded "by" first
+    "=" distributed "by" second
+    "=" summed "by" third
+    "=" { @Spaces.add ((pulledAt x) omega v xs) ((varyingAt x) omega v xs) } "by" fourth
+  }
+};
+
+\definition boundaryLaw[x: @Open.Carrier U]: \forall (omega: @TargetForms.Form k)(xs: @Lists.List[@Vectors.Vector]) ->
+  @Exterior.component next (@SourceD.apply (apply k omega) x) xs = @Exterior.component next (apply next (@TargetD.apply omega) x) xs := \block {
+  \fun (omega: @TargetForms.Form k)(xs: @Lists.List[@Vectors.Vector]) \then
+  \let initial: @Reals.Real := @Exterior.component next (@SourceD.apply (apply k omega) x) xs \then
+  \let directional: @Reals.Real := @Boundary.apply (@Source.directional (apply k omega) x) xs \then
+  \let combined: @Vectors.Vector -> @Shuffle.Function := \fun (v: @Vectors.Vector) => @Shuffle.plus ((pulledAt x) omega v) ((varyingAt x) omega v) \then
+  \let expanded: @Reals.Real := @Boundary.apply combined xs \then
+  \let separated: @Reals.Real := @Spaces.add (@Boundary.apply ((pulledAt x) omega) xs) (@Boundary.apply ((varyingAt x) omega) xs) \then
+  \let targetBoundary: @Reals.Real := @TargetBoundary.apply (@Target.directional omega (targetPoint x)) ((mappedAt x) xs) \then
+  \let mappedForm: @Reals.Real := @TargetExterior.component next (@TargetD.apply omega (targetPoint x)) ((mappedAt x) xs) \then
+  \let final: @Reals.Real := @Exterior.component next (apply next (@TargetD.apply omega) x) xs \then
+  \let first: initial = directional := @Source.law (apply k omega) x xs \then
+  \let second: directional = expanded := @Boundary.congruent xs (@Source.directional (apply k omega) x) combined (directionalLaw x omega) \then
+  \let third: expanded = separated := @Boundary.addition xs ((pulledAt x) omega) ((varyingAt x) omega) \then
+  \let fourth: separated = @Spaces.add targetBoundary @Spaces.zero :=
+    congr!{{@Reals.Real} {@Reals.Real} {@Reals.Real}} @Spaces.add
+      (@Boundary.apply ((pulledAt x) omega) xs) targetBoundary (@Boundary.apply ((varyingAt x) omega) xs) @Spaces.zero
+      (sym!{{@Reals.Real}} targetBoundary (@Boundary.apply ((pulledAt x) omega) xs) ((@BoundaryRaw.mappingLaw x) xs (@Target.directional omega (targetPoint x))))
+      ((@BoundaryRaw.cancellation x) xs (@TargetExterior.component k (omega (targetPoint x)))
+        (@TargetExterior.componentAlternating k (omega (targetPoint x))) (@JacobianPartial.symmetry x)) \then
+  \let fifth: @Spaces.add targetBoundary @Spaces.zero = targetBoundary := @Spaces.addZeroRight targetBoundary \then
+  \let sixth: targetBoundary = mappedForm := sym!{{@Reals.Real}} mappedForm targetBoundary (@Target.law omega (targetPoint x) ((mappedAt x) xs)) \then
+  \let seventh: mappedForm = final := sym!{{@Reals.Real}} final mappedForm
+    (congr!{{@Shuffle.Function} {@Reals.Real}} (\fun (H: @Shuffle.Function) => H xs)
+      _ _
+      (@Pulled.law (jacobian x) (@TargetD.apply omega (targetPoint x)))) \then
+  \return eq_reason_in!{{@Reals.Real} initial
+    "=" directional "by" first
+    "=" expanded "by" second
+    "=" separated "by" third
+    "=" { @Spaces.add targetBoundary @Spaces.zero } "by" fourth
+    "=" targetBoundary "by" fifth
+    "=" mappedForm "by" sixth
+    "=" final "by" seventh
+  }
+};
+
+\module At(x: @Open.Carrier U);
+\definition law: \forall (omega: @TargetForms.Form k) -> @SourceD.apply (apply k omega) = apply next (@TargetD.apply omega) :=
+  \fun (omega: @TargetForms.Form k) => \axiom:funext(@SourceD.apply (apply k omega), apply next (@TargetD.apply omega),
+    \fun (x: @Open.Carrier U) => @Components.ext (@SourceD.apply (apply k omega) x) (apply next (@TargetD.apply omega) x)
+      (\axiom:funext(@Exterior.component next (@SourceD.apply (apply k omega) x), @Exterior.component next (apply next (@TargetD.apply omega) x),
+        boundaryLaw x omega)));
