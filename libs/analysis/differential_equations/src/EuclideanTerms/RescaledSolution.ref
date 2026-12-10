@@ -1,0 +1,118 @@
+\import {
+  @Rescaling[] \as Scaling,
+  @NormalizedInputs[] \as NormalizedInputs,
+  @StepParameters[field := @NormalizedInputs.zeroField, step := @NormalizedInputs.unitStep] \as Unit,
+  @NormalizedCurveTerms[] \as Normalized,
+  calculus.Real[] \as Calculus,
+  @Calculus.Derivative[].Prop[] \as Basic,
+  @Calculus.Derivative[].Chain[] \as Chain,
+  @Calculus.Derivative[].Operations[] \as Operations,
+  metric_spaces.RealLine[] \as Line,
+};
+\use { @Equality.eq_reason_in };
+\definition reciprocal[t: Positive]: Real := @Laws.fieldInv t;
+\definition reciprocalPositive[t: Positive]: @R.Lt @Scalars.zero (reciprocal t) := @Product.invPositive t (@Scaling.timePositive t);
+\definition reciprocalLaw[t: Positive]: @Scalars.mul (reciprocal t) t = @Scalars.one :=
+  @Laws.fieldInverseNonzero t (\fun (zero: t = @Scalars.zero) => @Order.ltNotEq @Scalars.zero t (@Scaling.timePositive t) (sym!{Real} _ _ zero));
+\definition multiplyCancel[t: Positive][z: Real]: @Scalars.mul (reciprocal t) (@Scalars.mul t z) = z := eq_reason_in!{Real _
+  "=" _ "by" { sym!{Real} _ _ (@Laws.fieldMulAssoc (reciprocal t) t z) }
+  "=" _ "by" { congr!{Real Real} (\fun (c: Real) => @Scalars.mul c z) _ _ (reciprocalLaw t) }
+  "=" _ "by" { @Laws.fieldMulOneLeft z }
+};
+\definition radius[t: Positive]: Positive := \into[Real](@Scalars.mul t @Unit.edge, Positive) \by {
+  @R.ltReplaceLeft (@Scalars.mul t @Scalars.zero) @Scalars.zero (@Scalars.mul t @Unit.edge)
+    (@Laws.fieldMulZeroRight t) (@Product.mulStrict t @Scalars.zero @Unit.edge (@Scaling.timePositive t) @Unit.edgePositive)
+};
+\definition normalizedTime[t: Positive]: Real -> Real := @Calculus.affine (reciprocal t) @Scalars.zero;
+\definition normalizedTimeLaw[t: Positive][x: Real]: normalizedTime t x = @Scalars.mul (reciprocal t) x :=
+  @Laws.addZeroRight (@Scalars.mul (reciprocal t) x);
+\definition normalizedZero[t: Positive]: normalizedTime t @Scalars.zero = @Scalars.zero :=
+  trans!{Real} _ _ _ (normalizedTimeLaw t @Scalars.zero) (@Laws.fieldMulZeroRight (reciprocal t));
+\definition normalizedUpper[t: Positive][x: Real]: @R.Lt x (radius t) -> @R.Lt (normalizedTime t x) @Unit.right :=
+  \fun (inside: _) => @R.ltReplaceLeft (@Scalars.mul (reciprocal t) x) (normalizedTime t x) @Unit.right
+    (sym!{Real} _ _ (normalizedTimeLaw t x))
+    (@R.ltReplaceRight (@Scalars.mul (reciprocal t) x) (@Scalars.mul (reciprocal t) (radius t)) @Unit.right
+      (multiplyCancel t @Unit.edge) (@Product.mulStrict (reciprocal t) x (radius t) (reciprocalPositive t) inside));
+\definition normalizedLower[t: Positive][x: Real]: @R.Lt (@Scalars.neg (radius t)) x -> @R.Lt @Unit.left (normalizedTime t x) :=
+  \fun (inside: _) => @R.ltReplaceRight @Unit.left (@Scalars.mul (reciprocal t) x) (normalizedTime t x)
+    (sym!{Real} _ _ (normalizedTimeLaw t x)) (@R.ltReplaceLeft (@Scalars.mul (reciprocal t) (@Scalars.neg (radius t))) @Unit.left
+      (@Scalars.mul (reciprocal t) x) (eq_reason_in!{Real _
+        "=" _ "by" { @Laws.fieldMulNegRight (reciprocal t) (radius t) }
+        "=" _ "by" { congr!{Real Real} @Scalars.neg _ _ (multiplyCancel t @Unit.edge) }
+      }) (@Product.mulStrict (reciprocal t) (@Scalars.neg (radius t)) x (reciprocalPositive t) inside));
+\definition value[field: BoundedLipschitzField][a: Vector][step: Step[field]][x: Real]: Vector :=
+  @Coordinates.addPoint a (@Normalized.solutionValue (@Scaling.normal field a step) (normalizedTime step.time x));
+\definition initialValue[field: BoundedLipschitzField][a: Vector][step: Step[field]]: value field a step @Scalars.zero = a :=
+  \axiom:funext(value field a step @Scalars.zero, a, \fun (i: @CoordinatesModel.Coordinate) => eq_reason_in!{Real _
+    "=" _ "by" { congr!{Real Real} (\fun (x: Real) => @Scalars.add (a i) (@Normalized.solutionValue (@Scaling.normal field a step) x i)) _ _ (normalizedZero step.time) }
+    "=" _ "by" { congr!{Vector Real} (\fun (v: Vector) => @Scalars.add (a i) (v i)) _ _ (@Normalized.solutionInitialValue (@Scaling.normal field a step)) }
+    "=" _ "by" { @Laws.addZeroRight (a i) }
+  });
+\definition derivative[field: BoundedLipschitzField][a: Vector][step: Step[field]]: \forall (x: Real) ->
+  @R.Lt (@Scalars.neg (radius step.time)) x -> @R.Lt x (radius step.time) -> \forall (i: @CoordinatesModel.Coordinate) ->
+  @Derivatives.HasDerivativeAt (\fun (z: Real) => value field a step z i) x (field.apply (value field a step x) i) := \block {
+  \fun (x: Real)(lower: _)(upper: _)(i: @CoordinatesModel.Coordinate) \then
+  \let t: Positive := step.time \then
+  \let u: NormalizedField := @Scaling.normal field a step \then
+  \let answer: LocalSolution[u.field, @Coordinates.origin] := @Normalized.localSolution u \then
+  \let coordinate: Real -> Real := \fun (z: Real) => answer.value z i \then
+  \let rate: Real := field.apply (value field a step x) i \then
+  \let inner: @Derivatives.HasDerivativeAt (normalizedTime t) x (reciprocal t) := @Basic.affineDerivative (reciprocal t) @Scalars.zero x \then
+  \let outer: @Derivatives.HasDerivativeAt coordinate (normalizedTime t x) (@Scalars.mul t rate) :=
+    @Normalized.solutionDerivative u (normalizedTime t x) (normalizedLower t x lower) (normalizedUpper t x upper) i \then
+  \let current: @Derivatives.HasDerivativeAt (\fun (z: Real) => coordinate (normalizedTime t z)) x (@Scalars.mul (@Scalars.mul t rate) (reciprocal t)) :=
+    @Chain.derivative (normalizedTime t) coordinate x (reciprocal t) (@Scalars.mul t rate) inner outer \then
+  \let slope: @Scalars.add @Scalars.zero (@Scalars.mul (@Scalars.mul t rate) (reciprocal t)) = rate := eq_reason_in!{Real _
+    "=" _ "by" { @Laws.addZeroLeft (@Scalars.mul (@Scalars.mul t rate) (reciprocal t)) }
+    "=" _ "by" { @Laws.fieldMulComm (@Scalars.mul t rate) (reciprocal t) }
+    "=" _ "by" { multiplyCancel t rate }
+  } \then
+  \return \idelim @Scalars.add @Scalars.zero (@Scalars.mul (@Scalars.mul t rate) (reciprocal t)) = rate \with d: Real =>
+    @Derivatives.HasDerivativeAt (\fun (z: Real) => value field a step z i) x d \by {
+      base: @Operations.addDerivative (@Calculus.constant (a i)) (\fun (z: Real) => coordinate (normalizedTime t z)) x @Scalars.zero _
+        (@Basic.constantDerivative (a i) x) current,
+      equality: slope
+    }
+};
+\definition solution[field: BoundedLipschitzField][a: Vector][step: Step[field]]: LocalSolution[field, a] := LocalSolution[field, a] {
+  radius := radius step.time, value := value field a step, initialValue := initialValue field a step, derivative := derivative field a step
+};
+\definition normalizedDistance[t: Positive][x: Real]:
+  @Scalars.distance (normalizedTime t x) @Scalars.zero = @Scalars.mul (reciprocal t) (@Scalars.distance x @Scalars.zero) := eq_reason_in!{Real _
+  "=" _ "by" { congr!{Real Real} (\fun (y: Real) => @Scalars.distance y @Scalars.zero) _ _ (normalizedTimeLaw t x) }
+  "=" _ "by" { @Norm.scalarCoordinate (reciprocal t) x }
+  "=" _ "by" { congr!{Real Real} (\fun (r: Real) => @Scalars.mul r (@Scalars.distance x @Scalars.zero)) _ _
+    (@Product.absOfNonnegative (reciprocal t) (@Order.leOfLt _ _ (reciprocalPositive t))) }
+};
+\definition translateOrigin[a, y: Vector]: @Norm.metric.distance a (@Coordinates.addPoint a y) = @Norm.metric.distance @Coordinates.origin y := eq_reason_in!{Real _
+  "=" _ "by" { congr!{Vector Real} (\fun (p: Vector) => @Norm.metric.distance p (@Coordinates.addPoint a y)) _ _
+    (sym!{Vector} _ _ (\axiom:funext(@Coordinates.addPoint a @Coordinates.origin, a,
+      \fun (i: @CoordinatesModel.Coordinate) => @Laws.addZeroRight (a i)))) }
+  "=" _ "by" { @Norm.translated a @Coordinates.origin y }
+};
+\definition rescaledBound[t: Positive][x, bound: Real]:
+  @Scalars.mul (@Scalars.distance (normalizedTime t x) @Scalars.zero) (@Scalars.mul t bound) = @Scalars.mul (@Scalars.distance x @Scalars.zero) bound := eq_reason_in!{Real _
+  "=" _ "by" { congr!{Real Real} (\fun (d: Real) => @Scalars.mul d (@Scalars.mul t bound)) _ _ (normalizedDistance t x) }
+  "=" _ "by" { @Laws.fieldMulAssoc (reciprocal t) (@Scalars.distance x @Scalars.zero) (@Scalars.mul t bound) }
+  "=" _ "by" { congr!{Real Real} (@Scalars.mul (reciprocal t)) _ _
+    (sym!{Real} _ _ (@Laws.fieldMulAssoc (@Scalars.distance x @Scalars.zero) t bound)) }
+  "=" _ "by" { congr!{Real Real} (\fun (d: Real) => @Scalars.mul (reciprocal t) (@Scalars.mul d bound)) _ _
+    (@Laws.fieldMulComm (@Scalars.distance x @Scalars.zero) t) }
+  "=" _ "by" { congr!{Real Real} (@Scalars.mul (reciprocal t)) _ _ (@Laws.fieldMulAssoc t (@Scalars.distance x @Scalars.zero) bound) }
+  "=" _ "by" { multiplyCancel t (@Scalars.mul (@Scalars.distance x @Scalars.zero) bound) }
+};
+\definition distanceBound[field: BoundedLipschitzField][a: Vector][step: Step[field]][x: Real]:
+  @R.Lt (@Scalars.neg (radius step.time)) x -> @R.Lt x (radius step.time) ->
+  @R.Le (@Norm.metric.distance a (value field a step x)) (@Scalars.mul (@Scalars.distance x @Scalars.zero) field.bound) := \block {
+  \fun (lower: _)(upper: _) \then
+  \let t: Positive := step.time \then
+  \let u: NormalizedField := @Scaling.normal field a step \then
+  \let s: @Normalized.Time := \into[Real](normalizedTime t x, @Line.ClosedInterval @Unit.left @Unit.right) \by {
+    @Logic.And[_, _]::# (@Order.leOfLt _ _ (normalizedLower t x lower)) (@Order.leOfLt _ _ (normalizedUpper t x upper))
+  } \then
+  \return @R.leReplace (@Norm.metric.distance @Coordinates.origin (@Normalized.solutionValue u s))
+    (@Norm.metric.distance a (value field a step x)) (@Scalars.mul (@Scalars.distance s @Scalars.zero) u.field.bound)
+    (@Scalars.mul (@Scalars.distance x @Scalars.zero) field.bound)
+    (sym!{Real} _ _ (translateOrigin a (@Normalized.solutionValue u s))) (rescaledBound t x field.bound)
+    (@Normalized.solutionDistanceBound u s)
+};

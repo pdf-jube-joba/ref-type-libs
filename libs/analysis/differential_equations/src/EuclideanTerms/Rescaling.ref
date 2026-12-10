@@ -1,0 +1,49 @@
+\use { @Equality.eq_reason_in };
+\definition timePositive[t: Positive]: @R.Lt @Scalars.zero t := \bysub(Real, { x: Real \where @R.Lt @Scalars.zero x }, t);
+\definition timeNonnegative[t: Positive]: @R.Le @Scalars.zero t := @Order.leOfLt _ _ (timePositive t);
+\definition nonnegativeTerm[c: Nonnegative]: @R.Le @Scalars.zero c := \bysub(Real, { x: Real \where @R.Le @Scalars.zero x }, c);
+\definition factor[t: Positive][c: Nonnegative]: Nonnegative := \into[Real](@Scalars.mul t c, Nonnegative) \by {
+  @Laws.fieldMulNonnegative t c (timeNonnegative t) (nonnegativeTerm c)
+};
+\definition scaledDistance[t: Positive][x, y: Vector]:
+  @Norm.metric.distance (@Coordinates.scale t x) (@Coordinates.scale t y) = @Scalars.mul t (@Norm.metric.distance x y) := eq_reason_in!{Real _
+    "=" _ "by" { congr!{Vector Real} @Coordinates.norm _ _
+      (\axiom:funext(@Coordinates.subPoint (@Coordinates.scale t x) (@Coordinates.scale t y), @Coordinates.scale t (@Coordinates.subPoint x y),
+        \fun (i: @CoordinatesModel.Coordinate) => sym!{Real} _ _ (@Algebra.mulSub t (x i) (y i)))) }
+    "=" _ "by" { @Norm.homogeneous t (@Coordinates.subPoint x y) }
+    "=" _ "by" { congr!{Real Real} (\fun (c: Real) => @Scalars.mul c (@Norm.metric.distance x y)) _ _ (@Product.absOfNonnegative t (timeNonnegative t)) }
+  };
+\definition scaledOrigin[t: Positive]: @Coordinates.scale t @Coordinates.origin = @Coordinates.origin :=
+  \axiom:funext(@Coordinates.scale t @Coordinates.origin, @Coordinates.origin,
+    \fun (i: @CoordinatesModel.Coordinate) => @Laws.fieldMulZeroRight t);
+\definition apply[field: BoundedLipschitzField][a: Vector][t: Positive][x: Vector]: Vector :=
+  @Coordinates.scale t (field.apply (@Coordinates.addPoint a x));
+\definition bounded[field: BoundedLipschitzField][a: Vector][t: Positive][x: Vector]:
+  @R.Le (@Norm.metric.distance (apply field a t x) @Coordinates.origin) (factor t field.bound) :=
+  @R.leReplaceLeft (@Scalars.mul t (@Norm.metric.distance (field.apply (@Coordinates.addPoint a x)) @Coordinates.origin))
+    (@Norm.metric.distance (apply field a t x) @Coordinates.origin) (factor t field.bound)
+    (sym!{Real} _ _ (eq_reason_in!{Real _
+      "=" _ "by" { congr!{Vector Real} (@Norm.metric.distance (apply field a t x)) _ _ (sym!{Vector} _ _ (scaledOrigin t)) }
+      "=" _ "by" { scaledDistance t (field.apply (@Coordinates.addPoint a x)) @Coordinates.origin }
+    }))
+    (@Estimates.mulMonotone t _ field.bound (timeNonnegative t) (field.bounded (@Coordinates.addPoint a x)));
+\definition lipschitz[field: BoundedLipschitzField][a: Vector][t: Positive][x, y: Vector]:
+  @R.Le (@Norm.metric.distance (apply field a t x) (apply field a t y)) (@Scalars.mul (factor t field.coefficient) (@Norm.metric.distance x y)) :=
+  @R.leReplace
+    (@Scalars.mul t (@Norm.metric.distance (field.apply (@Coordinates.addPoint a x)) (field.apply (@Coordinates.addPoint a y))))
+    (@Norm.metric.distance (apply field a t x) (apply field a t y))
+    (@Scalars.mul t (@Scalars.mul field.coefficient (@Norm.metric.distance (@Coordinates.addPoint a x) (@Coordinates.addPoint a y))))
+    (@Scalars.mul (factor t field.coefficient) (@Norm.metric.distance x y))
+    (sym!{Real} _ _ (scaledDistance t (field.apply (@Coordinates.addPoint a x)) (field.apply (@Coordinates.addPoint a y))))
+    (eq_reason_in!{Real _
+      "=" _ "by" { congr!{Real Real} (\fun (d: Real) => @Scalars.mul t (@Scalars.mul field.coefficient d)) _ _ (@Norm.translated a x y) }
+      "=" _ "by" { sym!{Real} _ _ (@Laws.fieldMulAssoc t field.coefficient (@Norm.metric.distance x y)) }
+    })
+    (@Estimates.mulMonotone t _ _ (timeNonnegative t) (field.lipschitz (@Coordinates.addPoint a x) (@Coordinates.addPoint a y)));
+\definition fieldAt[field: BoundedLipschitzField][a: Vector][t: Positive]: BoundedLipschitzField := BoundedLipschitzField {
+  apply := apply field a t, bound := factor t field.bound, coefficient := factor t field.coefficient,
+  bounded := bounded field a t, lipschitz := lipschitz field a t,
+};
+\definition normal[field: BoundedLipschitzField][a: Vector][step: Step[field]]: NormalizedField := NormalizedField {
+  field := fieldAt field a step.time, coefficient := step.contractionBound, bound := step.ballBound,
+};

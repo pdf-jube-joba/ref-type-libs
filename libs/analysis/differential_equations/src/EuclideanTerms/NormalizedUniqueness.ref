@@ -1,0 +1,106 @@
+\import {
+  @Rescaling[] \as Scaling,
+  @NormalizedInputs[] \as Inputs,
+  @StepParameters[field := @Inputs.zeroField, step := @Inputs.unitStep] \as Unit,
+  @NormalizedCurveTerms[] \as Normalized,
+  @RescaledSolution[] \as Rescaled,
+  @LocalStepTerms[] \as Local,
+  metric_spaces.RealLine[] \as Line,
+  calculus.Real[] \as Calculus,
+  @Calculus.Derivative[].Prop[] \as Basic,
+  @Calculus.Derivative[].Chain[] \as Chain,
+  @Calculus.Derivative[].Operations[] \as Operations,
+};
+\use { @Equality.eq_reason_in };
+\definition physicalTime[t: Positive]: Real -> Real := @Calculus.affine t @Scalars.zero;
+\definition physicalTimeLaw[t: Positive][s: Real]: physicalTime t s = @Scalars.mul t s := @Laws.addZeroRight (@Scalars.mul t s);
+\definition physicalZero[t: Positive]: physicalTime t @Scalars.zero = @Scalars.zero := trans!{Real} _ _ _ (physicalTimeLaw t @Scalars.zero) (@Laws.fieldMulZeroRight t);
+\definition restoreTime[t: Positive][x: Real]: physicalTime t (@Rescaled.normalizedTime t x) = x := eq_reason_in!{Real _
+  "=" _ "by" { physicalTimeLaw t (@Rescaled.normalizedTime t x) }
+  "=" _ "by" { congr!{Real Real} (@Scalars.mul t) _ _ (@Rescaled.normalizedTimeLaw t x) }
+  "=" _ "by" { sym!{Real} _ _ (@Laws.fieldMulAssoc t (@Rescaled.reciprocal t) x) }
+  "=" _ "by" { congr!{Real Real} (\fun (c: Real) => @Scalars.mul c x) _ _ (@Laws.fieldMulComm t (@Rescaled.reciprocal t)) }
+  "=" _ "by" { congr!{Real Real} (\fun (c: Real) => @Scalars.mul c x) _ _ (@Rescaled.reciprocalLaw t) }
+  "=" _ "by" { @Laws.fieldMulOneLeft x }
+};
+\definition scaledEdgeBelow[t: Positive]: @R.Lt (@Rescaled.radius t) t :=
+  @R.ltReplaceRight (@Scalars.mul t @Unit.edge) (@Scalars.mul t @Scalars.one) t (@Algebra.mulOneRight t)
+    (@Product.mulStrict t @Unit.edge @Scalars.one (@Scaling.timePositive t)
+      (@R.leLtTrans _ (@Scalars.mul @Scalars.half @Scalars.one) @Scalars.one
+        (@Estimates.halfBelow (@Scalars.mul @Scalars.half @Scalars.one) (@Order.leOfLt _ _ (@Estimates.halfOfPositive @Scalars.one @Product.onePositive)))
+        (@Estimates.halfStrict @Scalars.one @Product.onePositive)));
+\definition physicalLower[t, r: Positive][s: @Normalized.Time]: @R.Le t r -> @R.Lt (@Scalars.neg r) (physicalTime t s) :=
+  \fun (timeBound: _) => @R.ltLeTrans (@Scalars.neg r) (@Scalars.neg (@Rescaled.radius t)) (physicalTime t s)
+    (@Laws.negStrictAntitone (@Rescaled.radius t) r (@R.ltLeTrans _ t r (scaledEdgeBelow t) timeBound))
+    (@R.leReplace (@Scalars.mul t @Unit.left) (@Scalars.neg (@Rescaled.radius t)) (@Scalars.mul t s) (physicalTime t s)
+      (@Laws.fieldMulNegRight t @Unit.edge) (sym!{Real} _ _ (physicalTimeLaw t s))
+      (@Estimates.mulMonotone t @Unit.left s (@Scaling.timeNonnegative t) (\bysub(Real, @Line.ClosedInterval @Unit.left @Unit.right, s)).left));
+\definition physicalUpper[t, r: Positive][s: @Normalized.Time]: @R.Le t r -> @R.Lt (physicalTime t s) r :=
+  \fun (timeBound: _) => @R.leLtTrans (physicalTime t s) (@Rescaled.radius t) r
+    (@R.leReplaceLeft (@Scalars.mul t s) (physicalTime t s) (@Rescaled.radius t) (sym!{Real} _ _ (physicalTimeLaw t s))
+      (@Estimates.mulMonotone t s @Unit.right (@Scaling.timeNonnegative t) (\bysub(Real, @Line.ClosedInterval @Unit.left @Unit.right, s)).right))
+    (@R.ltLeTrans _ t r (scaledEdgeBelow t) timeBound);
+\definition history[t: Positive][a: Vector][f: Real -> Vector][s: Real]: Vector := @Coordinates.subPoint (f (physicalTime t s)) a;
+\definition recoverHistory[t: Positive][a: Vector][f: Real -> Vector][s: Real]: @Coordinates.addPoint a (history t a f s) = f (physicalTime t s) :=
+  \axiom:funext(@Coordinates.addPoint a (history t a f s), f (physicalTime t s),
+    \fun (i: @CoordinatesModel.Coordinate) => @Estimates.addSubCancel (f (physicalTime t s) i) (a i));
+\definition historyInitial[t: Positive][a: Vector][f: Real -> Vector]: f @Scalars.zero = a -> history t a f @Scalars.zero = @Coordinates.origin :=
+  \fun (initialValue: _) => eq_reason_in!{Vector _
+    "=" _ "by" { congr!{Real Vector} (\fun (x: Real) => @Coordinates.subPoint (f x) a) _ _ (physicalZero t) }
+    "=" _ "by" { congr!{Vector Vector} (\fun (x: Vector) => @Coordinates.subPoint x a) _ _ initialValue }
+    "=" _ "by" { \axiom:funext(@Coordinates.subPoint a a, @Coordinates.origin, \fun (i: @CoordinatesModel.Coordinate) => @Laws.subSelf (a i)) }
+  };
+\definition historyDerivative[field: BoundedLipschitzField][a: Vector][sol: LocalSolution[field, a]][step: Step[field]]:
+  @R.Le step.time sol.radius -> \forall (s: @Normalized.Time) (i: @CoordinatesModel.Coordinate) ->
+    @Derivatives.HasDerivativeAt (\fun (x: Real) => history step.time a sol.value x i) s
+      ((@Scaling.normal field a step).field.apply (history step.time a sol.value s) i) := \block {
+  \fun (timeBound: _)(s: @Normalized.Time)(i: @CoordinatesModel.Coordinate) \then
+  \let t: Positive := step.time \then
+  \let u: NormalizedField := @Scaling.normal field a step \then
+  \let coord: Real -> Real := \fun (x: Real) => sol.value x i \then
+  \let rate: Real := field.apply (sol.value (physicalTime t s)) i \then
+  \let first: @Derivatives.HasDerivativeAt (\fun (x: Real) => coord (physicalTime t x)) s (@Scalars.mul rate t) :=
+    @Chain.derivative (physicalTime t) coord s t rate (@Basic.affineDerivative t @Scalars.zero s)
+      (sol.derivative (physicalTime t s) (physicalLower t sol.radius s timeBound) (physicalUpper t sol.radius s timeBound) i) \then
+  \let slopes: @Scalars.sub (@Scalars.mul rate t) @Scalars.zero = u.field.apply (history t a sol.value s) i := eq_reason_in!{Real _
+    "=" _ "by" { @Laws.subZeroRight (@Scalars.mul rate t) }
+    "=" _ "by" { @Laws.fieldMulComm rate t }
+    "=" _ "by" { congr!{Vector Real} (\fun (v: Vector) => @Scalars.mul t (field.apply v i)) _ _ (sym!{Vector} _ _ (recoverHistory t a sol.value s)) }
+  } \then
+  \return \idelim @Scalars.sub (@Scalars.mul rate t) @Scalars.zero = u.field.apply (history t a sol.value s) i
+    \with d: Real => @Derivatives.HasDerivativeAt (\fun (x: Real) => history t a sol.value x i) s d \by {
+      base: @Operations.subDerivative (\fun (x: Real) => coord (physicalTime t x)) (@Calculus.constant (a i)) s (@Scalars.mul rate t) @Scalars.zero
+        first (@Basic.constantDerivative (a i) s), equality: slopes
+    }
+};
+\definition candidate[field: BoundedLipschitzField][a: Vector][sol: LocalSolution[field, a]][step: Step[field]]
+  [timeBound: @R.Le step.time sol.radius]: @Normalized.Candidate (@Scaling.normal field a step) :=
+  CandidateOn[(@Scaling.normal field a step).field, @Coordinates.origin, @Line.ClosedInterval @Unit.left @Unit.right] {
+    value := history step.time a sol.value,
+    initialValue := historyInitial step.time a sol.value sol.initialValue,
+    derivative := historyDerivative field a sol step timeBound,
+  };
+\definition agreement[field: BoundedLipschitzField][a: Vector][left, right: LocalSolution[field, a]]: LocalAgreement[left.value, right.value] := \block {
+  \let step: Step[field] := @Local.step field a left right \then
+  \let t: Positive := step.time \then
+  \let u: NormalizedField := @Scaling.normal field a step \then
+  \let l: @Normalized.Candidate u := candidate field a left step (@Local.leftTimeBound field a left right) \then
+  \let r: @Normalized.Candidate u := candidate field a right step (@Local.rightTimeBound field a left right) \then
+  \return LocalAgreement[left.value, right.value] {
+    radius := @Rescaled.radius t,
+    agrees := \fun (x: Real)(lower: _)(upper: _) => \block {
+      \let s: @Normalized.Time := \into[Real](@Rescaled.normalizedTime t x, @Line.ClosedInterval @Unit.left @Unit.right) \by {
+        @Logic.And[_, _]::# (@Order.leOfLt _ _ (@Rescaled.normalizedLower t x lower)) (@Order.leOfLt _ _ (@Rescaled.normalizedUpper t x upper))
+      } \then
+      \let equal: history t a left.value s = history t a right.value s :=
+        trans!{Vector} _ _ _ (@Normalized.candidateUnique u l s) (sym!{Vector} _ _ (@Normalized.candidateUnique u r s)) \then
+      \return eq_reason_in!{Vector _
+        "=" _ "by" { congr!{Real Vector} left.value _ _ (sym!{Real} _ _ (restoreTime t x)) }
+        "=" _ "by" { sym!{Vector} _ _ (recoverHistory t a left.value s) }
+        "=" _ "by" { congr!{Vector Vector} (@Coordinates.addPoint a) _ _ equal }
+        "=" _ "by" { recoverHistory t a right.value s }
+        "=" _ "by" { congr!{Real Vector} right.value _ _ (restoreTime t x) }
+      }
+    },
+  }
+};

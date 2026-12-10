@@ -1,0 +1,303 @@
+\import {
+  @NormalizedInputs[] \as Inputs,
+  @StepParameters[field := @Inputs.zeroField, step := @Inputs.unitStep] \as Params,
+  @StepDomain[field := @Inputs.zeroField, step := @Inputs.unitStep] \as Domain,
+  integration.Vector[n := n, interval := @Params.interval] \as Integrals,
+  metric_spaces.BoundedFunctions[A := @CoordinatesModel.Point, I := @Domain.Time] \as Bounded,
+  @Bounded.On[base := @Completeness.metric, anchor := @Domain.zeroTime, center := (\fun (t: @Domain.Time) => @Coordinates.origin),
+    radius := (\into[@Scalars.Real](@Scalars.one, { x: @Scalars.Real \where @R.Le @Scalars.zero x }) \by { @Laws.oneNonnegative })] \as Ball,
+  @Ball.Continuous[source := @Domain.topology] \as Curves,
+  metric_spaces.MetricSpace[Carrier := @CoordinatesModel.Point] \as VectorMetric,
+  @VectorMetric.Lipschitz[B := @CoordinatesModel.Point].Between[metric := @Norm.metric, other := @Norm.metric] \as Lipschitz,
+  topology.Continuity[A := @CoordinatesModel.Point, B := @CoordinatesModel.Point] \as VectorContinuity,
+  topology.Continuity[A := @Domain.Time, B := @CoordinatesModel.Point] \as Maps,
+  @Integrals.PrimitiveTerms[] \as Primitive,
+  metric_spaces.RealFunctions[A := @Domain.Time] \as ContinuousScalars,
+  integration.Real[] \as Integration,
+  @Integration.Division[].Prefix[] \as Prefix,
+  @Integration.Riemann[interval := @Params.interval].Continuous[] \as Times,
+  @Times.UniquenessTerms[] \as ScalarUniqueness,
+  metric_spaces.RealLine[] \as Line,
+  calculus.Real[].MeanValue[] \as MeanValue,
+  @MeanValue.Increment[] \as Increment,
+  @MeanValue.Interval[a := @Params.left, b := @Params.right].Estimate[] \as CandidateEstimate,
+  calculus.Real[].Limit[].Topology[].Subset[S := @Line.ClosedInterval @Params.left @Params.right] \as Relative,
+  calculus.Real[].Derivative[].Prop[] \as Basic,
+  calculus.Real[].Derivative[].Operations[] \as Operations,
+  std.Logic[].Equality[] \as Equality,
+  metric_spaces.MetricSpace[Carrier := @Curves.Function] \as CurveMetric,
+  @CurveMetric.Complete[metric := @Curves.complete] \as Contractions,
+};
+\use { @Equality.eq_reason_in, @Logic.either };
+\definition Time: \Set := @Domain.Time;
+\definition Curve: \Set := @Curves.Function;
+\definition seed: Curve := \into[@Ball.Carrier](@Ball.origin, @Curves.predicate) \by {
+  \bysub(Real -> Vector, { f: Real -> Vector \where @Integrals.IsContinuous f }, @Integrals.constant @Coordinates.origin)
+};
+\definition extend[y: Curve][t: Real]: Vector := y (@Domain.cutTime t);
+\definition extendIdentity[y: Curve][t: Time]: extend y t = y t := congr!{Time Vector} y _ _ (@Domain.cutIdentity t);
+\definition fieldContinuous[u: NormalizedField]: @VectorContinuity.Continuous @EuclideanTopology.topology @EuclideanTopology.topology u.field.apply :=
+  @Lipschitz.continuous u.field.apply u.field.coefficient u.field.lipschitz;
+\definition extendedContinuous[y: Curve]: @Maps.Continuous @Domain.topology @EuclideanTopology.topology (\fun (t: Time) => extend y t) :=
+  \idelim (\fun (t: Time) => y t) = (\fun (t: Time) => extend y t) \with f: (Time -> Vector) => @Maps.Continuous @Domain.topology @EuclideanTopology.topology f \by {
+    base: \bysub(@Ball.Carrier, @Curves.predicate, y),
+    equality: \axiom:funext((\fun (t: Time) => y t), (\fun (t: Time) => extend y t), \fun (t: Time) => sym!{Vector} _ _ (extendIdentity y t))
+  };
+
+\definition fieldBoundNonnegative[u: NormalizedField]: @R.Le @Scalars.zero u.field.bound := \bysub(Real, { x: Real \where @R.Le @Scalars.zero x }, u.field.bound);
+\definition fieldCoefficientNonnegative[u: NormalizedField]: @R.Le @Scalars.zero u.field.coefficient := \bysub(Real, { x: Real \where @R.Le @Scalars.zero x }, u.field.coefficient);
+\definition picardIntegrand[u: NormalizedField][y: Curve][t: Real]: Vector := u.field.apply (extend y t);
+\definition picardIntegrandContinuous[u: NormalizedField][y: Curve]: @Integrals.IsContinuous ((picardIntegrand u) y) := \fun (U: \Pow Vector)(open: _) =>
+  extendedContinuous y ({ v: Vector \where \In[Vector] U (u.field.apply v) }) ((fieldContinuous u) U open);
+\definition picardAsFunction[u: NormalizedField][y: Curve]: @Integrals.Function := \into[Real -> Vector](((picardIntegrand u) y), { f: Real -> Vector \where @Integrals.IsContinuous f }) \by { ((picardIntegrandContinuous u) y) };
+\definition picardPrimitive[u: NormalizedField][y: Curve]: Real -> Vector := @Primitive.primitive ((picardAsFunction u) y);
+\definition picardIncrement[u: NormalizedField][y: Curve][t: Real]: Vector := @Coordinates.subPoint (((picardPrimitive u) y) t) (((picardPrimitive u) y) @Scalars.zero);
+\definition picardValue[u: NormalizedField][y: Curve][t: Real]: Vector := @Coordinates.addPoint @Coordinates.origin (((picardIncrement u) y) t);
+\definition picardInitialPlusZero: @Coordinates.addPoint @Coordinates.origin @Coordinates.origin = @Coordinates.origin := \axiom:funext(@Coordinates.addPoint @Coordinates.origin @Coordinates.origin, @Coordinates.origin,
+  \fun (i: @CoordinatesModel.Coordinate) => @Laws.addZeroRight (@Coordinates.origin i));
+\definition picardDistanceFromInitial[u: NormalizedField][y: Curve][t: Real]: @Norm.metric.distance @Coordinates.origin (((picardValue u) y) t) = @Norm.metric.distance (((picardPrimitive u) y) t) (((picardPrimitive u) y) @Scalars.zero) :=
+  eq_reason_in!{Real _
+    "=" _ "by" { @Norm.metric.symmetric @Coordinates.origin (((picardValue u) y) t) }
+    "=" _ "by" { congr!{Vector Real} (@Norm.metric.distance (((picardValue u) y) t)) _ _ (sym!{Vector} _ _ picardInitialPlusZero) }
+    "=" _ "by" { @Norm.translated @Coordinates.origin (((picardIncrement u) y) t) @Coordinates.origin }
+    "=" _ "by" { @Norm.difference (((picardPrimitive u) y) t) (((picardPrimitive u) y) @Scalars.zero) }
+  };
+\definition picardDistanceBound[u: NormalizedField][y: Curve]: \forall (t: Time) -> @R.Le (@Norm.metric.distance @Coordinates.origin (((picardValue u) y) t)) (@Scalars.mul (@Scalars.distance t @Scalars.zero) u.field.bound) := \fun (t: Time) => \block {
+  \let bounds: @Logic.And[@R.Le @Params.left t, @R.Le t @Params.right] := \bysub(Real, @Line.ClosedInterval @Params.left @Params.right, t) \then
+  \return @R.leReplaceLeft (@Norm.metric.distance (((picardPrimitive u) y) t) (((picardPrimitive u) y) @Scalars.zero)) (@Norm.metric.distance @Coordinates.origin (((picardValue u) y) t)) (@Scalars.mul (@Scalars.distance t @Scalars.zero) u.field.bound)
+      (sym!{Real} _ _ (((picardDistanceFromInitial u) y) t)) ((@Primitive.lipschitz ((picardAsFunction u) y)) @Scalars.zero t u.field.bound @Params.leftNonpositive @Params.rightNonnegative bounds.left bounds.right (fieldBoundNonnegative u)
+        (\fun (s: Real)(lower: _)(upper: _) => u.field.bounded (extend y s)))
+};
+\definition picardWithin[u: NormalizedField][y: Curve]: @Ball.Within (\fun (t: Time) => ((picardValue u) y) t) := \fun (t: Time) => @R.leTrans _ _ _ (((picardDistanceBound u) y) t)
+    (@R.leTrans _ (@Scalars.mul @Params.time u.field.bound) @Scalars.one
+      (@R.leReplace (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero)) (@Scalars.mul (@Scalars.distance t @Scalars.zero) u.field.bound)
+        (@Scalars.mul u.field.bound @Params.time) (@Scalars.mul @Params.time u.field.bound)
+        (@Laws.fieldMulComm u.field.bound (@Scalars.distance t @Scalars.zero)) (@Laws.fieldMulComm u.field.bound @Params.time)
+        (@Estimates.mulMonotone u.field.bound (@Scalars.distance t @Scalars.zero) @Params.time (fieldBoundNonnegative u) (@Domain.timeDistance t))) (@Inputs.ballBound u));
+\definition picardContinuous[u: NormalizedField][y: Curve]: @Integrals.IsContinuous ((picardValue u) y) := @Integrals.continuousOfCoordinates ((picardValue u) y)
+  (\fun (i: @CoordinatesModel.Coordinate) => @ContinuousScalars.sumContinuous @Domain.topology (\fun (t: Time) => @Coordinates.origin i) (\fun (t: Time) => ((picardIncrement u) y) t i)
+    (@ContinuousScalars.constantContinuous @Domain.topology (@Coordinates.origin i))
+    (@ContinuousScalars.subContinuous @Domain.topology (\fun (t: Time) => ((picardPrimitive u) y) t i) (\fun (t: Time) => ((picardPrimitive u) y) @Scalars.zero i)
+      ((@Primitive.coordinatePrimitiveContinuous ((picardAsFunction u) y) i)) (@ContinuousScalars.constantContinuous @Domain.topology (((picardPrimitive u) y) @Scalars.zero i))));
+\definition picardCurve[u: NormalizedField][y: Curve]: Curve := \into[@Ball.Carrier](\into[Time -> Vector]((\fun (t: Time) => ((picardValue u) y) t), { f: Time -> Vector \where @Ball.Within f }) \by { ((picardWithin u) y) }, @Curves.predicate) \by {
+  ((picardContinuous u) y)
+};
+
+\definition comparisonSeparation[y, z: Curve]: Real := @Ball.metric.distance y z;
+\definition comparisonSeparationNonnegative[y, z: Curve]: @R.Le @Scalars.zero (comparisonSeparation y z) := @Ball.metric.nonnegative y z;
+\definition comparisonFieldSeparation[u: NormalizedField][y, z: Curve]: Real := @Scalars.mul u.field.coefficient (comparisonSeparation y z);
+\definition comparisonFieldSeparationNonnegative[u: NormalizedField][y, z: Curve]: @R.Le @Scalars.zero ((comparisonFieldSeparation u) y z) := @Laws.fieldMulNonnegative u.field.coefficient (comparisonSeparation y z) (fieldCoefficientNonnegative u) (comparisonSeparationNonnegative y z);
+\definition comparisonIntegrandsBound[u: NormalizedField][y, z: Curve]: \forall (t: Real) -> @R.Le (@Norm.metric.distance (((picardIntegrand u) y) t) (((picardIntegrand u) z) t)) ((comparisonFieldSeparation u) y z) :=
+  \fun (t: Real) => @R.leTrans _ _ _ (u.field.lipschitz (extend y t) (extend z t))
+    (@Estimates.mulMonotone u.field.coefficient (@Norm.metric.distance (extend y t) (extend z t)) (comparisonSeparation y z) (fieldCoefficientNonnegative u) (@Ball.pointwiseLe y z (@Domain.cutTime t)));
+\definition comparisonPrimitiveBound[u: NormalizedField][y, z: Curve][t: Real]: @R.Le (@Norm.metric.distance (((picardPrimitive u) y) t) (((picardPrimitive u) z) t)) (@Scalars.mul (@Prefix.weight t @Params.left @Params.right) ((comparisonFieldSeparation u) y z)) :=
+  (@Primitive.comparisonBound ((picardAsFunction u) y) ((picardAsFunction u) z)) t ((comparisonFieldSeparation u) y z) ((comparisonFieldSeparationNonnegative u) y z) (\fun (s: Real)(lower: _)(upper: _) => ((comparisonIntegrandsBound u) y z) s);
+\definition comparisonWeightsBound[y, z: Curve][t: Real]: @R.Le (@Scalars.add (@Prefix.weight t @Params.left @Params.right) (@Prefix.weight @Scalars.zero @Params.left @Params.right)) @Params.time :=
+  @R.leReplaceRight _ (@Scalars.add @Params.length @Params.length) @Params.time @Params.twiceLength (@Estimates.addLe _ _ _ _
+    (@Prefix.weightBound t @Params.left @Params.right @Params.interval.ordered) (@Prefix.weightBound @Scalars.zero @Params.left @Params.right @Params.interval.ordered));
+\definition comparisonIncrementsBound[u: NormalizedField][y, z: Curve][t: Real]: @R.Le (@Norm.metric.distance (((picardIncrement u) y) t) (((picardIncrement u) z) t)) (@Scalars.mul @Params.time ((comparisonFieldSeparation u) y z)) :=
+  @R.leTrans _ _ _ (@Norm.distanceSub (((picardPrimitive u) y) t) (((picardPrimitive u) y) @Scalars.zero) (((picardPrimitive u) z) t) (((picardPrimitive u) z) @Scalars.zero))
+    (@R.leTrans _ (@Scalars.add (@Scalars.mul (@Prefix.weight t @Params.left @Params.right) ((comparisonFieldSeparation u) y z)) (@Scalars.mul (@Prefix.weight @Scalars.zero @Params.left @Params.right) ((comparisonFieldSeparation u) y z)))
+      (@Scalars.mul @Params.time ((comparisonFieldSeparation u) y z))
+      (@Estimates.addLe _ _ _ _ (((comparisonPrimitiveBound u) y z) t) (((comparisonPrimitiveBound u) y z) @Scalars.zero))
+      (@R.leReplaceLeft (@Scalars.mul (@Scalars.add (@Prefix.weight t @Params.left @Params.right) (@Prefix.weight @Scalars.zero @Params.left @Params.right)) ((comparisonFieldSeparation u) y z))
+        (@Scalars.add (@Scalars.mul (@Prefix.weight t @Params.left @Params.right) ((comparisonFieldSeparation u) y z)) (@Scalars.mul (@Prefix.weight @Scalars.zero @Params.left @Params.right) ((comparisonFieldSeparation u) y z))) (@Scalars.mul @Params.time ((comparisonFieldSeparation u) y z))
+        (@Algebra.mulAddRight (@Prefix.weight t @Params.left @Params.right) (@Prefix.weight @Scalars.zero @Params.left @Params.right) ((comparisonFieldSeparation u) y z))
+        (@R.leReplace (@Scalars.mul ((comparisonFieldSeparation u) y z) (@Scalars.add (@Prefix.weight t @Params.left @Params.right) (@Prefix.weight @Scalars.zero @Params.left @Params.right)))
+          (@Scalars.mul (@Scalars.add (@Prefix.weight t @Params.left @Params.right) (@Prefix.weight @Scalars.zero @Params.left @Params.right)) ((comparisonFieldSeparation u) y z))
+          (@Scalars.mul ((comparisonFieldSeparation u) y z) @Params.time) (@Scalars.mul @Params.time ((comparisonFieldSeparation u) y z))
+          (@Laws.fieldMulComm ((comparisonFieldSeparation u) y z) (@Scalars.add (@Prefix.weight t @Params.left @Params.right) (@Prefix.weight @Scalars.zero @Params.left @Params.right))) (@Laws.fieldMulComm ((comparisonFieldSeparation u) y z) @Params.time)
+          (@Estimates.mulMonotone ((comparisonFieldSeparation u) y z) (@Scalars.add (@Prefix.weight t @Params.left @Params.right) (@Prefix.weight @Scalars.zero @Params.left @Params.right)) @Params.time ((comparisonFieldSeparationNonnegative u) y z) ((comparisonWeightsBound y z) t)))));
+\definition comparisonPointwiseBound[u: NormalizedField][y, z: Curve]: \forall (t: Time) ->
+  @R.Le (@Norm.metric.distance (((picardCurve u) y) t) (((picardCurve u) z) t)) (@Scalars.mul @Scalars.half (comparisonSeparation y z)) := \fun (t: Time) => @R.leTrans _ _ _
+  (@R.leReplaceLeft (@Norm.metric.distance (((picardIncrement u) y) t) (((picardIncrement u) z) t)) (@Norm.metric.distance (((picardCurve u) y) t) (((picardCurve u) z) t))
+    (@Scalars.mul @Params.time ((comparisonFieldSeparation u) y z))
+    (sym!{Real} _ _ (@Norm.translated @Coordinates.origin (((picardIncrement u) y) t) (((picardIncrement u) z) t))) (((comparisonIncrementsBound u) y z) t))
+    (@R.leReplace (@Scalars.mul (comparisonSeparation y z) (@Scalars.mul @Params.time u.field.coefficient)) (@Scalars.mul @Params.time ((comparisonFieldSeparation u) y z))
+      (@Scalars.mul (comparisonSeparation y z) @Scalars.half) (@Scalars.mul @Scalars.half (comparisonSeparation y z))
+      (trans!{Real} _ _ _ (@Laws.fieldMulComm (comparisonSeparation y z) (@Scalars.mul @Params.time u.field.coefficient)) (@Laws.fieldMulAssoc @Params.time u.field.coefficient (comparisonSeparation y z)))
+      (@Laws.fieldMulComm (comparisonSeparation y z) @Scalars.half)
+      (@Estimates.mulMonotone (comparisonSeparation y z) (@Scalars.mul @Params.time u.field.coefficient) @Scalars.half (comparisonSeparationNonnegative y z) (@Inputs.contractionBound u)));
+\definition comparisonBound[u: NormalizedField][y, z: Curve]: @R.Le (@Ball.metric.distance ((picardCurve u) y) ((picardCurve u) z)) (@Scalars.mul @Scalars.half (comparisonSeparation y z)) :=
+  @Ball.distanceLe ((picardCurve u) y) ((picardCurve u) z) (@Scalars.mul @Scalars.half (comparisonSeparation y z)) ((comparisonPointwiseBound u) y z);
+
+\definition contraction[u: NormalizedField]: @Contractions.Contraction := @Contractions.Contraction {
+  apply := (picardCurve u),
+  bound := (comparisonBound u),
+};
+\definition fixed[u: NormalizedField]: @Contractions.Fixed (contraction u) := @Contractions.fixedPoint (contraction u) seed;
+\definition curve[u: NormalizedField]: Curve := (fixed u);
+\definition fixedLaw[u: NormalizedField]: (picardCurve u) (curve u) = (curve u) := \bysub(Curve, { x: Curve \where (contraction u).apply x = x }, (fixed u));
+
+\definition Equation[u: NormalizedField][y: Curve]: \Prop := \forall (t: Real) -> @R.Lt @Params.left t -> @R.Lt t @Params.right ->
+  \forall (i: @CoordinatesModel.Coordinate) ->
+    @Derivatives.HasDerivativeAt (\fun (s: Real) => extend y s i) t (u.field.apply (extend y t) i);
+\definition extended[y: Curve]: @Integrals.Function :=
+  \into[Real -> Vector](extend y, { f: Real -> Vector \where @Integrals.IsContinuous f }) \by { extendedContinuous y };
+
+\definition coordinateAgreement[u: NormalizedField][y: Curve][i: @CoordinatesModel.Coordinate]: y @Domain.zeroTime = @Coordinates.origin -> (Equation u) y -> \forall (t: Time) -> ((picardCurve u) y) t i = y t i := \block {
+  \fun (initialValue: _)(derivatives: (Equation u) y)(t: Time) \then
+  \let continuous: @Times.IsContinuous (\fun (s: Real) => extend y s i) := @Integrals.coordinateContinuous (extended y) i \then
+  \let derivativeLaw: @ScalarUniqueness.DerivativeLaw (@Integrals.componentAt ((picardAsFunction u) y) i) (\fun (s: Real) => extend y s i) := \fun (s: Real)(lower: _)(upper: _) => derivatives s lower upper i \then
+  \let bounds: @Logic.And[@R.Le @Params.left t, @R.Le t @Params.right] := \bysub(Real, @Line.ClosedInterval @Params.left @Params.right, t) \then
+  \let atTime: extend y t i = @Scalars.add (extend y @Params.left i) ((((picardPrimitive u) y) t i)) := @ScalarUniqueness.agrees (@Integrals.componentAt ((picardAsFunction u) y) i) (\fun (s: Real) => extend y s i) continuous derivativeLaw t bounds.left bounds.right \then
+  \let atZero: extend y @Scalars.zero i = @Scalars.add (extend y @Params.left i) ((((picardPrimitive u) y) @Scalars.zero i)) := @ScalarUniqueness.agrees (@Integrals.componentAt ((picardAsFunction u) y) i) (\fun (s: Real) => extend y s i) continuous derivativeLaw @Scalars.zero @Params.leftNonpositive @Params.rightNonnegative \then
+  \let initialEquality: extend y @Scalars.zero i = @Coordinates.origin i := trans!{Real} _ _ _ (congr!{Vector Real} (\fun (v: Vector) => v i) _ _ (extendIdentity y @Domain.zeroTime))
+    (congr!{Vector Real} (\fun (v: Vector) => v i) _ _ initialValue) \then
+  \let equation: extend y t i = ((picardCurve u) y) t i := eq_reason!{
+    {extend y t i} "=" {@Scalars.add (extend y @Params.left i) ((((picardPrimitive u) y) t i))} "by" {atTime}
+    "=" {@Scalars.add (extend y @Params.left i) (@Scalars.add ((((picardPrimitive u) y) @Scalars.zero i)) (@Scalars.sub ((((picardPrimitive u) y) t i)) ((((picardPrimitive u) y) @Scalars.zero i))))} "by" {
+      congr!{Real Real} (@Scalars.add (extend y @Params.left i)) _ _ (sym!{Real} _ _ (@Estimates.addSubCancel ((((picardPrimitive u) y) t i)) ((((picardPrimitive u) y) @Scalars.zero i))))}
+    "=" {@Scalars.add (@Scalars.add (extend y @Params.left i) ((((picardPrimitive u) y) @Scalars.zero i))) (@Scalars.sub ((((picardPrimitive u) y) t i)) ((((picardPrimitive u) y) @Scalars.zero i)))} "by" {
+      sym!{Real} _ _ (@Laws.addAssoc (extend y @Params.left i) ((((picardPrimitive u) y) @Scalars.zero i)) (@Scalars.sub ((((picardPrimitive u) y) t i)) ((((picardPrimitive u) y) @Scalars.zero i))))}
+    "=" {@Scalars.add (@Coordinates.origin i) (@Scalars.sub ((((picardPrimitive u) y) t i)) ((((picardPrimitive u) y) @Scalars.zero i)))} "by" {
+      congr!{Real Real} (\fun (x: Real) => @Scalars.add x (@Scalars.sub ((((picardPrimitive u) y) t i)) ((((picardPrimitive u) y) @Scalars.zero i)))) _ _
+        (trans!{Real} _ _ _ (sym!{Real} _ _ atZero) initialEquality)}
+  } \then
+  \return trans!{Real} _ _ _ (sym!{Real} _ _ equation) (congr!{Vector Real} (\fun (v: Vector) => v i) _ _ (extendIdentity y t))
+};
+
+\definition fixedEquation[u: NormalizedField][y: Curve]: y @Domain.zeroTime = @Coordinates.origin -> (Equation u) y -> (picardCurve u) y = y :=
+  \fun (atZero: _)(derivatives: _) => \axiom:funext((picardCurve u) y, y, \fun (t: Time) =>
+    \axiom:funext((picardCurve u) y t, y t, \fun (i: @CoordinatesModel.Coordinate) => (coordinateAgreement u) y i atZero derivatives t));
+\definition solutionUnique[u: NormalizedField][y: Curve]: y @Domain.zeroTime = @Coordinates.origin -> (Equation u) y -> y = (curve u) :=
+  \fun (initialValue: _)(derivatives: _) => @Contractions.fixedUnique (contraction u)
+    (\into[Curve](y, { x: Curve \where (contraction u).apply x = x }) \by { (fixedEquation u) y initialValue derivatives }) (fixed u);
+
+\definition solutionValue[u: NormalizedField]: Real -> Vector := ((picardValue u) (curve u));
+\definition solutionAgrees[u: NormalizedField]: \forall (t: Time) -> (solutionValue u) t = (curve u) t := \fun (t: Time) => congr!{Curve Vector} (\fun (y: Curve) => y t) _ _ (fixedLaw u);
+\definition solutionInitialValue[u: NormalizedField]: (solutionValue u) @Scalars.zero = @Coordinates.origin := trans!{Vector} _ _ _
+  (congr!{Vector Vector} (@Coordinates.addPoint @Coordinates.origin) _ _
+    (\axiom:funext(((picardIncrement u) (curve u)) @Scalars.zero, @Coordinates.origin, \fun (i: @CoordinatesModel.Coordinate) => @Laws.subSelf (((picardPrimitive u) (curve u)) @Scalars.zero i)))) picardInitialPlusZero;
+\definition solutionContinuous[u: NormalizedField]: @Integrals.IsContinuous (solutionValue u) := ((picardContinuous u) (curve u));
+\definition solutionWithin[u: NormalizedField]: \forall (t: Time) -> @R.Le (@Norm.metric.distance @Coordinates.origin ((solutionValue u) t)) @Scalars.one := ((picardWithin u) (curve u));
+\definition solutionDistanceBound[u: NormalizedField]: \forall (t: Time) -> @R.Le (@Norm.metric.distance @Coordinates.origin ((solutionValue u) t)) (@Scalars.mul (@Scalars.distance t @Scalars.zero) u.field.bound) := ((picardDistanceBound u) (curve u));
+\definition solutionFieldValue[u: NormalizedField][t: Real]: @R.Le @Params.left t -> @R.Le t @Params.right -> ((picardIntegrand u) (curve u)) t = u.field.apply ((solutionValue u) t) :=
+  \fun (lower: _)(upper: _) => \block {
+    \let point: Time := \into[Real](t, @Line.ClosedInterval @Params.left @Params.right) \by { @Logic.And[_, _]::# lower upper } \then
+    \return congr!{Vector Vector} u.field.apply _ _ (trans!{Vector} _ _ _ (extendIdentity (curve u) point) (sym!{Vector} _ _ ((solutionAgrees u) point)))
+  };
+\definition solutionDerivative[u: NormalizedField]: \forall (t: Real) -> @R.Lt @Params.left t -> @R.Lt t @Params.right -> \forall (i: @CoordinatesModel.Coordinate) ->
+  @Derivatives.HasDerivativeAt (\fun (s: Real) => (solutionValue u) s i) t (u.field.apply ((solutionValue u) t) i) :=
+  \fun (t: Real)(lower: _)(upper: _)(i: @CoordinatesModel.Coordinate) =>
+    \idelim @Scalars.add @Scalars.zero (@Scalars.sub (((picardIntegrand u) (curve u)) t i) @Scalars.zero) = u.field.apply ((solutionValue u) t) i \with d: Real =>
+      @Derivatives.HasDerivativeAt (\fun (s: Real) => (solutionValue u) s i) t d \by {
+        base: @Operations.addDerivative (\fun (s: Real) => @Coordinates.origin i) (\fun (s: Real) => ((picardIncrement u) (curve u)) s i) t @Scalars.zero (@Scalars.sub (((picardIntegrand u) (curve u)) t i) @Scalars.zero)
+          (@Basic.constantDerivative (@Coordinates.origin i) t)
+          (@Operations.subDerivative (\fun (s: Real) => ((picardPrimitive u) (curve u)) s i) (\fun (s: Real) => ((picardPrimitive u) (curve u)) @Scalars.zero i) t (((picardIntegrand u) (curve u)) t i) @Scalars.zero
+            ((@Primitive.fundamentalTheorem ((picardAsFunction u) (curve u))) t lower upper i) (@Basic.constantDerivative (((picardPrimitive u) (curve u)) @Scalars.zero i) t)),
+        equality: eq_reason_in!{Real _
+          "=" _ "by" { @Laws.addZeroLeft (@Scalars.sub (((picardIntegrand u) (curve u)) t i) @Scalars.zero) }
+          "=" _ "by" { @Laws.subZeroRight (((picardIntegrand u) (curve u)) t i) }
+          "=" _ "by" { congr!{Vector Real} (\fun (v: Vector) => v i) _ _ ((solutionFieldValue u) t (@Order.leOfLt _ _ lower) (@Order.leOfLt _ _ upper)) }
+        }
+      };
+\definition solutionInitialDerivative[u: NormalizedField]: \forall (i: @CoordinatesModel.Coordinate) -> @Derivatives.HasDerivativeAt (\fun (s: Real) => (solutionValue u) s i) @Scalars.zero (u.field.apply @Coordinates.origin i) :=
+  \fun (i: @CoordinatesModel.Coordinate) => \idelim u.field.apply ((solutionValue u) @Scalars.zero) i = u.field.apply @Coordinates.origin i \with d: Real =>
+    @Derivatives.HasDerivativeAt (\fun (s: Real) => (solutionValue u) s i) @Scalars.zero d \by {
+      base: (solutionDerivative u) @Scalars.zero @Params.leftNegative @Params.edgePositive i,
+      equality: congr!{Vector Real} (\fun (v: Vector) => u.field.apply v i) _ _ (solutionInitialValue u)
+    };
+\definition integralEquationUnique[u: NormalizedField]: \forall (y: Curve) -> (picardCurve u) y = y -> y = (curve u) :=
+  \fun (y: Curve)(equation: _) => @Contractions.fixedUnique (contraction u)
+    (\into[Curve](y, { x: Curve \where (contraction u).apply x = x }) \by { equation }) (fixed u);
+
+\definition localSolution[u: NormalizedField]: LocalSolution[u.field, @Coordinates.origin] := LocalSolution[u.field, @Coordinates.origin] {
+  radius := \into[Real](@Params.edge, { x: Real \where @R.Lt @Scalars.zero x }) \by { @Params.edgePositive },
+  value := (solutionValue u), initialValue := (solutionInitialValue u), derivative := (solutionDerivative u),
+};
+
+\definition Candidate[u: NormalizedField]: \Set := CandidateOn[u.field, @Coordinates.origin, @Line.ClosedInterval @Params.left @Params.right];
+\definition candidateCoordinate[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate][s: Real]: Real := candidate.value s i;
+\definition candidateVelocity[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate][s: Real]: Real := u.field.apply (candidate.value s) i;
+\definition candidateCoordinateContinuous[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate]: @Times.IsContinuous ((candidateCoordinate u) candidate i) :=
+  @Relative.topologicalOfContinuous ((candidateCoordinate u) candidate i) (\fun (t: Time) =>
+    @CandidateEstimate.continuousAt ((candidateCoordinate u) candidate i) ((candidateVelocity u) candidate i) t (candidate.derivative t i));
+\definition candidateVelocityBound[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate][s: Real]: @R.Le (@Scalars.distance ((candidateVelocity u) candidate i s) @Scalars.zero) u.field.bound :=
+  @R.leTrans _ _ _ (@Norm.coordinateDistance (u.field.apply (candidate.value s)) @Coordinates.origin i) (u.field.bounded (candidate.value s));
+
+\definition candidateTimeBounds[t: Time]: @Logic.And[@R.Le @Params.left t, @R.Le t @Params.right] := \bysub(Real, @Line.ClosedInterval @Params.left @Params.right, t);
+\definition CandidateForwardTime[t: Time]: \Set := \Cast[Real] (@Line.ClosedInterval @Scalars.zero t);
+\definition CandidateBackwardTime[t: Time]: \Set := \Cast[Real] (@Line.ClosedInterval t @Scalars.zero);
+\definition candidateForwardTime[t: Time][p: (CandidateForwardTime t)]: Time := \into[Real](p, @Line.ClosedInterval @Params.left @Params.right) \by {
+  @Logic.And[_, _]::# (@R.leTrans @Params.left @Scalars.zero p @Params.leftNonpositive (\bysub(Real, @Line.ClosedInterval @Scalars.zero t, p)).left)
+    (@R.leTrans p t @Params.right (\bysub(Real, @Line.ClosedInterval @Scalars.zero t, p)).right (candidateTimeBounds t).right)
+};
+\definition candidateBackwardTime[t: Time][p: (CandidateBackwardTime t)]: Time := \into[Real](p, @Line.ClosedInterval @Params.left @Params.right) \by {
+  @Logic.And[_, _]::# (@R.leTrans @Params.left t p (candidateTimeBounds t).left (\bysub(Real, @Line.ClosedInterval t @Scalars.zero, p)).left)
+    (@R.leTrans p @Scalars.zero @Params.right (\bysub(Real, @Line.ClosedInterval t @Scalars.zero, p)).right @Params.rightNonnegative)
+};
+\definition candidateDifference[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate][a, b: Real]: @Scalars.sub (@Scalars.sub (((candidateCoordinate u) candidate i) b) (((candidateCoordinate u) candidate i) a)) (@Scalars.mul @Scalars.zero (@Scalars.sub b a)) = @Scalars.sub (((candidateCoordinate u) candidate i) b) (((candidateCoordinate u) candidate i) a) :=
+  trans!{Real} _ _ _ (congr!{Real Real} (@Scalars.sub (@Scalars.sub (((candidateCoordinate u) candidate i) b) (((candidateCoordinate u) candidate i) a))) _ _ (@Laws.fieldMulZeroLeft (@Scalars.sub b a))) (@Laws.subZeroRight (@Scalars.sub (((candidateCoordinate u) candidate i) b) (((candidateCoordinate u) candidate i) a)));
+\definition candidateForwardBound[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate][t: Time]: @R.Lt @Scalars.zero t -> @R.Le (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero)) :=
+  \fun (positive: @R.Lt @Scalars.zero t) => @R.leReplaceLeft
+    (@Scalars.distance (@Scalars.sub (@Scalars.sub (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul @Scalars.zero (@Scalars.sub t @Scalars.zero))) @Scalars.zero)
+    (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero))
+    (trans!{Real} _ _ _ (congr!{Real Real} (\fun (s: Real) => @Scalars.distance s @Scalars.zero) _ _ (((candidateDifference u) candidate i) @Scalars.zero t)) (@Estimates.distanceDifference (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)))
+    (@Increment.increment @Scalars.zero t ((candidateCoordinate u) candidate i) ((candidateVelocity u) candidate i) @Scalars.zero u.field.bound positive (\fun (p: (CandidateForwardTime t)) => candidate.derivative ((candidateForwardTime t) p) i)
+      (\fun (p: Real)(_ : @R.Lt @Scalars.zero p)(_ : @R.Lt p t) => (candidateVelocityBound u) candidate i p));
+\definition candidateBackwardBound[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate][t: Time]: @R.Lt t @Scalars.zero -> @R.Le (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero)) :=
+  \fun (negative: @R.Lt t @Scalars.zero) => @R.leReplace
+    (@Scalars.distance (@Scalars.sub (@Scalars.sub (((candidateCoordinate u) candidate i) @Scalars.zero) (((candidateCoordinate u) candidate i) t)) (@Scalars.mul @Scalars.zero (@Scalars.sub @Scalars.zero t))) @Scalars.zero)
+    (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance @Scalars.zero t)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero))
+    (eq_reason_in!{Real _
+      "=" _ "by" { congr!{Real Real} (\fun (s: Real) => @Scalars.distance s @Scalars.zero) _ _ (((candidateDifference u) candidate i) t @Scalars.zero) }
+      "=" _ "by" { @Estimates.distanceDifference (((candidateCoordinate u) candidate i) @Scalars.zero) (((candidateCoordinate u) candidate i) t) }
+      "=" _ "by" { @Distance.distanceSymmetric (((candidateCoordinate u) candidate i) @Scalars.zero) (((candidateCoordinate u) candidate i) t) }
+    })
+    (congr!{Real Real} (@Scalars.mul u.field.bound) _ _ (@Distance.distanceSymmetric @Scalars.zero t))
+    (@Increment.increment t @Scalars.zero ((candidateCoordinate u) candidate i) ((candidateVelocity u) candidate i) @Scalars.zero u.field.bound negative (\fun (p: (CandidateBackwardTime t)) => candidate.derivative ((candidateBackwardTime t) p) i)
+      (\fun (p: Real)(_ : @R.Lt t p)(_ : @R.Lt p @Scalars.zero) => (candidateVelocityBound u) candidate i p));
+\definition candidateIntervalBound[u: NormalizedField][candidate: (Candidate u)][i: @CoordinatesModel.Coordinate][t: Time]: @R.Le (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero)) :=
+  either!{{(@Order.ltTrichotomy @Scalars.zero t)} {@R.Le (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero))}
+    {((candidateForwardBound u) candidate i t)}
+    {\fun (other: @Logic.Or[@Scalars.zero = t, @R.Lt t @Scalars.zero]) => either!{other
+      {@R.Le (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero))}
+      {\fun (same: @Scalars.zero = t) => @R.leReplaceLeft @Scalars.zero (@Scalars.distance (((candidateCoordinate u) candidate i) t) (((candidateCoordinate u) candidate i) @Scalars.zero)) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero))
+        (sym!{Real} _ _ (trans!{Real} _ _ _ (congr!{Real Real} (\fun (s: Real) => @Scalars.distance (((candidateCoordinate u) candidate i) s) (((candidateCoordinate u) candidate i) @Scalars.zero)) _ _ (sym!{Real} _ _ same)) (@Distance.distanceSelf (((candidateCoordinate u) candidate i) @Scalars.zero))))
+        (@Laws.fieldMulNonnegative u.field.bound (@Scalars.distance t @Scalars.zero) (fieldBoundNonnegative u) (@Distance.distanceNonnegative t @Scalars.zero))}
+      {((candidateBackwardBound u) candidate i t)}
+    }}
+  };
+
+\definition candidateBound[u: NormalizedField][candidate: (Candidate u)]: \forall (t: Time) -> @R.Le (@Norm.metric.distance (candidate.value t) @Coordinates.origin) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero)) :=
+  \fun (t: Time) => @Norm.finiteUpper n (@Coordinates.subPoint (candidate.value t) @Coordinates.origin) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero))
+    (@Laws.fieldMulNonnegative u.field.bound (@Scalars.distance t @Scalars.zero) (fieldBoundNonnegative u) (@Distance.distanceNonnegative t @Scalars.zero))
+    (\fun (i: @CoordinatesModel.Coordinate) => @R.leReplaceLeft (@Scalars.distance (candidate.value t i) (candidate.value @Scalars.zero i))
+      (@Scalars.distance (@Scalars.sub (candidate.value t i) (@Coordinates.origin i)) @Scalars.zero) (@Scalars.mul u.field.bound (@Scalars.distance t @Scalars.zero))
+      (trans!{Real} _ _ _ (congr!{Real Real} (@Scalars.distance (candidate.value t i)) _ _
+        (congr!{Vector Real} (\fun (v: Vector) => v i) _ _ candidate.initialValue))
+        (sym!{Real} _ _ (@Estimates.distanceDifference (candidate.value t i) (@Coordinates.origin i))))
+      ((candidateIntervalBound u) candidate i t));
+\definition candidateWithin[u: NormalizedField][candidate: (Candidate u)]: @Ball.Within (\fun (t: Time) => candidate.value t) := \fun (t: Time) => @R.leTrans _ _ _
+  (@R.leReplaceLeft (@Norm.metric.distance (candidate.value t) @Coordinates.origin) (@Norm.metric.distance @Coordinates.origin (candidate.value t)) _ (@Norm.metric.symmetric (candidate.value t) @Coordinates.origin) (((candidateBound u) candidate) t))
+  (@R.leTrans _ (@Scalars.mul u.field.bound @Params.time) @Scalars.one
+    (@Estimates.mulMonotone u.field.bound (@Scalars.distance t @Scalars.zero) @Params.time (fieldBoundNonnegative u) (@Domain.timeDistance t))
+    (@R.leReplaceLeft (@Scalars.mul @Params.time u.field.bound) (@Scalars.mul u.field.bound @Params.time) @Scalars.one (@Laws.fieldMulComm @Params.time u.field.bound) (@Inputs.ballBound u)));
+\definition candidateContinuous[u: NormalizedField][candidate: (Candidate u)]: @Integrals.IsContinuous candidate.value := @Integrals.continuousOfCoordinates candidate.value
+  (\fun (i: @CoordinatesModel.Coordinate) => (candidateCoordinateContinuous u) candidate i);
+\definition candidateCurve[u: NormalizedField][candidate: (Candidate u)]: Curve := \into[@Ball.Carrier](\into[Time -> Vector]((\fun (t: Time) => candidate.value t), { y: Time -> Vector \where @Ball.Within y }) \by { ((candidateWithin u) candidate) }, @Curves.predicate) \by { ((candidateContinuous u) candidate) };
+\definition candidateEquation[u: NormalizedField][candidate: (Candidate u)]: (Equation u) ((candidateCurve u) candidate) := \block {
+  \fun (x: Real)(lower: _)(upper: _)(i: @CoordinatesModel.Coordinate) \then
+  \let point: Time := \into[Real](x, @Line.ClosedInterval @Params.left @Params.right) \by { @Logic.And[_, _]::# (@Order.leOfLt _ _ lower) (@Order.leOfLt _ _ upper) } \then
+  \let radius: Real := @Distance.min (@Scalars.sub x @Params.left) (@Scalars.sub @Params.right x) \then
+  \let positive: @R.Lt @Scalars.zero radius := @Product.minPositive (@Scalars.sub x @Params.left) (@Scalars.sub @Params.right x) (@Product.subPositive x @Params.left lower) (@Product.subPositive @Params.right x upper) \then
+  \let nearAgreement: \forall (s: Real) -> @R.Lt (@Scalars.distance s x) radius -> candidate.value s i = extend ((candidateCurve u) candidate) s i := \block {
+    \fun (s: Real)(near: _) \then
+    \let reversed: @R.Lt (@Scalars.distance x s) radius := @R.ltReplaceLeft (@Scalars.distance s x) (@Scalars.distance x s) radius (@Distance.distanceSymmetric s x) near \then
+    \let inLower: @R.Le @Params.left s := @Order.leOfLt @Params.left s (@R.ltReplaceLeft (@Scalars.sub x (@Scalars.sub x @Params.left)) @Params.left s (@Algebra.subSub x @Params.left)
+      (@Distance.distanceLtLower x s (@Scalars.sub x @Params.left) (@R.ltLeTrans _ radius (@Scalars.sub x @Params.left) reversed (@Distance.minLeft (@Scalars.sub x @Params.left) (@Scalars.sub @Params.right x))))) \then
+    \let inUpper: @R.Le s @Params.right := @Order.leOfLt s @Params.right (@R.ltReplaceRight s (@Scalars.add x (@Scalars.sub @Params.right x)) @Params.right (@Estimates.addSubCancel @Params.right x)
+      (@Distance.distanceLtUpper x s (@Scalars.sub @Params.right x) (@R.ltLeTrans _ radius (@Scalars.sub @Params.right x) reversed (@Distance.minRight (@Scalars.sub x @Params.left) (@Scalars.sub @Params.right x))))) \then
+    \let t: Time := \into[Real](s, @Line.ClosedInterval @Params.left @Params.right) \by { @Logic.And[_, _]::# inLower inUpper } \then
+    \return congr!{Vector Real} (\fun (v: Vector) => v i) _ _ (sym!{Vector} _ _ (extendIdentity ((candidateCurve u) candidate) t))
+  } \then
+  \return \idelim u.field.apply (candidate.value x) i = u.field.apply (extend ((candidateCurve u) candidate) x) i \with d: Real =>
+    @Derivatives.HasDerivativeAt (\fun (s: Real) => extend ((candidateCurve u) candidate) s i) x d \by {
+      base: @Operations.localDerivative (\fun (s: Real) => candidate.value s i) (\fun (s: Real) => extend ((candidateCurve u) candidate) s i) x (u.field.apply (candidate.value x) i) radius positive nearAgreement
+        (candidate.derivative point i),
+      equality: congr!{Vector Real} (\fun (v: Vector) => u.field.apply v i) _ _ (sym!{Vector} _ _ (extendIdentity ((candidateCurve u) candidate) point))
+    }
+};
+\definition candidateEqual[u: NormalizedField][candidate: (Candidate u)]: ((candidateCurve u) candidate) = (curve u) := (solutionUnique u) ((candidateCurve u) candidate) candidate.initialValue ((candidateEquation u) candidate);
+\definition candidateUnique[u: NormalizedField][candidate: (Candidate u)]: \forall (t: Time) -> candidate.value t = (curve u) t := \fun (t: Time) => congr!{Curve Vector} (\fun (y: Curve) => y t) _ _ ((candidateEqual u) candidate);
