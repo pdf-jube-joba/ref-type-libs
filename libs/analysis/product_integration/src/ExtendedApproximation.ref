@@ -1,0 +1,134 @@
+\import {
+  functional_analysis.Measure[A := A] \as M,
+  @M.IntegralValueTerms[] \as I,
+  @M.ConvergenceTerms[] \as C,
+  @C.Recovery[] \as Recovery,
+  @M.ValueLaws[] \as Values,
+  @M.FiniteTerms[] \as MeasureFinite,
+  @M.ContinuityTerms[] \as MeasureContinuity,
+  @Cuts[A := A] \as Cuts,
+  std.Data[].Nat[] \as N,
+  @N.Basic[].Prop[] \as Nat,
+  std.Data[].FinSet[] \as Fin,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  topology.Topology[Carrier := A] \as Sets,
+  real.Analysis[] \as Real,
+  dedekind_reals.DedekindReal[] \as R,
+  @R.Order[] \as RealOrder,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @ExtendedInputs[A := A] \as Inputs,
+  @Real.Algebra[] \as ImportedAlgebra,
+  @Real.Estimates[].Product[] \as Product,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @Equality.sym, @Equality.congr, @Equality.eq_reason_in };
+\definition stage[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)][k: @N.Nat^]: @I.Simple[mu, n] := @I.Simple[mu, n] {
+  cells := \fun (i: @Fin.Fin n) => @C.threshold f (s.cells i) (@Real.mul c (s.coefficients i)) k,
+  coefficients := \fun (i: @Fin.Fin n) => @Real.mul c (s.coefficients i),
+  measurable := \fun (i: @Fin.Fin n) => (@C.thresholdMeasurable mu) f (s.cells i) (@Real.mul c (s.coefficients i)) ((@C.sequenceMeasurable mu) f) (s.measurable i) k,
+  nonnegative := \fun (i: @Fin.Fin n) => @Laws.fieldMulNonnegative c (s.coefficients i) (@C.shrinkLaw c).left (s.nonnegative i),
+  disjoint := \fun (i, j: @Fin.Fin n) (different: @Logic.Not (i = j)) (x: A)
+    (left: @Sets.Member (@C.threshold f (s.cells i) (@Real.mul c (s.coefficients i)) k) x)
+    (right: @Sets.Member (@C.threshold f (s.cells j) (@Real.mul c (s.coefficients j)) k) x) =>
+      s.disjoint i j different x left.left right.left,
+};
+\definition stageDominated[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: \forall (k: @N.Nat^) -> (@I.Dominated mu) n ((stage mu n s c f) k) (f k) :=
+  \fun (k: @N.Nat^) (i: @Fin.Fin n) (x: A) (member: @Sets.Member (@C.threshold f (s.cells i) (@Real.mul c (s.coefficients i)) k) x) =>
+    @RealOrder.leOfLt (@Real.mul c (s.coefficients i)) (f k x) member.right;
+\definition stageBelowIntegral[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: \forall (k: @N.Nat^) -> @Values.Included ((@I.simpleIntegral mu) n ((stage mu n s c f) k)) ((@I.lowerIntegral mu) (f k)) :=
+  \fun (k: @N.Nat^) (r: @Real.Real) (member: @M.below ((@I.simpleIntegral mu) n ((stage mu n s c f) k)) r) =>
+    @Logic.existsIntro[@N.Nat^, { m: @N.Nat^ \where \exists ( t: @I.Simple[mu, m] \where @Logic.And[(@I.Dominated mu) m t (f k), @M.below ((@I.simpleIntegral mu) m t) r] ) }] n
+      (@Logic.existsIntro[@I.Simple[mu, n], { t: @I.Simple[mu, n] \where @Logic.And[(@I.Dominated mu) n t (f k), @M.below ((@I.simpleIntegral mu) n t) r] }] ((stage mu n s c f) k)
+        (@Logic.And[_, _]::# ((stageDominated mu n s c f) k) member));
+
+\definition weight[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)][i: @Fin.Fin n]: @Real.Real := @Real.mul c (s.coefficients i);
+\definition cell[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)][k: @N.Nat^] [i: @Fin.Fin n]: \Pow A := @C.threshold f (s.cells i) ((weight mu n s c f) i) k;
+\definition cellMeasureIncreasing[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: \forall (increasing: @C.FunctionIncreasing f) (i: @Fin.Fin n) ->
+  @C.ValueIncreasing (\fun (k: @N.Nat^) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i))) :=
+  \fun (increasing: @C.FunctionIncreasing f) (i: @Fin.Fin n) (m, k: @N.Nat^) (order: @Nat.Le m k) =>
+    @Values.scaleMono ((weight mu n s c f) i) (mu.value ((cell mu n s c f) m i)) (mu.value ((cell mu n s c f) k i))
+      ((@MeasureFinite.monotone mu) ((cell mu n s c f) m i) ((cell mu n s c f) k i)
+        ((@C.thresholdMeasurable mu) f (s.cells i) ((weight mu n s c f) i) ((@C.sequenceMeasurable mu) f) (s.measurable i) m)
+        ((@C.thresholdMeasurable mu) f (s.cells i) ((weight mu n s c f) i) ((@C.sequenceMeasurable mu) f) (s.measurable i) k)
+        (@MeasureContinuity.increasingAll (@C.threshold f (s.cells i) ((weight mu n s c f) i)) (@C.thresholdIncreasing f (s.cells i) ((weight mu n s c f) i) increasing) k m order));
+\definition weightBelowPositive[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: \forall (i: @Fin.Fin n) -> @R.Lt @Real.zero (s.coefficients i) -> @R.Lt ((weight mu n s c f) i) (s.coefficients i) :=
+  \fun (i: @Fin.Fin n) (positive: @R.Lt @Real.zero (s.coefficients i)) =>
+    @R.ltReplaceRight ((weight mu n s c f) i) (@Real.mul (s.coefficients i) @Real.one) (s.coefficients i) (@ImportedAlgebra.mulOneRight (s.coefficients i))
+      (@R.ltReplaceLeft (@Real.mul (s.coefficients i) c) ((weight mu n s c f) i) (@Real.mul (s.coefficients i) @Real.one)
+        (@Laws.fieldMulComm (s.coefficients i) c) (@Product.mulStrict (s.coefficients i) c @Real.one positive (@C.shrinkLaw c).right));
+\definition cellUnion[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: \forall (covers: (@Inputs.Covers mu) n s f) (i: @Fin.Fin n) -> @R.Lt @Real.zero (s.coefficients i) -> @M.union (\fun (k: @N.Nat^) => (cell mu n s c f) k i) = s.cells i :=
+  \fun (covers: (@Inputs.Covers mu) n s f) (i: @Fin.Fin n) (positive: @R.Lt @Real.zero (s.coefficients i)) =>
+    \axiom:setext(@M.union (\fun (k: @N.Nat^) => (cell mu n s c f) k i), s.cells i,
+      \fun (x: A) (member: @Sets.Member (@M.union (\fun (k: @N.Nat^) => (cell mu n s c f) k i)) x) => \block {
+        \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @Sets.Member ((cell mu n s c f) k i) x }) \by member \then
+        \return (\bysub(@N.Nat^, { k: @N.Nat^ \where @Sets.Member ((cell mu n s c f) k i) x }, k)).left
+      },
+      \fun (x: A) (member: @Sets.Member (s.cells i) x) => \block {
+        \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @R.Lt ((weight mu n s c f) i) (f k x) }) \by covers i x member ((weight mu n s c f) i) ((weightBelowPositive mu n s c f) i positive) \then
+        \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Sets.Member ((cell mu n s c f) k i) x }] k
+          (@Logic.And[_, _]::# member (\bysub(@N.Nat^, { k: @N.Nat^ \where @R.Lt ((weight mu n s c f) i) (f k x) }, k)))
+      });
+\definition positiveCellLimit[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: (@Inputs.Covers mu) n s f -> @C.FunctionIncreasing f -> \forall (i: @Fin.Fin n) -> @R.Lt @Real.zero (s.coefficients i) ->
+  @M.scale ((weight mu n s c f) i) (mu.value (s.cells i)) = @C.Sup (\fun (k: @N.Nat^) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i))) :=
+  \fun (covers: (@Inputs.Covers mu) n s f) (increasing: @C.FunctionIncreasing f) (i: @Fin.Fin n) (positive: @R.Lt @Real.zero (s.coefficients i)) => eq_reason_in!{@M.Value _
+    "=" _ "by" { congr!{{\Pow A} @M.Value} (\fun (S: \Pow A) => @M.scale ((weight mu n s c f) i) (mu.value S)) _ _ (sym!{{\Pow A}} _ _ ((cellUnion mu n s c f) covers i positive)) }
+    "=" _ "by" { congr!{@M.Value @M.Value} (@M.scale ((weight mu n s c f) i)) _ _
+      ((@MeasureContinuity.increasingSup mu) (\fun (k: @N.Nat^) => (cell mu n s c f) k i)
+        (\fun (k: @N.Nat^) => (@C.thresholdMeasurable mu) f (s.cells i) ((weight mu n s c f) i) ((@C.sequenceMeasurable mu) f) (s.measurable i) k)
+        (@C.thresholdIncreasing f (s.cells i) ((weight mu n s c f) i) increasing)) }
+    "=" _ "by" { @C.scaleSup ((weight mu n s c f) i) (\fun (k: @N.Nat^) => mu.value ((cell mu n s c f) k i)) }
+  };
+\definition zeroWeight[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: \forall (i: @Fin.Fin n) -> s.coefficients i = @Real.zero -> (weight mu n s c f) i = @Real.zero :=
+  \fun (i: @Fin.Fin n) (eqZero: s.coefficients i = @Real.zero) => eq_reason_in!{@Real.Real _
+    "=" _ "by" { congr!{@Real.Real @Real.Real} (@Real.mul c) _ _ eqZero }
+    "=" _ "by" { @Laws.fieldMulZeroRight c }
+  };
+\definition zeroCellLimit[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: \forall (i: @Fin.Fin n) -> s.coefficients i = @Real.zero ->
+  @M.scale ((weight mu n s c f) i) (mu.value (s.cells i)) = @C.Sup (\fun (k: @N.Nat^) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i))) :=
+  \fun (i: @Fin.Fin n) (eqZero: s.coefficients i = @Real.zero) => \block {
+    \let wz: (weight mu n s c f) i = @Real.zero := (zeroWeight mu n s c f) i eqZero \then
+    \let original: @M.scale ((weight mu n s c f) i) (mu.value (s.cells i)) = @M.zero := eq_reason_in!{@M.Value _
+      "=" _ "by" { congr!{@Real.Real @M.Value} (\fun (a: @Real.Real) => @M.scale a (mu.value (s.cells i))) _ _ wz }
+      "=" _ "by" { @Values.zeroScale (mu.value (s.cells i)) ((@MeasureFinite.laws mu).nonnegative (s.cells i) (s.measurable i)) }
+    } \then
+    \let stages: (\fun (k: @N.Nat^) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i))) = (\fun (_: @N.Nat^) => @M.zero) :=
+      \axiom:funext((\fun (k: @N.Nat^) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i))), (\fun (_: @N.Nat^) => @M.zero),
+        \fun (k: @N.Nat^) => eq_reason_in!{@M.Value _
+          "=" _ "by" { congr!{@Real.Real @M.Value} (\fun (a: @Real.Real) => @M.scale a (mu.value ((cell mu n s c f) k i))) _ _ wz }
+          "=" _ "by" { @Values.zeroScale (mu.value ((cell mu n s c f) k i))
+            ((@MeasureFinite.laws mu).nonnegative ((cell mu n s c f) k i) ((@C.thresholdMeasurable mu) f (s.cells i) ((weight mu n s c f) i) ((@C.sequenceMeasurable mu) f) (s.measurable i) k)) }
+        }) \then
+    \return eq_reason_in!{@M.Value _
+      "=" _ "by" { original }
+      "=" _ "by" { sym!{@M.Value} _ _ (@C.supConstant @M.zero) }
+      "=" _ "by" { congr!{{@N.Nat^ -> @M.Value} @M.Value} @C.Sup _ _ (sym!{{@N.Nat^ -> @M.Value}} _ _ stages) }
+    }
+  };
+\definition cellLimit[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: (@Inputs.Covers mu) n s f -> @C.FunctionIncreasing f ->
+  \forall (i: @Fin.Fin n) -> @M.scale ((weight mu n s c f) i) (mu.value (s.cells i)) = @C.Sup (\fun (k: @N.Nat^) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i))) :=
+  \fun (covers: (@Inputs.Covers mu) n s f) (increasing: @C.FunctionIncreasing f) (i: @Fin.Fin n) =>
+    @Logic.orElim _ _ _ (@Classical.excludedMiddle (s.coefficients i = @Real.zero))
+      ((zeroCellLimit mu n s c f) i)
+      (\fun (nonzero: @Logic.Not (s.coefficients i = @Real.zero)) => (positiveCellLimit mu n s c f) covers increasing i
+        (@RealOrder.ltOfLeNotEq @Real.zero (s.coefficients i) (s.nonnegative i)
+          (\fun (equal: @Real.zero = s.coefficients i) => nonzero (sym!{@Real.Real} _ _ equal))));
+\definition scaledIntegralSup[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: (@Inputs.Covers mu) n s f -> @C.FunctionIncreasing f ->
+  @M.sum n (\fun (i: @Fin.Fin n) => @M.scale ((weight mu n s c f) i) (mu.value (s.cells i))) = @C.Sup (\fun (k: @N.Nat^) => (@I.simpleIntegral mu) n ((stage mu n s c f) k)) :=
+  \fun (covers: (@Inputs.Covers mu) n s f) (increasing: @C.FunctionIncreasing f) => eq_reason_in!{@M.Value _
+    "=" _ "by" { congr!{{@Fin.Fin n -> @M.Value} @M.Value} (@M.sum n) _ _
+      (\axiom:funext((\fun (i: @Fin.Fin n) => @M.scale ((weight mu n s c f) i) (mu.value (s.cells i))),
+        (\fun (i: @Fin.Fin n) => @C.Sup (\fun (k: @N.Nat^) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i)))), (cellLimit mu n s c f) covers increasing)) }
+    "=" _ "by" { @C.sumSup n (\fun (k: @N.Nat^) (i: @Fin.Fin n) => @M.scale ((weight mu n s c f) i) (mu.value ((cell mu n s c f) k i))) ((cellMeasureIncreasing mu n s c f) increasing) }
+  };
+
+\definition scaledIntegralBound[mu: @M.Measure][n: @N.Nat^][s: @I.Simple[mu, n]][c: @C.Shrink][f: (@C.MeasurableSequence mu)]: (@Inputs.Covers mu) n s f -> @C.FunctionIncreasing f ->
+  @Values.Included (@M.sum n (\fun (i: @Fin.Fin n) => @M.scale ((weight mu n s c f) i) (mu.value (s.cells i))))
+    (@C.Sup (\fun (k: @N.Nat^) => (@I.lowerIntegral mu) (f k))) :=
+  \fun (covers: (@Inputs.Covers mu) n s f) (increasing: @C.FunctionIncreasing f) (r: @Real.Real)
+    (member: @M.below (@M.sum n (\fun (i: @Fin.Fin n) => @M.scale ((weight mu n s c f) i) (mu.value (s.cells i)))) r) =>
+      @C.supLeast (\fun (k: @N.Nat^) => (@I.simpleIntegral mu) n ((stage mu n s c f) k)) (@C.Sup (\fun (k: @N.Nat^) => (@I.lowerIntegral mu) (f k)))
+        (\fun (k: @N.Nat^) (x: @Real.Real) (inStage: @M.below ((@I.simpleIntegral mu) n ((stage mu n s c f) k)) x) =>
+          @C.supUpper (\fun (k: @N.Nat^) => (@I.lowerIntegral mu) (f k)) k x ((stageBelowIntegral mu n s c f) k x inStage)) r
+        (\idelim @M.sum n (\fun (i: @Fin.Fin n) => @M.scale ((weight mu n s c f) i) (mu.value (s.cells i))) = @C.Sup (\fun (k: @N.Nat^) => (@I.simpleIntegral mu) n ((stage mu n s c f) k))
+          \with v: @M.Value => @M.below v r \by { base: member, equality: (scaledIntegralSup mu n s c f) covers increasing });
