@@ -1,0 +1,64 @@
+\import {
+  @Vertices[] \as Vertices,
+  @AffineTerms[] \as Affine,
+  @TopologyTerms[] \as Geometry,
+  @SubspaceContinuityTerms[] \as Subspaces,
+  topology.ContinuityCore[] \as Maps,
+  topological_algebra.CoordinateTerms[] \as Coordinates,
+  topological_algebra.Real[] \as RealRing,
+  topological_algebra.RingTerms[].Continuity[K := @Real.Real, ring := @RealRing.topologicalRing] \as Operations,
+  @Sums.Linear[] \as Linear,
+};
+\definition Indices[n: @N.Nat^]: \Set := @Fin.Fin (@N.Nat^::succ n);
+\definition Function[m, n: @N.Nat^]: \Set := Indices m -> Indices n;
+\definition vertices[m, n: @N.Nat^][f: Function m n]: @Affine.Vertices m n :=
+  \fun (i: Indices m) => @Vertices.vertex n (f i);
+\definition apply[m, n: @N.Nat^][f: Function m n]: Carrier m -> Carrier n := @Affine.apply m n (vertices m n f);
+\definition continuousSum[X: \Set][source: @TopologyTypes.Topology[X]]:
+  \forall (n: @N.Nat^)(f: @Fin.Fin n -> X -> @Real.Real) ->
+    (\forall (i: @Fin.Fin n) -> @Operations.Continuous X source (f i)) ->
+    @Operations.Continuous X source (\fun (x: X) => @Sums.sum n (\fun (i: @Fin.Fin n) => f i x)) :=
+  \induction (n: @N.Nat^) \return \forall (f: @Fin.Fin n -> X -> @Real.Real) ->
+    (\forall (i: @Fin.Fin n) -> @Operations.Continuous X source (f i)) ->
+    @Operations.Continuous X source (\fun (x: X) => @Sums.sum n (\fun (i: @Fin.Fin n) => f i x)) \with {
+      | zero: \fun (f: _)(fc: _) => @Operations.constant X source @Real.zero
+      | succ: \fun (n: @N.Nat^)(previous: _)(f: _)(fc: _) =>
+          @Operations.addition X source (f (@Fin.zero n))
+            (\fun (x: X) => @Sums.sum n (\fun (i: @Fin.Fin n) => f (@Fin.succ n i) x))
+            (fc (@Fin.zero n)) (previous (\fun (i: @Fin.Fin n) => f (@Fin.succ n i)) (\fun (i: @Fin.Fin n) => fc (@Fin.succ n i)))
+    };
+\definition affineContinuous[m, n: @N.Nat^][v: @Affine.Vertices m n]:
+  @Maps.Continuous (Carrier m) (Carrier n) (@Geometry.topology m) (@Geometry.topology n) (@Affine.apply m n v) :=
+  @Subspaces.targetRestriction (Carrier m) (Coordinate (@N.Nat^::succ n)) (Points n) (@Geometry.topology m) (@Geometry.ambient n)
+    (@Affine.apply m n v)
+    (@Coordinates.continuous (Carrier m) @Real.Real (Indices n) (@Geometry.topology m) @Line.topology
+      (@Affine.coordinates m n v)
+      (\fun (j: Indices n) => continuousSum (Carrier m) (@Geometry.topology m) (@N.Nat^::succ m)
+        (\fun (i: Indices m)(x: Carrier m) => @Real.mul (x i) (v i j))
+        (\fun (i: Indices m) => @Operations.multiplication (Carrier m) (@Geometry.topology m)
+          (\fun (x: Carrier m) => x i) (\fun (_: Carrier m) => v i j)
+          (@Geometry.coordinateContinuous m i) (@Operations.constant (Carrier m) (@Geometry.topology m) (v i j)))));
+\definition continuous[m, n: @N.Nat^][f: Function m n]:
+  @Maps.Continuous (Carrier m) (Carrier n) (@Geometry.topology m) (@Geometry.topology n) (apply m n f) :=
+  affineContinuous m n (vertices m n f);
+\definition onVertex[m, n: @N.Nat^][f: Function m n][i: Indices m]:
+  apply m n f (@Vertices.vertex m i) = @Vertices.vertex n (f i) :=
+  @Affine.onVertex m n (vertices m n f) i;
+\definition composition[m, n, k: @N.Nat^][f: Function m n][g: Function n k][x: Carrier m]:
+  apply n k g (apply m n f x) = apply m k (\fun (i: Indices m) => g (f i)) x :=
+  trans!{{Carrier k}} _ _ _
+    (@Affine.composition m n k (vertices m n f) (vertices n k g) x)
+    (congr!{{@Affine.Vertices m k} {Carrier k}} (\fun (v: @Affine.Vertices m k) => @Affine.apply m k v x) _ _
+      (\axiom:funext((\fun (i: Indices m) => apply n k g (@Vertices.vertex n (f i))), vertices m k (\fun (i: Indices m) => g (f i)),
+        \fun (i: Indices m) => onVertex n k g (f i))));
+\definition coordinate[n: @N.Nat^][j: Indices n]: @Linear.Map (@N.Nat^::succ n) := @Linear.Data[@N.Nat^::succ n] {
+  apply := \fun (x: Coordinate (@N.Nat^::succ n)) => x j,
+  additive := \fun (x, y: Coordinate (@N.Nat^::succ n)) => \refl(@Real.add (x j) (y j)),
+  homogeneous := \fun (c: @Real.Real)(x: Coordinate (@N.Nat^::succ n)) => \refl(@Real.mul c (x j)),
+};
+\definition identity[n: @N.Nat^][i: Indices n]: Indices n := i;
+\definition identityLaw[n: @N.Nat^][x: Carrier n]: apply n n (identity n) x = x :=
+  \axiom:funext(apply n n (identity n) x, x,
+    \fun (j: Indices n) => sym!{@Real.Real} _ _ (@Linear.expansion (@N.Nat^::succ n) (coordinate n j) x));
+\definition collapse[n: @N.Nat^][i: Indices n]: Function (@N.Nat^::succ n) n :=
+  @Fin.repeatTuple (Indices n) n i (identity n);
