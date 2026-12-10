@@ -1,0 +1,146 @@
+\import {
+  std.Data[].Bool[].Classical[] \as Classical,
+  topology.Structures[] \as Structures,
+  topology.TopologyGeneration[] \as Generation,
+  topology.ContinuityCore[] \as Continuity,
+  topological_constructions.ProductTerms[] \as Products,
+};
+\use { @Logic.either };
+
+\definition subspaceTrace[A: \Set][S, U: \Pow A]: \Pow (\Cast[A] S) :=
+  { x: \Cast[A] S \where \In[A] U x };
+\definition subspaceBasis[A: \Set][S: \Pow A][ambient: @Structures.Topology[A]]: \Pow (\Pow (\Cast[A] S)) :=
+  { V: \Pow (\Cast[A] S) \where \exists ( U: \Pow A \where
+    @Logic.And[@Generation.IsOpenIn A ambient U, V = subspaceTrace A S U] ) };
+\definition subspaceTopology[A: \Set][S: \Pow A][ambient: @Structures.Topology[A]]: @Structures.Topology[\Cast[A] S] :=
+  @Generation.generated (\Cast[A] S) (subspaceBasis A S ambient);
+\definition subspaceInclusion[A: \Set][S: \Pow A][ambient: @Structures.Topology[A]]:
+  @Continuity.Continuous (\Cast[A] S) A (subspaceTopology A S ambient) ambient (\fun (x: \Cast[A] S) => x) :=
+  \fun (U: \Pow A)(open: @Generation.IsOpenIn A ambient U) =>
+    @Generation.generatedBasisOpen (\Cast[A] S) (subspaceBasis A S ambient) (subspaceTrace A S U)
+      (@Logic.existsIntro[\Pow A, { W: \Pow A \where @Logic.And[@Generation.IsOpenIn A ambient W,
+        subspaceTrace A S U = subspaceTrace A S W] }] U (@Logic.And[_, _]::# open (\refl(subspaceTrace A S U))));
+\definition firstProjection[A, B: \Set][left: @Structures.Topology[A]][right: @Structures.Topology[B]]:
+  @Continuity.Continuous (@Products.CarrierSet A B) A (@Products.topology A B left right) left (@Pair.first A B) :=
+  \block {
+    \fun (U: \Pow A)(open: @Generation.IsOpenIn A left U) \then
+    \let P: \Set := @Products.CarrierSet A B \then
+    \let V: \Pow B := @Generation.Whole B \then
+    \let W: \Pow P := @Products.Rectangle A B U V \then
+    \let preimage: \Pow P := @Continuity.Preimage P A (@Pair.first A B) U \then
+    \let witness: @Products.RectangleWitness[A, B, left, right, W] :=
+      @Products.RectangleWitness[A, B, left, right, W] {
+        leftSet := U, rightSet := V,
+        rectangle := @Products.OpenRectangle[A, B, left, right, W, U, V] {
+          leftOpen := open, rightOpen := (@Generation.topologyLaws B right).wholeOpen,
+          rectangle := \refl(W),
+        },
+      } \then
+    \return \idelim W = preimage \with Q: \Pow P => @Generation.IsOpenIn P (@Products.topology A B left right) Q \by {
+      base: @Generation.generatedBasisOpen P (@Products.Basis A B left right) W (\exact(witness, @Products.RectangleWitness[A, B, left, right, W])),
+      equality: \axiom:setext(W, preimage, \fun (p: P)(h: \In[P] W p) => h.left,
+        \fun (p: P)(h: \In[P] preimage p) => @Logic.And[_, _]::# h (\refl(@Pair.second A B p)))
+    }
+  };
+\definition secondProjection[A, B: \Set][left: @Structures.Topology[A]][right: @Structures.Topology[B]]:
+  @Continuity.Continuous (@Products.CarrierSet A B) B (@Products.topology A B left right) right (@Pair.second A B) :=
+  \block {
+    \fun (V: \Pow B)(open: @Generation.IsOpenIn B right V) \then
+    \let P: \Set := @Products.CarrierSet A B \then
+    \let U: \Pow A := @Generation.Whole A \then
+    \let W: \Pow P := @Products.Rectangle A B U V \then
+    \let preimage: \Pow P := @Continuity.Preimage P B (@Pair.second A B) V \then
+    \let witness: @Products.RectangleWitness[A, B, left, right, W] :=
+      @Products.RectangleWitness[A, B, left, right, W] {
+        leftSet := U, rightSet := V,
+        rectangle := @Products.OpenRectangle[A, B, left, right, W, U, V] {
+          leftOpen := (@Generation.topologyLaws A left).wholeOpen, rightOpen := open,
+          rectangle := \refl(W),
+        },
+      } \then
+    \return \idelim W = preimage \with Q: \Pow P => @Generation.IsOpenIn P (@Products.topology A B left right) Q \by {
+      base: @Generation.generatedBasisOpen P (@Products.Basis A B left right) W (\exact(witness, @Products.RectangleWitness[A, B, left, right, W])),
+      equality: \axiom:setext(W, preimage, \fun (p: P)(h: \In[P] W p) => h.right,
+        \fun (p: P)(h: \In[P] preimage p) => @Logic.And[_, _]::# (\refl(@Pair.first A B p)) h)
+    }
+  };
+\definition compose[A, B, C: \Set][source: @Structures.Topology[A]][middle: @Structures.Topology[B]][target: @Structures.Topology[C]]
+  [f: A -> B][g: B -> C][regularF: @Continuity.Continuous A B source middle f][regularG: @Continuity.Continuous B C middle target g]:
+  @Continuity.Continuous A C source target (\fun (x: A) => g (f x)) :=
+  \fun (W: \Pow C)(open: @Generation.IsOpenIn C target W) =>
+    regularF (@Continuity.Preimage B C g W) (regularG W open);
+\definition restrict[A, B: \Set][S: \Pow A][ambient: @Structures.Topology[A]][target: @Structures.Topology[B]][f: A -> B]
+  [regular: @Continuity.Continuous A B ambient target f]:
+  @Continuity.Continuous (\Cast[A] S) B (subspaceTopology A S ambient) target (\fun (x: \Cast[A] S) => f x) :=
+  compose (\Cast[A] S) A B (subspaceTopology A S ambient) ambient target
+    (\fun (x: \Cast[A] S) => x) f (subspaceInclusion A S ambient) regular;
+\definition corestrict[A, B: \Set][S: \Pow B][source: @Structures.Topology[A]][target: @Structures.Topology[B]][f: A -> (\Cast[B] S)]
+  [regular: @Continuity.Continuous A B source target (\fun (x: A) => f x)]:
+  @Continuity.Continuous A (\Cast[B] S) source (subspaceTopology B S target) f :=
+  @Continuity.generatedContinuous A (\Cast[B] S) source f (subspaceBasis B S target) (\block {
+    \fun (W: \Pow (\Cast[B] S))(basis: @Generation.FamilyMember (\Cast[B] S) (subspaceBasis B S target) W) \then
+    \takefrom U: \Cast[\Pow B] ({ U: \Pow B \where @Logic.And[@Generation.IsOpenIn B target U, W = subspaceTrace B S U] }) \by basis \then
+    \let evidence: @Logic.And[@Generation.IsOpenIn B target U, W = subspaceTrace B S U] :=
+      \bysub(\Pow B, { U: \Pow B \where @Logic.And[@Generation.IsOpenIn B target U, W = subspaceTrace B S U] }, U) \then
+    \return \idelim subspaceTrace B S U = W \with O: \Pow (\Cast[B] S) =>
+      @Generation.IsOpenIn A source (@Continuity.Preimage A (\Cast[B] S) f O) \by {
+        base: regular U evidence.left, equality: sym!{{\Pow (\Cast[B] S)}} _ _ evidence.right
+      }
+  });
+\definition pair[A, B, C: \Set][source: @Structures.Topology[A]][left: @Structures.Topology[B]][right: @Structures.Topology[C]]
+  [f: A -> B][g: A -> C][regularF: @Continuity.Continuous A B source left f][regularG: @Continuity.Continuous A C source right g]:
+  @Continuity.Continuous A (@Products.CarrierSet B C) source (@Products.topology B C left right)
+    (\fun (x: A) => @Pair.pair B C (f x) (g x)) := \block {
+  \let P: \Set := @Products.CarrierSet B C \then
+  \let h: A -> P := \fun (x: A) => @Pair.pair B C (f x) (g x) \then
+  \return @Continuity.generatedContinuous A P source h (@Products.Basis B C left right) (\block {
+    \fun (W: \Pow P)(basis: @Generation.FamilyMember P (@Products.Basis B C left right) W) \then
+    \takefrom evidence: @Products.RectangleWitness[B, C, left, right, W] \by basis \then
+    \return \idelim @Products.Rectangle B C evidence.leftSet evidence.rightSet = W \with O: \Pow P =>
+      @Generation.IsOpenIn A source (@Continuity.Preimage A P h O) \by {
+        base: (@Generation.topologyLaws A source).intersectionOpen
+          (@Continuity.Preimage A B f evidence.leftSet) (@Continuity.Preimage A C g evidence.rightSet)
+          (regularF evidence.leftSet evidence.rectangle.leftOpen) (regularG evidence.rightSet evidence.rectangle.rightOpen),
+        equality: sym!{{\Pow P}} _ _ evidence.rectangle.rectangle
+      }
+  })
+};
+
+\definition constant[A, B: \Set][source: @Structures.Topology[A]][target: @Structures.Topology[B]][zero: B]:
+  @Continuity.Continuous A B source target (\fun (x: A) => zero) :=
+  \fun (U: \Pow B)(open: @Generation.IsOpenIn B target U) =>
+        either!{{(@Classical.excludedMiddle (\In[B] U zero))} {@Generation.IsOpenIn A source (@Continuity.Preimage A B (\fun (x: A) => zero) U)}
+          {\fun (member: _) => @Continuity.openTransport A B source (@Generation.Whole A) (@Continuity.Preimage A B (\fun (x: A) => zero) U)
+            (\axiom:setext(@Generation.Whole A, @Continuity.Preimage A B (\fun (x: A) => zero) U, \fun (x: A)(h: _) => member, \fun (x: A)(h: _) => \refl(x)))
+            (@Generation.topologyLaws A source).wholeOpen}
+          {\fun (missing: _) => @Continuity.openTransport A B source (@Generation.Empty A) (@Continuity.Preimage A B (\fun (x: A) => zero) U)
+            (\axiom:setext(@Generation.Empty A, @Continuity.Preimage A B (\fun (x: A) => zero) U,
+              \fun (x: A)(h: _) => @Logic.falseElim (\In[B] U zero) h, \fun (x: A)(h: _) => missing h))
+            (@Generation.topologyLaws A source).emptyOpen}};
+
+\definition inducedBasis[A, B: \Set][target: @Structures.Topology[B]][f: A -> B]: \Pow (\Pow A) :=
+  @Continuity.PullbackFamily A B f (@Generation.topologyData B target).openSets;
+\definition induced[A, B: \Set][target: @Structures.Topology[B]][f: A -> B]: @Structures.Topology[A] :=
+  @Generation.generated A (inducedBasis A B target f);
+\definition inducedContinuous[A, B: \Set][target: @Structures.Topology[B]][f: A -> B]:
+  @Continuity.Continuous A B (induced A B target f) target f :=
+  \fun (U: \Pow B)(open: @Generation.IsOpenIn B target U) => @Generation.generatedBasisOpen A (inducedBasis A B target f)
+    (@Continuity.Preimage A B f U) (@Continuity.pullbackMember A B f (@Generation.topologyData B target).openSets U open);
+\definition inducedFrom[A, B, C: \Set][source: @Structures.Topology[A]][target: @Structures.Topology[C]][f: B -> C][g: A -> B]
+  [regular: @Continuity.Continuous A C source target (\fun (x: A) => f (g x))]:
+  @Continuity.Continuous A B source (induced B C target f) g :=
+  @Continuity.generatedContinuous A B source g (inducedBasis B C target f)
+    (\fun (W: \Pow B)(member: @Generation.FamilyMember B (inducedBasis B C target f) W) =>
+      @Continuity.pullbackElim B C f (@Generation.topologyData C target).openSets W
+        (@Generation.IsOpenIn A source (@Continuity.Preimage A B g W))
+        (\fun (U: \Pow C)(open: @Generation.IsOpenIn C target U)(same: W = @Continuity.Preimage B C f U) =>
+          \idelim @Continuity.Preimage B C f U = W \with O: \Pow B => @Generation.IsOpenIn A source (@Continuity.Preimage A B g O) \by {
+            base: regular U open, equality: sym!{{\Pow B}} _ _ same
+          }) member);
+
+\definition identity[A: \Set][source: @Structures.Topology[A]]:
+  @Continuity.Continuous A A source source (\fun (x: A) => x) :=
+  \fun (U: \Pow A)(open: @Generation.IsOpenIn A source U) =>
+    @Continuity.openTransport A A source U (@Continuity.Preimage A A (\fun (x: A) => x) U)
+      (\axiom:setext(U, @Continuity.Preimage A A (\fun (x: A) => x) U,
+        \fun (x: A)(member: _) => member, \fun (x: A)(member: _) => member)) open;

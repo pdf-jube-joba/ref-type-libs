@@ -1,0 +1,127 @@
+\import {
+  @FrameSumTerms[] \as Sums,
+  @FrameDeltaTerms[] \as Delta,
+  @Spaces.FiniteCoordinateEnumeration[] \as Enumeration,
+};
+
+\definition unit[n: @N.Nat^][i: @Fin.Fin n]: @Vectors.Vector n := @Delta.delta (@Fin.Fin n) i;
+\definition weightedSum[V, I: \Set][space: @Spaces.VectorSpace V][xs: @Lists.List[I]][x: I -> K][basis: I -> V]: V :=
+  @Spaces.basisVectorSum V I space xs (\fun (i: I) => space.smul (x i) (basis i));
+\definition evaluate[I: \Set][n: @N.Nat^]:
+  \forall (xs: @Lists.List[I])(x: I -> K)(basis: I -> @Vectors.Vector n)(j: @Fin.Fin n) ->
+    weightedSum (@Vectors.Vector n) I (@Vectors.coordinates n) xs x basis j =
+      @Sums.sum I xs (\fun (i: I) => @Spaces.mul (x i) (basis i j)) :=
+  \induction (xs: @Lists.List[I]) \return
+    \forall (x: I -> K)(basis: I -> @Vectors.Vector n)(j: @Fin.Fin n) ->
+      weightedSum (@Vectors.Vector n) I (@Vectors.coordinates n) xs x basis j =
+        @Sums.sum I xs (\fun (i: I) => @Spaces.mul (x i) (basis i j)) \with {
+    | nil: \fun (x: _)(basis: _)(j: _) => \refl(@Spaces.zero)
+    | cons: \fun (i: I)(tail: @Lists.List[I])(previous: _)(x: _)(basis: _)(j: _) =>
+      congr!{K K} (@Spaces.add (@Spaces.mul (x i) (basis i j))) _ _ (previous x basis j)
+  };
+\definition standardExpansion[n: @N.Nat^][x: @Vectors.Vector n]:
+  weightedSum (@Vectors.Vector n) (@Fin.Fin n) (@Vectors.coordinates n) (@Fin.elements n) x (unit n) = x :=
+  \axiom:funext(weightedSum (@Vectors.Vector n) (@Fin.Fin n) (@Vectors.coordinates n) (@Fin.elements n) x (unit n), x,
+    \fun (j: @Fin.Fin n) => eq_reason_in!{K _
+      "=" { @Sums.sum (@Fin.Fin n) (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (x i) (unit n i j)) } "by" {
+        evaluate (@Fin.Fin n) n (@Fin.elements n) x (unit n) j }
+      "=" { @Sums.sum (@Fin.Fin n) (@Fin.elements n) (\fun (i: @Fin.Fin n) => @Spaces.mul (unit n j i) (x i)) } "by" {
+        @Sums.congruent (@Fin.Fin n) (@Fin.elements n)
+          (\fun (i: @Fin.Fin n) => @Spaces.mul (x i) (unit n i j))
+          (\fun (i: @Fin.Fin n) => @Spaces.mul (unit n j i) (x i))
+          (\fun (i: @Fin.Fin n) => trans!{K}
+            (@Spaces.mul (x i) (unit n i j)) (@Spaces.mul (unit n i j) (x i)) (@Spaces.mul (unit n j i) (x i))
+          (@Spaces.mulComm (x i) (unit n i j))
+          (congr!{K K} (\fun (a: K) => @Spaces.mul a (x i)) (unit n i j) (unit n j i) (@Delta.symmetric (@Fin.Fin n) i j))) }
+      "=" { x j } "by" { @Delta.extract (@Fin.Fin n) (@Fin.elements n) (@Enumeration.distinct n) j (@Delta.exhaustive n j) x }
+    });
+\definition linearSum[V, W, I: \Set][v: @Spaces.VectorSpace V][w: @Spaces.VectorSpace W][map: @Spaces.mapFor V W v w]:
+  \forall (xs: @Lists.List[I])(x: I -> K)(basis: I -> V) ->
+    map.apply (weightedSum V I v xs x basis) =
+      weightedSum W I w xs x (\fun (i: I) => map.apply (basis i)) :=
+  \induction (xs: @Lists.List[I]) \return
+    \forall (x: I -> K)(basis: I -> V) ->
+      map.apply (weightedSum V I v xs x basis) =
+        weightedSum W I w xs x (\fun (i: I) => map.apply (basis i)) \with {
+    | nil: \fun (x: _)(basis: _) => map.preservesZero
+    | cons: \fun (i: I)(tail: @Lists.List[I])(previous: _)(x: _)(basis: _) =>
+      trans!{W} _ _ _ (map.preservesAdd (v.smul (x i) (basis i)) (weightedSum V I v tail x basis))
+        (congr!{W W W} w.add _ _ _ _ (map.preservesScale (x i) (basis i)) (previous x basis))
+  };
+\definition coefficient[n, m: @N.Nat^][map: @Spaces.mapFor (@Vectors.Vector n) (@Vectors.Vector m) (@Vectors.coordinates n) (@Vectors.coordinates m)]
+  [x: @Vectors.Vector n][j: @Fin.Fin m]:
+  map.apply x j = @Sums.sum (@Fin.Fin n) (@Fin.elements n)
+    (\fun (i: @Fin.Fin n) => @Spaces.mul (x i) (map.apply (unit n i) j)) :=
+  eq_reason_in!{K _
+    "=" { map.apply (weightedSum (@Vectors.Vector n) (@Fin.Fin n) (@Vectors.coordinates n) (@Fin.elements n) x (unit n)) j } "by" {
+      congr!{{@Vectors.Vector n} K} (\fun (z: @Vectors.Vector n) => map.apply z j) _ _
+        (sym!{{@Vectors.Vector n}} _ _ (standardExpansion n x)) }
+    "=" { weightedSum (@Vectors.Vector m) (@Fin.Fin n) (@Vectors.coordinates m) (@Fin.elements n) x
+      (\fun (i: @Fin.Fin n) => map.apply (unit n i)) j } "by" {
+      congr!{{@Vectors.Vector m} K} (\fun (z: @Vectors.Vector m) => z j) _ _
+        (linearSum (@Vectors.Vector n) (@Vectors.Vector m) (@Fin.Fin n) (@Vectors.coordinates n) (@Vectors.coordinates m) map (@Fin.elements n) x (unit n)) }
+    "=" _ "by" { evaluate (@Fin.Fin n) m (@Fin.elements n) x (\fun (i: @Fin.Fin n) => map.apply (unit n i)) j }
+  };
+\definition Frame[V: \Set][space: @Spaces.VectorSpace V][n: @N.Nat^]: \Set :=
+  @Spaces.isomorphismFor V (@Vectors.Vector n) space (@Vectors.coordinates n);
+\definition toCoordinates[V: \Set][space: @Spaces.VectorSpace V][n, m: @N.Nat^][a: Frame V space n][b: Frame V space m]:
+  @Spaces.mapFor (@Vectors.Vector n) (@Vectors.Vector m) (@Vectors.coordinates n) (@Vectors.coordinates m) :=
+  @Spaces.composeLinearMap (@Vectors.Vector n) V (@Vectors.Vector m) (@Vectors.coordinates n) space (@Vectors.coordinates m) b.forward a.backward;
+\definition roundTrip[V: \Set][space: @Spaces.VectorSpace V][n, m: @N.Nat^]
+  [a: Frame V space n][b: Frame V space m][x: @Vectors.Vector n]:
+  (toCoordinates V space m n b a).apply ((toCoordinates V space n m a b).apply x) = x :=
+  trans!{{@Vectors.Vector n}} _ _ _
+    (congr!{V {@Vectors.Vector n}} a.forward.apply _ _
+      ((@Spaces.isomorphismLaws V (@Vectors.Vector m) space (@Vectors.coordinates m) b).leftInverse (a.backward.apply x)))
+    ((@Spaces.isomorphismLaws V (@Vectors.Vector n) space (@Vectors.coordinates n) a).rightInverse x);
+\definition diagonal[V: \Set][space: @Spaces.VectorSpace V][n, m: @N.Nat^]
+  [a: Frame V space n][b: Frame V space m][i: @Fin.Fin n]:
+  @Sums.sum (@Fin.Fin m) (@Fin.elements m) (\fun (j: @Fin.Fin m) =>
+    @Spaces.mul ((toCoordinates V space n m a b).apply (unit n i) j)
+      ((toCoordinates V space m n b a).apply (unit m j) i)) = @Spaces.one :=
+  eq_reason_in!{K _
+    "=" { (toCoordinates V space m n b a).apply ((toCoordinates V space n m a b).apply (unit n i)) i } "by" {
+      sym!{K} _ _ (coefficient m n (toCoordinates V space m n b a)
+        ((toCoordinates V space n m a b).apply (unit n i)) i) }
+    "=" { unit n i i } "by" { congr!{{@Vectors.Vector n} K} (\fun (x: @Vectors.Vector n) => x i) _ _ (roundTrip V space n m a b (unit n i)) }
+    "=" { @Spaces.one } "by" { @Delta.self (@Fin.Fin n) i }
+  };
+\definition equalScalarRank[V: \Set][space: @Spaces.VectorSpace V][n, m: @N.Nat^]
+  [a: Frame V space n][b: Frame V space m]: natural K field n = natural K field m := \block {
+  \let nm: @Fin.Fin n -> @Fin.Fin m -> K := \fun (i: @Fin.Fin n)(j: @Fin.Fin m) =>
+    @Spaces.mul ((toCoordinates V space n m a b).apply (unit n i) j)
+      ((toCoordinates V space m n b a).apply (unit m j) i) \then
+  \let mn: @Fin.Fin m -> @Fin.Fin n -> K := \fun (j: @Fin.Fin m)(i: @Fin.Fin n) =>
+    @Spaces.mul ((toCoordinates V space m n b a).apply (unit m j) i)
+      ((toCoordinates V space n m a b).apply (unit n i) j) \then
+  \let ns: @Lists.List[@Fin.Fin n] := @Fin.elements n \then
+  \let ms: @Lists.List[@Fin.Fin m] := @Fin.elements m \then
+  \return eq_reason_in!{K _
+    "=" { natural K field (@Lists.length (@Fin.Fin n) ns) } "by" {
+      congr!{@N.Nat^ K} (natural K field) _ _ (sym!{@N.Nat^} _ _ (@Fin.elementsLength n)) }
+    "=" { @Sums.sum (@Fin.Fin n) ns (\fun (_: @Fin.Fin n) => @Spaces.one) } "by" {
+      sym!{K} _ _ (@Sums.sumOnes (@Fin.Fin n) ns) }
+    "=" { @Sums.sum (@Fin.Fin n) ns (\fun (i: @Fin.Fin n) => @Sums.sum (@Fin.Fin m) ms (nm i)) } "by" {
+      @Sums.congruent (@Fin.Fin n) ns (\fun (_: @Fin.Fin n) => @Spaces.one)
+        (\fun (i: @Fin.Fin n) => @Sums.sum (@Fin.Fin m) ms (nm i))
+        (\fun (i: @Fin.Fin n) => sym!{K} _ _ (diagonal V space n m a b i)) }
+    "=" { @Sums.sum (@Fin.Fin m) ms (\fun (j: @Fin.Fin m) => @Sums.sum (@Fin.Fin n) ns (\fun (i: @Fin.Fin n) => nm i j)) } "by" {
+      @Sums.exchange (@Fin.Fin n) (@Fin.Fin m) ns ms nm }
+    "=" { @Sums.sum (@Fin.Fin m) ms (\fun (j: @Fin.Fin m) => @Sums.sum (@Fin.Fin n) ns (mn j)) } "by" {
+      @Sums.congruent (@Fin.Fin m) ms
+        (\fun (j: @Fin.Fin m) => @Sums.sum (@Fin.Fin n) ns (\fun (i: @Fin.Fin n) => nm i j))
+        (\fun (j: @Fin.Fin m) => @Sums.sum (@Fin.Fin n) ns (mn j))
+        (\fun (j: @Fin.Fin m) =>
+          @Sums.congruent (@Fin.Fin n) ns (\fun (i: @Fin.Fin n) => nm i j) (mn j)
+            (\fun (i: @Fin.Fin n) => @Spaces.mulComm
+              ((toCoordinates V space n m a b).apply (unit n i) j)
+              ((toCoordinates V space m n b a).apply (unit m j) i))) }
+    "=" { @Sums.sum (@Fin.Fin m) ms (\fun (_: @Fin.Fin m) => @Spaces.one) } "by" {
+      @Sums.congruent (@Fin.Fin m) ms (\fun (j: @Fin.Fin m) => @Sums.sum (@Fin.Fin n) ns (mn j))
+        (\fun (_: @Fin.Fin m) => @Spaces.one) (diagonal V space m n b a) }
+    "=" { natural K field (@Lists.length (@Fin.Fin m) ms) } "by" { @Sums.sumOnes (@Fin.Fin m) ms }
+    "=" { natural K field m } "by" { congr!{@N.Nat^ K} (natural K field) _ _ (@Fin.elementsLength m) }
+  }
+};
+\definition unique[V: \Set][space: @Spaces.VectorSpace V][n, m: @N.Nat^][a: Frame V space n][b: Frame V space m]: n = m :=
+  scalar.naturalInjective n m (equalScalarRank V space n m a b);

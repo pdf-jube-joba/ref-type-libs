@@ -1,0 +1,99 @@
+\import {
+  std.Data[].Bool[].Classical[] \as Classical,
+  @FrameSumTerms[] \as Sums,
+};
+\use { @Logic.either };
+\structure ValueLaws[I: \Set, i, j: I, value: K]: \Prop := {
+  equal: i = j -> value = @Spaces.one,
+  different: @Logic.Not (i = j) -> value = @Spaces.zero,
+};
+\definition Value[I: \Set][i, j: I]: \Set := \Cast[K] ({ value: K \where ValueLaws[I, i, j, value] });
+\definition existence[I: \Set]: \forall (i, j: I) -> \exists (Value I i j) :=
+  \fun (i, j: I) => either!{{(@Classical.excludedMiddle (i = j))} {\exists (Value I i j)}
+    {\fun (equal: _) => \exact(\into[K](@Spaces.one, (Value I i j)) \by {
+      ValueLaws[I, i, j, @Spaces.one] {
+        equal := \fun (same: _) => \refl(@Spaces.one),
+        different := \fun (different: _) => @Logic.falseElim (@Spaces.one = @Spaces.zero) (different equal),
+      }
+    }, (Value I i j))}
+    {\fun (different: _) => \exact(\into[K](@Spaces.zero, (Value I i j)) \by {
+      ValueLaws[I, i, j, @Spaces.zero] {
+        equal := \fun (equal: _) => @Logic.falseElim (@Spaces.zero = @Spaces.one) (different equal),
+        different := \fun (other: _) => \refl(@Spaces.zero),
+      }
+    }, (Value I i j))}
+  };
+\definition uniqueness[I: \Set]: \forall (i, j: I) (u, v: (Value I i j)) -> u = v :=
+  \fun (i, j: I) (u, v: (Value I i j)) => either!{{(@Classical.excludedMiddle (i = j))} {u = v}
+    {\fun (same: _) => trans!{K} _ _ _ ((\bysub(K, (Value I i j), u)).equal same)
+      (sym!{K} _ _ ((\bysub(K, (Value I i j), v)).equal same))}
+    {\fun (different: _) => trans!{K} _ _ _ ((\bysub(K, (Value I i j), u)).different different)
+      (sym!{K} _ _ ((\bysub(K, (Value I i j), v)).different different))}
+  };
+\definition delta[I: \Set][i, j: I]: (Value I i j) := \choice (Value I i j) \by { existence: (existence I) i j, uniqueness: (uniqueness I) i j };
+\definition equalValue[I: \Set]: \forall (i, j: I) -> i = j -> (delta I) i j = @Spaces.one :=
+  \fun (i, j: I) => (\bysub(K, (Value I i j), (delta I) i j)).equal;
+\definition differentValue[I: \Set]: \forall (i, j: I) -> @Logic.Not (i = j) -> (delta I) i j = @Spaces.zero :=
+  \fun (i, j: I) => (\bysub(K, (Value I i j), (delta I) i j)).different;
+\definition self[I: \Set]: \forall (i: I) -> (delta I) i i = @Spaces.one := \fun (i: I) => (equalValue I) i i (\refl(i));
+\definition symmetric[I: \Set]: \forall (i, j: I) -> (delta I) i j = (delta I) j i :=
+  \fun (i, j: I) => either!{{(@Classical.excludedMiddle (i = j))} {(delta I) i j = (delta I) j i}
+    {\fun (same: _) => trans!{K} _ _ _ ((equalValue I) i j same) (sym!{K} _ _ ((equalValue I) j i (sym!{I} _ _ same)))}
+    {\fun (distinct: _) => trans!{K} _ _ _ ((differentValue I) i j distinct)
+      (sym!{K} _ _ ((differentValue I) j i (\fun (same: j = i) => distinct (sym!{I} _ _ same))))}
+  };
+
+\definition absent[I: \Set]: \forall (indices: @Lists.List[I]) (i: I) -> @Logic.Not (\In[I] (@Lists.listKeys I indices) i) ->
+  \forall (f: I -> K) -> @Sums.sum I indices (\fun (j: I) => @Spaces.mul ((delta I) i j) (f j)) = @Spaces.zero :=
+  \induction (indices: @Lists.List[I]) \return \forall (i: I) -> @Logic.Not (\In[I] (@Lists.listKeys I indices) i) ->
+    \forall (f: I -> K) -> @Sums.sum I indices (\fun (j: I) => @Spaces.mul ((delta I) i j) (f j)) = @Spaces.zero \with {
+      | nil: \fun (i: I) (outside: _) (f: I -> K) => \refl(@Spaces.zero)
+      | cons: \fun (j: I) (tail: @Lists.List[I]) (ih: _) (i: I) (outside: _) (f: I -> K) =>
+        trans!{K} _ _ _ (congr!{K K K} @Spaces.add _ _ _ _
+          (trans!{K} _ _ _ (congr!{K K} (\fun (a: K) => @Spaces.mul a (f j)) _ _
+            ((differentValue I) i j (\fun (equal: i = j) => outside (@Logic.Or[_, _]::left equal)))) (@Spaces.mulZeroLeft (f j)))
+          (ih i (\fun (member: _) => outside (@Logic.Or[_, _]::right member)) f)) (@Spaces.addZeroLeft @Spaces.zero)
+    };
+\definition extract[I: \Set]: \forall (indices: @Lists.List[I]) -> @Lists.listDistinct I indices ->
+  \forall (i: I) -> \In[I] (@Lists.listKeys I indices) i -> \forall (f: I -> K) ->
+  @Sums.sum I indices (\fun (j: I) => @Spaces.mul ((delta I) i j) (f j)) = f i :=
+  \fun (indices: @Lists.List[I]) (distinct: @Lists.listDistinct I indices) => distinct
+    (\fun (indices: @Lists.List[I]) => \forall (i: I) -> \In[I] (@Lists.listKeys I indices) i -> \forall (f: I -> K) ->
+      @Sums.sum I indices (\fun (j: I) => @Spaces.mul ((delta I) i j) (f j)) = f i)
+    (\fun (i: I) (empty: @Logic.False) (f: I -> K) => @Logic.falseElim (@Spaces.zero = f i) empty)
+    (\fun (j: I) (tail: @Lists.List[I]) (fresh: @Logic.Not (\In[I] (@Lists.listKeys I tail) j)) (ih: _) (i: I)
+      (member: @Logic.Or[i = j, \In[I] (@Lists.listKeys I tail) i]) (f: I -> K) =>
+      either!{{(@Classical.excludedMiddle (i = j))} {@Sums.sum I (@Lists.List[I]::cons j tail) (\fun (k: I) => @Spaces.mul ((delta I) i k) (f k)) = f i}
+        {\fun (equal: i = j) => \block {
+          \let outside: @Logic.Not (\In[I] (@Lists.listKeys I tail) i) := \fun (inTail: _) => fresh
+            (\idelim i = j \with k: I => \In[I] (@Lists.listKeys I tail) k \by { base: inTail, equality: equal }) \then
+          \return eq_reason_in!{K { @Sums.sum I (@Lists.List[I]::cons j tail) (\fun (k: I) => @Spaces.mul ((delta I) i k) (f k)) }
+            "=" { @Spaces.add (f j) @Spaces.zero } "by" { congr!{K K K} @Spaces.add _ _ _ _
+            (trans!{K} _ _ _ (congr!{K K} (\fun (a: K) => @Spaces.mul a (f j)) _ _ ((equalValue I) i j equal)) (@Spaces.mulOneLeft (f j)))
+            ((absent I) tail i outside f) }
+            "=" { f j } "by" { @Spaces.addZeroRight (f j) }
+            "=" { f i } "by" { congr!{I K} f _ _ (sym!{I} _ _ equal) }
+          }
+        }}
+        {\fun (different: @Logic.Not (i = j)) => \block {
+          \let inTail: \In[I] (@Lists.listKeys I tail) i := either!{member {\In[I] (@Lists.listKeys I tail) i}
+            {\fun (equal: _) => @Logic.falseElim (\In[I] (@Lists.listKeys I tail) i) (different equal)}
+            {\fun (old: _) => old}
+          } \then
+          \return trans!{K} _ _ _ (congr!{K K K} @Spaces.add _ _ _ _
+            (trans!{K} _ _ _ (congr!{K K} (\fun (a: K) => @Spaces.mul a (f j)) _ _ ((differentValue I) i j different)) (@Spaces.mulZeroLeft (f j)))
+            (ih i inTail f)) (@Spaces.addZeroLeft (f i))
+        }}
+      });
+\definition occursToKey[n: @N.Nat^]: \forall (xs: @Lists.List[@Fin.Fin n])(i: @Fin.Fin n) -> @Fin.Occurs n i xs -> \In[@Fin.Fin n] (@Lists.listKeys (@Fin.Fin n) xs) i :=
+  \induction (xs: @Lists.List[@Fin.Fin n]) \return \forall (i: @Fin.Fin n) -> @Fin.Occurs n i xs -> \In[@Fin.Fin n] (@Lists.listKeys (@Fin.Fin n) xs) i \with {
+    | nil: \fun (i: @Fin.Fin n)(empty: @Logic.False) => empty
+    | cons: \fun (head: @Fin.Fin n)(tail: @Lists.List[@Fin.Fin n])
+      (previous: \forall (i: @Fin.Fin n) -> @Fin.Occurs n i tail -> \In[@Fin.Fin n] (@Lists.listKeys (@Fin.Fin n) tail) i)(i: @Fin.Fin n)
+      (member: @Logic.Or[i = head, @Fin.Occurs n i tail]) => either!{member {\In[@Fin.Fin n] (@Lists.listKeys (@Fin.Fin n) (@Lists.List[@Fin.Fin n]::cons head tail)) i}
+        {\fun (same: i = head) => @Logic.Or[_, _]::left same}
+        {\fun (old: @Fin.Occurs n i tail) => @Logic.Or[_, _]::right (previous i old)}
+      }
+  };
+\definition exhaustive[n: @N.Nat^]: \forall (i: @Fin.Fin n) -> \In[@Fin.Fin n] (@Lists.listKeys (@Fin.Fin n) (@Fin.elements n)) i :=
+  \fun (i: @Fin.Fin n) => occursToKey n (@Fin.elements n) i (@Fin.exhaustive n i);

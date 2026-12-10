@@ -1,0 +1,102 @@
+\import {
+  @BundleTopologyTerms[] \as LocalTopology,
+  linear_algebra.Commutative[K := K, scalarRing := @Fields.fieldAsCommutativeRing K field] \as Spaces,
+  @VectorTerms[K := K, field := field, conjugation := conjugation, scalar := scalar] \as Vectors,
+  topology.Structures[] \as Structures,
+  topology.TopologyGeneration[] \as Generation,
+  topology.ContinuityCore[] \as Continuity,
+  topological_constructions.ProductTerms[] \as Products,
+};
+\structure Point[X: \Set, F: X -> \Set]: \Set := { base: X, vector: F base };
+\definition include[X: \Set][F: X -> \Set][x: X][v: F x]: Point[X, F] :=
+  Point[X, F] { base := x, vector := v };
+\structure Data[X: \Set, F: X -> \Set]: \Set := {
+  baseSpace: @Structures.Topology[X],
+  totalSpace: @Structures.Topology[Point[X, F]],
+  space: \forall (x: X) -> @Spaces.VectorSpace (F x),
+};
+\definition Frame[X: \Set][F: X -> \Set][data: Data[X, F]][n: @N.Nat^][x: X]: \Set :=
+  @Spaces.isomorphismFor (F x) (@Vectors.Vector n) (data.space x) (@Vectors.coordinates n);
+\structure ChartData[X: \Set, F: X -> \Set, data: Data[X, F]]: \Set := {
+  domain: \Pow X,
+  dimension: @N.Nat^,
+  frame: \forall (x: \Cast[X] domain) -> Frame X F data dimension x,
+};
+\definition BasePoint[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]]: \Set := \Cast[X] c.domain;
+\definition TotalDomain[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]]: \Pow (Point[X, F]) := { p: Point[X, F] \where \In[X] c.domain p.base };
+\definition TotalPoint[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]]: \Set := \Cast[Point[X, F]] (TotalDomain X F data c);
+\definition ProductPoint[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]]: \Set := @Products.CarrierSet (BasePoint X F data c) (@Vectors.Vector c.dimension);
+
+\definition localTopology[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]]: @Structures.Topology[TotalPoint X F data c] :=
+  @LocalTopology.subspaceTopology Point[X, F] (TotalDomain X F data c) data.totalSpace;
+\definition productTopology[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]]: @Structures.Topology[ProductPoint X F data c] :=
+  @Products.topology (BasePoint X F data c) (@Vectors.Vector c.dimension)
+    (@LocalTopology.subspaceTopology X c.domain data.baseSpace) (@Vectors.coordinateTopology c.dimension);
+\definition base[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]][p: TotalPoint X F data c]: BasePoint X F data c :=
+  \into[X](p.base, c.domain) \by { \bysub(Point[X, F], TotalDomain X F data c, p) };
+\definition forward[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]][p: TotalPoint X F data c]: ProductPoint X F data c :=
+  @Pair.pair (BasePoint X F data c) (@Vectors.Vector c.dimension) (base X F data c p)
+    ((c.frame (base X F data c p)).forward.apply p.vector);
+\definition backward[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]][p: ProductPoint X F data c]: TotalPoint X F data c :=
+  \into[Point[X, F]](include X F (@Pair.first (BasePoint X F data c) (@Vectors.Vector c.dimension) p)
+    ((c.frame (@Pair.first (BasePoint X F data c) (@Vectors.Vector c.dimension) p)).backward.apply
+      (@Pair.second (BasePoint X F data c) (@Vectors.Vector c.dimension) p)), TotalDomain X F data c) \by {
+    \bysub(X, c.domain, @Pair.first (BasePoint X F data c) (@Vectors.Vector c.dimension) p)
+  };
+\structure Laws[X: \Set, F: X -> \Set, data: Data[X, F], c: ChartData[X, F, data]]: \Prop := {
+  baseOpen: @Generation.IsOpenIn X data.baseSpace c.domain,
+  totalOpen: @Generation.IsOpenIn Point[X, F] data.totalSpace (TotalDomain X F data c),
+  forwardContinuous: @Continuity.Continuous (TotalPoint X F data c) (ProductPoint X F data c)
+    (localTopology X F data c) (productTopology X F data c) (forward X F data c),
+  backwardContinuous: @Continuity.Continuous (ProductPoint X F data c) (TotalPoint X F data c)
+    (productTopology X F data c) (localTopology X F data c) (backward X F data c),
+};
+\definition Chart[X: \Set][F: X -> \Set][data: Data[X, F]]: \Set :=
+  \Cast[ChartData[X, F, data]] ({ c: ChartData[X, F, data] \where Laws[X, F, data, c] });
+\definition LocallyTrivial[X: \Set][F: X -> \Set][data: Data[X, F]]: \Prop :=
+  \forall (x: X) -> \exists ( c: Chart X F data \where \In[X] c.domain x );
+\definition Bundle[X: \Set][F: X -> \Set]: \Set :=
+  \Cast[Data[X, F]] ({ data: Data[X, F] \where LocallyTrivial X F data });
+
+\definition projection[X: \Set][F: X -> \Set][p: Point[X, F]]: X := p.base;
+\definition chartProjection[X: \Set][F: X -> \Set][data: Data[X, F]][c: ChartData[X, F, data]]
+  [laws: Laws[X, F, data, c]]:
+  @Continuity.Continuous (TotalPoint X F data c) X (localTopology X F data c) data.baseSpace
+    (\fun (p: TotalPoint X F data c) => projection X F p) := \block {
+  \let A: \Set := BasePoint X F data c \then
+  \let B: \Set := @Vectors.Vector c.dimension \then
+  \let left: @Structures.Topology[A] := @LocalTopology.subspaceTopology X c.domain data.baseSpace \then
+  \let right: @Structures.Topology[B] := @Vectors.coordinateTopology c.dimension \then
+  \fun (U: \Pow X)(open: @Generation.IsOpenIn X data.baseSpace U) \then
+  \return laws.forwardContinuous (@Continuity.Preimage (ProductPoint X F data c) A (@Pair.first A B) (@LocalTopology.subspaceTrace X c.domain U))
+    (@LocalTopology.firstProjection A B left right (@LocalTopology.subspaceTrace X c.domain U) (@LocalTopology.subspaceInclusion X c.domain data.baseSpace U open))
+};
+\definition domains[X: \Set][F: X -> \Set][data: Data[X, F]][c: Chart X F data]: \Pow (Point[X, F]) :=
+  TotalDomain X F data c;
+
+
+\definition cast[X: \Set][F: X -> \Set][a, b: X][same: a = b][value: F a]: F b :=
+  \idelim a = b \with x: X => F x \by { base: value, equality: same };
+\definition castRefl[X: \Set][F: X -> \Set][a: X][value: F a]:
+  cast X F a a (\refl(a)) value = value :=
+  \transporteq a \with x: X => F x \by { base: value };
+
+\definition pointEta[X: \Set][F: X -> \Set]: \forall (p: Point[X, F]) -> include X F p.base p.vector = p :=
+  \induction (p: Point[X, F]) \return include X F p.base p.vector = p \with { | # : \fun (x: X)(v: F x) => \refl(include X F x v) };
+\definition includeTransport[X: \Set][F: X -> \Set]: \forall (x, y: X)(same: x = y)(v: F x) -> include X F y (cast X F x y same v) = include X F x v :=
+  \fun (x, y: X)(same: x = y) =>
+    (\idelim x = y \with z: X => \forall (equal: x = z)(v: F x) -> include X F z (cast X F x z equal v) = include X F x v \by {
+      base: \fun (equal: x = x)(v: F x) => congr!{{F x} {Point[X, F]}} (include X F x) _ _ (castRefl X F x v), equality: same
+    }) same;
+\definition vectorEquality[X: \Set][F: X -> \Set]: \forall (p, q: Point[X, F])(same: p = q) -> cast X F p.base q.base (congr!{{Point[X, F]} X} (projection X F) p q same) p.vector = q.vector :=
+  \fun (p, q: Point[X, F])(same: p = q) =>
+    (\idelim p = q \with r: Point[X, F] => \forall (equal: p = r) -> cast X F p.base r.base (congr!{{Point[X, F]} X} (projection X F) p r equal) p.vector = r.vector \by {
+      base: \fun (equal: p = p) => castRefl X F p.base p.vector, equality: same
+    }) same;
+\definition pointExt[X: \Set][F: X -> \Set]: \forall (p, q: Point[X, F])(same: p.base = q.base) -> cast X F p.base q.base same p.vector = q.vector -> p = q :=
+  \fun (p, q: Point[X, F])(same: _)(vectors: _) => eq_reason_in!{{Point[X, F]} p
+    "=" { include X F p.base p.vector } "by" { sym!{Point[X, F]} _ _ (pointEta X F p) }
+    "=" { include X F q.base (cast X F p.base q.base same p.vector) } "by" { sym!{Point[X, F]} _ _ (includeTransport X F p.base q.base same p.vector) }
+    "=" { include X F q.base q.vector } "by" { congr!{{F q.base} {Point[X, F]}} (include X F q.base) _ _ vectors }
+    "=" q "by" { pointEta X F q }
+  };
