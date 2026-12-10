@@ -1,0 +1,149 @@
+\import {
+  @TaggedIntegral[] \as Tagged,
+  @TagSupport[] \as Support,
+  @IntervalTerms[] \as Indicator,
+  integration.Real[] \as Integration,
+  @Integration.Division[] \as Division,
+  @Division.Mesh[] \as Mesh,
+  real.Analysis[] \as Real,
+  @Real.Distance[] \as Distance,
+  @Real.Estimates[] \as Estimates,
+  @Real.SquareRoot[] \as Root,
+  @Real.Sequence[] \as Sequence,
+  dedekind_reals.DedekindReal[] \as R,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @R.Order[] \as Order,
+  functional_analysis.Measure[A := @Real.Real] \as Measure,
+  @Measure.Continuity[mu := @Push.measure] \as Continuity,
+  @Measure.Integral[mu := @Push.measure] \as Integral,
+  topology.Topology[Carrier := @Real.Real] \as Sets,
+  std.Data[].Nat[] \as N,
+  @N.Basic[].Prop[] \as Nat,
+  std.Logic[].Proposition[] \as Logic,
+  std.Data[].Bool[].Classical[] \as Classical,
+  std.Logic[].Equality[] \as Equality,
+  @Real.Estimates[].Product[] \as Product,
+  @Integral.Null[] \as NullIntegral,
+  @Integral.AEDominatedTerms[] \as Dominated,
+  @Measure.AlmostEverywhere[mu := @Push.measure] \as AE,
+  @Measure.Sigma[] \as Sigma,
+  @AlmostMeasurable[] \as AlmostMeasurable,
+};
+\use { @Equality.sym, @Equality.congr, @Equality.trans, @Equality.eq_reason_in };
+\definition sequence[domain: @Integration.Interval][func: @Real.Real -> @Real.Real][k: @N.Nat^]: @Integral.Representatives := @Tagged.tagged (@Division.leftTags k domain.left domain.right) func domain;
+\definition boundary[domain: @Integration.Interval][func: @Real.Real -> @Real.Real][k: @N.Nat^]: \Pow @Real.Real := @Support.boundary (@Division.leftTags k domain.left domain.right) domain;
+\definition allBoundaries[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \Pow @Real.Real := @Measure.union (boundary domain func);
+\definition boundaryNull[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: @Measure.Null @Push.measure (allBoundaries domain func) := @Continuity.nullUnion (boundary domain func)
+  (\fun (k: @N.Nat^) => @Support.boundaryNull (@Division.leftTags k domain.left domain.right) domain);
+\definition avoids[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \forall (x: @Real.Real) -> @Logic.Not (@Sets.Member (allBoundaries domain func) x) -> \forall (k: @N.Nat^) -> @Logic.Not (@Sets.Member ((boundary domain func) k) x) :=
+  \fun (x: @Real.Real) (outside: @Logic.Not (@Sets.Member (allBoundaries domain func) x)) (k: @N.Nat^) (member: @Sets.Member ((boundary domain func) k) x) =>
+    outside (@Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Sets.Member ((boundary domain func) k) x }] k member);
+\definition limit[domain: @Integration.Interval][func: @Real.Real -> @Real.Real][x: @Real.Real]: @Real.Real := @Real.mul ((@Indicator.representative domain) x) (func x);
+\definition limitInside[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \forall (x: @Real.Real) -> @Sets.Member (closedInterval domain.left domain.right) x -> (limit domain func) x = func x :=
+  \fun (x: @Real.Real) (inside: @Sets.Member (closedInterval domain.left domain.right) x) => eq_reason_in!{@Real.Real _
+    "=" _ "by" { congr!{@Real.Real @Real.Real} (\fun (v: @Real.Real) => @Real.mul v (func x)) _ _ ((@Indicator.pointwiseInside domain) x inside.left inside.right) }
+    "=" _ "by" { @Laws.fieldMulOneLeft (func x) }
+  };
+\definition limitOutside[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \forall (x: @Real.Real) -> @Logic.Not (@Sets.Member (closedInterval domain.left domain.right) x) -> (limit domain func) x = @Real.zero :=
+  \fun (x: @Real.Real) (outside: @Logic.Not (@Sets.Member (closedInterval domain.left domain.right) x)) => eq_reason_in!{@Real.Real _
+    "=" _ "by" { congr!{@Real.Real @Real.Real} (\fun (v: @Real.Real) => @Real.mul v (func x)) _ _ ((@Indicator.pointwiseOutside domain) x outside) }
+    "=" _ "by" { @Laws.fieldMulZeroLeft (func x) }
+  };
+\definition ContinuousAt[domain: @Integration.Interval][func: @Real.Real -> @Real.Real][x: @Real.Real]: \Prop := \forall (epsilon: @Real.Real) -> @R.Lt @Real.zero epsilon ->
+  \exists ( delta: @Real.Real \where @Logic.And[@R.Lt @Real.zero delta, \forall (z: @Real.Real) -> @Sets.Member (closedInterval domain.left domain.right) z ->
+    @R.Lt (@Real.distance x z) delta -> @R.Lt (@Real.distance (func z) (func x)) epsilon] );
+\definition discontinuities[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \Pow @Real.Real := { x: @Real.Real \where @Logic.Not ((ContinuousAt domain func) x) };
+\definition pointwise[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \forall (x: @Real.Real) -> @Logic.Not (@Sets.Member (allBoundaries domain func) x) -> (ContinuousAt domain func) x -> @Sequence.Converges (\fun (k: @N.Nat^) => (sequence domain func) k x) ((limit domain func) x) :=
+  \fun (x: @Real.Real) (outside: @Logic.Not (@Sets.Member (allBoundaries domain func) x)) (continuous: (ContinuousAt domain func) x) =>
+    @Logic.orElim (@Sets.Member (closedInterval domain.left domain.right) x) (@Logic.Not (@Sets.Member (closedInterval domain.left domain.right) x))
+      (@Sequence.Converges (\fun (k: @N.Nat^) => (sequence domain func) k x) ((limit domain func) x)) (@Classical.excludedMiddle (@Sets.Member (closedInterval domain.left domain.right) x))
+      (\fun (inside: @Sets.Member (closedInterval domain.left domain.right) x) (epsilon: @Real.Real) (ep: @R.Lt @Real.zero epsilon) => \block {
+        \takefrom delta: \Cast[@Real.Real] ({ d: @Real.Real \where @Logic.And[@R.Lt @Real.zero d,
+          \forall (z: @Real.Real) -> @Sets.Member (closedInterval domain.left domain.right) z -> @R.Lt (@Real.distance x z) d -> @R.Lt (@Real.distance (func z) (func x)) epsilon] })
+          \by continuous epsilon ep \then
+        \let radius: @Logic.And[@R.Lt @Real.zero delta, \forall (z: @Real.Real) -> @Sets.Member (closedInterval domain.left domain.right) z -> @R.Lt (@Real.distance x z) delta -> @R.Lt (@Real.distance (func z) (func x)) epsilon] :=
+          \bysub(@Real.Real, { d: @Real.Real \where @Logic.And[@R.Lt @Real.zero d, \forall (z: @Real.Real) -> @Sets.Member (closedInterval domain.left domain.right) z -> @R.Lt (@Real.distance x z) d -> @R.Lt (@Real.distance (func z) (func x)) epsilon] }, delta) \then
+        \takefrom threshold: \Cast[@N.Nat^] ({ k: @N.Nat^ \where \forall (i: @N.Nat^) -> @Nat.Le k i -> @Mesh.Fine (@Division.leftTags i domain.left domain.right) domain.left domain.right delta })
+          \by @Mesh.fineEventually domain.left domain.right delta domain.ordered radius.left \then
+        \let fine: \forall (i: @N.Nat^) -> @Nat.Le threshold i -> @Mesh.Fine (@Division.leftTags i domain.left domain.right) domain.left domain.right delta :=
+          \bysub(@N.Nat^, { k: @N.Nat^ \where \forall (i: @N.Nat^) -> @Nat.Le k i -> @Mesh.Fine (@Division.leftTags i domain.left domain.right) domain.left domain.right delta }, threshold) \then
+        \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Sequence.LimitControl (\fun (i: @N.Nat^) => (sequence domain func) i x) ((limit domain func) x) epsilon k }] threshold
+          (\fun (i: @N.Nat^) (later: @Nat.Le threshold i) => \block {
+            \takefrom z: \Cast[@Real.Real] ({ z: @Real.Real \where @Support.Witness (@Division.leftTags i domain.left domain.right) func domain x delta z })
+              \by @Support.nearbyTag (@Division.leftTags i domain.left domain.right) func domain x delta
+                (@Division.leftTagsValid i domain.left domain.right domain.ordered) (fine i later) inside ((avoids domain func) x outside i) \then
+            \let w: @Support.Witness (@Division.leftTags i domain.left domain.right) func domain x delta z :=
+              \bysub(@Real.Real, { z: @Real.Real \where @Support.Witness (@Division.leftTags i domain.left domain.right) func domain x delta z }, z) \then
+            \return @R.ltReplaceLeft (@Real.distance (func z) (func x)) (@Real.distance ((sequence domain func) i x) ((limit domain func) x)) epsilon
+              (congr!{@Real.Real @Real.Real @Real.Real} @Real.distance _ _ _ _ (sym!{@Real.Real} _ _ w.right.right) (sym!{@Real.Real} _ _ ((limitInside domain func) x inside)))
+              (radius.right z w.left w.right.left)
+          })
+      })
+      (\fun (notInside: @Logic.Not (@Sets.Member (closedInterval domain.left domain.right) x)) =>
+        \idelim (\fun (_: @N.Nat^) => @Real.zero) = (\fun (k: @N.Nat^) => (sequence domain func) k x) \with s: (@N.Nat^ -> @Real.Real) => @Sequence.Converges s ((limit domain func) x) \by {
+          base: \idelim @Real.zero = (limit domain func) x \with v: @Real.Real => @Sequence.Converges (\fun (_: @N.Nat^) => @Real.zero) v \by {
+            base: @Sequence.constantConverges @Real.zero, equality: sym!{@Real.Real} _ _ ((limitOutside domain func) x notInside) },
+          equality: \axiom:funext((\fun (_: @N.Nat^) => @Real.zero), (\fun (k: @N.Nat^) => (sequence domain func) k x),
+            \fun (k: @N.Nat^) => sym!{@Real.Real} _ _ (@Support.outside (@Division.leftTags k domain.left domain.right) func domain x notInside)) });
+\definition dominator[domain: @Integration.Interval][func: @Real.Real -> @Real.Real][c: @Real.Real]: @Integral.Representatives := (@Indicator.constantRepresentative domain) c;
+\definition dominated[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \forall (c: @Real.Real) -> @RiemannTypes.Bounded domain func ->
+  (\forall (x: @Real.Real) -> @R.Le domain.left x -> @R.Le x domain.right -> @R.Le (@Real.distance (func x) @Real.zero) c) ->
+  \forall (k: @N.Nat^) (x: @Real.Real) -> @Logic.Not (@Sets.Member (allBoundaries domain func) x) -> @R.Le (@Product.abs ((sequence domain func) k x)) ((dominator domain func) c x) :=
+  \fun (c: @Real.Real) (_: @RiemannTypes.Bounded domain func)
+    (bound: \forall (x: @Real.Real) -> @R.Le domain.left x -> @R.Le x domain.right -> @R.Le (@Real.distance (func x) @Real.zero) c)
+    (k: @N.Nat^) (x: @Real.Real) (outside: @Logic.Not (@Sets.Member (allBoundaries domain func) x)) =>
+      @Logic.orElim (@Sets.Member (closedInterval domain.left domain.right) x) (@Logic.Not (@Sets.Member (closedInterval domain.left domain.right) x))
+        (@R.Le (@Product.abs ((sequence domain func) k x)) ((dominator domain func) c x)) (@Classical.excludedMiddle (@Sets.Member (closedInterval domain.left domain.right) x))
+        (\fun (inside: @Sets.Member (closedInterval domain.left domain.right) x) => \block {
+          \let delta: @Real.Real := @Real.add (@Mesh.width k domain.left domain.right) @Real.one \then
+          \let fine: @Mesh.Fine (@Division.leftTags k domain.left domain.right) domain.left domain.right delta :=
+            @Mesh.canonicalFine k domain.left domain.right delta (@Root.addPositive (@Mesh.width k domain.left domain.right) @Real.one @Product.onePositive) \then
+          \takefrom z: \Cast[@Real.Real] ({ z: @Real.Real \where @Support.Witness (@Division.leftTags k domain.left domain.right) func domain x delta z })
+            \by @Support.nearbyTag (@Division.leftTags k domain.left domain.right) func domain x delta
+              (@Division.leftTagsValid k domain.left domain.right domain.ordered) fine inside ((avoids domain func) x outside k) \then
+          \let w: @Support.Witness (@Division.leftTags k domain.left domain.right) func domain x delta z :=
+            \bysub(@Real.Real, { z: @Real.Real \where @Support.Witness (@Division.leftTags k domain.left domain.right) func domain x delta z }, z) \then
+          \return @R.leReplace (@Real.distance (func z) @Real.zero) (@Product.abs ((sequence domain func) k x)) c ((dominator domain func) c x)
+            (trans!{@Real.Real} _ _ _ (@Distance.distanceSymmetric (func z) @Real.zero)
+              (congr!{@Real.Real @Real.Real} @Product.abs _ _ (sym!{@Real.Real} _ _ w.right.right)))
+            (sym!{@Real.Real} _ _ ((@Indicator.constantInside domain) c x inside.left inside.right)) (bound z w.left.left w.left.right)
+        })
+        (\fun (notInside: @Logic.Not (@Sets.Member (closedInterval domain.left domain.right) x)) =>
+          @R.leReplace @Real.zero (@Product.abs ((sequence domain func) k x)) @Real.zero ((dominator domain func) c x)
+            (sym!{@Real.Real} _ _ (trans!{@Real.Real} _ _ _
+              (congr!{@Real.Real @Real.Real} @Product.abs _ _ (@Support.outside (@Division.leftTags k domain.left domain.right) func domain x notInside))
+              (@Product.absOfNonnegative @Real.zero (@R.leRefl @Real.zero))))
+            (sym!{@Real.Real} _ _ ((@Indicator.constantOutside domain) c x notInside)) (@R.leRefl @Real.zero));
+\definition exceptions[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: \Pow @Real.Real := @Sigma.pairUnion (allBoundaries domain func) (discontinuities domain func);
+\definition agreement[domain: @Integration.Interval][func: @Real.Real -> @Real.Real]: @RiemannTypes.Bounded domain func -> @Measure.Null @Push.measure (discontinuities domain func) ->
+  \exists ( g: @Integral.Representatives \where @Logic.And[g = (limit domain func), @Sequence.Converges (\fun (k: @N.Nat^) => @Integral.integral ((sequence domain func) k)) (@Integral.integral g)] ) :=
+  \fun (bounded: @RiemannTypes.Bounded domain func) (badNull: @Measure.Null @Push.measure (discontinuities domain func)) => \block {
+    \takefrom c: \Cast[@Real.Real] ({ c: @Real.Real \where \forall (x: @Real.Real) -> @R.Le domain.left x -> @R.Le x domain.right -> @R.Le (@Real.distance (func x) @Real.zero) c }) \by bounded \then
+    \let bound: \forall (x: @Real.Real) -> @R.Le domain.left x -> @R.Le x domain.right -> @R.Le (@Real.distance (func x) @Real.zero) c :=
+      \bysub(@Real.Real, { c: @Real.Real \where \forall (x: @Real.Real) -> @R.Le domain.left x -> @R.Le x domain.right -> @R.Le (@Real.distance (func x) @Real.zero) c }, c) \then
+    \takefrom nullCarrier: \Cast[\Pow @Real.Real] ({ N: \Pow @Real.Real \where @Measure.NullCover[@Push.measure, (exceptions domain func), N] })
+      \by @AE.nullUnion (allBoundaries domain func) (discontinuities domain func) (boundaryNull domain func) badNull \then
+    \let nl: @Measure.NullCover[@Push.measure, (exceptions domain func), nullCarrier] := \bysub(\Pow @Real.Real, { N: \Pow @Real.Real \where @Measure.NullCover[@Push.measure, (exceptions domain func), N] }, nullCarrier) \then
+    \let exception: @NullIntegral.NullSet := \into[\Pow @Real.Real](nullCarrier, { N: \Pow @Real.Real \where @NullIntegral.NullSetLaw[N] }) \by {
+      @NullIntegral.NullSetLaw[nullCarrier] { measurable := nl.measurable, zeroMeasure := nl.measure }
+    } \then
+    \let data: @Integral.AEDominatedSequence := @Integral.AEDominatedSequence {
+      sequence := (sequence domain func), limit := (limit domain func), bound := (dominator domain func) c, exception := exception,
+      dominated := \fun (k: @N.Nat^) (x: @Real.Real) (outside: @Logic.Not (@Sets.Member exception x)) =>
+        (dominated domain func) c bounded bound k x (\fun (inside: @Sets.Member (allBoundaries domain func) x) => outside (nl.included x (@Logic.Or[_, _]::left inside))),
+      converges := \fun (x: @Real.Real) (outside: @Logic.Not (@Sets.Member exception x)) =>
+        (pointwise domain func) x (\fun (inside: @Sets.Member (allBoundaries domain func) x) => outside (nl.included x (@Logic.Or[_, _]::left inside)))
+          (@Sigma.doubleNegative ((ContinuousAt domain func) x) (\fun (bad: @Logic.Not ((ContinuousAt domain func) x)) => outside (nl.included x (@Logic.Or[_, _]::right bad)))),
+    } \then
+    \let rep: @Integral.Representatives := (@Dominated.representative data) \then
+    \let almost: @Measure.AlmostEqual @Push.measure rep (limit domain func) := (@Dominated.almostLimit data) \then
+    \let repIntegrable: @Integral.Integrable rep := \bysub(@Real.Real -> @Real.Real, { h: @Real.Real -> @Real.Real \where @Integral.Integrable h }, rep) \then
+    \let lm: @Measure.IsMeasurable @Push.measure (limit domain func) := @AlmostMeasurable.measurable rep (limit domain func) repIntegrable.left almost \then
+    \let li: @Integral.Integrable (limit domain func) := @NullIntegral.integrableAlmost rep (limit domain func) almost repIntegrable lm \then
+    \let actual: @Integral.Representatives := \into[@Real.Real -> @Real.Real]((limit domain func), { h: @Real.Real -> @Real.Real \where @Integral.Integrable h }) \by { li } \then
+    \let equal: @Integral.integral rep = @Integral.integral actual := @NullIntegral.integralAlmost rep actual almost \then
+    \return @Logic.existsIntro[@Integral.Representatives, { g: @Integral.Representatives \where @Logic.And[g = (limit domain func),
+      @Sequence.Converges (\fun (k: @N.Nat^) => @Integral.integral ((sequence domain func) k)) (@Integral.integral g)] }] actual
+      (@Logic.And[_, _]::# (\refl((limit domain func))) (\idelim @Integral.integral rep = @Integral.integral actual \with v: @Real.Real =>
+        @Sequence.Converges (\fun (k: @N.Nat^) => @Integral.integral ((sequence domain func) k)) v \by { base: (@Dominated.convergence data), equality: equal }))
+  };
