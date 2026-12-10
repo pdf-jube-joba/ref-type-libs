@@ -1,37 +1,177 @@
-\import topology.Topology[Carrier := A] \as T;
-\import std.Logic[].Proposition[] \as Logic;
-\import std.Data[].Bool[].Classical[] \as Classical;
-\import std.Logic[].Equality[] \as Equality;
-\import std.Logic[].Rel[] \as Relations;
-\use Equality.sym;
-\use Logic.either;
-\definition byContradiction[P: \Prop]: (Logic.Not P -> Logic.False) -> P :=
-  \fun (proof: Logic.Not P -> Logic.False) => either!{{(Classical.excludedMiddle P)} P {\fun (p: P) => p} {\fun (np: Logic.Not P) => Logic.falseElim P (proof np)}};
-\definition Family: \Set := \Pow (\Pow A);
-\definition Member[F: Family, S: \Pow A]: \Prop := \In[\Pow A] F S;
-\definition Included[F, G: Family]: \Prop := \forall (S: \Pow A) -> Member F S -> Member G S;
-\structure FilterLaws[F: Family]: \Prop := {
-  whole: Member F T.Whole,
-  intersection: \forall (S, U: \Pow A) -> Member F S -> Member F U -> Member F (T.Intersection S U),
-  upward: \forall (S, U: \Pow A) -> Member F S -> T.Subset S U -> Member F U,
-  proper: \forall (S: \Pow A) -> Member F S -> \exists \Cast[A] S,
+\import {
+  topology.Topology[Carrier := A] \as T,
+  @FilterInputs[A := A] \as Inputs,
+  @Order[].MaximalityTerms[] \as Zorn,
+  std.Logic[].Proposition[] \as Logic,
+  std.Data[].Bool[].Classical[] \as Classical,
+  std.Logic[].Equality[] \as Equality,
+  std.Logic[].Rel[] \as Relations,
 };
-\definition Filter: \Set := \Cast[Family] ({ F: Family \where FilterLaws[F] });
-\definition laws[F: Filter]: FilterLaws[F] := \bysub(Family, { F: Family \where FilterLaws[F] }, F);
-\definition Disjunction[F: Filter]: \Prop := \forall (S: \Pow A) -> Logic.Or[Member F S, Member F (T.Complement S)];
-\definition Ultrafilter: \Set := \Cast[Filter] ({ F: Filter \where Disjunction F });
-\definition dichotomy[F: Ultrafilter]: Disjunction F := \bysub(Filter, { F: Filter \where Disjunction F }, F);
-\definition incompatible: \forall (F: Filter) (S: \Pow A) -> Member F S -> Member F (T.Complement S) -> Logic.False := \block {
-  \fun (F: Filter) (S: \Pow A) (member: Member F S) (outside: Member F (T.Complement S)) \then
-  \takefrom x: \Cast[A] (T.Intersection S (T.Complement S)) \by (laws F).proper _ ((laws F).intersection S (T.Complement S) member outside) \then
-  \let both: Logic.And[T.Member S x, Logic.Not (T.Member S x)] := \bysub(A, T.Intersection S (T.Complement S), x) \then
+\use { @Equality.sym, @Logic.either };
+
+\definition byContradiction[P: \Prop]: (@Logic.Not P -> @Logic.False) -> P :=
+  \fun (proof: @Logic.Not P -> @Logic.False) => either!{{(@Classical.excludedMiddle P)} P {\fun (p: P) => p} {\fun (np: @Logic.Not P) => @Logic.falseElim P (proof np)}};
+\definition Family: _ := @Inputs.Family;
+\definition Member: _ := @Inputs.Member;
+\definition Included: _ := @Inputs.Included;
+\definition FilterLaws[F: Family]: \Prop := @Inputs.FilterLaws[F];
+\definition Filter: _ := @Inputs.Filter;
+\definition laws: _ := @Inputs.laws;
+\definition Disjunction: _ := @Inputs.Disjunction;
+\definition Ultrafilter: _ := @Inputs.Ultrafilter;
+\definition dichotomy: _ := @Inputs.dichotomy;
+\definition incompatible: \forall (F: Filter) (S: \Pow A) -> Member F S -> Member F (@T.Complement S) -> @Logic.False := \block {
+  \fun (F: Filter) (S: \Pow A) (member: Member F S) (outside: Member F (@T.Complement S)) \then
+  \takefrom x: \Cast[A] (@T.Intersection S (@T.Complement S)) \by (laws F).proper _ ((laws F).intersection S (@T.Complement S) member outside) \then
+  \let both: @Logic.And[@T.Member S x, @Logic.Not (@T.Member S x)] := \bysub(A, @T.Intersection S (@T.Complement S), x) \then
   \return both.right (both.left)
+};
+\structure ExtendsSeed[seed: Filter, F: Family]: \Prop := {
+  filter: FilterLaws[F],
+  initial: Included seed F,
+};
+\definition PartialFilter[seed: Filter]: \Set := \Cast[Family] ({ F: Family \where ExtendsSeed[seed, F] });
+\definition extensionLaws[seed: Filter][F: (PartialFilter seed)]: ExtendsSeed[seed, F] := \bysub(Family, { F: Family \where ExtendsSeed[seed, F] }, F);
+\definition filterOrder[seed: Filter][F, G: (PartialFilter seed)]: \Prop := Included F G;
+\definition extensionFamily[seed: Filter][F: (PartialFilter seed)]: Family := F;
+\definition extensionOrdering[seed: Filter]: @Relations.Ordering[(PartialFilter seed), (filterOrder seed)] := @Relations.Ordering[(PartialFilter seed), (filterOrder seed)] {
+  refl := \fun (F: (PartialFilter seed)) (S: \Pow A) (member: Member F S) => member,
+  antisym := \fun (F, G: (PartialFilter seed)) (fg: Included F G) (gf: Included G F) => \axiom:setext((extensionFamily seed) F, (extensionFamily seed) G, fg, gf),
+  trans := \fun (F, G, H: (PartialFilter seed)) (fg: Included F G) (gh: Included G H) (S: \Pow A) (member: Member F S) => gh S (fg S member),
+};
+\definition ExtensionUnion[seed: Filter][C: \Pow (PartialFilter seed)]: Family := { S: \Pow A \where @Logic.Or[Member seed S,
+  \exists ( F: (PartialFilter seed) \where @Logic.And[\In[(PartialFilter seed)] C F, Member F S] )] };
+\definition unionIncludesSeed[seed: Filter][C: \Pow (PartialFilter seed)]: Included seed ((ExtensionUnion seed) C) := \fun (S: \Pow A) (member: Member seed S) => @Logic.Or[_, _]::left member;
+\definition unionIncludesMember[seed: Filter][C: \Pow (PartialFilter seed), F: (PartialFilter seed)]: \In[(PartialFilter seed)] C F -> Included F ((ExtensionUnion seed) C) :=
+  \fun (inC: \In[(PartialFilter seed)] C F) (S: \Pow A) (member: Member F S) => @Logic.Or[_, _]::right
+    (@Logic.existsIntro[(PartialFilter seed), { G: (PartialFilter seed) \where @Logic.And[\In[(PartialFilter seed)] C G, Member G S] }] F (@Logic.And[_, _]::# inC member));
+\definition extensionUnionElim[seed: Filter][C: \Pow (PartialFilter seed), S: \Pow A, P: \Prop]: (Member seed S -> P) ->
+  (\forall (F: (PartialFilter seed)) -> \In[(PartialFilter seed)] C F -> Member F S -> P) -> Member ((ExtensionUnion seed) C) S -> P :=
+  \fun (base: Member seed S -> P) (step: \forall (F: (PartialFilter seed)) -> \In[(PartialFilter seed)] C F -> Member F S -> P) (member: Member ((ExtensionUnion seed) C) S) =>
+    either!{member P {base} {\block {
+      \fun (exists: \exists ( F: (PartialFilter seed) \where @Logic.And[\In[(PartialFilter seed)] C F, Member F S] )) \then
+      \takefrom F: \Cast[(PartialFilter seed)] ({ F: (PartialFilter seed) \where @Logic.And[\In[(PartialFilter seed)] C F, Member F S] }) \by exists \then
+      \let data: @Logic.And[\In[(PartialFilter seed)] C F, Member F S] := \bysub((PartialFilter seed), { F: (PartialFilter seed) \where @Logic.And[\In[(PartialFilter seed)] C F, Member F S] }, F) \then
+      \return step F (data.left) (data.right)
+    }}};
+\structure JointExtension[seed: Filter, C: \Pow (PartialFilter seed), S, U: \Pow A, F: Family]: \Prop := {
+  first: Member F S,
+  second: Member F U,
+  filter: FilterLaws[F],
+  included: Included F ((ExtensionUnion seed) C),
+};
+\definition jointExtension[seed: Filter]: \forall (C: \Pow (PartialFilter seed)) -> (@Zorn.Chain (PartialFilter seed) (filterOrder seed)) C -> \forall (S, U: \Pow A) -> Member ((ExtensionUnion seed) C) S -> Member ((ExtensionUnion seed) C) U ->
+  \exists ( F: Family \where JointExtension[seed, C, S, U, F] ) :=
+  \fun (C: \Pow (PartialFilter seed)) (chain: (@Zorn.Chain (PartialFilter seed) (filterOrder seed)) C) (S, U: \Pow A) (ms: Member ((ExtensionUnion seed) C) S) (mu: Member ((ExtensionUnion seed) C) U) =>
+    (extensionUnionElim seed) C S (\exists ( F: Family \where JointExtension[seed, C, S, U, F] ))
+      (\fun (ss: Member seed S) => (extensionUnionElim seed) C U (\exists ( F: Family \where JointExtension[seed, C, S, U, F] ))
+        (\fun (su: Member seed U) => @Logic.existsIntro[Family, { F: Family \where JointExtension[seed, C, S, U, F] }] seed
+          (JointExtension[seed, C, S, U, seed] { first := ss, second := su, filter := laws seed, included := (unionIncludesSeed seed) C }))
+        (\fun (F: (PartialFilter seed)) (inF: \In[(PartialFilter seed)] C F) (fu: Member F U) => @Logic.existsIntro[Family, { G: Family \where JointExtension[seed, C, S, U, G] }] F
+          (JointExtension[seed, C, S, U, F] { first := ((extensionLaws seed) F).initial S ss, second := fu, filter := ((extensionLaws seed) F).filter, included := (unionIncludesMember seed) C F inF })) mu)
+      (\fun (F: (PartialFilter seed)) (inF: \In[(PartialFilter seed)] C F) (fs: Member F S) => (extensionUnionElim seed) C U (\exists ( G: Family \where JointExtension[seed, C, S, U, G] ))
+        (\fun (su: Member seed U) => @Logic.existsIntro[Family, { G: Family \where JointExtension[seed, C, S, U, G] }] F
+          (JointExtension[seed, C, S, U, F] { first := fs, second := ((extensionLaws seed) F).initial U su, filter := ((extensionLaws seed) F).filter, included := (unionIncludesMember seed) C F inF }))
+        (\fun (G: (PartialFilter seed)) (inG: \In[(PartialFilter seed)] C G) (gu: Member G U) => either!{{(chain F G inF inG)} {\exists ( H: Family \where JointExtension[seed, C, S, U, H] )}
+          {\fun (fg: Included F G) => @Logic.existsIntro[Family, { H: Family \where JointExtension[seed, C, S, U, H] }] G
+            (JointExtension[seed, C, S, U, G] { first := fg S fs, second := gu, filter := ((extensionLaws seed) G).filter, included := (unionIncludesMember seed) C G inG })}
+          {\fun (gf: Included G F) => @Logic.existsIntro[Family, { H: Family \where JointExtension[seed, C, S, U, H] }] F
+            (JointExtension[seed, C, S, U, F] { first := fs, second := gf U gu, filter := ((extensionLaws seed) F).filter, included := (unionIncludesMember seed) C F inF })}
+        }) mu) ms;
+\definition extensionUnionLaws[seed: Filter]: \forall (C: \Pow (PartialFilter seed)) -> (@Zorn.Chain (PartialFilter seed) (filterOrder seed)) C -> FilterLaws[(ExtensionUnion seed) C] :=
+  \fun (C: \Pow (PartialFilter seed)) (chain: (@Zorn.Chain (PartialFilter seed) (filterOrder seed)) C) => FilterLaws[(ExtensionUnion seed) C] {
+    whole := (unionIncludesSeed seed) C @T.Whole (laws seed).whole,
+    intersection := \block {
+      \fun (S, U: \Pow A) (ms: Member ((ExtensionUnion seed) C) S) (mu: Member ((ExtensionUnion seed) C) U) \then
+      \takefrom F: \Cast[Family] ({ F: Family \where JointExtension[seed, C, S, U, F] }) \by (jointExtension seed) C chain S U ms mu \then
+      \let j: JointExtension[seed, C, S, U, F] := \bysub(Family, { F: Family \where JointExtension[seed, C, S, U, F] }, F) \then
+      \return j.included (@T.Intersection S U) (j.filter.intersection S U (j.first) (j.second))
+    },
+    upward := \fun (S, U: \Pow A) (member: Member ((ExtensionUnion seed) C) S) (subset: @T.Subset S U) => (extensionUnionElim seed) C S (Member ((ExtensionUnion seed) C) U)
+      (\fun (member: Member seed S) => (unionIncludesSeed seed) C U ((laws seed).upward S U member subset))
+      (\fun (F: (PartialFilter seed)) (inF: \In[(PartialFilter seed)] C F) (member: Member F S) => (unionIncludesMember seed) C F inF U (((extensionLaws seed) F).filter.upward S U member subset)) member,
+    proper := \fun (S: \Pow A) => (extensionUnionElim seed) C S (\exists \Cast[A] S) ((laws seed).proper S)
+      (\fun (F: (PartialFilter seed)) (inF: \In[(PartialFilter seed)] C F) => ((extensionLaws seed) F).filter.proper S),
+  };
+\definition maximalExtension[seed: Filter]: \exists ( F: (PartialFilter seed) \where (@Zorn.Maximal (PartialFilter seed) (filterOrder seed)) F ) := (@Zorn.zorn (PartialFilter seed) (filterOrder seed)) (extensionOrdering seed) (\block {
+  \fun (C: \Pow (PartialFilter seed)) (chain: (@Zorn.Chain (PartialFilter seed) (filterOrder seed)) C) \then
+  \let F: (PartialFilter seed) := \into[Family]((ExtensionUnion seed) C, { F: Family \where ExtendsSeed[seed, F] }) \by { ExtendsSeed[seed, (ExtensionUnion seed) C] { filter := (extensionUnionLaws seed) C chain, initial := (unionIncludesSeed seed) C } } \then
+  \return @Logic.existsIntro[(PartialFilter seed), { F: (PartialFilter seed) \where (@Zorn.UpperBound (PartialFilter seed) (filterOrder seed)) C F }] F ((unionIncludesMember seed) C)
+});
+\structure AdjoinWitness[seed: Filter, F: (PartialFilter seed), S: \Pow A, U, V: \Pow A]: \Prop := {
+  member: Member F U,
+  included: @T.Subset (@T.Intersection U S) V,
+};
+\definition adjoinedFamily[seed: Filter][F: (PartialFilter seed)][S: \Pow A]: Family := { V: \Pow A \where \exists ( U: \Pow A \where AdjoinWitness[seed, F, S, U, V] ) };
+\definition adjoinedMember[seed: Filter][F: (PartialFilter seed)][S: \Pow A][U, V: \Pow A]: Member F U -> @T.Subset (@T.Intersection U S) V -> Member (adjoinedFamily seed F S) V :=
+  \fun (member: Member F U) (subset: @T.Subset (@T.Intersection U S) V) => @Logic.existsIntro[\Pow A, { U: \Pow A \where AdjoinWitness[seed, F, S, U, V] }] U
+    (AdjoinWitness[seed, F, S, U, V] { member := member, included := subset });
+\definition adjoinExtends[seed: Filter][F: (PartialFilter seed)][S: \Pow A]: Included F (adjoinedFamily seed F S) := \fun (U: \Pow A) (member: Member F U) => (adjoinedMember seed F S) U U member
+  (\fun (x: A) (both: @T.Member (@T.Intersection U S) x) => both.left);
+\definition adjoinContains[seed: Filter][F: (PartialFilter seed)][S: \Pow A]: Member (adjoinedFamily seed F S) S := (adjoinedMember seed F S) @T.Whole S (((extensionLaws seed) F).filter.whole)
+  (\fun (x: A) (both: @T.Member (@T.Intersection @T.Whole S) x) => both.right);
+\definition adjoinedFilter[seed: Filter][F: (PartialFilter seed)][S: \Pow A]: @Logic.Not (Member F (@T.Complement S)) -> FilterLaws[(adjoinedFamily seed F S)] :=
+  \fun (absent: @Logic.Not (Member F (@T.Complement S))) => FilterLaws[(adjoinedFamily seed F S)] {
+    whole := (adjoinExtends seed F S) @T.Whole (((extensionLaws seed) F).filter.whole),
+    intersection := \block {
+      \fun (V, W: \Pow A) (mv: Member (adjoinedFamily seed F S) V) (mw: Member (adjoinedFamily seed F S) W) \then
+      \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where AdjoinWitness[seed, F, S, U, V] }) \by mv \then
+      \takefrom Z: \Cast[\Pow A] ({ Z: \Pow A \where AdjoinWitness[seed, F, S, Z, W] }) \by mw \then
+      \let v: AdjoinWitness[seed, F, S, U, V] := \bysub(\Pow A, { U: \Pow A \where AdjoinWitness[seed, F, S, U, V] }, U) \then
+      \let w: AdjoinWitness[seed, F, S, Z, W] := \bysub(\Pow A, { Z: \Pow A \where AdjoinWitness[seed, F, S, Z, W] }, Z) \then
+      \return (adjoinedMember seed F S) (@T.Intersection U Z) (@T.Intersection V W) (((extensionLaws seed) F).filter.intersection U Z (v.member) (w.member))
+        (\fun (x: A) (both: @T.Member (@T.Intersection (@T.Intersection U Z) S) x) =>
+          @Logic.And[_, _]::# (v.included x (@Logic.And[_, _]::# (both.left.left) (both.right)))
+            (w.included x (@Logic.And[_, _]::# (both.left.right) (both.right))))
+    },
+    upward := \block {
+      \fun (V, W: \Pow A) (member: Member (adjoinedFamily seed F S) V) (subset: @T.Subset V W) \then
+      \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where AdjoinWitness[seed, F, S, U, V] }) \by member \then
+      \let witness: AdjoinWitness[seed, F, S, U, V] := \bysub(\Pow A, { U: \Pow A \where AdjoinWitness[seed, F, S, U, V] }, U) \then
+      \return (adjoinedMember seed F S) U W (witness.member) (@T.subsetTrans _ V W (witness.included) subset)
+    },
+    proper := \block {
+      \fun (V: \Pow A) (member: Member (adjoinedFamily seed F S) V) \then
+      \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where AdjoinWitness[seed, F, S, U, V] }) \by member \then
+      \let witness: AdjoinWitness[seed, F, S, U, V] := \bysub(\Pow A, { U: \Pow A \where AdjoinWitness[seed, F, S, U, V] }, U) \then
+      \enough _ \by { byContradiction (\exists \Cast[A] V) } \then
+      \fun (empty: @Logic.Not (\exists \Cast[A] V)) \then
+      \return absent (((extensionLaws seed) F).filter.upward U (@T.Complement S) (witness.member)
+        (\fun (x: A) (inU: @T.Member U x) (inS: @T.Member S x) => empty
+          (@Logic.existsIntro[A, V] x (witness.included x (@Logic.And[_, _]::# inU inS)))))
+    },
+  };
+
+\definition maximalExtensionDichotomy[seed: Filter]: \forall (F: (PartialFilter seed)) -> (@Zorn.Maximal (PartialFilter seed) (filterOrder seed)) F -> \forall (S: \Pow A) -> @Logic.Or[Member F S, Member F (@T.Complement S)] :=
+  \fun (F: (PartialFilter seed)) (maximal: (@Zorn.Maximal (PartialFilter seed) (filterOrder seed)) F) (S: \Pow A) => either!{{(@Classical.excludedMiddle (Member F S))} {@Logic.Or[Member F S, Member F (@T.Complement S)]}
+    {@Logic.Or[Member F S, Member F (@T.Complement S)]::left}
+    {\fun (absent: @Logic.Not (Member F S)) => @Logic.Or[Member F S, Member F (@T.Complement S)]::right (\block {
+      \enough _ \by { byContradiction (Member F (@T.Complement S)) } \then
+      \fun (complementAbsent: @Logic.Not (Member F (@T.Complement S))) \then
+      \let G: (PartialFilter seed) := \into[Family]((adjoinedFamily seed F S), { G: Family \where ExtendsSeed[seed, G] }) \by {
+        ExtendsSeed[seed, (adjoinedFamily seed F S)] {
+          filter := (adjoinedFilter seed F S) complementAbsent,
+          initial := \fun (U: \Pow A) (member: Member seed U) => (adjoinExtends seed F S) U (((extensionLaws seed) F).initial U member),
+        }
+      } \then
+      \return absent (\idelim G = F \with H: (PartialFilter seed) => Member H S \by {
+        base: (adjoinContains seed F S),
+        equality: sym!{{PartialFilter seed}} _ _ (maximal G ((adjoinExtends seed F S)))
+      })
+    })}};
+\definition ultrafilterExists[seed: Filter]: \exists ( F: Ultrafilter \where Included seed F ) := \block {
+  \takefrom F: \Cast[(PartialFilter seed)] ({ F: (PartialFilter seed) \where (@Zorn.Maximal (PartialFilter seed) (filterOrder seed)) F }) \by (maximalExtension seed) \then
+  \let filter: Filter := \into[Family](F, { F: Family \where FilterLaws[F] }) \by { ((extensionLaws seed) F).filter } \then
+  \let ultra: Ultrafilter := \into[Filter](filter, { F: Filter \where Disjunction F }) \by {
+    (maximalExtensionDichotomy seed) F (\bysub((PartialFilter seed), { F: (PartialFilter seed) \where (@Zorn.Maximal (PartialFilter seed) (filterOrder seed)) F }, F))
+  } \then
+  \return @Logic.existsIntro[Ultrafilter, { F: Ultrafilter \where Included seed F }] ultra (((extensionLaws seed) F).initial)
 };
 \module Extension(seed: Filter);
 \definition ultrafilterExtension: \forall (seed: Filter) -> \exists ( F: Ultrafilter \where Included seed F ) :=
-  \fun (seed: Filter) => Extension[seed := seed].ultrafilterExists;
-\definition complementMember: \forall (F: Ultrafilter) (S: \Pow A) -> Logic.Not (Member F S) -> Member F (T.Complement S) :=
-  \fun (F: Ultrafilter) (S: \Pow A) (absent: Logic.Not (Member F S)) => either!{{(dichotomy F S)} {Member F (T.Complement S)}
-    {\fun (member: Member F S) => Logic.falseElim _ (absent member)} {\fun (member: Member F (T.Complement S)) => member}};
+  ultrafilterExists;
+\definition complementMember: \forall (F: Ultrafilter) (S: \Pow A) -> @Logic.Not (Member F S) -> Member F (@T.Complement S) :=
+  \fun (F: Ultrafilter) (S: \Pow A) (absent: @Logic.Not (Member F S)) => either!{{(dichotomy F S)} {Member F (@T.Complement S)}
+    {\fun (member: Member F S) => @Logic.falseElim _ (absent member)} {\fun (member: Member F (@T.Complement S)) => member}};
 \module Mapping(B: \Set, map: A -> B);
-\module Compactness(topology: T.Topology);
+\module Compactness(topology: @T.Topology);
