@@ -1,267 +1,480 @@
-\use std.Logic[].Equality[].eq_reason_in;
-\import std.Logic[].Rel[] \as Relations;
-\import std.Data[].Bool[].Classical[] \as Classical;
+\import {
+  std.Logic[].Rel[] \as Relations,
+  std.Data[].Bool[].Classical[] \as Classical,
+  @R.Completeness[] \as Complete,
+  @Real.Inverse[] \as Inverse,
+  @OrderProofs.MaximalityTerms[] \as Maximality,
+  @Linear.Subspace[V := V, space := space] \as Subspaces,
+};
+\use { @Logic.either };
+
 \structure Sublinear: \Prop := {
-  zero: p (space.zero) = Real.zero,
-  triangle: \forall (x, y: V) -> R.Le (p (space.add x y)) (Real.add (p x) (p y)),
-  homogeneous: \forall (a: Real.Real) (x: V) -> R.Le Real.zero a -> p (space.smul a x) = Real.mul a (p x),
+  zero: p (space.zero) = @Real.zero,
+  triangle: \forall (x, y: V) -> @R.Le (p (space.add x y)) (@Real.add (p x) (p y)),
+  homogeneous: \forall (a: @Real.Real) (x: V) -> @R.Le @Real.zero a -> p (space.smul a x) = @Real.mul a (p x),
 };
 \structure Point: \Set := {
   vector: V,
-  value: Real.Real,
+  value: @Real.Real,
 };
 \definition Graph: \Set := \Pow Point;
 \definition Member[G: Graph] [t: Point]: \Prop := \In[Point] G t;
-\definition HasValue[G: Graph] [x: V] [r: Real.Real]: \Prop := Member G (Point::# x r);
+\definition HasValue[G: Graph] [x: V] [r: @Real.Real]: \Prop := Member G (Point::# x r);
 \definition Included[G, H: Graph]: \Prop := \forall (t: Point) -> Member G t -> Member H t;
-\definition plus[t, u: Point]: Point := Point::# (space.add (t.vector) (u.vector)) (Real.add (t.value) (u.value));
-\definition scale[a: Real.Real] [t: Point]: Point := Point::# (space.smul a (t.vector)) (Real.mul a (t.value));
+\definition plus[t, u: Point]: Point := Point::# (space.add (t.vector) (u.vector)) (@Real.add (t.value) (u.value));
+\definition scale[a: @Real.Real] [t: Point]: Point := Point::# (space.smul a (t.vector)) (@Real.mul a (t.value));
 \structure LinearGraph[G: Graph]: \Prop := {
-  zero: HasValue G (space.zero) Real.zero,
+  zero: HasValue G (space.zero) @Real.zero,
   addition: \forall (t, u: Point) -> Member G t -> Member G u -> Member G (plus t u),
-  scalar: \forall (a: Real.Real) (t: Point) -> Member G t -> Member G (scale a t),
+  scalar: \forall (a: @Real.Real) (t: Point) -> Member G t -> Member G (scale a t),
   functional: \forall (t, u: Point) -> Member G t -> Member G u -> t.vector = u.vector -> t.value = u.value,
-  dominated: \forall (t: Point) -> Member G t -> R.Le (t.value) (p (t.vector)),
+  dominated: \forall (t: Point) -> Member G t -> @R.Le (t.value) (p (t.vector)),
 };
 \definition Partial: \Set := \Cast[Graph] ({ G: Graph \where LinearGraph[G] });
 \definition laws[G: Partial]: LinearGraph[G] := \bysub(Graph, { G: Graph \where LinearGraph[G] }, G);
-\definition Domain[G: Graph]: \Pow V := { x: V \where \exists ( r: Real.Real \where HasValue G x r ) };
+\definition Domain[G: Graph]: \Pow V := { x: V \where \exists ( r: @Real.Real \where HasValue G x r ) };
+\structure ExtendsInitial[initial: Partial, G: Graph]: \Prop := {
+  linear: LinearGraph[G],
+  initial: Included initial G,
+};
+\definition PartialExtension[initial: Partial]: \Set := \Cast[Graph] ({ G: Graph \where ExtendsInitial[initial, G] });
+\definition extensionExtension[initial: Partial][G: (PartialExtension initial)]: ExtendsInitial[initial, G] := \bysub(Graph, { G: Graph \where ExtendsInitial[initial, G] }, G);
+\definition extensionLe[initial: Partial][G, H: (PartialExtension initial)]: \Prop := Included G H;
+\definition extensionUnderlying[initial: Partial][G: (PartialExtension initial)]: Graph := G;
+\definition extensionOrdering[initial: Partial]: @Relations.Ordering[(PartialExtension initial), (extensionLe initial)] := @Relations.Ordering[(PartialExtension initial), (extensionLe initial)] {
+  refl := \fun (G: (PartialExtension initial)) (t: Point) (member: Member G t) => member,
+  antisym := \fun (G, H: (PartialExtension initial)) (gh: _) (hg: _) => \axiom:setext((extensionUnderlying initial) G, (extensionUnderlying initial) H, gh, hg),
+  trans := \fun (G, H, K: (PartialExtension initial)) (gh: _) (hk: _) (t: Point) (member: Member G t) => hk t (gh t member),
+};
+\definition extensionUnion[initial: Partial][C: \Pow (PartialExtension initial)]: Graph := { t: Point \where
+  @Logic.Or[Member initial t, \exists ( G: (PartialExtension initial) \where @Logic.And[\In[(PartialExtension initial)] C G, Member G t] )] };
+\definition extensionUnionInitial[initial: Partial][C: \Pow (PartialExtension initial)]: Included initial ((extensionUnion initial) C) :=
+  \fun (t: Point) (member: Member initial t) => @Logic.Or[_, _]::left member;
+\definition extensionUnionMember[initial: Partial][C: \Pow (PartialExtension initial)] [G: (PartialExtension initial)]: \In[(PartialExtension initial)] C G -> Included G ((extensionUnion initial) C) :=
+  \fun (inC: _) (t: Point) (member: Member G t) => @Logic.Or[_, _]::right
+    (@Logic.existsIntro[(PartialExtension initial), { H: (PartialExtension initial) \where @Logic.And[\In[(PartialExtension initial)] C H, Member H t] }] G
+      (@Logic.And[_, _]::# inC member));
+\definition extensionUnionElim[initial: Partial][C: \Pow (PartialExtension initial)] [t: Point] [P: \Prop]:
+  (Member initial t -> P) -> (\forall (G: (PartialExtension initial)) -> \In[(PartialExtension initial)] C G -> Member G t -> P) ->
+  Member ((extensionUnion initial) C) t -> P :=
+  \fun (initialCase: _) (extensionCase: _) (member: _) => either!{member P {initialCase}
+    {\block {
+      \fun (exists: \exists ( G: (PartialExtension initial) \where @Logic.And[\In[(PartialExtension initial)] C G, Member G t] )) \then
+      \takefrom G: \Cast[(PartialExtension initial)] ({ G: (PartialExtension initial) \where @Logic.And[\In[(PartialExtension initial)] C G, Member G t] }) \by exists \then
+      \let data: @Logic.And[\In[(PartialExtension initial)] C G, Member G t] :=
+        \bysub((PartialExtension initial), { G: (PartialExtension initial) \where @Logic.And[\In[(PartialExtension initial)] C G, Member G t] }, G) \then
+      \return extensionCase G (data.left) (data.right)
+    }}
+  };
+\structure JointExtensionGraph[initial: Partial, C: \Pow (PartialExtension initial), t, u: Point, G: Graph]: \Prop := {
+  first: Member G t,
+  second: Member G u,
+  linear: LinearGraph[G],
+  included: Included G ((extensionUnion initial) C),
+};
+\definition extensionJointExists[initial: Partial]: \forall (C: \Pow (PartialExtension initial)) -> (@Maximality.Chain (PartialExtension initial) (extensionLe initial)) C -> \forall (t, u: Point) ->
+  Member ((extensionUnion initial) C) t -> Member ((extensionUnion initial) C) u -> \exists ( G: Graph \where JointExtensionGraph[initial, C, t, u, G] ) :=
+  \fun (C: \Pow (PartialExtension initial)) (chain: (@Maximality.Chain (PartialExtension initial) (extensionLe initial)) C) (t, u: Point) (inT: Member ((extensionUnion initial) C) t) (inU: Member ((extensionUnion initial) C) u) =>
+    (extensionUnionElim initial) C t (\exists ( G: Graph \where JointExtensionGraph[initial, C, t, u, G] ))
+      (\fun (it: Member initial t) => (extensionUnionElim initial) C u (\exists ( G: Graph \where JointExtensionGraph[initial, C, t, u, G] ))
+        (\fun (iu: Member initial u) => @Logic.existsIntro[Graph, { G: Graph \where JointExtensionGraph[initial, C, t, u, G] }] initial
+          (JointExtensionGraph[initial, C, t, u, initial] { first := it, second := iu, linear := laws initial, included := (extensionUnionInitial initial) C }))
+        (\fun (G: (PartialExtension initial)) (inG: \In[(PartialExtension initial)] C G) (gu: Member G u) =>
+          @Logic.existsIntro[Graph, { H: Graph \where JointExtensionGraph[initial, C, t, u, H] }] G (JointExtensionGraph[initial, C, t, u, G] {
+            first := ((extensionExtension initial) G).initial t it, second := gu, linear := ((extensionExtension initial) G).linear, included := (extensionUnionMember initial) C G inG,
+          })) inU)
+      (\fun (G: (PartialExtension initial)) (inG: \In[(PartialExtension initial)] C G) (gt: Member G t) =>
+        (extensionUnionElim initial) C u (\exists ( H: Graph \where JointExtensionGraph[initial, C, t, u, H] ))
+          (\fun (iu: Member initial u) => @Logic.existsIntro[Graph, { H: Graph \where JointExtensionGraph[initial, C, t, u, H] }] G
+            (JointExtensionGraph[initial, C, t, u, G] { first := gt, second := ((extensionExtension initial) G).initial u iu, linear := ((extensionExtension initial) G).linear, included := (extensionUnionMember initial) C G inG }))
+          (\fun (H: (PartialExtension initial)) (inH: \In[(PartialExtension initial)] C H) (hu: Member H u) =>
+            either!{{(chain G H inG inH)} {\exists ( K: Graph \where JointExtensionGraph[initial, C, t, u, K] )}
+              {\fun (gh: Included G H) => @Logic.existsIntro[Graph, { K: Graph \where JointExtensionGraph[initial, C, t, u, K] }] H
+                (JointExtensionGraph[initial, C, t, u, H] { first := gh t gt, second := hu, linear := ((extensionExtension initial) H).linear, included := (extensionUnionMember initial) C H inH })}
+              {\fun (hg: Included H G) => @Logic.existsIntro[Graph, { K: Graph \where JointExtensionGraph[initial, C, t, u, K] }] G
+                (JointExtensionGraph[initial, C, t, u, G] { first := gt, second := hg u hu, linear := ((extensionExtension initial) G).linear, included := (extensionUnionMember initial) C G inG })}
+            }) inU) inT;
+\definition extensionUnionLinear[initial: Partial]: \forall (C: \Pow (PartialExtension initial)) -> (@Maximality.Chain (PartialExtension initial) (extensionLe initial)) C -> LinearGraph[(extensionUnion initial) C] :=
+  \fun (C: \Pow (PartialExtension initial)) (chain: (@Maximality.Chain (PartialExtension initial) (extensionLe initial)) C) => LinearGraph[(extensionUnion initial) C] {
+    zero := (extensionUnionInitial initial) C (Point::# (space.zero) @Real.zero) (laws initial).zero,
+    addition := \block {
+      \fun (t, u: Point) (inT: Member ((extensionUnion initial) C) t) (inU: Member ((extensionUnion initial) C) u) \then
+      \takefrom G: \Cast[Graph] ({ G: Graph \where JointExtensionGraph[initial, C, t, u, G] }) \by (extensionJointExists initial) C chain t u inT inU \then
+      \let data: JointExtensionGraph[initial, C, t, u, G] := \bysub(Graph, { G: Graph \where JointExtensionGraph[initial, C, t, u, G] }, G) \then
+      \return data.included (plus t u) (data.linear.addition t u (data.first) (data.second))
+    },
+    scalar := \fun (a: @Real.Real) (t: Point) => (extensionUnionElim initial) C t (Member ((extensionUnion initial) C) (scale a t))
+      (\fun (member: Member initial t) => (extensionUnionInitial initial) C (scale a t) ((laws initial).scalar a t member))
+      (\fun (G: (PartialExtension initial)) (inG: \In[(PartialExtension initial)] C G) (member: Member G t) =>
+        (extensionUnionMember initial) C G inG (scale a t) (((extensionExtension initial) G).linear.scalar a t member)),
+    functional := \block {
+      \fun (t, u: Point) (inT: Member ((extensionUnion initial) C) t) (inU: Member ((extensionUnion initial) C) u) (same: t.vector = u.vector) \then
+      \takefrom G: \Cast[Graph] ({ G: Graph \where JointExtensionGraph[initial, C, t, u, G] }) \by (extensionJointExists initial) C chain t u inT inU \then
+      \let data: JointExtensionGraph[initial, C, t, u, G] := \bysub(Graph, { G: Graph \where JointExtensionGraph[initial, C, t, u, G] }, G) \then
+      \return data.linear.functional t u (data.first) (data.second) same
+    },
+    dominated := \fun (t: Point) => (extensionUnionElim initial) C t (@R.Le (t.value) (p (t.vector))) ((laws initial).dominated t)
+      (\fun (G: (PartialExtension initial)) (inG: \In[(PartialExtension initial)] C G) => ((extensionExtension initial) G).linear.dominated t),
+  };
+\definition extensionUpperBoundExists[initial: Partial]: \forall (C: \Pow (PartialExtension initial)) -> (@Maximality.Chain (PartialExtension initial) (extensionLe initial)) C ->
+  \exists ( G: (PartialExtension initial) \where (@Maximality.UpperBound (PartialExtension initial) (extensionLe initial)) C G ) := \block {
+  \fun (C: \Pow (PartialExtension initial)) (chain: (@Maximality.Chain (PartialExtension initial) (extensionLe initial)) C) \then
+  \let G: (PartialExtension initial) := \into[Graph]((extensionUnion initial) C, { G: Graph \where ExtendsInitial[initial, G] }) \by {
+    ExtendsInitial[initial, (extensionUnion initial) C] { linear := (extensionUnionLinear initial) C chain, initial := (extensionUnionInitial initial) C }
+  } \then
+  \return @Logic.existsIntro[(PartialExtension initial), { H: (PartialExtension initial) \where (@Maximality.UpperBound (PartialExtension initial) (extensionLe initial)) C H }] G ((extensionUnionMember initial) C)
+};
+\definition extensionMaximalExtensionExists[initial: Partial]: \exists ( G: (PartialExtension initial) \where (@Maximality.Maximal (PartialExtension initial) (extensionLe initial)) G ) := (@Maximality.zorn (PartialExtension initial) (extensionLe initial)) (extensionOrdering initial) (extensionUpperBoundExists initial);
+\definition extensionMaximal[initial: Partial][G: (PartialExtension initial)]: \Prop := (@Maximality.Maximal (PartialExtension initial) (extensionLe initial)) G;
+
 \module Extensions(initial: Partial);
 
-\import R.Completeness[] \as Complete;
-\import Real.Inverse[] \as Inverse;
-\definition crossCancel[a, b, c, d: Real.Real]:
-  Real.add (Real.sub a c) (Real.add c b) = Real.add a b := eq_reason!{
-    {Real.add (Real.sub a c) (Real.add c b)}
-    "=" {Real.add a (Real.add (Real.neg c) (Real.add c b))} "by" {Laws.addAssoc a (Real.neg c) (Real.add c b)}
-    "=" {Real.add a b} "by" {congr!{Real.Real Real.Real} (Real.add a) _ _ (Laws.addNegCancelLeft c b)}
+\definition crossCancel[a, b, c, d: @Real.Real]:
+  @Real.add (@Real.sub a c) (@Real.add c b) = @Real.add a b := eq_reason!{
+    {@Real.add (@Real.sub a c) (@Real.add c b)}
+    "=" {@Real.add a (@Real.add (@Real.neg c) (@Real.add c b))} "by" {@Laws.addAssoc a (@Real.neg c) (@Real.add c b)}
+    "=" {@Real.add a b} "by" {congr!{@Real.Real @Real.Real} (@Real.add a) _ _ (@Laws.addNegCancelLeft c b)}
   };
-\definition crossSubLe: \forall (a, b, c, d: Real.Real) ->
-  R.Le (Real.add a b) (Real.add c d) -> R.Le (Real.sub a c) (Real.sub d b) :=
-  \fun (a, b, c, d: Real.Real) (bound: _) => Laws.leAddCancelRight (Real.sub a c) (Real.sub d b) (Real.add c b)
-    (R.leReplace (Real.add a b) (Real.add (Real.sub a c) (Real.add c b))
-      (Real.add c d) (Real.add (Real.sub d b) (Real.add c b))
-      (sym!{Real.Real} _ _ (crossCancel a b c d))
-      (sym!{Real.Real} _ _ (eq_reason_in!{Real.Real _
-        "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (Real.sub d b)) _ _ (Laws.addComm c b) }
+\definition crossSubLe: \forall (a, b, c, d: @Real.Real) ->
+  @R.Le (@Real.add a b) (@Real.add c d) -> @R.Le (@Real.sub a c) (@Real.sub d b) :=
+  \fun (a, b, c, d: @Real.Real) (bound: _) => @Laws.leAddCancelRight (@Real.sub a c) (@Real.sub d b) (@Real.add c b)
+    (@R.leReplace (@Real.add a b) (@Real.add (@Real.sub a c) (@Real.add c b))
+      (@Real.add c d) (@Real.add (@Real.sub d b) (@Real.add c b))
+      (sym!{@Real.Real} _ _ (crossCancel a b c d))
+      (sym!{@Real.Real} _ _ (eq_reason_in!{@Real.Real _
+        "=" _ "by" { congr!{@Real.Real @Real.Real} (@Real.add (@Real.sub d b)) _ _ (@Laws.addComm c b) }
         "=" _ "by" { crossCancel d c b a }
-        "=" _ "by" { Laws.addComm d c }
+        "=" _ "by" { @Laws.addComm d c }
       })) bound);
 \definition vectorCross[x, y, z: V]:
   space.add (sub x z) (space.add y z) = space.add x y :=
   eq_reason_in!{V _
-    "=" _ "by" { Vectors.shuffle x (space.neg z) y z }
-    "=" _ "by" { congr!{V V} (space.add (space.add x y)) _ _ (Vectors.inverseLeft z) }
-    "=" _ "by" { Vectors.zeroRight (space.add x y) }
+    "=" _ "by" { @Vectors.shuffle x (space.neg z) y z }
+    "=" _ "by" { congr!{V V} (space.add (space.add x y)) _ _ (@Vectors.inverseLeft z) }
+    "=" _ "by" { @Vectors.zeroRight (space.add x y) }
   };
-\structure Interval[G: Graph, x: V, c: Real.Real]: \Prop := {
-  upper: \forall (t: Point) -> Member G t -> R.Le (Real.add (t.value) c) (p (space.add (t.vector) x)),
-  lower: \forall (t: Point) -> Member G t -> R.Le (Real.sub (t.value) c) (p (sub (t.vector) x)),
+\structure Interval[G: Graph, x: V, c: @Real.Real]: \Prop := {
+  upper: \forall (t: Point) -> Member G t -> @R.Le (@Real.add (t.value) c) (p (space.add (t.vector) x)),
+  lower: \forall (t: Point) -> Member G t -> @R.Le (@Real.sub (t.value) c) (p (sub (t.vector) x)),
 };
-\definition UpperValues[G: Graph] [x: V]: \Pow Real.Real := { r: Real.Real \where
-  \exists ( t: Point \where Logic.And[Member G t, r = Real.sub (p (space.add (t.vector) x)) (t.value)] ) };
-\definition lowerValue[t: Point] [x: V]: Real.Real := Real.sub (t.value) (p (sub (t.vector) x));
+\definition UpperValues[G: Graph] [x: V]: \Pow @Real.Real := { r: @Real.Real \where
+  \exists ( t: Point \where @Logic.And[Member G t, r = @Real.sub (p (space.add (t.vector) x)) (t.value)] ) };
+\definition lowerValue[t: Point] [x: V]: @Real.Real := @Real.sub (t.value) (p (sub (t.vector) x));
 \definition crossBound: Sublinear -> \forall (G: Partial) (x: V) (t, u: Point) -> Member G t -> Member G u ->
-  R.Le (lowerValue t x) (Real.sub (p (space.add (u.vector) x)) (u.value)) := \block {
+  @R.Le (lowerValue t x) (@Real.sub (p (space.add (u.vector) x)) (u.value)) := \block {
   \fun (sublinear: Sublinear) (G: Partial) (x: V) (t, u: Point) (inT: Member G t) (inU: Member G u) \then
-  \let sum: R.Le (Real.add (t.value) (u.value))
-    (Real.add (p (sub (t.vector) x)) (p (space.add (u.vector) x))) :=
-    R.leTrans _ (p (space.add (t.vector) (u.vector))) _ ((laws G).dominated (plus t u) ((laws G).addition t u inT inU))
-      (R.leReplaceLeft (p (space.add (sub (t.vector) x) (space.add (u.vector) x))) (p (space.add (t.vector) (u.vector))) _
-        (congr!{V Real.Real} p _ _ (vectorCross (t.vector) (u.vector) x))
+  \let sum: @R.Le (@Real.add (t.value) (u.value))
+    (@Real.add (p (sub (t.vector) x)) (p (space.add (u.vector) x))) :=
+    @R.leTrans _ (p (space.add (t.vector) (u.vector))) _ ((laws G).dominated (plus t u) ((laws G).addition t u inT inU))
+      (@R.leReplaceLeft (p (space.add (sub (t.vector) x) (space.add (u.vector) x))) (p (space.add (t.vector) (u.vector))) _
+        (congr!{V @Real.Real} p _ _ (vectorCross (t.vector) (u.vector) x))
         (sublinear.triangle (sub (t.vector) x) (space.add (u.vector) x))) \then
   \return crossSubLe (t.value) (u.value) (p (sub (t.vector) x)) (p (space.add (u.vector) x)) sum
 };
 \definition lowerBound: Sublinear -> \forall (G: Partial) (x: V) (t: Point) -> Member G t ->
-  Complete.LowerBound (UpperValues G x) (lowerValue t x) := \block {
+  @Complete.LowerBound (UpperValues G x) (lowerValue t x) := \block {
   \fun (sublinear: Sublinear) (G: Partial) (x: V) (t: Point) (inT: Member G t)
-    (r: Real.Real) (member: \In[Real.Real] (UpperValues G x) r) \then
-  \takefrom u: \Cast[Point] ({ u: Point \where Logic.And[Member G u, r = Real.sub (p (space.add (u.vector) x)) (u.value)] }) \by member \then
-  \let data: Logic.And[Member G u, r = Real.sub (p (space.add (u.vector) x)) (u.value)] :=
-    \bysub(Point, { u: Point \where Logic.And[Member G u, r = Real.sub (p (space.add (u.vector) x)) (u.value)] }, u) \then
-  \return R.leReplaceRight _ _ r (sym!{Real.Real} _ _ (data.right)) (crossBound sublinear G x t u inT (data.left))
+    (r: @Real.Real) (member: \In[@Real.Real] (UpperValues G x) r) \then
+  \takefrom u: \Cast[Point] ({ u: Point \where @Logic.And[Member G u, r = @Real.sub (p (space.add (u.vector) x)) (u.value)] }) \by member \then
+  \let data: @Logic.And[Member G u, r = @Real.sub (p (space.add (u.vector) x)) (u.value)] :=
+    \bysub(Point, { u: Point \where @Logic.And[Member G u, r = @Real.sub (p (space.add (u.vector) x)) (u.value)] }, u) \then
+  \return @R.leReplaceRight _ _ r (sym!{@Real.Real} _ _ (data.right)) (crossBound sublinear G x t u inT (data.left))
 };
 \definition upperMember[G: Partial] [x: V] [t: Point]: Member G t ->
-  \In[Real.Real] (UpperValues G x) (Real.sub (p (space.add (t.vector) x)) (t.value)) :=
-  \fun (member: Member G t) => Logic.existsIntro[Point, { u: Point \where
-    Logic.And[Member G u, Real.sub (p (space.add (t.vector) x)) (t.value) = Real.sub (p (space.add (u.vector) x)) (u.value)] }] t
-      (Logic.And[_, _]::# member (\refl(Real.sub (p (space.add (t.vector) x)) (t.value))));
-\definition intervalExists: Sublinear -> \forall (G: Partial) (x: V) -> \exists ( c: Real.Real \where Interval[G, x, c] ) := \block {
+  \In[@Real.Real] (UpperValues G x) (@Real.sub (p (space.add (t.vector) x)) (t.value)) :=
+  \fun (member: Member G t) => @Logic.existsIntro[Point, { u: Point \where
+    @Logic.And[Member G u, @Real.sub (p (space.add (t.vector) x)) (t.value) = @Real.sub (p (space.add (u.vector) x)) (u.value)] }] t
+      (@Logic.And[_, _]::# member (\refl(@Real.sub (p (space.add (t.vector) x)) (t.value))));
+\definition intervalExists: Sublinear -> \forall (G: Partial) (x: V) -> \exists ( c: @Real.Real \where Interval[G, x, c] ) := \block {
   \fun (sublinear: Sublinear) (G: Partial) (x: V) \then
-  \let origin: Point := Point::# (space.zero) Real.zero \then
-  \let inhabited: Complete.Nonempty (UpperValues G x) :=
-    Logic.existsIntro[Real.Real, UpperValues G x] (Real.sub (p (space.add (space.zero) x)) Real.zero)
+  \let origin: Point := Point::# (space.zero) @Real.zero \then
+  \let inhabited: @Complete.Nonempty (UpperValues G x) :=
+    @Logic.existsIntro[@Real.Real, UpperValues G x] (@Real.sub (p (space.add (space.zero) x)) @Real.zero)
       (upperMember G x origin (laws G).zero) \then
-  \takefrom c: \Cast[Real.Real] ({ c: Real.Real \where Complete.GreatestLowerBound (UpperValues G x) c })
-    \by Complete.completeBelow (UpperValues G x) inhabited
-      (Logic.existsIntro[Real.Real, { r: Real.Real \where Complete.LowerBound (UpperValues G x) r }] (lowerValue origin x)
+  \takefrom c: \Cast[@Real.Real] ({ c: @Real.Real \where @Complete.GreatestLowerBound (UpperValues G x) c })
+    \by @Complete.completeBelow (UpperValues G x) inhabited
+      (@Logic.existsIntro[@Real.Real, { r: @Real.Real \where @Complete.LowerBound (UpperValues G x) r }] (lowerValue origin x)
         (lowerBound sublinear G x origin (laws G).zero)) \then
-  \let infimum: Complete.GreatestLowerBound (UpperValues G x) c :=
-    \bysub(Real.Real, { c: Real.Real \where Complete.GreatestLowerBound (UpperValues G x) c }, c) \then
-  \return Logic.existsIntro[Real.Real, { c: Real.Real \where Interval[G, x, c] }] c (Interval[G, x, c] {
+  \let infimum: @Complete.GreatestLowerBound (UpperValues G x) c :=
+    \bysub(@Real.Real, { c: @Real.Real \where @Complete.GreatestLowerBound (UpperValues G x) c }, c) \then
+  \return @Logic.existsIntro[@Real.Real, { c: @Real.Real \where Interval[G, x, c] }] c (Interval[G, x, c] {
     upper := \fun (t: Point) (member: Member G t) =>
-      R.leReplaceLeft (Real.add c (t.value)) (Real.add (t.value) c) _ (Laws.addComm c (t.value))
-        (R.leReplaceRight _ (Real.add (Real.sub (p (space.add (t.vector) x)) (t.value)) (t.value)) _
-          (Distance.subAddCancel (p (space.add (t.vector) x)) (t.value))
-          (Laws.addMonotoneRight c (Real.sub (p (space.add (t.vector) x)) (t.value)) (t.value)
+      @R.leReplaceLeft (@Real.add c (t.value)) (@Real.add (t.value) c) _ (@Laws.addComm c (t.value))
+        (@R.leReplaceRight _ (@Real.add (@Real.sub (p (space.add (t.vector) x)) (t.value)) (t.value)) _
+          (@Distance.subAddCancel (p (space.add (t.vector) x)) (t.value))
+          (@Laws.addMonotoneRight c (@Real.sub (p (space.add (t.vector) x)) (t.value)) (t.value)
             (infimum.left _ (upperMember G x t member)))),
     lower := \fun (t: Point) (member: Member G t) =>
-      Laws.leAddCancelRight (Real.sub (t.value) c) (p (sub (t.vector) x)) c
-        (R.leReplaceLeft (t.value) (Real.add (Real.sub (t.value) c) c) _ (sym!{Real.Real} _ _ (Distance.subAddCancel (t.value) c))
-          (R.leReplaceLeft (Real.add (Real.sub (t.value) (p (sub (t.vector) x))) (p (sub (t.vector) x))) (t.value) _
-            (Distance.subAddCancel (t.value) (p (sub (t.vector) x)))
-            (R.leReplaceRight _ (Real.add c (p (sub (t.vector) x))) (Real.add (p (sub (t.vector) x)) c)
-              (Laws.addComm c (p (sub (t.vector) x)))
-              (Laws.addMonotoneRight (lowerValue t x) c (p (sub (t.vector) x))
+      @Laws.leAddCancelRight (@Real.sub (t.value) c) (p (sub (t.vector) x)) c
+        (@R.leReplaceLeft (t.value) (@Real.add (@Real.sub (t.value) c) c) _ (sym!{@Real.Real} _ _ (@Distance.subAddCancel (t.value) c))
+          (@R.leReplaceLeft (@Real.add (@Real.sub (t.value) (p (sub (t.vector) x))) (p (sub (t.vector) x))) (t.value) _
+            (@Distance.subAddCancel (t.value) (p (sub (t.vector) x)))
+            (@R.leReplaceRight _ (@Real.add c (p (sub (t.vector) x))) (@Real.add (p (sub (t.vector) x)) c)
+              (@Laws.addComm c (p (sub (t.vector) x)))
+              (@Laws.addMonotoneRight (lowerValue t x) c (p (sub (t.vector) x))
                 (infimum.right (lowerValue t x) (lowerBound sublinear G x t member)))))),
   })
 };
 
-\definition inverseProduct: \forall (a: Real.Real) -> R.Lt Real.zero a -> Real.mul a (Laws.fieldInv a) = Real.one :=
-  \fun (a: Real.Real) (positive: _) => trans!{Real.Real} _ _ _ (Laws.fieldMulComm a (Laws.fieldInv a))
-    (Laws.fieldInverseNonzero a (Inverse.positiveNonzero a positive));
-\definition cancelVector: \forall (a: Real.Real) (v: V) -> R.Lt Real.zero a ->
-  space.smul a (space.smul (Laws.fieldInv a) v) = v :=
-  \fun (a: Real.Real) (v: V) (positive: _) => eq_reason_in!{V _
-    "=" _ "by" { sym!{V} _ _ (space.scalarAssoc a (Laws.fieldInv a) v) }
-    "=" _ "by" { congr!{Real.Real V} (\fun (r: Real.Real) => space.smul r v) _ _ (inverseProduct a positive) }
+\definition inverseProduct: \forall (a: @Real.Real) -> @R.Lt @Real.zero a -> @Real.mul a (@Laws.fieldInv a) = @Real.one :=
+  \fun (a: @Real.Real) (positive: _) => trans!{@Real.Real} _ _ _ (@Laws.fieldMulComm a (@Laws.fieldInv a))
+    (@Laws.fieldInverseNonzero a (@Inverse.positiveNonzero a positive));
+\definition cancelVector: \forall (a: @Real.Real) (v: V) -> @R.Lt @Real.zero a ->
+  space.smul a (space.smul (@Laws.fieldInv a) v) = v :=
+  \fun (a: @Real.Real) (v: V) (positive: _) => eq_reason_in!{V _
+    "=" _ "by" { sym!{V} _ _ (space.scalarAssoc a (@Laws.fieldInv a) v) }
+    "=" _ "by" { congr!{@Real.Real V} (\fun (r: @Real.Real) => space.smul r v) _ _ (inverseProduct a positive) }
     "=" _ "by" { space.scalarOne v }
   };
-\definition rescaleVector: \forall (a: Real.Real) (v, z: V) -> R.Lt Real.zero a ->
-  space.smul a (space.add (space.smul (Laws.fieldInv a) v) z) = space.add v (space.smul a z) :=
-  \fun (a: Real.Real) (v, z: V) (positive: _) => trans!{V} _ _ _ (space.vectorAdd a (space.smul (Laws.fieldInv a) v) z)
+\definition rescaleVector: \forall (a: @Real.Real) (v, z: V) -> @R.Lt @Real.zero a ->
+  space.smul a (space.add (space.smul (@Laws.fieldInv a) v) z) = space.add v (space.smul a z) :=
+  \fun (a: @Real.Real) (v, z: V) (positive: _) => trans!{V} _ _ _ (space.vectorAdd a (space.smul (@Laws.fieldInv a) v) z)
     (congr!{V V} (\fun (w: V) => space.add w (space.smul a z)) _ _ (cancelVector a v positive));
-\definition rescaleValue: \forall (a, r, d: Real.Real) -> R.Lt Real.zero a ->
-  Real.mul a (Real.add (Real.mul (Laws.fieldInv a) r) d) = Real.add r (Real.mul a d) :=
-  \fun (a, r, d: Real.Real) (positive: _) => eq_reason!{
-    {Real.mul a (Real.add (Real.mul (Laws.fieldInv a) r) d)}
-    "=" {Real.add (Real.mul a (Real.mul (Laws.fieldInv a) r)) (Real.mul a d)} "by" {Laws.fieldMulAdd a (Real.mul (Laws.fieldInv a) r) d}
-    "=" {Real.add (Real.mul (Real.mul a (Laws.fieldInv a)) r) (Real.mul a d)} "by" {
-      congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.add s (Real.mul a d)) _ _ (sym!{Real.Real} _ _ (Laws.fieldMulAssoc a (Laws.fieldInv a) r))}
-    "=" {Real.add (Real.mul Real.one r) (Real.mul a d)} "by" {
-      congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.add (Real.mul s r) (Real.mul a d)) _ _ (inverseProduct a positive)}
-    "=" {Real.add r (Real.mul a d)} "by" {congr!{Real.Real Real.Real} (\fun (s: Real.Real) => Real.add s (Real.mul a d)) _ _ (Laws.fieldMulOneLeft r)}
+\definition rescaleValue: \forall (a, r, d: @Real.Real) -> @R.Lt @Real.zero a ->
+  @Real.mul a (@Real.add (@Real.mul (@Laws.fieldInv a) r) d) = @Real.add r (@Real.mul a d) :=
+  \fun (a, r, d: @Real.Real) (positive: _) => eq_reason!{
+    {@Real.mul a (@Real.add (@Real.mul (@Laws.fieldInv a) r) d)}
+    "=" {@Real.add (@Real.mul a (@Real.mul (@Laws.fieldInv a) r)) (@Real.mul a d)} "by" {@Laws.fieldMulAdd a (@Real.mul (@Laws.fieldInv a) r) d}
+    "=" {@Real.add (@Real.mul (@Real.mul a (@Laws.fieldInv a)) r) (@Real.mul a d)} "by" {
+      congr!{@Real.Real @Real.Real} (\fun (s: @Real.Real) => @Real.add s (@Real.mul a d)) _ _ (sym!{@Real.Real} _ _ (@Laws.fieldMulAssoc a (@Laws.fieldInv a) r))}
+    "=" {@Real.add (@Real.mul @Real.one r) (@Real.mul a d)} "by" {
+      congr!{@Real.Real @Real.Real} (\fun (s: @Real.Real) => @Real.add (@Real.mul s r) (@Real.mul a d)) _ _ (inverseProduct a positive)}
+    "=" {@Real.add r (@Real.mul a d)} "by" {congr!{@Real.Real @Real.Real} (\fun (s: @Real.Real) => @Real.add s (@Real.mul a d)) _ _ (@Laws.fieldMulOneLeft r)}
   };
-\definition scaleNegBoth: \forall (a: Real.Real) (v: V) -> space.smul (Real.neg a) (space.neg v) = space.smul a v :=
-  \fun (a: Real.Real) (v: V) => eq_reason!{
-    {space.smul (Real.neg a) (space.neg v)}
-    "=" {space.smul (Real.neg a) (space.smul (Real.neg Real.one) v)} "by" {
-      congr!{V V} (space.smul (Real.neg a)) _ _ (sym!{V} _ _ (Vectors.minusOneScale v))}
-    "=" {space.smul (Real.mul (Real.neg a) (Real.neg Real.one)) v} "by" {sym!{V} _ _ (space.scalarAssoc (Real.neg a) (Real.neg Real.one) v)}
-    "=" {space.smul (Real.mul a Real.one) v} "by" {congr!{Real.Real V} (\fun (r: Real.Real) => space.smul r v) _ _ (Laws.fieldMulNegBoth a Real.one)}
-    "=" {space.smul a v} "by" {congr!{Real.Real V} (\fun (r: Real.Real) => space.smul r v) _ _ (Algebra.mulOneRight a)}
+\definition scaleNegBoth: \forall (a: @Real.Real) (v: V) -> space.smul (@Real.neg a) (space.neg v) = space.smul a v :=
+  \fun (a: @Real.Real) (v: V) => eq_reason!{
+    {space.smul (@Real.neg a) (space.neg v)}
+    "=" {space.smul (@Real.neg a) (space.smul (@Real.neg @Real.one) v)} "by" {
+      congr!{V V} (space.smul (@Real.neg a)) _ _ (sym!{V} _ _ (@Vectors.minusOneScale v))}
+    "=" {space.smul (@Real.mul (@Real.neg a) (@Real.neg @Real.one)) v} "by" {sym!{V} _ _ (space.scalarAssoc (@Real.neg a) (@Real.neg @Real.one) v)}
+    "=" {space.smul (@Real.mul a @Real.one) v} "by" {congr!{@Real.Real V} (\fun (r: @Real.Real) => space.smul r v) _ _ (@Laws.fieldMulNegBoth a @Real.one)}
+    "=" {space.smul a v} "by" {congr!{@Real.Real V} (\fun (r: @Real.Real) => space.smul r v) _ _ (@Algebra.mulOneRight a)}
   };
-\definition positiveBound: Sublinear -> \forall (G: Partial) (z: V) (d: Real.Real) ->
-  (\forall (t: Point) -> Member G t -> R.Le (Real.add (t.value) d) (p (space.add (t.vector) z))) ->
-  \forall (t: Point) (a: Real.Real) -> Member G t -> R.Lt Real.zero a ->
-  R.Le (Real.add (t.value) (Real.mul a d)) (p (space.add (t.vector) (space.smul a z))) := \block {
-  \fun (sublinear: Sublinear) (G: Partial) (z: V) (d: Real.Real)
-    (bound: \forall (t: Point) -> Member G t -> R.Le (Real.add (t.value) d) (p (space.add (t.vector) z)))
-    (t: Point) (a: Real.Real) (member: Member G t) (positive: R.Lt Real.zero a) \then
-  \let s: Point := scale (Laws.fieldInv a) t \then
-  \let estimate: R.Le (Real.mul a (Real.add (s.value) d)) (Real.mul a (p (space.add (s.vector) z))) :=
-    Estimates.mulMonotone a _ _ (Order.leOfLt _ _ positive) (bound s ((laws G).scalar (Laws.fieldInv a) t member)) \then
-  \let scalarLaw: Real.mul a (p (space.add (s.vector) z)) = p (space.add (t.vector) (space.smul a z)) :=
-    trans!{Real.Real} _ _ _ (sym!{Real.Real} _ _ (sublinear.homogeneous a (space.add (s.vector) z) (Order.leOfLt _ _ positive)))
-      (congr!{V Real.Real} p _ _ (rescaleVector a (t.vector) z positive)) \then
-  \return R.leReplace _ _ _ _ (rescaleValue a (t.value) d positive) scalarLaw estimate
+\definition positiveBound: Sublinear -> \forall (G: Partial) (z: V) (d: @Real.Real) ->
+  (\forall (t: Point) -> Member G t -> @R.Le (@Real.add (t.value) d) (p (space.add (t.vector) z))) ->
+  \forall (t: Point) (a: @Real.Real) -> Member G t -> @R.Lt @Real.zero a ->
+  @R.Le (@Real.add (t.value) (@Real.mul a d)) (p (space.add (t.vector) (space.smul a z))) := \block {
+  \fun (sublinear: Sublinear) (G: Partial) (z: V) (d: @Real.Real)
+    (bound: \forall (t: Point) -> Member G t -> @R.Le (@Real.add (t.value) d) (p (space.add (t.vector) z)))
+    (t: Point) (a: @Real.Real) (member: Member G t) (positive: @R.Lt @Real.zero a) \then
+  \let s: Point := scale (@Laws.fieldInv a) t \then
+  \let estimate: @R.Le (@Real.mul a (@Real.add (s.value) d)) (@Real.mul a (p (space.add (s.vector) z))) :=
+    @Estimates.mulMonotone a _ _ (@Order.leOfLt _ _ positive) (bound s ((laws G).scalar (@Laws.fieldInv a) t member)) \then
+  \let scalarLaw: @Real.mul a (p (space.add (s.vector) z)) = p (space.add (t.vector) (space.smul a z)) :=
+    trans!{@Real.Real} _ _ _ (sym!{@Real.Real} _ _ (sublinear.homogeneous a (space.add (s.vector) z) (@Order.leOfLt _ _ positive)))
+      (congr!{V @Real.Real} p _ _ (rescaleVector a (t.vector) z positive)) \then
+  \return @R.leReplace _ _ _ _ (rescaleValue a (t.value) d positive) scalarLaw estimate
 };
-\definition coefficientBound: Sublinear -> \forall (G: Partial) (x: V) (c: Real.Real) -> Interval[G, x, c] ->
-  \forall (t: Point) (a: Real.Real) -> Member G t ->
-  R.Le (Real.add (t.value) (Real.mul a c)) (p (space.add (t.vector) (space.smul a x))) :=
-  \fun (sublinear: Sublinear) (G: Partial) (x: V) (c: Real.Real) (interval: Interval[G, x, c]) (t: Point) (a: Real.Real) (member: Member G t) =>
-    Logic.orElim _ _ _ (Laws.nonnegativeOrNegativeReal a)
-      (\fun (nonnegative: R.Le Real.zero a) => Logic.orElim _ _ _ (Classical.excludedMiddle (Real.zero = a))
-        (\fun (same: Real.zero = a) => R.leReplace _ _ _ _
-          (sym!{Real.Real} _ _ (eq_reason_in!{Real.Real _
-            "=" _ "by" { congr!{Real.Real Real.Real} (\fun (r: Real.Real) => Real.add (t.value) (Real.mul r c)) _ _ (sym!{Real.Real} _ _ same) }
-            "=" _ "by" { congr!{Real.Real Real.Real} (Real.add (t.value)) _ _ (Laws.fieldMulZeroLeft c) }
-            "=" _ "by" { Laws.addZeroRight (t.value) }
+\definition coefficientBound: Sublinear -> \forall (G: Partial) (x: V) (c: @Real.Real) -> Interval[G, x, c] ->
+  \forall (t: Point) (a: @Real.Real) -> Member G t ->
+  @R.Le (@Real.add (t.value) (@Real.mul a c)) (p (space.add (t.vector) (space.smul a x))) :=
+  \fun (sublinear: Sublinear) (G: Partial) (x: V) (c: @Real.Real) (interval: Interval[G, x, c]) (t: Point) (a: @Real.Real) (member: Member G t) =>
+    @Logic.orElim _ _ _ (@Laws.nonnegativeOrNegativeReal a)
+      (\fun (nonnegative: @R.Le @Real.zero a) => @Logic.orElim _ _ _ (@Classical.excludedMiddle (@Real.zero = a))
+        (\fun (same: @Real.zero = a) => @R.leReplace _ _ _ _
+          (sym!{@Real.Real} _ _ (eq_reason_in!{@Real.Real _
+            "=" _ "by" { congr!{@Real.Real @Real.Real} (\fun (r: @Real.Real) => @Real.add (t.value) (@Real.mul r c)) _ _ (sym!{@Real.Real} _ _ same) }
+            "=" _ "by" { congr!{@Real.Real @Real.Real} (@Real.add (t.value)) _ _ (@Laws.fieldMulZeroLeft c) }
+            "=" _ "by" { @Laws.addZeroRight (t.value) }
           }))
-          (sym!{Real.Real} _ _ (congr!{V Real.Real} p _ _ (eq_reason_in!{V _
-            "=" _ "by" { congr!{Real.Real V} (\fun (r: Real.Real) => space.add (t.vector) (space.smul r x)) _ _ (sym!{Real.Real} _ _ same) }
-            "=" _ "by" { congr!{V V} (space.add (t.vector)) _ _ (Vectors.zeroScale x) }
-            "=" _ "by" { Vectors.zeroRight (t.vector) }
+          (sym!{@Real.Real} _ _ (congr!{V @Real.Real} p _ _ (eq_reason_in!{V _
+            "=" _ "by" { congr!{@Real.Real V} (\fun (r: @Real.Real) => space.add (t.vector) (space.smul r x)) _ _ (sym!{@Real.Real} _ _ same) }
+            "=" _ "by" { congr!{V V} (space.add (t.vector)) _ _ (@Vectors.zeroScale x) }
+            "=" _ "by" { @Vectors.zeroRight (t.vector) }
           })))
           ((laws G).dominated t member))
-        (\fun (unequal: Logic.Not (Real.zero = a)) => positiveBound sublinear G x c (interval.upper) t a member (Order.ltOfLeNotEq Real.zero a nonnegative unequal)))
+        (\fun (unequal: @Logic.Not (@Real.zero = a)) => positiveBound sublinear G x c (interval.upper) t a member (@Order.ltOfLeNotEq @Real.zero a nonnegative unequal)))
       (\block {
-        \fun (negative: R.Lt a Real.zero) \then
-        \let positive: R.Lt Real.zero (Real.neg a) := Order.ltOfLeNotEq Real.zero (Real.neg a)
-          (Laws.nonnegativeNegOfNegative a negative)
-          (\fun (same: Real.zero = Real.neg a) => Inverse.negNonzero a (Order.ltNotEq a Real.zero negative) (sym!{Real.Real} _ _ same)) \then
-        \return R.leReplace _ _ _ _
-          (congr!{Real.Real Real.Real} (Real.add (t.value)) _ _ (Laws.fieldMulNegBoth a c))
-          (congr!{V Real.Real} p _ _ (congr!{V V} (space.add (t.vector)) _ _ (scaleNegBoth a x)))
-          (positiveBound sublinear G (space.neg x) (Real.neg c) (interval.lower) t (Real.neg a) member positive)
+        \fun (negative: @R.Lt a @Real.zero) \then
+        \let positive: @R.Lt @Real.zero (@Real.neg a) := @Order.ltOfLeNotEq @Real.zero (@Real.neg a)
+          (@Laws.nonnegativeNegOfNegative a negative)
+          (\fun (same: @Real.zero = @Real.neg a) => @Inverse.negNonzero a (@Order.ltNotEq a @Real.zero negative) (sym!{@Real.Real} _ _ same)) \then
+        \return @R.leReplace _ _ _ _
+          (congr!{@Real.Real @Real.Real} (@Real.add (t.value)) _ _ (@Laws.fieldMulNegBoth a c))
+          (congr!{V @Real.Real} p _ _ (congr!{V V} (space.add (t.vector)) _ _ (scaleNegBoth a x)))
+          (positiveBound sublinear G (space.neg x) (@Real.neg c) (interval.lower) t (@Real.neg a) member positive)
       });
-\module Adjoin(G: Partial, x: V, c: Real.Real);
+\structure AdjoinedRepresentation[G: Partial, x: V, c: @Real.Real, t, u: Point, a: @Real.Real]: \Prop := {
+  old: Member G u,
+  vector: t.vector = space.add (u.vector) (space.smul a x),
+  value: t.value = @Real.add (u.value) (@Real.mul a c),
+};
+\definition adjoinedGraph[G: Partial][x: V][c: @Real.Real]: Graph := { t: Point \where \exists ( u: Point \where \exists ( a: @Real.Real \where AdjoinedRepresentation[G, x, c, t, u, a] ) ) };
+\definition adjoinedMember[G: Partial][x: V][c: @Real.Real][t, u: Point] [a: @Real.Real]: AdjoinedRepresentation[G, x, c, t, u, a] -> Member (adjoinedGraph G x c) t :=
+  \fun (data: AdjoinedRepresentation[G, x, c, t, u, a]) => @Logic.existsIntro[Point, { u: Point \where \exists ( a: @Real.Real \where AdjoinedRepresentation[G, x, c, t, u, a] ) }] u
+    (@Logic.existsIntro[@Real.Real, { a: @Real.Real \where AdjoinedRepresentation[G, x, c, t, u, a] }] a data);
+\definition adjoinedEliminate[G: Partial][x: V][c: @Real.Real][t: Point] [P: \Prop]:
+  (\forall (u: Point) (a: @Real.Real) -> AdjoinedRepresentation[G, x, c, t, u, a] -> P) -> Member (adjoinedGraph G x c) t -> P := \block {
+  \fun (step: \forall (u: Point) (a: @Real.Real) -> AdjoinedRepresentation[G, x, c, t, u, a] -> P) (exists: Member (adjoinedGraph G x c) t) \then
+  \takefrom u: \Cast[Point] ({ u: Point \where \exists ( a: @Real.Real \where AdjoinedRepresentation[G, x, c, t, u, a] ) }) \by exists \then
+  \takefrom a: \Cast[@Real.Real] ({ a: @Real.Real \where AdjoinedRepresentation[G, x, c, t, u, a] })
+    \by \bysub(Point, { u: Point \where \exists ( a: @Real.Real \where AdjoinedRepresentation[G, x, c, t, u, a] ) }, u) \then
+  \return step u a (\bysub(@Real.Real, { a: @Real.Real \where AdjoinedRepresentation[G, x, c, t, u, a] }, a))
+};
+\definition adjoinedIncludes[G: Partial][x: V][c: @Real.Real]: Included G (adjoinedGraph G x c) := \fun (t: Point) (old: Member G t) => (adjoinedMember G x c) t t @Real.zero (AdjoinedRepresentation[G, x, c, t, t, @Real.zero] {
+  old := old,
+  vector := sym!{V} _ _ (trans!{V} _ _ _
+    (congr!{V V} (space.add (t.vector)) _ _ (@Vectors.zeroScale x)) (@Vectors.zeroRight (t.vector))),
+  value := sym!{@Real.Real} _ _ (trans!{@Real.Real} _ _ _
+    (congr!{@Real.Real @Real.Real} (@Real.add (t.value)) _ _ (@Laws.fieldMulZeroLeft c)) (@Laws.addZeroRight (t.value))),
+});
+\definition adjoinedNewPoint[G: Partial][x: V][c: @Real.Real]: HasValue (adjoinedGraph G x c) x c := (adjoinedMember G x c) (Point::# x c) (Point::# (space.zero) @Real.zero) @Real.one
+  (AdjoinedRepresentation[G, x, c, Point::# x c, Point::# (space.zero) @Real.zero, @Real.one] {
+    old := (laws G).zero,
+    vector := sym!{V} _ _ (trans!{V} _ _ _ (@Vectors.zeroLeft (space.smul @Real.one x)) (space.scalarOne x)),
+    value := sym!{@Real.Real} _ _ (trans!{@Real.Real} _ _ _ (@Laws.addZeroLeft (@Real.mul @Real.one c)) (@Laws.fieldMulOneLeft c)),
+  });
+\definition adjoinedAddRepresentations[G: Partial][x: V][c: @Real.Real][t, u, s, v: Point] [a, b: @Real.Real]:
+  AdjoinedRepresentation[G, x, c, t, s, a] -> AdjoinedRepresentation[G, x, c, u, v, b] -> AdjoinedRepresentation[G, x, c, plus t u, plus s v, @Real.add a b] :=
+  \fun (left: AdjoinedRepresentation[G, x, c, t, s, a]) (right: AdjoinedRepresentation[G, x, c, u, v, b]) => AdjoinedRepresentation[G, x, c, plus t u, plus s v, @Real.add a b] {
+    old := (laws G).addition s v (left.old) (right.old),
+    vector := eq_reason!{
+      {space.add (t.vector) (u.vector)}
+      "=" {space.add (space.add (s.vector) (space.smul a x)) (space.add (v.vector) (space.smul b x))} "by" {
+        congr!{V V V} (space.add) _ _ _ _ (left.vector) (right.vector)}
+      "=" {space.add (space.add (s.vector) (v.vector)) (space.add (space.smul a x) (space.smul b x))} "by" {@Vectors.shuffle (s.vector) (space.smul a x) (v.vector) (space.smul b x)}
+      "=" {space.add (space.add (s.vector) (v.vector)) (space.smul (@Real.add a b) x)} "by" {
+        congr!{V V} (space.add (space.add (s.vector) (v.vector))) _ _ (sym!{V} _ _ (space.scalarAdd a b x))}
+    },
+    value := eq_reason!{
+      {@Real.add (t.value) (u.value)}
+      "=" {@Real.add (@Real.add (s.value) (@Real.mul a c)) (@Real.add (v.value) (@Real.mul b c))} "by" {
+        congr!{@Real.Real @Real.Real @Real.Real} @Real.add _ _ _ _ (left.value) (right.value)}
+      "=" {@Real.add (@Real.add (s.value) (v.value)) (@Real.add (@Real.mul a c) (@Real.mul b c))} "by" {@Algebra.addFour (s.value) (@Real.mul a c) (v.value) (@Real.mul b c)}
+      "=" {@Real.add (@Real.add (s.value) (v.value)) (@Real.mul (@Real.add a b) c)} "by" {
+        congr!{@Real.Real @Real.Real} (@Real.add (@Real.add (s.value) (v.value))) _ _ (sym!{@Real.Real} _ _ (@Algebra.mulAddRight a b c))}
+    },
+  };
+\definition adjoinedAddition[G: Partial][x: V][c: @Real.Real]: \forall (t, u: Point) -> Member (adjoinedGraph G x c) t -> Member (adjoinedGraph G x c) u -> Member (adjoinedGraph G x c) (plus t u) :=
+  \fun (t, u: Point) (inT: Member (adjoinedGraph G x c) t) (inU: Member (adjoinedGraph G x c) u) =>
+    (adjoinedEliminate G x c) t (Member (adjoinedGraph G x c) (plus t u))
+      (\fun (s: Point) (a: @Real.Real) (left: AdjoinedRepresentation[G, x, c, t, s, a]) =>
+        (adjoinedEliminate G x c) u (Member (adjoinedGraph G x c) (plus t u))
+          (\fun (v: Point) (b: @Real.Real) (right: AdjoinedRepresentation[G, x, c, u, v, b]) =>
+            (adjoinedMember G x c) (plus t u) (plus s v) (@Real.add a b) ((adjoinedAddRepresentations G x c) t u s v a b left right)) inU) inT;
+\definition adjoinedScalarRepresentation[G: Partial][x: V][c: @Real.Real][t, s: Point] [a, b: @Real.Real]: AdjoinedRepresentation[G, x, c, t, s, a] ->
+  AdjoinedRepresentation[G, x, c, scale b t, scale b s, @Real.mul b a] :=
+  \fun (data: AdjoinedRepresentation[G, x, c, t, s, a]) => AdjoinedRepresentation[G, x, c, scale b t, scale b s, @Real.mul b a] {
+    old := (laws G).scalar b s (data.old),
+    vector := eq_reason!{
+      {space.smul b (t.vector)}
+      "=" {space.smul b (space.add (s.vector) (space.smul a x))} "by" {congr!{V V} (space.smul b) _ _ (data.vector)}
+      "=" {space.add (space.smul b (s.vector)) (space.smul b (space.smul a x))} "by" {space.vectorAdd b (s.vector) (space.smul a x)}
+      "=" {space.add (space.smul b (s.vector)) (space.smul (@Real.mul b a) x)} "by" {
+        congr!{V V} (space.add (space.smul b (s.vector))) _ _ (sym!{V} _ _ (space.scalarAssoc b a x))}
+    },
+    value := eq_reason!{
+      {@Real.mul b (t.value)}
+      "=" {@Real.mul b (@Real.add (s.value) (@Real.mul a c))} "by" {congr!{@Real.Real @Real.Real} (@Real.mul b) _ _ (data.value)}
+      "=" {@Real.add (@Real.mul b (s.value)) (@Real.mul b (@Real.mul a c))} "by" {@Laws.fieldMulAdd b (s.value) (@Real.mul a c)}
+      "=" {@Real.add (@Real.mul b (s.value)) (@Real.mul (@Real.mul b a) c)} "by" {
+        congr!{@Real.Real @Real.Real} (@Real.add (@Real.mul b (s.value))) _ _ (sym!{@Real.Real} _ _ (@Laws.fieldMulAssoc b a c))}
+    },
+  };
+\definition adjoinedScalar[G: Partial][x: V][c: @Real.Real]: \forall (b: @Real.Real) (t: Point) -> Member (adjoinedGraph G x c) t -> Member (adjoinedGraph G x c) (scale b t) :=
+  \fun (b: @Real.Real) (t: Point) => (adjoinedEliminate G x c) t (Member (adjoinedGraph G x c) (scale b t))
+    (\fun (s: Point) (a: @Real.Real) (data: AdjoinedRepresentation[G, x, c, t, s, a]) =>
+      (adjoinedMember G x c) (scale b t) (scale b s) (@Real.mul b a) ((adjoinedScalarRepresentation G x c) t s a b data));
+\definition adjoinedDominated[G: Partial][x: V][c: @Real.Real]: Sublinear -> Interval[G, x, c] -> \forall (t: Point) -> Member (adjoinedGraph G x c) t -> @R.Le (t.value) (p (t.vector)) :=
+  \fun (sublinear: Sublinear) (interval: Interval[G, x, c]) (t: Point) => (adjoinedEliminate G x c) t (@R.Le (t.value) (p (t.vector)))
+    (\fun (s: Point) (a: @Real.Real) (data: AdjoinedRepresentation[G, x, c, t, s, a]) => @R.leReplace _ _ _ _
+      (sym!{@Real.Real} _ _ (data.value)) (sym!{@Real.Real} _ _ (congr!{V @Real.Real} p _ _ (data.vector)))
+      (coefficientBound sublinear G x c interval s a (data.old)));
+\definition adjoinedNegativeOne[G: Partial][x: V][c: @Real.Real][a: @Real.Real]: @Real.mul (@Real.neg @Real.one) a = @Real.neg a :=
+  trans!{@Real.Real} _ _ _ (@Laws.fieldMulNegLeft @Real.one a) (congr!{@Real.Real @Real.Real} @Real.neg _ _ (@Laws.fieldMulOneLeft a));
+\definition adjoinedLeAtSameVector[G: Partial][x: V][c: @Real.Real]: Sublinear -> Interval[G, x, c] -> \forall (t, u: Point) ->
+  Member (adjoinedGraph G x c) t -> Member (adjoinedGraph G x c) u -> t.vector = u.vector -> @R.Le (t.value) (u.value) := \block {
+  \fun (sublinear: Sublinear) (interval: Interval[G, x, c]) (t, u: Point) (inT: Member (adjoinedGraph G x c) t) (inU: Member (adjoinedGraph G x c) u) (same: t.vector = u.vector) \then
+  \let diff: Point := plus t (scale (@Real.neg @Real.one) u) \then
+  \let vector: diff.vector = space.zero := eq_reason!{
+    {diff.vector} "=" {sub (t.vector) (u.vector)} "by" {congr!{V V} (space.add (t.vector)) _ _ (@Vectors.minusOneScale (u.vector))}
+    "=" {sub (u.vector) (u.vector)} "by" {congr!{V V} (\fun (v: V) => sub v (u.vector)) _ _ same}
+    "=" {space.zero} "by" {subSelf (u.vector)}
+  } \then
+  \let estimate: @R.Le (@Real.sub (t.value) (u.value)) @Real.zero := @R.leReplace _ _ _ _
+    (congr!{@Real.Real @Real.Real} (@Real.add (t.value)) _ _ ((adjoinedNegativeOne G x c) (u.value)))
+    (trans!{@Real.Real} _ _ _ (congr!{V @Real.Real} p _ _ vector) (sublinear.zero))
+    ((adjoinedDominated G x c) sublinear interval diff ((adjoinedAddition G x c) t (scale (@Real.neg @Real.one) u) inT ((adjoinedScalar G x c) (@Real.neg @Real.one) u inU))) \then
+  \return @Laws.leAddCancelRight (t.value) (u.value) (@Real.neg (u.value))
+    (@R.leReplaceRight _ @Real.zero (@Real.sub (u.value) (u.value)) (sym!{@Real.Real} _ _ (@Laws.subSelf (u.value))) estimate)
+};
+\definition adjoinedLinear[G: Partial][x: V][c: @Real.Real]: Sublinear -> Interval[G, x, c] -> LinearGraph[(adjoinedGraph G x c)] :=
+  \fun (sublinear: Sublinear) (interval: Interval[G, x, c]) => LinearGraph[(adjoinedGraph G x c)] {
+    zero := (adjoinedIncludes G x c) (Point::# (space.zero) @Real.zero) (laws G).zero,
+    addition := (adjoinedAddition G x c), scalar := (adjoinedScalar G x c),
+    functional := \fun (t, u: Point) (inT: Member (adjoinedGraph G x c) t) (inU: Member (adjoinedGraph G x c) u) (same: t.vector = u.vector) =>
+      @R.leAntisym _ _ ((adjoinedLeAtSameVector G x c) sublinear interval t u inT inU same)
+        ((adjoinedLeAtSameVector G x c) sublinear interval u t inU inT (sym!{V} _ _ same)),
+    dominated := (adjoinedDominated G x c) sublinear interval,
+  };
 
-\definition Total[G: Graph]: \Prop := \forall (x: V) -> \exists ( r: Real.Real \where HasValue G x r );
-\structure GlobalExtension[G: Graph, f: V -> Real.Real]: \Prop := {
+\module Adjoin(G: Partial, x: V, c: @Real.Real);
+
+\definition Total[G: Graph]: \Prop := \forall (x: V) -> \exists ( r: @Real.Real \where HasValue G x r );
+\structure GlobalExtension[G: Graph, f: V -> @Real.Real]: \Prop := {
   agrees: \forall (t: Point) -> Member G t -> f (t.vector) = t.value,
-  addition: \forall (x, y: V) -> f (space.add x y) = Real.add (f x) (f y),
-  scalar: \forall (a: Real.Real) (x: V) -> f (space.smul a x) = Real.mul a (f x),
-  dominated: \forall (x: V) -> R.Le (f x) (p x),
+  addition: \forall (x, y: V) -> f (space.add x y) = @Real.add (f x) (f y),
+  scalar: \forall (a: @Real.Real) (x: V) -> f (space.smul a x) = @Real.mul a (f x),
+  dominated: \forall (x: V) -> @R.Le (f x) (p x),
 };
 \definition functionExists: \forall (G: Partial) -> Total G ->
-  \exists ( f: V -> Real.Real \where GlobalExtension[G, f] ) := \block {
+  \exists ( f: V -> @Real.Real \where GlobalExtension[G, f] ) := \block {
   \fun (G: Partial) (total: Total G) \then
-  \takefrom choose: \forall (x: V) -> \Cast[Real.Real] ({ r: Real.Real \where HasValue G x r })
-    \by \axiom:classicalIndefiniteChoice(V, (\fun (x: V) => \Cast[Real.Real] ({ r: Real.Real \where HasValue G x r })), total) \then
-  \let f: V -> Real.Real := \fun (x: V) => choose x \then
+  \takefrom choose: \forall (x: V) -> \Cast[@Real.Real] ({ r: @Real.Real \where HasValue G x r })
+    \by \axiom:classicalIndefiniteChoice(V, (\fun (x: V) => \Cast[@Real.Real] ({ r: @Real.Real \where HasValue G x r })), total) \then
+  \let f: V -> @Real.Real := \fun (x: V) => choose x \then
   \let member: \forall (x: V) -> HasValue G x (f x) :=
-    \fun (x: V) => \bysub(Real.Real, { r: Real.Real \where HasValue G x r }, choose x) \then
-  \return Logic.existsIntro[V -> Real.Real, { f: V -> Real.Real \where GlobalExtension[G, f] }] f (GlobalExtension[G, f] {
+    \fun (x: V) => \bysub(@Real.Real, { r: @Real.Real \where HasValue G x r }, choose x) \then
+  \return @Logic.existsIntro[V -> @Real.Real, { f: V -> @Real.Real \where GlobalExtension[G, f] }] f (GlobalExtension[G, f] {
     agrees := \fun (t: Point) (inG: Member G t) =>
       (laws G).functional (Point::# (t.vector) (f (t.vector))) t (member (t.vector)) inG (\refl(t.vector)),
     addition := \fun (x, y: V) => (laws G).functional
       (Point::# (space.add x y) (f (space.add x y))) (plus (Point::# x (f x)) (Point::# y (f y)))
       (member (space.add x y)) ((laws G).addition _ _ (member x) (member y)) (\refl(space.add x y)),
-    scalar := \fun (a: Real.Real) (x: V) => (laws G).functional
+    scalar := \fun (a: @Real.Real) (x: V) => (laws G).functional
       (Point::# (space.smul a x) (f (space.smul a x))) (scale a (Point::# x (f x)))
       (member (space.smul a x)) ((laws G).scalar a _ (member x)) (\refl(space.smul a x)),
     dominated := \fun (x: V) => (laws G).dominated (Point::# x (f x)) (member x),
   })
 };
+\definition maximalTotal[initial: Partial]: Sublinear -> \forall (G: (PartialExtension initial)) -> (extensionMaximal initial) G -> Total G := \block {
+  \fun (sublinear: Sublinear) (G: (PartialExtension initial)) (maximal: (extensionMaximal initial) G) (x: V) \then
+  \let partial: Partial := \into[Graph](G, { H: Graph \where LinearGraph[H] }) \by { ((extensionExtension initial) G).linear } \then
+  \takefrom c: \Cast[@Real.Real] ({ c: @Real.Real \where Interval[partial, x, c] }) \by intervalExists sublinear partial x \then
+  \let interval: Interval[partial, x, c] := \bysub(@Real.Real, { c: @Real.Real \where Interval[partial, x, c] }, c) \then
+  \let H: (PartialExtension initial) := \into[Graph]((adjoinedGraph partial x c),
+    { H: Graph \where ExtendsInitial[initial, H] }) \by {
+      ExtendsInitial[initial, (adjoinedGraph partial x c)] {
+        linear := (adjoinedLinear partial x c) sublinear interval,
+        initial := \fun (t: Point) (member: Member initial t) =>
+          (adjoinedIncludes partial x c) t (((extensionExtension initial) G).initial t member),
+      }
+    } \then
+  \let same: G = H := maximal H ((adjoinedIncludes partial x c)) \then
+  \return @Logic.existsIntro[@Real.Real, { r: @Real.Real \where HasValue G x r }] c
+    (\idelim H = G \with K: (PartialExtension initial) => HasValue K x c
+      \by { base: (adjoinedNewPoint partial x c), equality: sym!{{PartialExtension initial}} _ _ same })
+};
 \module Maximal(initial: Partial) {
-  \import \parent.Extensions[initial := initial] \as Extensions;
-  \definition total: Sublinear -> \forall (G: Extensions.PartialExtension) -> Extensions.Maximal G -> Total G := \block {
-    \fun (sublinear: Sublinear) (G: Extensions.PartialExtension) (maximal: Extensions.Maximal G) (x: V) \then
-    \let partial: Partial := \into[Graph](G, { H: Graph \where LinearGraph[H] }) \by { (Extensions.extension G).linear } \then
-    \takefrom c: \Cast[Real.Real] ({ c: Real.Real \where Interval[partial, x, c] }) \by intervalExists sublinear partial x \then
-    \let interval: Interval[partial, x, c] := \bysub(Real.Real, { c: Real.Real \where Interval[partial, x, c] }, c) \then
-    \let H: Extensions.PartialExtension := \into[Graph](\parent.Adjoin[G := partial, x := x, c := c].adjoin,
-      { H: Graph \where Extensions.Extends[H] }) \by {
-        Extensions.Extends[\parent.Adjoin[G := partial, x := x, c := c].adjoin] {
-          linear := \parent.Adjoin[G := partial, x := x, c := c].linear sublinear interval,
-          initial := \fun (t: Point) (member: Member initial t) =>
-            \parent.Adjoin[G := partial, x := x, c := c].includes t ((Extensions.extension G).initial t member),
-        }
-      } \then
-    \let same: G = H := maximal H (\parent.Adjoin[G := partial, x := x, c := c].includes) \then
-    \return Logic.existsIntro[Real.Real, { r: Real.Real \where HasValue G x r }] c
-      (\idelim H = G \with K: Extensions.PartialExtension => HasValue K x c
-        \by { base: \parent.Adjoin[G := partial, x := x, c := c].newPoint, equality: sym!{Extensions.PartialExtension} _ _ same })
-  };
+  \definition total: _ := maximalTotal initial;
 }
 \definition hahnBanach: Sublinear -> \forall (initial: Partial) ->
-  \exists ( f: V -> Real.Real \where GlobalExtension[initial, f] ) := \block {
+  \exists ( f: V -> @Real.Real \where GlobalExtension[initial, f] ) := \block {
   \fun (sublinear: Sublinear) (initial: Partial) \then
-  \takefrom G: \Cast[Extensions[initial := initial].PartialExtension]
-    ({ G: Extensions[initial := initial].PartialExtension \where Extensions[initial := initial].Maximal G })
-    \by Extensions[initial := initial].maximalExtensionExists \then
-  \let maximal: Extensions[initial := initial].Maximal G :=
-    \bysub(Extensions[initial := initial].PartialExtension,
-      { G: Extensions[initial := initial].PartialExtension \where Extensions[initial := initial].Maximal G }, G) \then
+  \takefrom G: \Cast[(PartialExtension initial)]
+    ({ G: (PartialExtension initial) \where (extensionMaximal initial) G })
+    \by (extensionMaximalExtensionExists initial) \then
+  \let maximal: (extensionMaximal initial) G :=
+    \bysub((PartialExtension initial),
+      { G: (PartialExtension initial) \where (extensionMaximal initial) G }, G) \then
   \let partial: Partial := \into[Graph](G, { H: Graph \where LinearGraph[H] }) \by {
-    (Extensions[initial := initial].extension G).linear } \then
-  \takefrom f: \Cast[V -> Real.Real] ({ f: V -> Real.Real \where GlobalExtension[partial, f] })
-    \by functionExists partial (Maximal[initial := initial].total sublinear G maximal) \then
-  \let data: GlobalExtension[partial, f] := \bysub(V -> Real.Real, { f: V -> Real.Real \where GlobalExtension[partial, f] }, f) \then
-  \return Logic.existsIntro[V -> Real.Real, { f: V -> Real.Real \where GlobalExtension[initial, f] }] f (GlobalExtension[initial, f] {
-    agrees := \fun (t: Point) (member: Member initial t) => data.agrees t ((Extensions[initial := initial].extension G).initial t member),
+    ((extensionExtension initial) G).linear } \then
+  \takefrom f: \Cast[V -> @Real.Real] ({ f: V -> @Real.Real \where GlobalExtension[partial, f] })
+    \by functionExists partial ((maximalTotal initial) sublinear G maximal) \then
+  \let data: GlobalExtension[partial, f] := \bysub(V -> @Real.Real, { f: V -> @Real.Real \where GlobalExtension[partial, f] }, f) \then
+  \return @Logic.existsIntro[V -> @Real.Real, { f: V -> @Real.Real \where GlobalExtension[initial, f] }] f (GlobalExtension[initial, f] {
+    agrees := \fun (t: Point) (member: Member initial t) => data.agrees t (((extensionExtension initial) G).initial t member),
     addition := data.addition, scalar := data.scalar, dominated := data.dominated,
   })
 };
-\module OnSubspace(subspace: Linear.Subspace[V := V, space := space].Subspace);
+\module OnSubspace(subspace: @Subspaces.Subspace);
