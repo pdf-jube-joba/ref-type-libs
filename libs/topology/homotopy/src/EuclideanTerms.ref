@@ -6,10 +6,63 @@
   dedekind_reals.DedekindReal[] \as R,
   metric_spaces.RealLine[] \as Line,
   std.Logic[].Proposition[] \as Logic,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @Fin.Tuples[A := @Real.Real] \as Tuples,
+  topological_algebra.FinitePower[K := @Real.Real] \as Power,
+  topology.SubspaceCore[] \as Subspace,
+  std.Logic[].Equality[] \as Equality,
 };
+\use { @Equality.eq_reason_in, @Equality.sym, @Equality.trans, @Equality.congr };
 \definition coordinateCarrier[n: @N.Nat^]: \Set := @Fin.Fin n -> @Real.Real;
-\definition normSquaredAt[n: @N.Nat^] [x: coordinateCarrier n]: @Real.Real :=
-  @Lists.foldr (@Fin.Fin n) @Real.Real (\fun (i: @Fin.Fin n) (total: @Real.Real) => @Real.add (@Real.mul (x i) (x i)) total) @Real.zero (@Fin.elements n);
+\definition sumSquaresAt[n: @N.Nat^][indices: @Lists.List[@Fin.Fin n]][x: coordinateCarrier n]: @Real.Real :=
+  @Lists.foldr (@Fin.Fin n) @Real.Real (\fun (i: @Fin.Fin n)(total: @Real.Real) => @Real.add (@Real.mul (x i) (x i)) total) @Real.zero indices;
+\definition normSquaredAt[n: @N.Nat^][x: coordinateCarrier n]: @Real.Real :=
+  sumSquaresAt n (@Fin.elements n) x;
 \definition closedBallAt[n: @N.Nat^]: \Pow (coordinateCarrier n) := { x: coordinateCarrier n \where @R.Le (normSquaredAt n x) @Real.one };
 \definition boundaryAt[n: @N.Nat^]: \Pow (coordinateCarrier n) := { x: coordinateCarrier n \where normSquaredAt n x = @Real.one };
 \definition interiorAt[n: @N.Nat^]: \Pow (coordinateCarrier n) := { x: coordinateCarrier n \where @R.Lt (normSquaredAt n x) @Real.one };
+\definition Disk[n: @N.Nat^]: \Set := @Subspace.CarrierSet (coordinateCarrier n) (closedBallAt n);
+\definition Sphere[n: @N.Nat^]: \Set := @Subspace.CarrierSet (coordinateCarrier n) (boundaryAt n);
+\definition topologyAt[n: @N.Nat^]: @TopologyTypes.Topology[coordinateCarrier n] := @Power.topology n @Line.topology;
+\definition diskTopologyAt[n: @N.Nat^]: @TopologyTypes.Topology[Disk n] :=
+  @Subspace.topology (coordinateCarrier n) (closedBallAt n) (topologyAt n);
+\definition sphereTopologyAt[n: @N.Nat^]: @TopologyTypes.Topology[Sphere n] :=
+  @Subspace.topology (coordinateCarrier n) (boundaryAt n) (topologyAt n);
+\definition zeroAt[n: @N.Nat^]: coordinateCarrier n := \fun (_: @Fin.Fin n) => @Real.zero;
+\definition zeroSumAt[n: @N.Nat^]: \forall (indices: @Lists.List[@Fin.Fin n]) -> sumSquaresAt n indices (zeroAt n) = @Real.zero :=
+  \induction (indices: @Lists.List[@Fin.Fin n]) \return sumSquaresAt n indices (zeroAt n) = @Real.zero \with {
+    | nil: \refl(@Real.zero)
+    | cons: \fun (i: @Fin.Fin n)(tail: @Lists.List[@Fin.Fin n])(previous: _) => trans!{@Real.Real} _ _ _
+      (congr!{@Real.Real @Real.Real @Real.Real} @Real.add _ _ _ _ (@Laws.fieldMulZeroLeft @Real.zero) previous)
+      (@Laws.addZeroLeft @Real.zero)
+  };
+\definition sumTailAt[n: @N.Nat^]: \forall (indices: @Lists.List[@Fin.Fin n])(x: coordinateCarrier (@N.Nat^::succ n)) ->
+  sumSquaresAt (@N.Nat^::succ n) (@Lists.map (@Fin.Fin n) (@Fin.Fin (@N.Nat^::succ n)) (@Fin.succ n) indices) x =
+    sumSquaresAt n indices (\fun (i: @Fin.Fin n) => x (@Fin.succ n i)) :=
+  \induction (indices: @Lists.List[@Fin.Fin n]) \return \forall (x: coordinateCarrier (@N.Nat^::succ n)) ->
+    sumSquaresAt (@N.Nat^::succ n) (@Lists.map (@Fin.Fin n) (@Fin.Fin (@N.Nat^::succ n)) (@Fin.succ n) indices) x =
+      sumSquaresAt n indices (\fun (i: @Fin.Fin n) => x (@Fin.succ n i)) \with {
+    | nil: \fun (x: _) => \refl(@Real.zero)
+    | cons: \fun (i: @Fin.Fin n)(indices: @Lists.List[@Fin.Fin n])(previous: _)(x: _) =>
+      congr!{@Real.Real @Real.Real} (@Real.add (@Real.mul (x (@Fin.succ n i)) (x (@Fin.succ n i)))) _ _ (previous x)
+  };
+\definition normSplitAt[n: @N.Nat^][x: coordinateCarrier (@N.Nat^::succ n)]:
+  normSquaredAt (@N.Nat^::succ n) x =
+    @Real.add (@Real.mul (x (@Fin.zero n)) (x (@Fin.zero n))) (normSquaredAt n (\fun (i: @Fin.Fin n) => x (@Fin.succ n i))) :=
+  congr!{@Real.Real @Real.Real} (@Real.add (@Real.mul (x (@Fin.zero n)) (x (@Fin.zero n)))) _ _ (sumTailAt n (@Fin.elements n) x);
+\definition normJoinAt[n: @N.Nat^][a: @Real.Real][x: coordinateCarrier n]:
+  normSquaredAt (@N.Nat^::succ n) (@Tuples.extend n a x) = @Real.add (@Real.mul a a) (normSquaredAt n x) :=
+  trans!{@Real.Real} _ _ _ (normSplitAt n (@Tuples.extend n a x))
+    (congr!{@Real.Real @Real.Real @Real.Real} @Real.add _ _ _ _
+      (congr!{@Real.Real @Real.Real @Real.Real} @Real.mul _ _ _ _ (@Tuples.atZero n a x) (@Tuples.atZero n a x))
+      (congr!{{coordinateCarrier n} @Real.Real} (normSquaredAt n) _ _
+        (\axiom:funext((\fun (i: @Fin.Fin n) => @Tuples.extend n a x (@Fin.succ n i)), x, @Tuples.atSuccessor n a x))));
+\definition poleAt[n: @N.Nat^][a: @Real.Real][unit: @Real.mul a a = @Real.one]: Sphere (@N.Nat^::succ n) :=
+  \into[coordinateCarrier (@N.Nat^::succ n)](@Tuples.extend n a (zeroAt n), boundaryAt (@N.Nat^::succ n)) \by {
+    eq_reason_in!{@Real.Real _
+      "=" _ "by" { normJoinAt n a (zeroAt n) }
+      "=" _ "by" { congr!{@Real.Real @Real.Real @Real.Real} @Real.add _ _ _ _ unit (zeroSumAt n (@Fin.elements n)) }
+      "=" _ "by" { @Laws.addZeroRight @Real.one }
+    }
+  };
+\definition northAt[n: @N.Nat^]: Sphere (@N.Nat^::succ n) := poleAt n @Real.one (@Laws.fieldMulOneLeft @Real.one);
