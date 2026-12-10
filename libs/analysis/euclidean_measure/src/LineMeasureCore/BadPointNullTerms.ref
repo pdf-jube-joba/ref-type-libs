@@ -1,0 +1,82 @@
+\import {
+  @BadPoints[] \as Bad,
+  @OscillationTree[] \as Tree,
+  @OscillationControlTerms[] \as Control,
+  @TagSupport[] \as Support,
+  @Outer[] \as Outer,
+  integration.Real[] \as Integration,
+  @Integration.Division[] \as Division,
+  real.Analysis[] \as Real,
+  @Real.Estimates[].Product[] \as Product,
+  dedekind_reals.DedekindReal[] \as R,
+  @R.Order[] \as Order,
+  functional_analysis.Measure[A := @Real.Real] \as Measure,
+  @Measure.Sigma[] \as Sigma,
+  @Measure.AlmostEverywhere[mu := @Push.measure] \as AE,
+  @Measure.Continuity[mu := @Push.measure] \as Continuity,
+  topology.Topology[Carrier := @Real.Real] \as Sets,
+  std.Data[].Nat[] \as N,
+  @N.Basic[].Prop[] \as Nat,
+  std.Logic[].Proposition[] \as Logic,
+  std.Data[].Bool[].Classical[] \as Classical,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym };
+\definition boundaries[domain: @Integration.Interval][k: @N.Nat^]: \Pow @Real.Real := @Support.boundary (@Division.leftTags k domain.left domain.right) domain;
+\definition allBoundaries[domain: @Integration.Interval]: \Pow @Real.Real := @Measure.union (boundaries domain);
+\definition boundaryNull[domain: @Integration.Interval]: @Measure.Null @Push.measure (allBoundaries domain) := @Continuity.nullUnion (boundaries domain)
+  (\fun (k: @N.Nat^) => @Support.boundaryNull (@Division.leftTags k domain.left domain.right) domain);
+\definition exception[domain: @Integration.Interval]: \Pow @Real.Real := @Sigma.pairUnion (allBoundaries domain) (@Sigma.pairUnion (@Sets.Singleton domain.left) (@Sets.Singleton domain.right));
+\definition exceptionNull[domain: @Integration.Interval]: @Measure.Null @Push.measure (exception domain) := @AE.nullUnion (allBoundaries domain) _ (boundaryNull domain)
+  (@AE.nullUnion (@Sets.Singleton domain.left) (@Sets.Singleton domain.right) (@Support.singletonNull domain.left) (@Support.singletonNull domain.right));
+\definition Good[domain: @Integration.Interval][f: @RiemannTypes.Function[domain]] [d: @Real.Real]: \Pow @Real.Real := { x: @Real.Real \where
+  @Logic.And[@Bad.BadPoint f.function domain d x, @Logic.And[@Bad.Interior domain x, @Logic.Not (@Sets.Member (allBoundaries domain) x)]] };
+\definition goodIncluded[domain: @Integration.Interval]: \forall (f: @RiemannTypes.Function[domain]) (d: @Real.Real) (k: @N.Nat^) -> @Sets.Subset ((Good domain) f d) (@Tree.badSet k f.function domain d) :=
+  \fun (f: @RiemannTypes.Function[domain]) (d: @Real.Real) (k: @N.Nat^) (x: @Real.Real) (member: @Sets.Member ((Good domain) f d) x) =>
+    @Bad.cellContains k f.function domain domain d x member.left member.right.left
+      (\fun (inBoundary: @Sets.Member ((boundaries domain) k) x) => member.right.right
+        (@Logic.existsIntro[@N.Nat^, { j: @N.Nat^ \where @Sets.Member ((boundaries domain) j) x }] k inBoundary));
+\definition goodZero[domain: @Integration.Interval]: \forall (f: @RiemannTypes.Function[domain]) (d: @Real.Real) -> @R.Lt @Real.zero d -> @Push.measure.value ((Good domain) f d) = @Measure.zero :=
+  \fun (f: @RiemannTypes.Function[domain]) (d: @Real.Real) (positive: @R.Lt @Real.zero d) => \axiom:setext(@Push.measure.value ((Good domain) f d), @Measure.zero,
+    \fun (r: @Real.Real) (member: @Measure.below (@Push.measure.value ((Good domain) f d)) r) => @Order.byContradiction (@R.Lt r @Real.zero)
+      (\fun (notNegative: @Logic.Not (@R.Lt r @Real.zero)) => \block {
+        \takefrom t: \Cast[@Real.Real] ({ t: @Real.Real \where @Logic.And[@R.Lt r t, @Measure.below (@Push.measure.value ((Good domain) f d)) t] })
+          \by (@Outer.nonnegative ((Good domain) f d)).rounded r member \then
+        \let law: @Logic.And[@R.Lt r t, @Measure.below (@Push.measure.value ((Good domain) f d)) t] :=
+          \bysub(@Real.Real, { t: @Real.Real \where @Logic.And[@R.Lt r t, @Measure.below (@Push.measure.value ((Good domain) f d)) t] }, t) \then
+        \let tp: @R.Lt @Real.zero t := @R.leLtTrans @Real.zero r t (@Order.leOfNotLtReverse @Real.zero r notNegative) law.left \then
+        \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where \forall (j: @N.Nat^) -> @Nat.Le k j -> \forall (s: @Real.Real) ->
+          @Measure.below (@Push.measure.value (@Tree.badSet j f.function domain d)) s -> @R.Lt s t })
+          \by (@Control.eventualUpper domain) f d t positive tp \then
+        \let eventual: \forall (j: @N.Nat^) -> @Nat.Le k j -> \forall (s: @Real.Real) ->
+          @Measure.below (@Push.measure.value (@Tree.badSet j f.function domain d)) s -> @R.Lt s t :=
+          \bysub(@N.Nat^, { k: @N.Nat^ \where \forall (j: @N.Nat^) -> @Nat.Le k j -> \forall (s: @Real.Real) ->
+            @Measure.below (@Push.measure.value (@Tree.badSet j f.function domain d)) s -> @R.Lt s t }, k) \then
+        \let inBad: @Measure.below (@Push.measure.value (@Tree.badSet k f.function domain d)) t := @Outer.monotone ((Good domain) f d) (@Tree.badSet k f.function domain d) ((goodIncluded domain) f d k) t law.right \then
+        \return @Order.ltNotEq t t (eventual k (@Nat.leRefl k) t inBad) (\refl(t))
+      }),
+    \fun (r: @Real.Real) (negative: @R.Lt r @Real.zero) => (@Outer.nonnegative ((Good domain) f d)).negative r negative);
+\definition goodNull[domain: @Integration.Interval]: \forall (f: @RiemannTypes.Function[domain]) (d: @Real.Real) -> @R.Lt @Real.zero d -> @Measure.Null @Push.measure ((Good domain) f d) :=
+  \fun (f: @RiemannTypes.Function[domain]) (d: @Real.Real) (positive: @R.Lt @Real.zero d) =>
+    @Logic.existsIntro[\Pow @Real.Real, { S: \Pow @Real.Real \where @Measure.NullCover[@Push.measure, (Good domain) f d, S] }] ((Good domain) f d)
+      (@Measure.NullCover[@Push.measure, (Good domain) f d, (Good domain) f d] {
+        measurable := complete ((Good domain) f d) ((Good domain) f d) (\fun (_: @Real.Real) (inside: _) => inside) ((goodZero domain) f d positive),
+        measure := (goodZero domain) f d positive, included := \fun (_: @Real.Real) (inside: _) => inside,
+      });
+\definition BadSet[domain: @Integration.Interval][f: @RiemannTypes.Function[domain]] [d: @Real.Real]: \Pow @Real.Real := { x: @Real.Real \where
+  @Logic.And[@Sets.Member (closedInterval domain.left domain.right) x, @Bad.BadPoint f.function domain d x] };
+\definition badNull[domain: @Integration.Interval]: \forall (f: @RiemannTypes.Function[domain]) (d: @Real.Real) -> @R.Lt @Real.zero d -> @Measure.Null @Push.measure ((BadSet domain) f d) :=
+  \fun (f: @RiemannTypes.Function[domain]) (d: @Real.Real) (positive: @R.Lt @Real.zero d) => @AE.nullSubset ((BadSet domain) f d) (@Sigma.pairUnion ((Good domain) f d) (exception domain))
+    (\fun (x: @Real.Real) (member: @Sets.Member ((BadSet domain) f d) x) => @Logic.orElim (@Sets.Member (exception domain) x) (@Logic.Not (@Sets.Member (exception domain) x))
+      (@Sets.Member (@Sigma.pairUnion ((Good domain) f d) (exception domain)) x) (@Classical.excludedMiddle (@Sets.Member (exception domain) x))
+      (\fun (inException: @Sets.Member (exception domain) x) => @Logic.Or[_, _]::right inException)
+      (\fun (outside: @Logic.Not (@Sets.Member (exception domain) x)) => \block {
+        \let notLeft: @Logic.Not (x = domain.left) := \fun (same: x = domain.left) => outside (@Logic.Or[_, _]::right (@Logic.Or[_, _]::left same)) \then
+        \let notRight: @Logic.Not (x = domain.right) := \fun (same: x = domain.right) => outside (@Logic.Or[_, _]::right (@Logic.Or[_, _]::right same)) \then
+        \let interior: @Bad.Interior domain x := @Logic.And[_, _]::#
+          (@Order.ltOfLeNotEq domain.left x member.left.left (\fun (same: domain.left = x) => notLeft (sym!{@Real.Real} _ _ same)))
+          (@Order.ltOfLeNotEq x domain.right member.left.right notRight) \then
+        \return @Logic.Or[_, _]::left (@Logic.And[_, _]::# member.right (@Logic.And[_, _]::# interior
+          (\fun (inBoundary: @Sets.Member (allBoundaries domain) x) => outside (@Logic.Or[_, _]::left inBoundary))))
+      }))
+    (@AE.nullUnion ((Good domain) f d) (exception domain) ((goodNull domain) f d positive) (exceptionNull domain));
