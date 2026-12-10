@@ -1,47 +1,277 @@
-\import Open.Smooth[] \as Smooth;
-\import Smooth.Derivative[] \as Partials;
-\import Smooth.Properties[] \as Properties;
-\import Open.Analysis[] \as Analysis;
-\import Open.C1[] \as C1;
-\import std.Data[].FinSet[] \as Fin;
-\import Scalars.FiniteSums[].Bounds[] \as FiniteBounds;
-\definition component[i: Euclidean.Coordinate]: Partials.Function U := SmoothMaps.coordinateFunction U Open.whole field i;
-\import std.Set[].Extension[A := Vector, B := Vector, domain := U.points] \as DomainExtension;
-\definition function[x: Open.Carrier U]: Vector := SmoothMaps.apply U Open.whole field x;
-\definition extended[x: Vector]: Vector := DomainExtension.extend function Coordinates.origin x;
+\import {
+  @Open.Smooth[] \as Smoothness,
+  @Smoothness.Derivative[] \as Partials,
+  @Smoothness.Properties[] \as Properties,
+  @Open.Analysis[] \as Analysis,
+  @Open.C1[] \as C1,
+  @C1.LocalTerms[] \as Local,
+  @CoordinatesModel.Clipping[] \as Clipping,
+  @Terms.DefaultStepTerms[] \as Steps,
+  @Terms.RescaledSolution[] \as Solver,
+  @Terms.Rescaling[] \as Scaling,
+  @Terms.LocalSolutions[] \as GeneralSolutions,
+  calculus.Real[].Derivative[].Operations[] \as DerivativeOperations,
+  calculus.Real[].Limit[].Def[] \as Limits,
+  calculus.Real[].Limit[].Operations[] \as LimitOperations,
+  metric_spaces.RealLine[] \as Line,
+  std.Data[].FinSet[] \as Fin,
+  @Scalars.FiniteSums[].Bounds[] \as FiniteBounds,
+  std.Set[].ExtensionTerms[A := @CoordinatesModel.Point, B := @CoordinatesModel.Point] \as DomainExtension,
+};
+\use { @Equality.eq_reason_in };
+\definition component[i: @CoordinatesModel.Coordinate]: @Partials.Function U := @SmoothMaps.coordinateFunction U @Open.whole field i;
+\definition function[x: @Open.Carrier U]: Vector := @SmoothMaps.apply U @Open.whole field x;
+\definition extended[x: Vector]: Vector := (@DomainExtension.extend U.points) function @Coordinates.origin x;
 \structure LocalSolution: \Set := {
   radius: Positive,
   value: Real -> Vector,
-  initialValue: value Scalars.zero = a,
-  inside: \forall (t: Real) -> R.Lt (Scalars.neg radius) t -> R.Lt t radius -> \In[Vector] U.points (value t),
-  derivative: \forall (t: Real) -> R.Lt (Scalars.neg radius) t -> R.Lt t radius -> \forall (i: Euclidean.Coordinate) ->
-    Derivatives.HasDerivativeAt (\fun (s: Real) => value s i) t (extended (value t) i),
+  initialValue: value @Scalars.zero = a,
+  inside: \forall (t: Real) -> @R.Lt (@Scalars.neg radius) t -> @R.Lt t radius -> \In[Vector] U.points (value t),
+  derivative: \forall (t: Real) -> @R.Lt (@Scalars.neg radius) t -> @R.Lt t radius -> \forall (i: @CoordinatesModel.Coordinate) ->
+    @Derivatives.HasDerivativeAt (\fun (s: Real) => value s i) t (extended (value t) i),
 };
-\module NearZero(solution: LocalSolution);
-\definition Neighborhoods: \Set := \forall (i: Euclidean.Coordinate) -> C1.LipschitzNeighborhood[U, component i, a];
-\module Coordinate(i: Euclidean.Coordinate);
-\definition neighborhoodsExist: \exists Neighborhoods := \axiom:classicalIndefiniteChoice(Euclidean.Coordinate,
-  (\fun (i: Euclidean.Coordinate) => C1.LipschitzNeighborhood[U, component i, a]), \fun (i: Euclidean.Coordinate) => Coordinate[i := i].neighborhoodExists);
+\definition Neighborhoods: \Set := \forall (i: @CoordinatesModel.Coordinate) -> @C1.LipschitzNeighborhood[U, component i, a];
+\definition coordinateDerivatives[i, j: @CoordinatesModel.Coordinate]: @Open.ScalarFunction U := @Partials.partial U (component i) j;
+\definition coordinateNeighborhood[i: @CoordinatesModel.Coordinate]: \exists @C1.LipschitzNeighborhood[U, component i, a] :=
+  @Local.locallyLipschitz U (component i) (coordinateDerivatives i) a
+    (\fun (j: @CoordinatesModel.Coordinate) => @Partials.partialLaw U (component i) j)
+    (\fun (j: @CoordinatesModel.Coordinate) => @Properties.continuous U (coordinateDerivatives i j) (@Partials.partialSmooth U (component i) j) a);
+\module Coordinate(i: @CoordinatesModel.Coordinate);
+\definition neighborhoodsExist: \exists Neighborhoods := \axiom:classicalIndefiniteChoice(@CoordinatesModel.Coordinate,
+  (\fun (i: @CoordinatesModel.Coordinate) => @C1.LipschitzNeighborhood[U, component i, a]), \fun (i: @CoordinatesModel.Coordinate) => coordinateNeighborhood i);
 \structure Neighborhood: \Set := {
   radius: Real,
-  positive: R.Lt Scalars.zero radius,
-  included: Open.BallInside[U.points, a, radius],
+  positive: @R.Lt @Scalars.zero radius,
+  included: @Open.BallInside[U.points, a, radius],
   coefficient: Nonnegative,
-  estimate: \forall (x, y: Open.Carrier U) -> R.Lt (Norm.metric.distance x a) radius -> R.Lt (Norm.metric.distance y a) radius ->
-    R.Le (Norm.metric.distance (SmoothMaps.apply U Open.whole field x) (SmoothMaps.apply U Open.whole field y)) (Scalars.mul coefficient (Norm.metric.distance x y)),
+  estimate: \forall (x, y: @Open.Carrier U) -> @R.Lt (@Norm.metric.distance x a) radius -> @R.Lt (@Norm.metric.distance y a) radius ->
+    @R.Le (@Norm.metric.distance (@SmoothMaps.apply U @Open.whole field x) (@SmoothMaps.apply U @Open.whole field y)) (@Scalars.mul coefficient (@Norm.metric.distance x y)),
+};
+\definition localRadii[neighborhoods: Neighborhoods][rho: Real][i: @CoordinatesModel.Coordinate]: Real := (neighborhoods i).radius;
+\definition localSmallest[neighborhoods: Neighborhoods][rho: Real]: Real := @FiniteBounds.minimum n (localRadii neighborhoods rho);
+\definition localRadius[neighborhoods: Neighborhoods][rho: Real]: Real := @Distance.min rho (localSmallest neighborhoods rho);
+\definition localCoefficientValues[neighborhoods: Neighborhoods][rho: Real][i: @CoordinatesModel.Coordinate]: Real := (neighborhoods i).coefficient;
+\definition localCoefficient[neighborhoods: Neighborhoods][rho: Real]: Real := @Coordinates.norm (localCoefficientValues neighborhoods rho);
+\definition localCoefficientNonnegative[neighborhoods: Neighborhoods][rho: Real]: @R.Le @Scalars.zero (localCoefficient neighborhoods rho) := @Norm.nonnegative (localCoefficientValues neighborhoods rho);
+\definition localCoefficientBound[neighborhoods: Neighborhoods][rho: Real][i: @CoordinatesModel.Coordinate]: @R.Le ((localCoefficientValues neighborhoods rho) i) (localCoefficient neighborhoods rho) :=
+  @R.leReplaceLeft (@Scalars.distance ((localCoefficientValues neighborhoods rho) i) @Scalars.zero) ((localCoefficientValues neighborhoods rho) i) (localCoefficient neighborhoods rho)
+    (trans!{Real} _ _ _ (@Distance.distanceSymmetric ((localCoefficientValues neighborhoods rho) i) @Scalars.zero)
+      (@Product.absOfNonnegative ((localCoefficientValues neighborhoods rho) i) (neighborhoods i).nonnegative)) (@Norm.coordinate (localCoefficientValues neighborhoods rho) i);
+\definition localRadiusBound[neighborhoods: Neighborhoods][rho: Real][i: @CoordinatesModel.Coordinate]: @R.Le (localRadius neighborhoods rho) ((localRadii neighborhoods rho) i) :=
+  @R.leTrans (localRadius neighborhoods rho) (localSmallest neighborhoods rho) ((localRadii neighborhoods rho) i) (@Distance.minRight rho (localSmallest neighborhoods rho)) (@FiniteBounds.coordinate n (localRadii neighborhoods rho) i);
+\definition localEstimate[neighborhoods: Neighborhoods][rho: Real]: \forall (x, y: @Open.Carrier U) -> @R.Lt (@Norm.metric.distance x a) (localRadius neighborhoods rho) -> @R.Lt (@Norm.metric.distance y a) (localRadius neighborhoods rho) ->
+  @R.Le (@Norm.metric.distance (@SmoothMaps.apply U @Open.whole field x) (@SmoothMaps.apply U @Open.whole field y)) (@Scalars.mul (localCoefficient neighborhoods rho) (@Norm.metric.distance x y)) :=
+  \fun (x, y: @Open.Carrier U)(xa: _)(ya: _) => @Norm.finiteUpper n
+    (@Coordinates.subPoint (@SmoothMaps.apply U @Open.whole field x) (@SmoothMaps.apply U @Open.whole field y))
+    (@Scalars.mul (localCoefficient neighborhoods rho) (@Norm.metric.distance x y)) (@Laws.fieldMulNonnegative (localCoefficient neighborhoods rho) (@Norm.metric.distance x y) (localCoefficientNonnegative neighborhoods rho) (@Norm.metric.nonnegative x y))
+    (\fun (i: @CoordinatesModel.Coordinate) => @R.leReplaceLeft
+      (@Scalars.distance (component i x) (component i y)) (@Scalars.distance (@Scalars.sub (component i x) (component i y)) @Scalars.zero)
+      (@Scalars.mul (localCoefficient neighborhoods rho) (@Norm.metric.distance x y)) (sym!{Real} _ _ (@Estimates.distanceDifference (component i x) (component i y)))
+      (@R.leTrans _ _ _ ((neighborhoods i).estimate y x (@R.ltLeTrans _ (localRadius neighborhoods rho) ((localRadii neighborhoods rho) i) ya ((localRadiusBound neighborhoods rho) i)) (@R.ltLeTrans _ (localRadius neighborhoods rho) ((localRadii neighborhoods rho) i) xa ((localRadiusBound neighborhoods rho) i)))
+        (@R.leReplace (@Scalars.mul (@Norm.metric.distance x y) ((localCoefficientValues neighborhoods rho) i)) (@Scalars.mul ((localCoefficientValues neighborhoods rho) i) (@Norm.metric.distance x y))
+          (@Scalars.mul (@Norm.metric.distance x y) (localCoefficient neighborhoods rho)) (@Scalars.mul (localCoefficient neighborhoods rho) (@Norm.metric.distance x y))
+          (@Laws.fieldMulComm (@Norm.metric.distance x y) ((localCoefficientValues neighborhoods rho) i)) (@Laws.fieldMulComm (@Norm.metric.distance x y) (localCoefficient neighborhoods rho))
+          (@Estimates.mulMonotone (@Norm.metric.distance x y) ((localCoefficientValues neighborhoods rho) i) (localCoefficient neighborhoods rho) (@Norm.metric.nonnegative x y) ((localCoefficientBound neighborhoods rho) i)))));
+\definition buildNeighborhood[neighborhoods: Neighborhoods][rho: Real]: @Open.BallInside[U.points, a, rho] -> \exists Neighborhood := \fun (ball: @Open.BallInside[U.points, a, rho]) => \block {
+  \let positive: @R.Lt @Scalars.zero (localRadius neighborhoods rho) := @Product.minPositive rho (localSmallest neighborhoods rho) ball.positive (@FiniteBounds.positive n (localRadii neighborhoods rho) (\fun (i: @CoordinatesModel.Coordinate) => (neighborhoods i).positive)) \then
+  \return \exact(Neighborhood {
+    radius := (localRadius neighborhoods rho), positive := positive,
+    included := @Open.BallInside[U.points, a, (localRadius neighborhoods rho)] {
+      positive := positive,
+      included := \fun (x: Vector)(near: _) => ball.included x (@R.ltLeTrans _ (localRadius neighborhoods rho) rho near (@Distance.minLeft rho (localSmallest neighborhoods rho))),
+    },
+    coefficient := \into[Real]((localCoefficient neighborhoods rho), { c: Real \where @R.Le @Scalars.zero c }) \by { (localCoefficientNonnegative neighborhoods rho) },
+    estimate := (localEstimate neighborhoods rho),
+  }, Neighborhood)
 };
 \module Bounds(neighborhoods: Neighborhoods, rho: Real);
 \definition neighborhoodExists: \exists Neighborhood := \block {
   \takefrom neighborhoods: Neighborhoods \by neighborhoodsExist \then
-  \takefrom rho: \Cast[Real] ({ rho: Real \where Open.BallInside[U.points, a, rho] }) \by U.open a (\bysub(Vector, U.points, a)) \then
-  \return Bounds[neighborhoods := neighborhoods, rho := rho].neighborhoodExists (\bysub(Real, { rho: Real \where Open.BallInside[U.points, a, rho] }, rho))
+  \takefrom rho: \Cast[Real] ({ rho: Real \where @Open.BallInside[U.points, a, rho] }) \by U.open a (\bysub(Vector, U.points, a)) \then
+  \return buildNeighborhood neighborhoods rho (\bysub(Real, { rho: Real \where @Open.BallInside[U.points, a, rho] }, rho))
 };
-\module Extension(neighborhood: Neighborhood);
+
+\definition clippedRadius[neighborhood: Neighborhood]: Real := @Scalars.mul @Scalars.half neighborhood.radius;
+\definition clippedRadiusPositive[neighborhood: Neighborhood]: @R.Lt @Scalars.zero (clippedRadius neighborhood) := @Estimates.halfOfPositive neighborhood.radius neighborhood.positive;
+\definition clippedRadiusBelow[neighborhood: Neighborhood]: @R.Lt (clippedRadius neighborhood) neighborhood.radius := @Estimates.halfStrict neighborhood.radius neighborhood.positive;
+\definition clippedPoint[neighborhood: Neighborhood][x: Vector]: @Open.Carrier U := \into[Vector](@Clipping.value a (clippedRadius neighborhood) x, U.points) \by {
+  neighborhood.included.included (@Clipping.value a (clippedRadius neighborhood) x) (@R.leLtTrans _ (clippedRadius neighborhood) neighborhood.radius
+    (@Clipping.bounded a (clippedRadius neighborhood) x (@Order.leOfLt _ _ (clippedRadiusPositive neighborhood))) (clippedRadiusBelow neighborhood))
+};
+\definition clippedApply[neighborhood: Neighborhood][x: Vector]: Vector := @SmoothMaps.apply U @Open.whole field ((clippedPoint neighborhood) x);
+\definition clippedCoefficientNonnegative[neighborhood: Neighborhood]: @R.Le @Scalars.zero neighborhood.coefficient := \bysub(Real, { c: Real \where @R.Le @Scalars.zero c }, neighborhood.coefficient);
+\definition clippedBound[neighborhood: Neighborhood]: Real := @Scalars.add (@Scalars.mul neighborhood.coefficient (clippedRadius neighborhood)) (@Norm.metric.distance (@SmoothMaps.apply U @Open.whole field a) @Coordinates.origin);
+\definition clippedBoundNonnegative[neighborhood: Neighborhood]: @R.Le @Scalars.zero (clippedBound neighborhood) := @Laws.addNonnegative _ _
+  (@Laws.fieldMulNonnegative neighborhood.coefficient (clippedRadius neighborhood) (clippedCoefficientNonnegative neighborhood) (@Order.leOfLt _ _ (clippedRadiusPositive neighborhood)))
+  (@Norm.metric.nonnegative (@SmoothMaps.apply U @Open.whole field a) @Coordinates.origin);
+\definition clippedNear[neighborhood: Neighborhood][x: Vector]: @R.Lt (@Norm.metric.distance ((clippedPoint neighborhood) x) a) neighborhood.radius := @R.leLtTrans _ (clippedRadius neighborhood) neighborhood.radius
+  (@Clipping.bounded a (clippedRadius neighborhood) x (@Order.leOfLt _ _ (clippedRadiusPositive neighborhood))) (clippedRadiusBelow neighborhood);
+\definition clippedAnchorNear[neighborhood: Neighborhood]: @R.Lt (@Norm.metric.distance a a) neighborhood.radius := @R.ltReplaceLeft @Scalars.zero (@Norm.metric.distance a a) neighborhood.radius
+  (sym!{Real} _ _ (@Norm.metric.self a)) neighborhood.positive;
+\definition clippedBounded[neighborhood: Neighborhood]: \forall (x: Vector) -> @R.Le (@Norm.metric.distance ((clippedApply neighborhood) x) @Coordinates.origin) (clippedBound neighborhood) := \fun (x: Vector) =>
+  @R.leTrans _ _ (clippedBound neighborhood) (@Norm.metric.triangle ((clippedApply neighborhood) x) (@SmoothMaps.apply U @Open.whole field a) @Coordinates.origin)
+    (@Laws.addMonotoneRight _ _ (@Norm.metric.distance (@SmoothMaps.apply U @Open.whole field a) @Coordinates.origin)
+      (@R.leTrans _ _ _ (neighborhood.estimate ((clippedPoint neighborhood) x) a ((clippedNear neighborhood) x) (clippedAnchorNear neighborhood))
+        (@Estimates.mulMonotone neighborhood.coefficient (@Norm.metric.distance ((clippedPoint neighborhood) x) a) (clippedRadius neighborhood) (clippedCoefficientNonnegative neighborhood) (@Clipping.bounded a (clippedRadius neighborhood) x (@Order.leOfLt _ _ (clippedRadiusPositive neighborhood))))));
+\definition clippedLipschitz[neighborhood: Neighborhood]: \forall (x, y: Vector) -> @R.Le (@Norm.metric.distance ((clippedApply neighborhood) x) ((clippedApply neighborhood) y)) (@Scalars.mul neighborhood.coefficient (@Norm.metric.distance x y)) :=
+  \fun (x, y: Vector) => @R.leTrans _ _ _ (neighborhood.estimate ((clippedPoint neighborhood) x) ((clippedPoint neighborhood) y) ((clippedNear neighborhood) x) ((clippedNear neighborhood) y))
+    (@Estimates.mulMonotone neighborhood.coefficient (@Norm.metric.distance ((clippedPoint neighborhood) x) ((clippedPoint neighborhood) y)) (@Norm.metric.distance x y) (clippedCoefficientNonnegative neighborhood) (@Clipping.nonexpansive a (clippedRadius neighborhood) x y));
+\definition clippedExtension[neighborhood: Neighborhood]: BoundedLipschitzField := BoundedLipschitzField {
+  apply := (clippedApply neighborhood),
+  bound := \into[Real]((clippedBound neighborhood), { x: Real \where @R.Le @Scalars.zero x }) \by { (clippedBoundNonnegative neighborhood) },
+  coefficient := neighborhood.coefficient,
+  bounded := (clippedBounded neighborhood), lipschitz := (clippedLipschitz neighborhood),
+};
+\definition clippedAgrees[neighborhood: Neighborhood]: \forall (x: @Open.Carrier U) -> @R.Le (@Norm.metric.distance x a) (clippedRadius neighborhood) -> (clippedApply neighborhood) x = @SmoothMaps.apply U @Open.whole field x :=
+  \fun (x: @Open.Carrier U)(near: _) => eq_reason_in!{Vector _
+    "=" _ "by" { sym!{Vector} _ _ ((@DomainExtension.inside U.points) function @Coordinates.origin ((clippedPoint neighborhood) x)) }
+    "=" _ "by" { congr!{Vector Vector} extended _ _ (@Clipping.inside a (clippedRadius neighborhood) x near) }
+    "=" _ "by" { (@DomainExtension.inside U.points) function @Coordinates.origin x }
+  };
+\definition clippedAgreesUncut[neighborhood: Neighborhood]: \forall (x: Vector) -> @R.Le (@Norm.metric.distance x a) (clippedRadius neighborhood) -> (clippedApply neighborhood) x = extended x :=
+  \fun (x: Vector)(near: _) => trans!{Vector} _ _ _ (sym!{Vector} _ _ ((@DomainExtension.inside U.points) function @Coordinates.origin ((clippedPoint neighborhood) x)))
+    (congr!{Vector Vector} extended _ _ (@Clipping.inside a (clippedRadius neighborhood) x near));
+\definition clippedStep[neighborhood: Neighborhood]: Step[clippedExtension neighborhood] := @Steps.step (clippedExtension neighborhood);
+\definition clippedTimeRadius[neighborhood: Neighborhood]: Positive := @Solver.radius (clippedStep neighborhood).time;
+
+\definition extensionSolutionCoefficient[neighborhood: Neighborhood]: Real := @Product.coefficient (clippedBound neighborhood) @Scalars.zero;
+\definition extensionSolutionCoefficientPositive[neighborhood: Neighborhood]: @R.Lt @Scalars.zero (extensionSolutionCoefficient neighborhood) := @Product.coefficientPositive (clippedBound neighborhood) @Scalars.zero;
+\definition extensionSolutionCoefficientBound[neighborhood: Neighborhood]: @R.Le (clippedBound neighborhood) (extensionSolutionCoefficient neighborhood) := @R.leReplaceLeft (@Product.abs (clippedBound neighborhood)) (clippedBound neighborhood) (extensionSolutionCoefficient neighborhood)
+  (@Product.absOfNonnegative (clippedBound neighborhood) (clippedBoundNonnegative neighborhood)) (@Product.coefficientFirst (clippedBound neighborhood) @Scalars.zero);
+\definition extensionSolutionReach[neighborhood: Neighborhood]: Real := @Product.radius (extensionSolutionCoefficient neighborhood) (clippedRadius neighborhood);
+\definition extensionSolutionReachPositive[neighborhood: Neighborhood]: @R.Lt @Scalars.zero (extensionSolutionReach neighborhood) := @Product.radiusPositive (extensionSolutionCoefficient neighborhood) (clippedRadius neighborhood) (extensionSolutionCoefficientPositive neighborhood) (clippedRadiusPositive neighborhood);
+\definition extensionSolutionReachSmall[neighborhood: Neighborhood]: @R.Lt (@Scalars.mul (extensionSolutionCoefficient neighborhood) (extensionSolutionReach neighborhood)) (clippedRadius neighborhood) := @Product.radiusSmall (extensionSolutionCoefficient neighborhood) (clippedRadius neighborhood) (extensionSolutionCoefficientPositive neighborhood) (clippedRadiusPositive neighborhood);
+\definition extensionSolutionRadius[neighborhood: Neighborhood]: Real := @Distance.min (clippedTimeRadius neighborhood) (extensionSolutionReach neighborhood);
+\definition extensionSolutionPositive[neighborhood: Neighborhood]: @R.Lt @Scalars.zero (extensionSolutionRadius neighborhood) := @Product.minPositive (clippedTimeRadius neighborhood) (extensionSolutionReach neighborhood) (@Scaling.timePositive (clippedTimeRadius neighborhood)) (extensionSolutionReachPositive neighborhood);
+\definition extensionSolutionValue[neighborhood: Neighborhood]: Real -> Vector := (@Solver.value (clippedExtension neighborhood) a (clippedStep neighborhood));
+\definition extensionSolutionInitialValue[neighborhood: Neighborhood]: (extensionSolutionValue neighborhood) @Scalars.zero = a := (@Solver.initialValue (clippedExtension neighborhood) a (clippedStep neighborhood));
+\definition extensionSolutionDistanceSmall[neighborhood: Neighborhood][t: Real]: @R.Lt (@Scalars.neg (extensionSolutionRadius neighborhood)) t -> @R.Lt t (extensionSolutionRadius neighborhood) -> @R.Lt (@Scalars.distance t @Scalars.zero) (extensionSolutionRadius neighborhood) :=
+  \fun (lower: _)(upper: _) => @R.ltReplaceLeft (@Scalars.distance @Scalars.zero t) (@Scalars.distance t @Scalars.zero) (extensionSolutionRadius neighborhood) (@Distance.distanceSymmetric @Scalars.zero t)
+    (@Distance.distanceLtOfInterval @Scalars.zero t (extensionSolutionRadius neighborhood)
+      (@R.ltReplaceLeft (@Scalars.neg (extensionSolutionRadius neighborhood)) (@Scalars.sub @Scalars.zero (extensionSolutionRadius neighborhood)) t (sym!{Real} _ _ (@Laws.addZeroLeft (@Scalars.neg (extensionSolutionRadius neighborhood)))) lower)
+      (@R.ltReplaceRight t (extensionSolutionRadius neighborhood) (@Scalars.add @Scalars.zero (extensionSolutionRadius neighborhood)) (sym!{Real} _ _ (@Laws.addZeroLeft (extensionSolutionRadius neighborhood))) upper));
+\definition extensionSolutionLower[neighborhood: Neighborhood][t: Real]: @R.Lt (@Scalars.neg (extensionSolutionRadius neighborhood)) t -> @R.Lt (@Scalars.neg (clippedTimeRadius neighborhood)) t :=
+  \fun (inside: _) => @R.leLtTrans (@Scalars.neg (clippedTimeRadius neighborhood)) (@Scalars.neg (extensionSolutionRadius neighborhood)) t (@Laws.negAntitone (extensionSolutionRadius neighborhood) (clippedTimeRadius neighborhood) (@Distance.minLeft (clippedTimeRadius neighborhood) (extensionSolutionReach neighborhood))) inside;
+\definition extensionSolutionUpper[neighborhood: Neighborhood][t: Real]: @R.Lt t (extensionSolutionRadius neighborhood) -> @R.Lt t (clippedTimeRadius neighborhood) :=
+  \fun (inside: _) => @R.ltLeTrans t (extensionSolutionRadius neighborhood) (clippedTimeRadius neighborhood) inside (@Distance.minLeft (clippedTimeRadius neighborhood) (extensionSolutionReach neighborhood));
+\definition extensionSolutionNear[neighborhood: Neighborhood][t: Real]: @R.Lt (@Scalars.neg (extensionSolutionRadius neighborhood)) t -> @R.Lt t (extensionSolutionRadius neighborhood) -> @R.Lt (@Norm.metric.distance ((extensionSolutionValue neighborhood) t) a) (@Scalars.mul @Scalars.half neighborhood.radius) := \block {
+  \fun (lo: _)(hi: _) \then
+  \let timeBound: @R.Le (@Scalars.distance t @Scalars.zero) (extensionSolutionReach neighborhood) := @Order.leOfLt _ _ (@R.ltLeTrans _ (extensionSolutionRadius neighborhood) (extensionSolutionReach neighborhood) ((extensionSolutionDistanceSmall neighborhood) t lo hi) (@Distance.minRight (clippedTimeRadius neighborhood) (extensionSolutionReach neighborhood))) \then
+  \return @R.leLtTrans _ (@Scalars.mul (extensionSolutionCoefficient neighborhood) (extensionSolutionReach neighborhood)) (@Scalars.mul @Scalars.half neighborhood.radius)
+    (@R.leTrans _ _ _
+      (@R.leReplaceLeft (@Norm.metric.distance a ((extensionSolutionValue neighborhood) t)) (@Norm.metric.distance ((extensionSolutionValue neighborhood) t) a) (@Scalars.mul (@Scalars.distance t @Scalars.zero) (clippedBound neighborhood))
+        (@Norm.metric.symmetric a ((extensionSolutionValue neighborhood) t)) ((@Solver.distanceBound (clippedExtension neighborhood) a (clippedStep neighborhood) t ((extensionSolutionLower neighborhood) t lo) ((extensionSolutionUpper neighborhood) t hi))))
+      (@R.leTrans _ _ _
+        (@Estimates.mulMonotone (@Scalars.distance t @Scalars.zero) (clippedBound neighborhood) (extensionSolutionCoefficient neighborhood) (@Distance.distanceNonnegative t @Scalars.zero) (extensionSolutionCoefficientBound neighborhood))
+        (@R.leReplaceLeft (@Scalars.mul (extensionSolutionCoefficient neighborhood) (@Scalars.distance t @Scalars.zero)) (@Scalars.mul (@Scalars.distance t @Scalars.zero) (extensionSolutionCoefficient neighborhood)) (@Scalars.mul (extensionSolutionCoefficient neighborhood) (extensionSolutionReach neighborhood))
+          (@Laws.fieldMulComm (extensionSolutionCoefficient neighborhood) (@Scalars.distance t @Scalars.zero))
+          (@Estimates.mulMonotone (extensionSolutionCoefficient neighborhood) (@Scalars.distance t @Scalars.zero) (extensionSolutionReach neighborhood) (@Order.leOfLt _ _ (extensionSolutionCoefficientPositive neighborhood)) timeBound))))
+    (extensionSolutionReachSmall neighborhood)
+};
+\definition extensionSolutionInside[neighborhood: Neighborhood]: \forall (t: Real) -> @R.Lt (@Scalars.neg (extensionSolutionRadius neighborhood)) t -> @R.Lt t (extensionSolutionRadius neighborhood) -> \In[Vector] U.points ((extensionSolutionValue neighborhood) t) :=
+  \fun (t: Real)(lo: _)(hi: _) => neighborhood.included.included ((extensionSolutionValue neighborhood) t) (@Order.ltTrans _ _ neighborhood.radius ((extensionSolutionNear neighborhood) t lo hi) (clippedRadiusBelow neighborhood));
+\definition extensionSolutionDerivative[neighborhood: Neighborhood]: \forall (t: Real) -> @R.Lt (@Scalars.neg (extensionSolutionRadius neighborhood)) t -> @R.Lt t (extensionSolutionRadius neighborhood) -> \forall (i: @CoordinatesModel.Coordinate) ->
+  @Derivatives.HasDerivativeAt (\fun (s: Real) => (extensionSolutionValue neighborhood) s i) t (extended ((extensionSolutionValue neighborhood) t) i) :=
+  \fun (t: Real)(lo: _)(hi: _)(i: @CoordinatesModel.Coordinate) => \idelim (clippedApply neighborhood) ((extensionSolutionValue neighborhood) t) i = extended ((extensionSolutionValue neighborhood) t) i \with d: Real =>
+    @Derivatives.HasDerivativeAt (\fun (s: Real) => (extensionSolutionValue neighborhood) s i) t d \by {
+      base: (@Solver.derivative (clippedExtension neighborhood) a (clippedStep neighborhood)) t ((extensionSolutionLower neighborhood) t lo) ((extensionSolutionUpper neighborhood) t hi) i,
+      equality: congr!{Vector Real} (\fun (v: Vector) => v i) _ _ ((clippedAgreesUncut neighborhood) ((extensionSolutionValue neighborhood) t) (@Order.leOfLt _ _ ((extensionSolutionNear neighborhood) t lo hi)))
+    };
+\definition clippedLocalSolution[neighborhood: Neighborhood]: LocalSolution := LocalSolution {
+  radius := \into[Real](extensionSolutionRadius neighborhood, Positive) \by { extensionSolutionPositive neighborhood },
+  value := extensionSolutionValue neighborhood,
+  initialValue := extensionSolutionInitialValue neighborhood,
+  inside := extensionSolutionInside neighborhood,
+  derivative := extensionSolutionDerivative neighborhood,
+};
 \definition localExistence: \exists LocalSolution := \block {
   \takefrom neighborhood: Neighborhood \by neighborhoodExists \then
-  \return \exact(Extension[neighborhood := neighborhood].localSolution, LocalSolution)
+  \return \exact(clippedLocalSolution neighborhood, LocalSolution)
+};
+
+\definition nearSolutionPositive[solution: LocalSolution]: @R.Lt @Scalars.zero solution.radius := \bysub(Real, { r: Real \where @R.Lt @Scalars.zero r }, solution.radius);
+\definition nearValue[solution: LocalSolution][i: @CoordinatesModel.Coordinate][t: Real]: Real := solution.value t i;
+\definition NearControls[solution: LocalSolution][q: Real]: \Set := \forall (i: @CoordinatesModel.Coordinate) -> \Cast[Real]
+  ({ delta: Real \where @Limits.Control[(nearValue solution) i, @Scalars.zero, (nearValue solution) i @Scalars.zero, q, delta] });
+\definition nearControlsExist[solution: LocalSolution][q: Real]: @R.Lt @Scalars.zero q -> \exists (NearControls solution) q := \fun (positive: _) =>
+  \axiom:classicalIndefiniteChoice(@CoordinatesModel.Coordinate, (\fun (i: @CoordinatesModel.Coordinate) => \Cast[Real]
+    ({ delta: Real \where @Limits.Control[(nearValue solution) i, @Scalars.zero, (nearValue solution) i @Scalars.zero, q, delta] })),
+    \fun (i: @CoordinatesModel.Coordinate) => @DerivativeOperations.continuousOfDerivative ((nearValue solution) i) @Scalars.zero (extended (solution.value @Scalars.zero) i)
+      (solution.derivative @Scalars.zero (@Laws.negativeNegOfPositive solution.radius (nearSolutionPositive solution)) (nearSolutionPositive solution) i) q positive);
+\structure NearRadius[solution: LocalSolution, q, delta: Real]: \Prop := {
+  positive: @R.Lt @Scalars.zero delta,
+  estimate: \forall (t: Real) -> @R.Lt (@Scalars.distance t @Scalars.zero) delta -> @R.Lt (@Norm.metric.distance (solution.value t) a) q,
+};
+\definition nearRadiusExists[solution: LocalSolution][q: Real]: @R.Lt @Scalars.zero q -> \exists ( delta: Real \where NearRadius[solution, q, delta] ) := \block {
+  \fun (positive: _) \then
+  \takefrom controls: (NearControls solution) q \by (nearControlsExist solution) q positive \then
+  \let delta: Real := @FiniteBounds.minimum n (\fun (i: @CoordinatesModel.Coordinate) => controls i) \then
+  \return @Logic.existsIntro[Real, { delta: Real \where NearRadius[solution, q, delta] }] delta (NearRadius[solution, q, delta] {
+    positive := @FiniteBounds.positive n (\fun (i: @CoordinatesModel.Coordinate) => controls i)
+      (\fun (i: @CoordinatesModel.Coordinate) => (\bysub(Real, { delta: Real \where @Limits.Control[(nearValue solution) i, @Scalars.zero, (nearValue solution) i @Scalars.zero, q, delta] }, controls i)).positive),
+    estimate := \fun (t: Real)(near: _) => @Norm.finiteStrictUpper n (@Coordinates.subPoint (solution.value t) a) q positive (\fun (i: @CoordinatesModel.Coordinate) => \block {
+      \let control: @Limits.Control[(nearValue solution) i, @Scalars.zero, (nearValue solution) i @Scalars.zero, q, controls i] :=
+        \bysub(Real, { delta: Real \where @Limits.Control[(nearValue solution) i, @Scalars.zero, (nearValue solution) i @Scalars.zero, q, delta] }, controls i) \then
+      \return @R.ltReplaceLeft (@Scalars.distance ((nearValue solution) i t) ((nearValue solution) i @Scalars.zero)) (@Scalars.distance (@Scalars.sub (solution.value t i) (a i)) @Scalars.zero) q
+        (trans!{Real} _ _ _ (congr!{Real Real} (@Scalars.distance ((nearValue solution) i t)) _ _ (congr!{Vector Real} (\fun (v: Vector) => v i) _ _ solution.initialValue))
+          (sym!{Real} _ _ (@Estimates.distanceDifference (solution.value t i) (a i))))
+        (@LimitOperations.continuityEstimate ((nearValue solution) i) @Scalars.zero q (controls i) positive control t
+          (@R.ltLeTrans _ delta (controls i) near (@FiniteBounds.coordinate n (\fun (i: @CoordinatesModel.Coordinate) => controls i) i)))
+    }),
+  })
+};
+
+\module NearZero(solution: LocalSolution);
+\structure ClippedAdaptation[neighborhood: Neighborhood, solution: LocalSolution]: \Set := {
+  adapted: @Terms.LocalSolution[clippedExtension neighborhood, a],
+  same: adapted.value = solution.value,
+};
+\definition clippedAdaptation[neighborhood: Neighborhood][solution: LocalSolution]: \exists ClippedAdaptation[neighborhood, solution] := \block {
+  \takefrom delta: \Cast[Real] ({ delta: Real \where NearRadius[solution, clippedRadius neighborhood, delta] }) \by nearRadiusExists solution (clippedRadius neighborhood) (clippedRadiusPositive neighborhood) \then
+  \let control: NearRadius[solution, clippedRadius neighborhood, delta] := \bysub(Real, { delta: Real \where NearRadius[solution, clippedRadius neighborhood, delta] }, delta) \then
+  \let r: Real := @Distance.min solution.radius delta \then
+  \let positive: @R.Lt @Scalars.zero r := @Product.minPositive solution.radius delta (nearSolutionPositive solution) control.positive \then
+  \return \exact(ClippedAdaptation[neighborhood, solution] {
+    adapted := @Terms.LocalSolution[clippedExtension neighborhood, a] {
+      radius := \into[Real](r, { r: Real \where @R.Lt @Scalars.zero r }) \by { positive },
+      value := solution.value, initialValue := solution.initialValue,
+      derivative := \fun (t: Real)(lower: _)(upper: _)(i: @CoordinatesModel.Coordinate) => \block {
+        \let lo: @R.Lt (@Scalars.neg solution.radius) t := @R.leLtTrans _ (@Scalars.neg r) t
+          (@Laws.negAntitone r solution.radius (@Distance.minLeft solution.radius delta)) lower \then
+        \let hi: @R.Lt t solution.radius := @R.ltLeTrans t r solution.radius upper (@Distance.minLeft solution.radius delta) \then
+        \let near: @R.Le (@Norm.metric.distance (solution.value t) a) (clippedRadius neighborhood) := @Order.leOfLt _ _ (control.estimate t
+          (@R.ltLeTrans _ r delta (insideDistance t r lower upper) (@Distance.minRight solution.radius delta))) \then
+        \return \idelim extended (solution.value t) i = (clippedApply neighborhood) (solution.value t) i \with d: Real =>
+          @Derivatives.HasDerivativeAt (\fun (s: Real) => solution.value s i) t d \by {
+            base: solution.derivative t lo hi i,
+            equality: sym!{Real} _ _ (congr!{Vector Real} (\fun (v: Vector) => v i) _ _ (clippedAgreesUncut neighborhood (solution.value t) near))
+          }
+      },
+    },
+    same := \refl(solution.value),
+  }, ClippedAdaptation[neighborhood, solution])
+};
+\definition clippedAgreement[neighborhood: Neighborhood][left, right: LocalSolution]: \exists LocalAgreement[left.value, right.value] := \block {
+  \takefrom l: ClippedAdaptation[neighborhood, left] \by clippedAdaptation neighborhood left \then
+  \takefrom r: ClippedAdaptation[neighborhood, right] \by clippedAdaptation neighborhood right \then
+  \takefrom common: LocalAgreement[l.adapted.value, r.adapted.value] \by @GeneralSolutions.localUniqueness (clippedExtension neighborhood) a l.adapted r.adapted \then
+  \return \exact(LocalAgreement[left.value, right.value] {
+    radius := common.radius,
+    agrees := \fun (t: Real)(lower: _)(upper: _) => eq_reason_in!{Vector _
+      "=" _ "by" { congr!{{Real -> Vector} Vector} (\fun (f: Real -> Vector) => f t) _ _ (sym!{{Real -> Vector}} _ _ l.same) }
+      "=" _ "by" { common.agrees t lower upper }
+      "=" _ "by" { congr!{{Real -> Vector} Vector} (\fun (f: Real -> Vector) => f t) _ _ r.same }
+    },
+  }, LocalAgreement[left.value, right.value])
+};
+
+\definition smoothAgreement[left, right: LocalSolution]: \exists LocalAgreement[left.value, right.value] := \block {
+  \takefrom neighborhood: Neighborhood \by neighborhoodExists \then
+  \return clippedAgreement neighborhood left right
 };
 \module Uniqueness(left, right: LocalSolution);
-\definition localUniqueness: \forall (left, right: LocalSolution) -> \exists LocalAgreement[left.value, right.value] :=
-  \fun (left, right: LocalSolution) => Uniqueness[left := left, right := right].agreementExists;
+\definition localUniqueness: \forall (left, right: LocalSolution) -> \exists LocalAgreement[left.value, right.value] := smoothAgreement;
+
+\module Extension(neighborhood: Neighborhood);
+\module RegularitySetup(solution: LocalSolution);
 \module Regularity(solution: LocalSolution);
