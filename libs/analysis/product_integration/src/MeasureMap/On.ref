@@ -8,11 +8,66 @@
   real.Analysis[] \as Real,
   dedekind_reals.DedekindReal[] \as R,
   std.Logic[].Equality[] \as ImportedEquality,
+  @TI.EvaluationTerms[] \as TargetValue,
+  @SI.EvaluationTerms[] \as SourceValue,
+  @TI.ApproximationTerms[] \as Approx,
+  @TI.Convergence[] \as TC,
+  @TC.Monotone[] \as TM,
+  @SI.Convergence[] \as SC,
+  @SC.Monotone[] \as SM,
 };
 \use { @ImportedEquality.sym, @ImportedEquality.congr, @ImportedEquality.eq_reason_in };
 \definition preimage[S: \Pow B]: \Pow A := { x: A \where @TargetSets.Member S (map.function x) };
 \definition measurable: \forall (f: B -> @Real.Real) -> @Target.IsMeasurable target f -> @Source.IsMeasurable source (\fun (x: A) => f (map.function x)) :=
   \fun (f: B -> @Real.Real) (valid: @Target.IsMeasurable target f) (r: @Real.Real) => map.measurable ({ y: B \where @R.Lt r (f y) }) (valid r);
+
+\definition pullbackSimple[n: @N.Nat^][s: @TI.CompleteSimple[n]]: @SI.Simple[n] := @SI.Simple[n] {
+  cells := \fun (i: @Fin.Fin n) => preimage (s.cells i),
+  coefficients := s.coefficients,
+  measurable := \fun (i: @Fin.Fin n) => map.measurable (s.cells i) (s.measurable i),
+  nonnegative := s.nonnegative,
+  disjoint := \fun (i, j: @Fin.Fin n) (different: @Logic.Not (i = j)) (x: A)
+    (left: @SourceSets.Member (preimage (s.cells i)) x) (right: @SourceSets.Member (preimage (s.cells j)) x) =>
+    s.disjoint i j different (map.function x) left right,
+};
+\definition pullbackComplete[n: @N.Nat^][s: @TI.CompleteSimple[n]]: @SI.CompleteSimple[n] := \into[@SI.Simple[n]]((pullbackSimple n s), @SI.CompleteSimple[n]) \by {
+  \fun (x: A) => (@TargetValue.covers n s) (map.function x)
+};
+\definition pullbackFunction[n: @N.Nat^][s: @TI.CompleteSimple[n]]: (@SourceValue.value n (pullbackComplete n s)) = (\fun (x: A) => (@TargetValue.value n s) (map.function x)) :=
+  \axiom:funext((@SourceValue.value n (pullbackComplete n s)), (\fun (x: A) => (@TargetValue.value n s) (map.function x)), \fun (x: A) => \block {
+    \takefrom i: \Cast[@Fin.Fin n] ({ i: @Fin.Fin n \where @TargetSets.Member (s.cells i) (map.function x) }) \by (@TargetValue.covers n s) (map.function x) \then
+    \let member: @TargetSets.Member (s.cells i) (map.function x) := \bysub(@Fin.Fin n, { i: @Fin.Fin n \where @TargetSets.Member (s.cells i) (map.function x) }, i) \then
+    \return eq_reason_in!{@Real.Real _
+      "=" _ "by" { (@SourceValue.atCell n (pullbackComplete n s)) i x member }
+      "=" _ "by" { sym!{@Real.Real} _ _ ((@TargetValue.atCell n s) i (map.function x) member) }
+    }
+  });
+\definition pullbackSimpleIntegral[n: @N.Nat^][s: @TI.CompleteSimple[n]]: @SI.simpleIntegral n (pullbackComplete n s) = @TI.simpleIntegral n s :=
+  congr!{{@Fin.Fin n -> @Source.Value} @Source.Value} (@Source.sum n) _ _ (\axiom:funext(
+    (\fun (i: @Fin.Fin n) => @Source.scale (s.coefficients i) (source.value (preimage (s.cells i)))),
+    (\fun (i: @Fin.Fin n) => @Source.scale (s.coefficients i) (target.value (s.cells i))),
+    \fun (i: @Fin.Fin n) => congr!{@Source.Value @Source.Value} (@Source.scale (s.coefficients i)) _ _ (map.value (s.cells i) (s.measurable i))));
+\definition pullbackSimpleLower[n: @N.Nat^][s: @TI.CompleteSimple[n]]: @SI.lowerIntegral (\fun (x: A) => (@TargetValue.value n s) (map.function x)) = @TI.lowerIntegral (@TargetValue.value n s) := eq_reason_in!{@Source.Value _
+  "=" _ "by" { congr!{{A -> @Real.Real} @Source.Value} @SI.lowerIntegral _ _ (sym!{{A -> @Real.Real}} _ _ (pullbackFunction n s)) }
+  "=" _ "by" { (@SourceValue.exactLower n (pullbackComplete n s)) }
+  "=" _ "by" { (pullbackSimpleIntegral n s) }
+  "=" _ "by" { sym!{@Source.Value} _ _ (@TargetValue.exactLower n s) }
+};
+
+\definition targetApproximationSequence[f: @TI.NonnegativeMeasurable]: @TC.MeasurableSequence := \into[@N.Nat^ -> B -> @Real.Real]((@Approx.value f), @TC.MeasurableSequence) \by { (@Approx.measurable f) };
+\definition sourceApproximationSequence[f: @TI.NonnegativeMeasurable]: @SC.MeasurableSequence := \into[@N.Nat^ -> A -> @Real.Real]
+  ((\fun (k: @N.Nat^) (x: A) => (@Approx.value f) k (map.function x)), @SC.MeasurableSequence) \by {
+    \fun (k: @N.Nat^) => measurable ((@Approx.value f) k) ((@Approx.measurable f) k)
+  };
+\definition pullbackLowerIntegral[f: @TI.NonnegativeMeasurable]: @SI.lowerIntegral (\fun (x: A) => f.function (map.function x)) = @TI.lowerIntegral f.function := eq_reason_in!{@Source.Value _
+  "=" _ "by" { @SM.monotone (sourceApproximationSequence f) (\fun (x: A) => f.function (map.function x))
+    (\fun (x: A) => (@Approx.pointwiseSup f) (map.function x)) (\fun (k: @N.Nat^) (x: A) => (@Approx.increasing f) k (map.function x)) }
+  "=" _ "by" { congr!{{@N.Nat^ -> @Source.Value} @Source.Value} @SC.Sup _ _ (\axiom:funext(
+    (\fun (k: @N.Nat^) => @SI.lowerIntegral (\fun (x: A) => (@Approx.value f) k (map.function x))),
+    (\fun (k: @N.Nat^) => @TI.lowerIntegral ((@Approx.value f) k)),
+    \fun (k: @N.Nat^) => pullbackSimpleLower ((@Approx.stages f k).size) ((@Approx.stages f k).simple))) }
+  "=" _ "by" { sym!{@Source.Value} _ _ (@TM.monotone (targetApproximationSequence f) f.function (@Approx.pointwiseSup f) (@Approx.increasing f)) }
+};
 \module Simple(n: @N.Nat^, s: @TI.CompleteSimple[n]);
 \module Nonnegative(f: @TI.NonnegativeMeasurable);
 \module RealFunction(f: @TI.Representatives);
