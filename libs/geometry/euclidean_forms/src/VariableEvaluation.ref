@@ -1,0 +1,402 @@
+\import {
+  calculus.MapTerms[] \as IndexedMaps,
+  std.Alg[].Field[] \as ImportedFields,
+  std.Data[].Nat[] \as N,
+  std.Data[].FinSet[] \as Fin,
+  std.Data[].List[] \as Lists,
+  @N.Basic[].Def[] \as Nat,
+  std.Logic[].Equality[] \as Equality,
+  std.Logic[].Proposition[] \as Logic,
+  calculus.Real[] \as Reals,
+  @Reals.Multivariable[n := n].Open[] \as Open,
+  @Open.Smooth[] \as Smooth,
+  @Smooth.Operations[] \as Operations,
+  real.Analysis[].Algebra[] \as Algebra,
+  linear_algebra.Commutative[K := @Reals.Real, scalarRing := @ImportedFields.fieldAsCommutativeRing @Reals.Real (@Algebra.field)] \as Spaces,
+  @Spaces.Coordinates[I := @Fin.Fin n] \as Vectors,
+  @Spaces.Multilinear[V := @Vectors.Vector, space := @Vectors.space] \as Multilinear,
+  @Multilinear.Alternating[] \as Alternating,
+  @Spaces.Exterior[V := @Vectors.Vector, space := @Vectors.space] \as Exterior,
+  @Spaces.Shuffle[I := @Vectors.Vector] \as Shuffle,
+  @Spaces.FiniteCoordinates[n := n] \as Basis,
+  @Alternating.Finite[I := @Fin.Fin n, b := @Basis.basis] \as Coefficients,
+  module_theory.Module[].Over[R := @Reals.Real, ring := @Spaces.ring] \as Modules,
+
+  @Reals.Multivariable[n := m].Open[] \as Source,
+  @Source.Smooth[] \as Regularity,
+  @Regularity.Operations[] \as SourceOperations,
+  @FormsAt[n := m].On[U := U].FunctionSums[I := @Fin.Fin n] \as Sums,
+  @Fin.Tuples[A := @Vectors.Vector] \as Arguments,
+  @Fin.Tuples[A := @Fin.Fin n] \as Indices,
+  @Indices.Mapping[B := @Vectors.Vector] \as Mapping,
+  @Fin.Empty[A := @Fin.Fin n] \as Empty,
+  @Fin.Empty[A := @Vectors.Vector] \as EmptyVectors,
+  @Alternating.DegreeZero[] \as Scalars,
+  @Regularity.Algebra[U := U] \as Functions,
+  @Multilinear.ContractionTerms[] \as Contract,
+  @Spaces.FiniteBasisExpansion[V := @Vectors.Vector, I := @Fin.Fin n, space := @Vectors.space] \as Expansion,
+  @Regularity.Derivative[] \as Partials,
+  @Partials.Linear[U := U] \as Linear,
+  @Spaces.Sums[I := @Fin.Fin n].Prop[] \as CoordinateLaws,
+  @Multilinear.Properties[] \as Updates,
+  std.Logic[].Equality[] \as ImportedEquality,
+};
+\use { @ImportedEquality.eq_reason_in, @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason };
+
+\definition Family[k: @N.Nat^]: \Set := @Source.Carrier U -> @Multilinear.MultilinearForm k;
+\definition CoefficientSmooth[k: @N.Nat^][omega: Family k]: \Prop :=
+  \forall (indices: @Fin.Fin k -> @Fin.Fin n) -> @Regularity.SmoothOn U (\fun (x: @Source.Carrier U) => omega x (\fun (i: @Fin.Fin k) => @Basis.vectors (indices i)));
+\definition VariableArguments[k: @N.Nat^]: \Set := @Source.Carrier U -> @Multilinear.Arguments k;
+\definition ArgumentSmooth[k: @N.Nat^][arguments: VariableArguments k]: \Prop :=
+  \forall (i: @Fin.Fin k)(j: @Fin.Fin n) -> @Regularity.SmoothOn U (\fun (x: @Source.Carrier U) => arguments x i j);
+\definition Law[k: @N.Nat^]: \Prop := \forall (omega: Family k)(arguments: VariableArguments k) ->
+  CoefficientSmooth k omega -> ArgumentSmooth k arguments -> @Regularity.SmoothOn U (\fun (x: @Source.Carrier U) => omega x (arguments x));
+\definition equalSmooth: \forall (f, g: @Source.ScalarFunction U) -> (\forall (x: @Source.Carrier U) -> f x = g x) -> @Regularity.SmoothOn U f -> @Regularity.SmoothOn U g :=
+  \fun (f, g: @Source.ScalarFunction U)(same: \forall (x: @Source.Carrier U) -> f x = g x)(smooth: @Regularity.SmoothOn U f) =>
+    \idelim f = g \with h: @Source.ScalarFunction U => @Regularity.SmoothOn U h \by { base: smooth, equality: \axiom:funext(f, g, same) };
+\definition zero: Law @N.Nat^::zero :=
+  \fun (omega: Family @N.Nat^::zero)(arguments: VariableArguments @N.Nat^::zero)(coefficients: CoefficientSmooth @N.Nat^::zero omega)(regular: ArgumentSmooth @N.Nat^::zero arguments) =>
+    equalSmooth (\fun (x: @Source.Carrier U) => omega x (\fun (i: @Fin.Fin @N.Nat^::zero) => @Basis.vectors (@Empty.function i)))
+      (\fun (x: @Source.Carrier U) => omega x (arguments x))
+      (\fun (x: @Source.Carrier U) => congr!{{@Multilinear.Arguments @N.Nat^::zero} {@Reals.Real}} (omega x) _ _
+        (trans!{{@Multilinear.Arguments @N.Nat^::zero}} _ _ _ (@Scalars.argumentsUnique (\fun (i: @Fin.Fin @N.Nat^::zero) => @Basis.vectors (@Empty.function i)))
+          (sym!{{@Multilinear.Arguments @N.Nat^::zero}} _ _ (@Scalars.argumentsUnique (arguments x))))) (coefficients @Empty.function);
+\definition stepContracted[k: @N.Nat^][omega: Family (@N.Nat^::succ k)][i: @Fin.Fin n]: Family k := \fun (x: @Source.Carrier U) => @Contract.apply k (omega x) (@Basis.vectors i);
+\definition stepCoefficients[k: @N.Nat^][omega: Family (@N.Nat^::succ k)]: CoefficientSmooth (@N.Nat^::succ k) omega -> \forall (i: @Fin.Fin n) -> CoefficientSmooth k ((stepContracted k omega) i) :=
+  \fun (regular: CoefficientSmooth (@N.Nat^::succ k) omega)(i: @Fin.Fin n)(indices: @Fin.Fin k -> @Fin.Fin n) =>
+    equalSmooth (\fun (x: @Source.Carrier U) => omega x (\fun (j: @Fin.Fin (@N.Nat^::succ k)) => @Basis.vectors (@Indices.extend k i indices j)))
+      (\fun (x: @Source.Carrier U) => (stepContracted k omega) i x (\fun (j: @Fin.Fin k) => @Basis.vectors (indices j)))
+      (\fun (x: @Source.Carrier U) => congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Reals.Real}} (omega x) _ _ (@Mapping.extendMap k @Basis.vectors i indices))
+      (regular (@Indices.extend k i indices));
+\definition stepLaw[k: @N.Nat^][omega: Family (@N.Nat^::succ k)]: Law k -> \forall (arguments: VariableArguments (@N.Nat^::succ k)) ->
+  CoefficientSmooth (@N.Nat^::succ k) omega -> ArgumentSmooth (@N.Nat^::succ k) arguments ->
+  @Regularity.SmoothOn U (\fun (x: @Source.Carrier U) => omega x (arguments x)) := \block {
+  \fun (previous: Law k)(arguments: VariableArguments (@N.Nat^::succ k))(regular: CoefficientSmooth (@N.Nat^::succ k) omega)
+    (argumentRegular: ArgumentSmooth (@N.Nat^::succ k) arguments) \then
+  \let head: @Source.Carrier U -> @Vectors.Vector := \fun (x: @Source.Carrier U) => arguments x (@Fin.zero k) \then
+  \let tail: VariableArguments k := \fun (x: @Source.Carrier U)(j: @Fin.Fin k) => arguments x (@Fin.succ k j) \then
+  \let term: @Fin.Fin n -> @Source.ScalarFunction U := \fun (i: @Fin.Fin n)(x: @Source.Carrier U) => @Spaces.mul (head x i) ((stepContracted k omega) i x (tail x)) \then
+  \return equalSmooth (@Sums.sum (@Fin.elements n) term) (\fun (x: @Source.Carrier U) => omega x (arguments x))
+    (\fun (x: @Source.Carrier U) => trans!{{@Reals.Real}} _ _ _ (sym!{{@Reals.Real}} _ _ (@Expansion.functionalExpansion @Basis.basis (@Contract.headMap k (omega x) (tail x)) (head x)))
+      (congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Reals.Real}} (omega x) (@Arguments.extend k (head x) (tail x)) (arguments x) (@Arguments.recover k (arguments x))))
+    (@Sums.smooth (@Fin.elements n) term (\fun (i: @Fin.Fin n) => @SourceOperations.mulSmooth U
+      (\fun (x: @Source.Carrier U) => head x i) (\fun (x: @Source.Carrier U) => (stepContracted k omega) i x (tail x))
+      (argumentRegular (@Fin.zero k) i) (previous ((stepContracted k omega) i) tail ((stepCoefficients k omega) regular i)
+        (\fun (j: @Fin.Fin k) => argumentRegular (@Fin.succ k j)))))
+};
+\module Step(k: @N.Nat^, omega: Family (@N.Nat^::succ k));
+\definition law: \forall (k: @N.Nat^) -> Law k := \induction (k: @N.Nat^) \return Law k \with {
+  | zero: zero
+  | succ: \fun (k: @N.Nat^)(previous: Law k)(omega: Family (@N.Nat^::succ k)) => stepLaw k omega previous
+};
+\definition RegularFamily[k: @N.Nat^]: \Set := \Cast[Family k] ({ omega: Family k \where CoefficientSmooth k omega });
+\definition RegularArguments[k: @N.Nat^]: \Set := \Cast[VariableArguments k] ({ arguments: VariableArguments k \where ArgumentSmooth k arguments });
+
+\definition evaluate[k: @N.Nat^][omega: RegularFamily k][arguments: @Multilinear.Arguments k]: @Functions.Function :=
+  \into[@Source.ScalarFunction U]((\fun (x: @Source.Carrier U) => omega x arguments), { h: @Source.ScalarFunction U \where @Regularity.SmoothOn U h }) \by {
+    law k omega (\fun (x: @Source.Carrier U) => arguments) (\bysub(Family k, { omega: Family k \where CoefficientSmooth k omega }, omega))
+      (\fun (i: @Fin.Fin k)(j: @Fin.Fin n) => @SourceOperations.constantSmooth U (arguments i j))
+  };
+\definition variableEvaluation[k: @N.Nat^][omega: RegularFamily k][arguments: RegularArguments k]: @Functions.Function :=
+  \into[@Source.ScalarFunction U]((\fun (x: @Source.Carrier U) => omega x (arguments x)), { h: @Source.ScalarFunction U \where @Regularity.SmoothOn U h }) \by {
+    law k omega arguments (\bysub(Family k, { omega: Family k \where CoefficientSmooth k omega }, omega))
+      (\bysub(VariableArguments k, { arguments: VariableArguments k \where ArgumentSmooth k arguments }, arguments))
+  };
+
+\definition differentialFunction[k: @N.Nat^][i: @Fin.Fin m][omega: RegularFamily k][x: @Source.Carrier U]: @Multilinear.Function k :=
+  \fun (arguments: @Multilinear.Arguments k) => @Partials.derivative U (evaluate k omega arguments) i x;
+\definition differentialEvaluationAddition[k: @N.Nat^]: \forall (omega: RegularFamily k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(v, w: @Vectors.Vector) ->
+  evaluate k omega (@Multilinear.update k arguments j (@Vectors.plus v w)) =
+    @Functions.plus (evaluate k omega (@Multilinear.update k arguments j v)) (evaluate k omega (@Multilinear.update k arguments j w)) :=
+  \fun (omega: RegularFamily k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(v, w: @Vectors.Vector) => @Functions.ext
+    (evaluate k omega (@Multilinear.update k arguments j (@Vectors.plus v w)))
+    (@Functions.plus (evaluate k omega (@Multilinear.update k arguments j v)) (evaluate k omega (@Multilinear.update k arguments j w)))
+    (\fun (x: @Source.Carrier U) => (\bysub(@Multilinear.Function k, @Multilinear.MultilinearForm k, omega x)).addition arguments j v w);
+\definition differentialEvaluationScalar[k: @N.Nat^]: \forall (omega: RegularFamily k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(a: @Reals.Real)(v: @Vectors.Vector) ->
+  evaluate k omega (@Multilinear.update k arguments j (@Vectors.scale a v)) = @Functions.scale a (evaluate k omega (@Multilinear.update k arguments j v)) :=
+  \fun (omega: RegularFamily k)(arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(a: @Reals.Real)(v: @Vectors.Vector) => @Functions.ext
+    (evaluate k omega (@Multilinear.update k arguments j (@Vectors.scale a v))) (@Functions.scale a (evaluate k omega (@Multilinear.update k arguments j v)))
+    (\fun (x: @Source.Carrier U) => (\bysub(@Multilinear.Function k, @Multilinear.MultilinearForm k, omega x)).scalar arguments j a v);
+\definition differentialLinear[k: @N.Nat^]: \forall (i: @Fin.Fin m)(omega: RegularFamily k)(x: @Source.Carrier U) -> @Multilinear.Laws[k, (differentialFunction k) i omega x] :=
+  \fun (i: @Fin.Fin m)(omega: RegularFamily k)(x: @Source.Carrier U) => @Multilinear.Laws[k, (differentialFunction k) i omega x] {
+    addition := \fun (arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(v, w: @Vectors.Vector) =>
+      trans!{{@Reals.Real}} _ _ _
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (h: @Functions.Function) => @Partials.derivative U h i x)
+          _ _ ((differentialEvaluationAddition k) omega arguments j v w))
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (h: @Functions.Function) => h x)
+          _ _
+          (@Linear.addition i (evaluate k omega (@Multilinear.update k arguments j v)) (evaluate k omega (@Multilinear.update k arguments j w)))),
+    scalar := \fun (arguments: @Multilinear.Arguments k)(j: @Fin.Fin k)(a: @Reals.Real)(v: @Vectors.Vector) =>
+      trans!{{@Reals.Real}} _ _ _
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (h: @Functions.Function) => @Partials.derivative U h i x)
+          _ _ ((differentialEvaluationScalar k) omega arguments j a v))
+        (congr!{{@Functions.Function} {@Reals.Real}} (\fun (h: @Functions.Function) => h x)
+          _ _
+          (@Linear.scalar i a (evaluate k omega (@Multilinear.update k arguments j v)))),
+  };
+\definition differentialValue[k: @N.Nat^][i: @Fin.Fin m][omega: RegularFamily k][x: @Source.Carrier U]: @Multilinear.MultilinearForm k :=
+  \into[@Multilinear.Function k]((differentialFunction k) i omega x, @Multilinear.MultilinearForm k) \by { (differentialLinear k) i omega x };
+\definition differentialApply[k: @N.Nat^][i: @Fin.Fin m][omega: RegularFamily k]: RegularFamily k :=
+  \into[Family k]((differentialValue k) i omega, { result: Family k \where CoefficientSmooth k result }) \by {
+    \fun (indices: @Fin.Fin k -> @Fin.Fin n) => equalSmooth
+      (@Partials.partial U (evaluate k omega (\fun (j: @Fin.Fin k) => @Basis.vectors (indices j))) i)
+      (\fun (x: @Source.Carrier U) => (differentialValue k) i omega x (\fun (j: @Fin.Fin k) => @Basis.vectors (indices j)))
+      (\fun (x: @Source.Carrier U) => \refl((differentialValue k) i omega x (\fun (j: @Fin.Fin k) => @Basis.vectors (indices j))))
+      (@Partials.partialSmooth U (evaluate k omega (\fun (j: @Fin.Fin k) => @Basis.vectors (indices j))) i)
+  };
+\definition differentialEvaluation[k: @N.Nat^]: \forall (i: @Fin.Fin m)(omega: RegularFamily k)(arguments: @Multilinear.Arguments k) ->
+  evaluate k ((differentialApply k) i omega) arguments = @Partials.derivative U (evaluate k omega arguments) i :=
+  \fun (i: @Fin.Fin m)(omega: RegularFamily k)(arguments: @Multilinear.Arguments k) => @Functions.ext
+    (evaluate k ((differentialApply k) i omega) arguments) (@Partials.derivative U (evaluate k omega arguments) i)
+    (\fun (x: @Source.Carrier U) => \refl((differentialFunction k) i omega x arguments));
+\module Differential(k: @N.Nat^);
+\definition argumentCoordinate[k: @N.Nat^][arguments: RegularArguments k][slot: @Fin.Fin k][j: @Fin.Fin n]: @Functions.Function :=
+  \into[@Source.ScalarFunction U]((\fun (x: @Source.Carrier U) => arguments x slot j), { h: @Source.ScalarFunction U \where @Regularity.SmoothOn U h }) \by {
+    (\bysub(VariableArguments k, { arguments: VariableArguments k \where ArgumentSmooth k arguments }, arguments)) slot j
+  };
+\definition argumentApply[k: @N.Nat^][i: @Fin.Fin m][arguments: RegularArguments k]: RegularArguments k :=
+  \into[VariableArguments k]((\fun (x: @Source.Carrier U)(slot: @Fin.Fin k)(j: @Fin.Fin n) => @Partials.derivative U ((argumentCoordinate k) arguments slot j) i x),
+    { result: VariableArguments k \where ArgumentSmooth k result }) \by {
+      \fun (slot: @Fin.Fin k)(j: @Fin.Fin n) => equalSmooth (@Partials.partial U ((argumentCoordinate k) arguments slot j) i)
+        (\fun (x: @Source.Carrier U) => @Partials.derivative U ((argumentCoordinate k) arguments slot j) i x)
+        (\fun (x: @Source.Carrier U) => \refl(@Partials.derivative U ((argumentCoordinate k) arguments slot j) i x))
+        (@Partials.partialSmooth U ((argumentCoordinate k) arguments slot j) i)
+    };
+\module ArgumentDifferential(k: @N.Nat^);
+\definition slotTerm[k: @N.Nat^][omega: RegularFamily k][arguments: RegularArguments k][i: @Fin.Fin m][x: @Source.Carrier U][slot: @Fin.Fin k]: @Reals.Real :=
+  omega x (@Multilinear.update k (arguments x) slot (argumentApply k i arguments x slot));
+\definition derivativeValue[k: @N.Nat^][omega: RegularFamily k][arguments: RegularArguments k][i: @Fin.Fin m][x: @Source.Carrier U]: @Reals.Real :=
+  @Spaces.add (differentialApply k i omega x (arguments x))
+    (@Spaces.basisSum (@Fin.Fin k) (@Fin.elements k) (slotTerm k omega arguments i x));
+\definition DifferentiationLaw[k: @N.Nat^]: \Prop := \forall (omega: RegularFamily k)(arguments: RegularArguments k)(i: @Fin.Fin m)(x: @Source.Carrier U) ->
+  @Partials.derivative U (variableEvaluation k omega arguments) i x = derivativeValue k omega arguments i x;
+\definition contractApply[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][v: @Vectors.Vector]: RegularFamily k :=
+  \into[Family k]((\fun (x: @Source.Carrier U) => @Contract.apply k (omega x) v), { result: Family k \where CoefficientSmooth k result }) \by {
+    \fun (indices: @Fin.Fin k -> @Fin.Fin n) => \bysub(@Source.ScalarFunction U, { h: @Source.ScalarFunction U \where @Regularity.SmoothOn U h },
+      evaluate (@N.Nat^::succ k) omega (@Arguments.extend k v (\fun (j: @Fin.Fin k) => @Basis.vectors (indices j))))
+  };
+\definition contractEvaluation[k: @N.Nat^]: \forall (omega: RegularFamily (@N.Nat^::succ k))(v: @Vectors.Vector)(arguments: @Multilinear.Arguments k) ->
+  evaluate k ((contractApply k) omega v) arguments = evaluate (@N.Nat^::succ k) omega (@Arguments.extend k v arguments) :=
+  \fun (omega: RegularFamily (@N.Nat^::succ k))(v: @Vectors.Vector)(arguments: @Multilinear.Arguments k) => @Functions.ext
+    (evaluate k ((contractApply k) omega v) arguments) (evaluate (@N.Nat^::succ k) omega (@Arguments.extend k v arguments))
+    (\fun (x: @Source.Carrier U) => \refl(omega x (@Arguments.extend k v arguments)));
+\definition contractDerivative[k: @N.Nat^]: \forall (i: @Fin.Fin m)(omega: RegularFamily (@N.Nat^::succ k))(v: @Vectors.Vector) ->
+  differentialApply k i ((contractApply k) omega v) = (contractApply k) (differentialApply (@N.Nat^::succ k) i omega) v :=
+  \fun (i: @Fin.Fin m)(omega: RegularFamily (@N.Nat^::succ k))(v: @Vectors.Vector) => \axiom:funext(differentialApply k i ((contractApply k) omega v), (contractApply k) (differentialApply (@N.Nat^::succ k) i omega) v,
+    \fun (x: @Source.Carrier U) => \axiom:funext(differentialApply k i ((contractApply k) omega v) x, (contractApply k) (differentialApply (@N.Nat^::succ k) i omega) v x,
+      \fun (arguments: @Multilinear.Arguments k) => congr!{{@Functions.Function} {@Reals.Real}} (\fun (h: @Functions.Function) => @Partials.derivative U h i x)
+        (evaluate k ((contractApply k) omega v) arguments) (evaluate (@N.Nat^::succ k) omega (@Arguments.extend k v arguments)) ((contractEvaluation k) omega v arguments)));
+\definition contractTail[k: @N.Nat^][arguments: RegularArguments (@N.Nat^::succ k)]: RegularArguments k :=
+  \into[VariableArguments k]((\fun (x: @Source.Carrier U)(j: @Fin.Fin k) => arguments x (@Fin.succ k j)), { result: VariableArguments k \where ArgumentSmooth k result }) \by {
+    \fun (j: @Fin.Fin k)(coordinate: @Fin.Fin n) =>
+      (\bysub(VariableArguments (@N.Nat^::succ k), { arguments: VariableArguments (@N.Nat^::succ k) \where ArgumentSmooth (@N.Nat^::succ k) arguments }, arguments)) (@Fin.succ k j) coordinate
+  };
+\module Contract(k: @N.Nat^);
+
+\definition congruent[I: \Set]: \forall (indices: @Lists.List[I]) -> \forall (f, g: I -> @Reals.Real) ->
+  (\forall (i: I) -> f i = g i) -> @Spaces.basisSum I indices f = @Spaces.basisSum I indices g :=
+  \induction (indices: @Lists.List[I]) \return \forall (f, g: I -> @Reals.Real) ->
+    (\forall (i: I) -> f i = g i) -> @Spaces.basisSum I indices f = @Spaces.basisSum I indices g \with {
+  | nil : \fun (f, g: _) (equal: _) => \refl(@Spaces.zero)
+  | cons : \fun (i: _) (tail: _) (ih: _) (f, g: _) (equal: \forall (i: I) -> f i = g i) =>
+      congr!{@Reals.Real @Reals.Real @Reals.Real} @Spaces.add _ _ _ _ (equal i) (ih f g equal)
+  };
+\definition multiplyLeft[I: \Set]: \forall (indices: @Lists.List[I]) -> \forall (a: @Reals.Real) -> \forall (f: I -> @Reals.Real) ->
+  @Spaces.basisSum I indices (\fun (i: _) => @Spaces.mul a (f i)) = @Spaces.mul a (@Spaces.basisSum I indices f) :=
+  \induction (indices: @Lists.List[I]) \return \forall (a: @Reals.Real) -> \forall (f: I -> @Reals.Real) ->
+    @Spaces.basisSum I indices (\fun (i: _) => @Spaces.mul a (f i)) = @Spaces.mul a (@Spaces.basisSum I indices f) \with {
+  | nil : \fun (a: _) (f: _) => sym!{@Reals.Real} _ _ (@Spaces.mulZeroRight a)
+  | cons : \fun (i: _) (tail: _) (ih: _) (a: _) (f: _) => trans!{@Reals.Real} _ _ _
+      (congr!{@Reals.Real @Reals.Real} (@Spaces.add (@Spaces.mul a (f i))) _ _ (ih a f)) (sym!{@Reals.Real} _ _ (@Spaces.mulAdd a (f i) (@Spaces.basisSum I tail f)))
+  };
+\definition exchange[I, J: \Set]: \forall (xs: @Lists.List[I]) -> \forall (ys: @Lists.List[J]) -> \forall (f: I -> J -> @Reals.Real) ->
+    @Spaces.basisSum I xs (\fun (i: _) => @Spaces.basisSum J ys (f i)) = @Spaces.basisSum J ys (\fun (j: _) => @Spaces.basisSum I xs (\fun (i: _) => f i j)) :=
+    \induction (xs: @Lists.List[I]) \return \forall (ys: @Lists.List[J]) -> \forall (f: I -> J -> @Reals.Real) ->
+      @Spaces.basisSum I xs (\fun (i: _) => @Spaces.basisSum J ys (f i)) = @Spaces.basisSum J ys (\fun (j: _) => @Spaces.basisSum I xs (\fun (i: _) => f i j)) \with {
+    | nil : \fun (ys: @Lists.List[J]) (f: I -> J -> @Reals.Real) => sym!{@Reals.Real} _ _ (@CoordinateLaws.zeroSumFor J ys)
+    | cons : \fun (i: I) (tail: @Lists.List[I])
+        (ih: \forall (ys: @Lists.List[J]) -> \forall (f: I -> J -> @Reals.Real) ->
+          @Spaces.basisSum I tail (\fun (i: _) => @Spaces.basisSum J ys (f i)) = @Spaces.basisSum J ys (\fun (j: _) => @Spaces.basisSum I tail (\fun (i: _) => f i j)))
+        (ys: @Lists.List[J]) (f: I -> J -> @Reals.Real) => trans!{@Reals.Real} _ _ _
+        (congr!{@Reals.Real @Reals.Real} (@Spaces.add (@Spaces.basisSum J ys (f i))) _ _ (ih ys f))
+        (sym!{@Reals.Real} _ _ (@CoordinateLaws.additiveFor J ys (f i) (\fun (j: _) => @Spaces.basisSum I tail (\fun (i: _) => f i j))))
+    };
+\definition differentiationZero: DifferentiationLaw @N.Nat^::zero :=
+  \fun (omega: RegularFamily @N.Nat^::zero)(arguments: RegularArguments @N.Nat^::zero)(i: @Fin.Fin m)(x: @Source.Carrier U) =>
+    eq_reason_in!{{@Reals.Real} _
+      "=" _ "by" { congr!{{@Functions.Function} {@Reals.Real}} (\fun (h: @Functions.Function) => @Partials.derivative U h i x)
+        (variableEvaluation @N.Nat^::zero omega arguments) (evaluate @N.Nat^::zero omega @EmptyVectors.function)
+        (@Functions.ext (variableEvaluation @N.Nat^::zero omega arguments) (evaluate @N.Nat^::zero omega @EmptyVectors.function)
+          (\fun (x: @Source.Carrier U) => congr!{{@Multilinear.Arguments @N.Nat^::zero} {@Reals.Real}} (omega x) (arguments x) @EmptyVectors.function (@EmptyVectors.unique (arguments x) @EmptyVectors.function))) }
+      "=" _ "by" { congr!{{@Multilinear.Arguments @N.Nat^::zero} {@Reals.Real}} (differentialApply @N.Nat^::zero i omega x)
+        @EmptyVectors.function (arguments x) (@EmptyVectors.unique @EmptyVectors.function (arguments x)) }
+      "=" _ "by" { sym!{{@Reals.Real}} (derivativeValue @N.Nat^::zero omega arguments i x) (differentialApply @N.Nat^::zero i omega x (arguments x))
+          (@Spaces.addZeroRight (differentialApply @N.Nat^::zero i omega x (arguments x))) }
+    };
+\module DifferentiationZero;
+\definition differentiateContracted[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][j: @Fin.Fin n]: RegularFamily k := contractApply k omega (@Basis.vectors j);
+\definition differentiateHead[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][j: @Fin.Fin n]: @Functions.Function := argumentCoordinate (@N.Nat^::succ k) arguments (@Fin.zero k) j;
+\definition differentiateCoefficient[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][j: @Fin.Fin n]: @Functions.Function :=
+  variableEvaluation k ((differentiateContracted k omega) j) (contractTail k arguments);
+\definition differentiateTerm[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][j: @Fin.Fin n]: @Functions.Function := @Functions.product ((differentiateHead k omega) arguments j) ((differentiateCoefficient k omega) arguments j);
+\definition differentiateEvaluation[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)]: \forall (arguments: RegularArguments (@N.Nat^::succ k)) ->
+  variableEvaluation (@N.Nat^::succ k) omega arguments = @Sums.function (@Fin.elements n) ((differentiateTerm k omega) arguments) :=
+  \fun (arguments: RegularArguments (@N.Nat^::succ k)) => @Functions.ext
+    (variableEvaluation (@N.Nat^::succ k) omega arguments) (@Sums.function (@Fin.elements n) ((differentiateTerm k omega) arguments))
+    (\fun (x: @Source.Carrier U) => trans!{{@Reals.Real}} _ _ _
+      (congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Reals.Real}} (omega x) _ _
+        (sym!{{@Multilinear.Arguments (@N.Nat^::succ k)}} (@Arguments.extend k (arguments x (@Fin.zero k)) (contractTail k arguments x)) (arguments x) (@Arguments.recover k (arguments x))))
+      (@Expansion.functionalExpansion @Basis.basis (@Contract.headMap k (omega x) (contractTail k arguments x)) (arguments x (@Fin.zero k))));
+\definition differentiateDerivativeTerm[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][i: @Fin.Fin m][arguments: RegularArguments (@N.Nat^::succ k)][j: @Fin.Fin n]: @Functions.Function :=
+  @Functions.plus (@Functions.product (@Partials.derivative U ((differentiateHead k omega) arguments j) i) ((differentiateCoefficient k omega) arguments j))
+    (@Functions.product ((differentiateHead k omega) arguments j) (@Partials.derivative U ((differentiateCoefficient k omega) arguments j) i));
+\definition differentiateDerivative[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)]: \forall (i: @Fin.Fin m)(arguments: RegularArguments (@N.Nat^::succ k)) ->
+  @Partials.derivative U (variableEvaluation (@N.Nat^::succ k) omega arguments) i = @Sums.function (@Fin.elements n) ((differentiateDerivativeTerm k omega) i arguments) :=
+  \fun (i: @Fin.Fin m)(arguments: RegularArguments (@N.Nat^::succ k)) => eq_reason_in!{{@Functions.Function} _
+    "=" _ "by" { congr!{{@Functions.Function} {@Functions.Function}} (\fun (h: @Functions.Function) => @Partials.derivative U h i)
+      (variableEvaluation (@N.Nat^::succ k) omega arguments) (@Sums.function (@Fin.elements n) ((differentiateTerm k omega) arguments)) ((differentiateEvaluation k omega) arguments) }
+    "=" _ "by" { @Sums.derivative i (@Fin.elements n) ((differentiateTerm k omega) arguments) }
+    "=" _ "by" { @Sums.congruent (@Fin.elements n) (\fun (j: @Fin.Fin n) => @Partials.derivative U ((differentiateTerm k omega) arguments j) i) ((differentiateDerivativeTerm k omega) i arguments)
+        (\fun (j: @Fin.Fin n) => @Linear.product i ((differentiateHead k omega) arguments j) ((differentiateCoefficient k omega) arguments j)) }
+  };
+\definition differentiateTailDerivative[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)]: \forall (i: @Fin.Fin m)(arguments: RegularArguments (@N.Nat^::succ k))(x: @Source.Carrier U)(slot: @Fin.Fin k) ->
+  argumentApply k i (contractTail k arguments) x slot = argumentApply (@N.Nat^::succ k) i arguments x (@Fin.succ k slot) :=
+  \fun (i: @Fin.Fin m)(arguments: RegularArguments (@N.Nat^::succ k))(x: @Source.Carrier U)(slot: @Fin.Fin k) =>
+    \axiom:funext(argumentApply k i (contractTail k arguments) x slot, argumentApply (@N.Nat^::succ k) i arguments x (@Fin.succ k slot),
+      \fun (j: @Fin.Fin n) => congr!{{@Functions.Function} {@Reals.Real}} (\fun (h: @Functions.Function) => @Partials.derivative U h i x)
+        (argumentCoordinate k (contractTail k arguments) slot j) (argumentCoordinate (@N.Nat^::succ k) arguments (@Fin.succ k slot) j)
+        (@Functions.ext (argumentCoordinate k (contractTail k arguments) slot j) (argumentCoordinate (@N.Nat^::succ k) arguments (@Fin.succ k slot) j)
+          (\fun (y: @Source.Carrier U) => \refl(arguments y (@Fin.succ k slot) j))));
+\definition differentiateTailUpdate[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)]: \forall (arguments: RegularArguments (@N.Nat^::succ k))(x: @Source.Carrier U)(slot: @Fin.Fin k)(v: @Vectors.Vector) ->
+  @Arguments.extend k (arguments x (@Fin.zero k)) (@Multilinear.update k (contractTail k arguments x) slot v) =
+    @Multilinear.update (@N.Nat^::succ k) (arguments x) (@Fin.succ k slot) v :=
+  \fun (arguments: RegularArguments (@N.Nat^::succ k))(x: @Source.Carrier U)(slot: @Fin.Fin k)(v: @Vectors.Vector) =>
+    trans!{{@Multilinear.Arguments (@N.Nat^::succ k)}}
+      _ _ _
+      (sym!{{@Multilinear.Arguments (@N.Nat^::succ k)}}
+        _ _
+        (@Updates.extendUpdate k (arguments x (@Fin.zero k)) (contractTail k arguments x) slot v))
+      (congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Multilinear.Arguments (@N.Nat^::succ k)}}
+        (\fun (values: @Multilinear.Arguments (@N.Nat^::succ k)) => @Multilinear.update (@N.Nat^::succ k) values (@Fin.succ k slot) v)
+        (@Arguments.extend k (arguments x (@Fin.zero k)) (contractTail k arguments x)) (arguments x) (@Arguments.recover k (arguments x)));
+\definition differentiatePointCoefficientTerm[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U][j: @Fin.Fin n]: @Reals.Real := @Spaces.mul ((differentiateHead k omega) arguments j x) (differentialApply k i ((differentiateContracted k omega) j) x (contractTail k arguments x));
+\definition differentiatePointHeadTerm[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U][j: @Fin.Fin n]: @Reals.Real := @Spaces.mul (@Partials.derivative U ((differentiateHead k omega) arguments j) i x) ((differentiateCoefficient k omega) arguments j x);
+\definition differentiatePointTailTerm[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U][j: @Fin.Fin n][slot: @Fin.Fin k]: @Reals.Real := @Spaces.mul ((differentiateHead k omega) arguments j x)
+  ((differentiateContracted k omega) j x (@Multilinear.update k (contractTail k arguments x) slot (argumentApply k i (contractTail k arguments) x slot)));
+\definition differentiatePointCoefficientSum[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: @Reals.Real := @Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) ((differentiatePointCoefficientTerm k omega) arguments i x);
+\definition differentiatePointHeadSum[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: @Reals.Real := @Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) ((differentiatePointHeadTerm k omega) arguments i x);
+\definition differentiatePointTailSum[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: @Reals.Real := @Spaces.basisSum (@Fin.Fin k) (@Fin.elements k) (\fun (slot: @Fin.Fin k) => @Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => ((differentiatePointTailTerm k omega) arguments i x) j slot));
+\definition differentiatePointCoefficientIdentity[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: differentialApply (@N.Nat^::succ k) i omega x (arguments x) = (differentiatePointCoefficientSum k omega arguments i x) :=
+  eq_reason_in!{{@Reals.Real} _
+    "=" _ "by" { congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Reals.Real}} (differentialApply (@N.Nat^::succ k) i omega x)
+      (arguments x) (@Arguments.extend k (arguments x (@Fin.zero k)) (contractTail k arguments x))
+      (sym!{{@Multilinear.Arguments (@N.Nat^::succ k)}} (@Arguments.extend k (arguments x (@Fin.zero k)) (contractTail k arguments x)) (arguments x) (@Arguments.recover k (arguments x))) }
+    "=" _ "by" { @Expansion.functionalExpansion @Basis.basis (@Contract.headMap k (differentialApply (@N.Nat^::succ k) i omega x) (contractTail k arguments x)) (arguments x (@Fin.zero k)) }
+    "=" _ "by" { @CoordinateLaws.congruent (@Fin.elements n)
+        (\fun (j: @Fin.Fin n) => @Spaces.mul ((differentiateHead k omega) arguments j x) (contractApply k (differentialApply (@N.Nat^::succ k) i omega) (@Basis.vectors j) x (contractTail k arguments x))) ((differentiatePointCoefficientTerm k omega) arguments i x)
+        (\fun (j: @Fin.Fin n) => congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.mul ((differentiateHead k omega) arguments j x))
+          (contractApply k (differentialApply (@N.Nat^::succ k) i omega) (@Basis.vectors j) x (contractTail k arguments x)) (differentialApply k i ((differentiateContracted k omega) j) x (contractTail k arguments x))
+          (congr!{{RegularFamily k} {@Reals.Real}} (\fun (family: RegularFamily k) => family x (contractTail k arguments x))
+            (contractApply k (differentialApply (@N.Nat^::succ k) i omega) (@Basis.vectors j)) (differentialApply k i ((differentiateContracted k omega) j))
+            (sym!{{RegularFamily k}} (differentialApply k i ((differentiateContracted k omega) j)) (contractApply k (differentialApply (@N.Nat^::succ k) i omega) (@Basis.vectors j)) (contractDerivative k i omega (@Basis.vectors j))))) }
+  };
+\definition differentiatePointHeadUpdate[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: @Multilinear.update (@N.Nat^::succ k) (arguments x) (@Fin.zero k) (argumentApply (@N.Nat^::succ k) i arguments x (@Fin.zero k)) =
+  @Arguments.extend k (argumentApply (@N.Nat^::succ k) i arguments x (@Fin.zero k)) (contractTail k arguments x) :=
+  trans!{{@Multilinear.Arguments (@N.Nat^::succ k)}}
+    _ _ _
+    (congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Multilinear.Arguments (@N.Nat^::succ k)}}
+      (\fun (values: @Multilinear.Arguments (@N.Nat^::succ k)) => @Multilinear.update (@N.Nat^::succ k) values (@Fin.zero k) (argumentApply (@N.Nat^::succ k) i arguments x (@Fin.zero k)))
+      (arguments x) (@Arguments.extend k (arguments x (@Fin.zero k)) (contractTail k arguments x))
+      (sym!{{@Multilinear.Arguments (@N.Nat^::succ k)}} (@Arguments.extend k (arguments x (@Fin.zero k)) (contractTail k arguments x)) (arguments x) (@Arguments.recover k (arguments x))))
+    (@Updates.extendHead k (arguments x (@Fin.zero k)) (contractTail k arguments x) (argumentApply (@N.Nat^::succ k) i arguments x (@Fin.zero k)));
+\definition differentiatePointHeadIdentity[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: slotTerm (@N.Nat^::succ k) omega arguments i x (@Fin.zero k) = (differentiatePointHeadSum k omega arguments i x) :=
+  trans!{{@Reals.Real}} _ _ _
+    (congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Reals.Real}} (omega x)
+      _ _ ((differentiatePointHeadUpdate k omega) arguments i x))
+    (@Expansion.functionalExpansion @Basis.basis (@Contract.headMap k (omega x) (contractTail k arguments x)) (argumentApply (@N.Nat^::succ k) i arguments x (@Fin.zero k)));
+\definition differentiatePointTailIdentity[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: \forall (slot: @Fin.Fin k) -> slotTerm (@N.Nat^::succ k) omega arguments i x (@Fin.succ k slot) =
+  @Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => ((differentiatePointTailTerm k omega) arguments i x) j slot) :=
+  \fun (slot: @Fin.Fin k) => trans!{{@Reals.Real}} _ _ _
+    (congr!{{@Multilinear.Arguments (@N.Nat^::succ k)} {@Reals.Real}} (omega x)
+      _ _
+      (trans!{{@Multilinear.Arguments (@N.Nat^::succ k)}}
+        _ _ _
+        (congr!{{@Vectors.Vector} {@Multilinear.Arguments (@N.Nat^::succ k)}}
+          (\fun (v: @Vectors.Vector) => @Multilinear.update (@N.Nat^::succ k) (arguments x) (@Fin.succ k slot) v)
+          (argumentApply (@N.Nat^::succ k) i arguments x (@Fin.succ k slot)) (argumentApply k i (contractTail k arguments) x slot)
+          (sym!{{@Vectors.Vector}} (argumentApply k i (contractTail k arguments) x slot) (argumentApply (@N.Nat^::succ k) i arguments x (@Fin.succ k slot)) ((differentiateTailDerivative k omega) i arguments x slot)))
+        (sym!{{@Multilinear.Arguments (@N.Nat^::succ k)}}
+          _ _
+          ((differentiateTailUpdate k omega) arguments x slot (argumentApply k i (contractTail k arguments) x slot)))))
+    (@Expansion.functionalExpansion @Basis.basis (@Contract.headMap k (omega x) (@Multilinear.update k (contractTail k arguments x) slot (argumentApply k i (contractTail k arguments) x slot))) (arguments x (@Fin.zero k)));
+\definition differentiatePointSlotsIdentity[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: @Spaces.basisSum (@Fin.Fin (@N.Nat^::succ k)) (@Fin.elements (@N.Nat^::succ k)) (slotTerm (@N.Nat^::succ k) omega arguments i x) = @Spaces.add ((differentiatePointHeadSum k omega) arguments i x) (differentiatePointTailSum k omega arguments i x) :=
+  congr!{{@Reals.Real} {@Reals.Real} {@Reals.Real}} @Spaces.add
+    _ _ _ _
+    ((differentiatePointHeadIdentity k omega) arguments i x)
+    (trans!{{@Reals.Real}}
+      _ _ _
+      (@Spaces.basisSumMap (@Fin.Fin k) (@Fin.Fin (@N.Nat^::succ k)) (@Fin.elements k) (@Fin.succ k) (slotTerm (@N.Nat^::succ k) omega arguments i x))
+      (congruent (@Fin.Fin k) (@Fin.elements k) (\fun (slot: @Fin.Fin k) => slotTerm (@N.Nat^::succ k) omega arguments i x (@Fin.succ k slot))
+        (\fun (slot: @Fin.Fin k) => @Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => ((differentiatePointTailTerm k omega) arguments i x) j slot)) ((differentiatePointTailIdentity k omega) arguments i x)));
+\definition differentiatePointTermDerivative[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: DifferentiationLaw k -> \forall (j: @Fin.Fin n) -> (differentiateDerivativeTerm k omega) i arguments j x =
+  @Spaces.add (((differentiatePointHeadTerm k omega) arguments i x) j) (@Spaces.add (((differentiatePointCoefficientTerm k omega) arguments i x) j) (@Spaces.basisSum (@Fin.Fin k) (@Fin.elements k) (((differentiatePointTailTerm k omega) arguments i x) j))) :=
+  \fun (previous: DifferentiationLaw k)(j: @Fin.Fin n) => congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.add (((differentiatePointHeadTerm k omega) arguments i x) j))
+    _ _
+    (eq_reason_in!{{@Reals.Real} _
+      "=" _ "by" { congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.mul ((differentiateHead k omega) arguments j x))
+        (@Partials.derivative U ((differentiateCoefficient k omega) arguments j) i x) (derivativeValue k ((differentiateContracted k omega) j) (contractTail k arguments) i x)
+        (previous ((differentiateContracted k omega) j) (contractTail k arguments) i x) }
+      "=" _ "by" { @Spaces.mulAdd ((differentiateHead k omega) arguments j x) (differentialApply k i ((differentiateContracted k omega) j) x (contractTail k arguments x)) (@Spaces.basisSum (@Fin.Fin k) (@Fin.elements k) (slotTerm k ((differentiateContracted k omega) j) (contractTail k arguments) i x)) }
+      "=" _ "by" { congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.add (((differentiatePointCoefficientTerm k omega) arguments i x) j))
+          _ _
+          (sym!{{@Reals.Real}} _ _
+            (multiplyLeft (@Fin.Fin k) (@Fin.elements k) ((differentiateHead k omega) arguments j x) (slotTerm k ((differentiateContracted k omega) j) (contractTail k arguments) i x))) }
+    });
+\definition differentiatePointSumDerivative[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: DifferentiationLaw k -> @Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => (differentiateDerivativeTerm k omega) i arguments j x) =
+  @Spaces.add ((differentiatePointHeadSum k omega) arguments i x) (@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) ((differentiatePointTailSum k omega) arguments i x)) := \block {
+  \fun (previous: DifferentiationLaw k) \then
+  \let nested: @Fin.Fin n -> @Reals.Real := \fun (j: @Fin.Fin n) => @Spaces.basisSum (@Fin.Fin k) (@Fin.elements k) (((differentiatePointTailTerm k omega) arguments i x) j) \then
+  \return eq_reason!{
+    {@Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => (differentiateDerivativeTerm k omega) i arguments j x)}
+    "=" {@Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => @Spaces.add (((differentiatePointHeadTerm k omega) arguments i x) j) (@Spaces.add (((differentiatePointCoefficientTerm k omega) arguments i x) j) (nested j)))} "by" {
+      @CoordinateLaws.congruent (@Fin.elements n) (\fun (j: @Fin.Fin n) => (differentiateDerivativeTerm k omega) i arguments j x)
+        (\fun (j: @Fin.Fin n) => @Spaces.add (((differentiatePointHeadTerm k omega) arguments i x) j) (@Spaces.add (((differentiatePointCoefficientTerm k omega) arguments i x) j) (nested j))) (((differentiatePointTermDerivative k omega) arguments i x) previous)}
+    "=" {@Spaces.add ((differentiatePointHeadSum k omega) arguments i x) (@Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => @Spaces.add (((differentiatePointCoefficientTerm k omega) arguments i x) j) (nested j)))} "by" {
+      @CoordinateLaws.additive (@Fin.elements n) ((differentiatePointHeadTerm k omega) arguments i x) (\fun (j: @Fin.Fin n) => @Spaces.add (((differentiatePointCoefficientTerm k omega) arguments i x) j) (nested j))}
+    "=" {@Spaces.add ((differentiatePointHeadSum k omega) arguments i x) (@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) (@Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) nested))} "by" {
+      congr!{{@Reals.Real} {@Reals.Real}} (@Spaces.add ((differentiatePointHeadSum k omega) arguments i x)) _ _ (@CoordinateLaws.additive (@Fin.elements n) ((differentiatePointCoefficientTerm k omega) arguments i x) nested)}
+    "=" {@Spaces.add ((differentiatePointHeadSum k omega) arguments i x) (@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) ((differentiatePointTailSum k omega) arguments i x))} "by" {
+      congr!{{@Reals.Real} {@Reals.Real}} (\fun (v: @Reals.Real) => @Spaces.add ((differentiatePointHeadSum k omega) arguments i x) (@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) v)) _ _
+        (exchange (@Fin.Fin n) (@Fin.Fin k) (@Fin.elements n) (@Fin.elements k) ((differentiatePointTailTerm k omega) arguments i x))}
+  }
+};
+\definition differentiatePointLaw[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)][arguments: RegularArguments (@N.Nat^::succ k)][i: @Fin.Fin m][x: @Source.Carrier U]: DifferentiationLaw k -> @Partials.derivative U (variableEvaluation (@N.Nat^::succ k) omega arguments) i x =
+  derivativeValue (@N.Nat^::succ k) omega arguments i x := \block {
+  \fun (previous: DifferentiationLaw k) \then
+  \return eq_reason!{
+    {@Partials.derivative U (variableEvaluation (@N.Nat^::succ k) omega arguments) i x}
+    "=" {@Spaces.basisSum (@Fin.Fin n) (@Fin.elements n) (\fun (j: @Fin.Fin n) => (differentiateDerivativeTerm k omega) i arguments j x)} "by" {
+      congr!{{@Functions.Function} {@Reals.Real}} (\fun (f: @Functions.Function) => f x)
+        (@Partials.derivative U (variableEvaluation (@N.Nat^::succ k) omega arguments) i) (@Sums.function (@Fin.elements n) ((differentiateDerivativeTerm k omega) i arguments)) ((differentiateDerivative k omega) i arguments)}
+    "=" {@Spaces.add ((differentiatePointHeadSum k omega) arguments i x) (@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) ((differentiatePointTailSum k omega) arguments i x))} "by" {((differentiatePointSumDerivative k omega) arguments i x) previous}
+    "=" {@Spaces.add (@Spaces.add ((differentiatePointHeadSum k omega) arguments i x) ((differentiatePointCoefficientSum k omega) arguments i x)) ((differentiatePointTailSum k omega) arguments i x)} "by" {sym!{{@Reals.Real}} _ _ (@Spaces.addAssoc ((differentiatePointHeadSum k omega) arguments i x) ((differentiatePointCoefficientSum k omega) arguments i x) ((differentiatePointTailSum k omega) arguments i x))}
+    "=" {@Spaces.add (@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) ((differentiatePointHeadSum k omega) arguments i x)) ((differentiatePointTailSum k omega) arguments i x)} "by" {congr!{{@Reals.Real} {@Reals.Real}} (\fun (v: @Reals.Real) => @Spaces.add v ((differentiatePointTailSum k omega) arguments i x)) _ _ (@Spaces.addComm ((differentiatePointHeadSum k omega) arguments i x) ((differentiatePointCoefficientSum k omega) arguments i x))}
+    "=" {@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) (@Spaces.add ((differentiatePointHeadSum k omega) arguments i x) ((differentiatePointTailSum k omega) arguments i x))} "by" {@Spaces.addAssoc ((differentiatePointCoefficientSum k omega) arguments i x) ((differentiatePointHeadSum k omega) arguments i x) ((differentiatePointTailSum k omega) arguments i x)}
+    "=" {derivativeValue (@N.Nat^::succ k) omega arguments i x} "by" {
+      sym!{{@Reals.Real}} (derivativeValue (@N.Nat^::succ k) omega arguments i x) (@Spaces.add ((differentiatePointCoefficientSum k omega) arguments i x) (@Spaces.add ((differentiatePointHeadSum k omega) arguments i x) ((differentiatePointTailSum k omega) arguments i x)))
+        (congr!{{@Reals.Real} {@Reals.Real} {@Reals.Real}} @Spaces.add
+          _ _ _ _
+          ((differentiatePointCoefficientIdentity k omega) arguments i x) ((differentiatePointSlotsIdentity k omega) arguments i x))}
+  }
+};
+\definition differentiateLaw[k: @N.Nat^][omega: RegularFamily (@N.Nat^::succ k)]: DifferentiationLaw k -> \forall (arguments: RegularArguments (@N.Nat^::succ k))(i: @Fin.Fin m)(x: @Source.Carrier U) ->
+  @Partials.derivative U (variableEvaluation (@N.Nat^::succ k) omega arguments) i x = derivativeValue (@N.Nat^::succ k) omega arguments i x :=
+  \fun (previous: DifferentiationLaw k)(arguments: RegularArguments (@N.Nat^::succ k))(i: @Fin.Fin m)(x: @Source.Carrier U) =>
+    (differentiatePointLaw k omega) arguments i x previous;
+\module DifferentiationStep(k: @N.Nat^, omega: RegularFamily (@N.Nat^::succ k));
+
+\definition differentiation: \forall (k: @N.Nat^) -> DifferentiationLaw k :=
+  \induction (k: @N.Nat^) \return DifferentiationLaw k \with {
+    | zero: differentiationZero
+    | succ: \fun (k: @N.Nat^)(previous: DifferentiationLaw k)(omega: RegularFamily (@N.Nat^::succ k)) => differentiateLaw k omega previous
+  };
