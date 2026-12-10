@@ -1,0 +1,106 @@
+\import {
+  real.Analysis[] \as Real,
+  dedekind_reals.DedekindReal[] \as R,
+  std.Data[].Nat[] \as N,
+  std.Data[].FinSet[] \as Fin,
+  std.Logic[].Proposition[] \as Logic,
+};
+\definition empty[A: \Set]: \Pow A := { x: A \where @Logic.False };
+\definition member[A: \Set][S: \Pow A][x: A]: \Prop := \In[A] S x;
+\definition complement[A: \Set][S: \Pow A]: \Pow A := { x: A \where @Logic.Not (member A S x) };
+\definition subset[A: \Set][S, T: \Pow A]: \Prop := \forall (x: A) -> member A S x -> member A T x;
+\definition disjointSets[A: \Set][S, T: \Pow A]: \Prop := \forall (x: A) -> member A S x -> member A T x -> @Logic.False;
+
+\definition Value[A: \Set]: \Set := \Pow @Real.Real;
+
+\definition below[A: \Set][v: (Value A)] [r: @Real.Real]: \Prop := \In[@Real.Real] v r;
+
+\definition zero[A: \Set]: (Value A) := { r: @Real.Real \where @R.Lt r @Real.zero };
+
+\definition add[A: \Set][v, w: (Value A)]: (Value A) := { r: @Real.Real \where
+  \exists ( a: @Real.Real \where @Logic.And[(below A) v a,
+    \exists ( b: @Real.Real \where @Logic.And[(below A) w b, @R.Lt r (@Real.add a b)] )] ) };
+
+\definition scale[A: \Set][c: @Real.Real] [v: (Value A)]: (Value A) := { r: @Real.Real \where
+  \exists ( a: @Real.Real \where @Logic.And[(below A) v a, @R.Lt r (@Real.mul c a)] ) };
+
+\definition sum[A: \Set]: \forall (n: @N.Nat^) -> (@Fin.Fin n -> (Value A)) -> (Value A) :=
+  \induction (n: @N.Nat^) \return (@Fin.Fin n -> (Value A)) -> (Value A) \with {
+    | zero: \fun (_: @Fin.Fin @N.Nat^::zero -> (Value A)) => (zero A)
+    | succ: \fun (n: @N.Nat^) (previous: (@Fin.Fin n -> (Value A)) -> (Value A)) (f: @Fin.Fin (@N.Nat^::succ n) -> (Value A)) =>
+      (add A) (f (@Fin.zero n)) (previous (\fun (i: @Fin.Fin n) => f (@Fin.succ n i)))
+  };
+
+\definition partialSum[A: \Set]: (@N.Nat^ -> (Value A)) -> @N.Nat^ -> (Value A) :=
+  \fun (f: @N.Nat^ -> (Value A)) => \induction (n: @N.Nat^) \return (Value A) \with {
+    | zero: (zero A)
+    | succ: \fun (n: @N.Nat^) (previous: (Value A)) => (add A) previous (f n)
+  };
+
+\definition series[A: \Set][f: @N.Nat^ -> (Value A)]: (Value A) := { r: @Real.Real \where
+  \exists ( n: @N.Nat^ \where (below A) ((partialSum A) f n) r ) };
+
+\definition union[A: \Set][f: @N.Nat^ -> \Pow A]: \Pow A :=
+  { x: A \where \exists ( n: @N.Nat^ \where (member A) (f n) x ) };
+
+\structure NonnegativeValue[A: \Set, v: (Value A)]: \Prop := {
+  negative: \forall (r: @Real.Real) -> @R.Lt r @Real.zero -> (below A) v r,
+  downward: \forall (r, s: @Real.Real) -> @R.Lt r s -> (below A) v s -> (below A) v r,
+  rounded: \forall (r: @Real.Real) -> (below A) v r ->
+    \exists ( s: @Real.Real \where @Logic.And[@R.Lt r s, (below A) v s] ),
+};
+
+\structure SigmaAlgebraData[A: \Set]: \Set := {
+  measurable: \Pow (\Pow A),
+};
+
+\definition Measurable[A: \Set][sigma: SigmaAlgebraData[A]] [S: \Pow A]: \Prop := \In[\Pow A] (sigma.measurable) S;
+
+\structure SigmaAlgebraLaws[A: \Set, sigma: SigmaAlgebraData[A]]: \Prop := {
+  empty: (Measurable A) sigma (empty A),
+  complement: \forall (S: \Pow A) -> (Measurable A) sigma S -> (Measurable A) sigma ((complement A) S),
+  countableUnion: \forall (f: @N.Nat^ -> \Pow A) ->
+    (\forall (n: @N.Nat^) -> (Measurable A) sigma (f n)) -> (Measurable A) sigma ((union A) f),
+};
+
+\definition SigmaAlgebra[A: \Set]: \Set := \Cast[SigmaAlgebraData[A]] ({ sigma: SigmaAlgebraData[A] \where SigmaAlgebraLaws[A, sigma] });
+
+\definition Disjoint[A: \Set][f: @N.Nat^ -> \Pow A]: \Prop :=
+  \forall (m, n: @N.Nat^) -> @Logic.Not (m = n) -> (disjointSets A) (f m) (f n);
+
+\structure MeasureData[A: \Set]: \Set := {
+  sigma: (SigmaAlgebra A),
+  value: \Pow A -> (Value A),
+};
+
+\structure MeasureLaws[A: \Set, data: MeasureData[A]]: \Prop := {
+  nonnegative: \forall (S: \Pow A) -> (Measurable A) (data.sigma) S -> NonnegativeValue[A, data.value S],
+  empty: data.value (empty A) = (zero A),
+  countableAdditivity: \forall (f: @N.Nat^ -> \Pow A) ->
+    (\forall (n: @N.Nat^) -> (Measurable A) (data.sigma) (f n)) -> (Disjoint A) f ->
+    data.value ((union A) f) = (series A) (\fun (n: @N.Nat^) => data.value (f n)),
+};
+
+\definition Measure[A: \Set]: \Set := \Cast[MeasureData[A]] ({ data: MeasureData[A] \where MeasureLaws[A, data] });
+
+\definition IsMeasurable[A: \Set][mu: (Measure A)] [f: A -> @Real.Real]: \Prop :=
+  \forall (r: @Real.Real) -> (Measurable A) (mu.sigma) ({ x: A \where @R.Lt r (f x) });
+
+\structure NullCover[A: \Set, mu: (Measure A), S, N: \Pow A]: \Prop := {
+  measurable: (Measurable A) (mu.sigma) N,
+  measure: mu.value N = (zero A),
+  included: (subset A) S N,
+};
+
+\definition Null[A: \Set][mu: (Measure A)] [S: \Pow A]: \Prop :=
+  \exists ( N: \Pow A \where NullCover[A, mu, S, N] );
+
+\definition AlmostEqual[A: \Set][mu: (Measure A)] [f, g: A -> @Real.Real]: \Prop :=
+  (Null A) mu ({ x: A \where @Logic.Not (f x = g x) });
+
+\structure MeasurableNullSetLaws[A: \Set, mu: (Measure A), exception: \Pow A]: \Prop := {
+  measurable: (Measurable A) mu.sigma exception,
+  zeroMeasure: mu.value exception = (zero A),
+};
+
+\definition NullSetType[A: \Set][mu: (Measure A)]: \Set := \Cast[\Pow A] ({ exception: \Pow A \where MeasurableNullSetLaws[A, mu, exception] });
