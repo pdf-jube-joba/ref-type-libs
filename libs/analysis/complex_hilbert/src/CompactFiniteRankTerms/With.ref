@@ -1,0 +1,71 @@
+\import {
+  @FiniteRankTerms[] \as RankTerms,
+  @RankTerms.Spanning[] \as Spanning,
+  @FiniteRank[V := V, W := W, source := space, target := target] \as Rank,
+  @ComplexHilbertTerms[V := W, space := target].With[norm := targetNorm, inner := targetInner] \as Hilbert,
+  @Hilbert.FiniteProjection[] \as Projection,
+  @Projection.CompactTerms[] \as Projectors,
+  @ComplexCompactTerms[V := V, W := W, space := space, target := target].With[norm := norm, targetNorm := targetNorm] \as Operators,
+  @Operators.Limit[] \as Limits,
+  @ComplexCompactTerms[V := W, W := W, space := target, target := target].With[norm := targetNorm, targetNorm := targetNorm] \as End,
+  @CompactCompositionTerms[V := V, W := W, U := W, space := space, middle := target, target := target]
+    .With[norm := norm, middleNorm := targetNorm, targetNorm := targetNorm] \as Composition,
+  @Composition.Before[] \as Before,
+  std.Data[].Nat[] \as N,
+  std.Set[].FiniteSubset[A := W] \as Points,
+  functional_analysis.Normed[V := W, space := @Core.realSpace W target] \as TargetNormed,
+  metric_spaces.MetricSpace[Carrier := W] \as Metric,
+  @Metric.Compactness[].RelativelyCompact[metric := @TargetNormed.metric targetNorm.realNorm] \as Relative,
+  topology.Maps[A := V, B := W] \as Sets,
+  real.Analysis[] \as R,
+  dedekind_reals.DedekindReal[] \as Order,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Eq,
+};
+\use { @Eq.sym, @Eq.congr, @Eq.eq_reason_in };
+\definition compactFromFactor[complete: @Hilbert.Complete][f: @Operators.Map][n: @N.Nat^]
+  [factor: @RankTerms.Factor[V, W, space, target, n, f]]: @Operators.Compact f := \block {
+  \takefrom S: \Cast[@Points.FiniteSubset] ({ S: @Points.FiniteSubset \where @Spanning.Covers[W, target, n, factor.out, S] })
+    \by @Spanning.existsCover W target n factor.out \then
+  \let spanning: @Spanning.Covers[W, target, n, factor.out, S] :=
+    \bysub(@Points.FiniteSubset, { S: @Points.FiniteSubset \where @Spanning.Covers[W, target, n, factor.out, S] }, S) \then
+  \takefrom P: \Cast[@Projection.Projection]
+    ({ P: @Projection.Projection \where @Logic.And[@Projection.Covers[P, S], @Projectors.CompactMap P.map] })
+    \by @Projectors.coversFinite complete S \then
+  \let data: @Logic.And[@Projection.Covers[P, S], @Projectors.CompactMap P.map] :=
+    \bysub(@Projection.Projection, { P: @Projection.Projection \where @Logic.And[@Projection.Covers[P, S], @Projectors.CompactMap P.map] }, P) \then
+  \takefrom op: \Cast[@End.Map] ({ g: @End.Map \where @Logic.And[g.apply = P.map.apply, @End.Compact g] }) \by data.right \then
+  \let laws: @Logic.And[op.apply = P.map.apply, @End.Compact op] :=
+    \bysub(@End.Map, { g: @End.Map \where @Logic.And[g.apply = P.map.apply, @End.Compact g] }, op) \then
+  \let composite: @Operators.Map := @Composition.compose f op \then
+  \let same: composite.apply = f.apply := \axiom:funext(composite.apply, f.apply, \fun (x: V) => eq_reason_in!{W _
+    "=" _ "by" { congr!{{W -> W} W} (\fun (h: W -> W) => h (f.apply x)) _ _ laws.left }
+    "=" _ "by" { congr!{W W} P.map.apply _ _ (sym!{W} _ _ (factor.equation x)) }
+    "=" _ "by" { spanning P.map data.left (factor.into.apply x) }
+    "=" _ "by" { factor.equation x }
+  }) \then
+  \let images: @Operators.Image composite = @Operators.Image f :=
+    congr!{{V -> W} {\Pow W}} (\fun (h: V -> W) => @Sets.Image h @Operators.UnitBall) _ _ same \then
+  \return \idelim @Operators.Image composite = @Operators.Image f
+    \with S: \Pow W => @Relative.RelativelyCompact S
+    \by { base: @Before.compact op f laws.right, equality: images }
+};
+\definition compact: \forall (complete: @Hilbert.Complete)(f: @Operators.Map) -> @Rank.FiniteRank f -> @Operators.Compact f :=
+  \fun (complete: @Hilbert.Complete)(f: @Operators.Map)(finite: @Rank.FiniteRank f) => \block {
+    \takefrom n: \Cast[@N.Nat^] ({ n: @N.Nat^ \where \exists @RankTerms.Factor[V, W, space, target, n, f] }) \by finite \then
+    \takefrom factor: @RankTerms.Factor[V, W, space, target, n, f]
+      \by \bysub(@N.Nat^, { n: @N.Nat^ \where \exists @RankTerms.Factor[V, W, space, target, n, f] }, n) \then
+    \return compactFromFactor complete f n factor
+  };
+\definition Approximable[f: @Operators.Map]: \Prop := \forall (epsilon: @R.Real) -> @Order.Lt @R.zero epsilon ->
+  \exists (g: @Operators.Map \where @Logic.And[@Rank.FiniteRank g, @Limits.Near[f, g, epsilon]]);
+\definition toCompact: \forall (complete: @Hilbert.Complete)(f: @Operators.Map) -> Approximable f -> @Operators.Compact f :=
+  \fun (complete: @Hilbert.Complete)(f: @Operators.Map)(approx: Approximable f) => @Limits.compact complete.complete f (\block {
+    \fun (epsilon: @R.Real)(positive: @Order.Lt @R.zero epsilon) \then
+    \takefrom g: \Cast[@Operators.Map] ({ g: @Operators.Map \where @Logic.And[@Rank.FiniteRank g, @Limits.Near[f, g, epsilon]] })
+      \by approx epsilon positive \then
+    \let data: @Logic.And[@Rank.FiniteRank g, @Limits.Near[f, g, epsilon]] :=
+      \bysub(@Operators.Map, { g: @Operators.Map \where @Logic.And[@Rank.FiniteRank g, @Limits.Near[f, g, epsilon]] }, g) \then
+    \return @Logic.existsIntro[@Operators.Map, { g: @Operators.Map \where @Logic.And[@Operators.Compact g, @Limits.Near[f, g, epsilon]] }]
+      g (@Logic.And[_, _]::# (compact complete g data.left) data.right)
+  });

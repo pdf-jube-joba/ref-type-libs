@@ -1,0 +1,77 @@
+\import {
+  @Algebraic.CoordinateSuccessorTerms[] \as Coordinates,
+  std.Data[].FiniteSets[] \as Points,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Eq,
+};
+\use { @Eq.sym, @Eq.trans, @Eq.congr, @Eq.eq_reason_in };
+\definition Covers[W: \Set, target: @Algebraic.VectorSpace W, n: @N.Nat^,
+  f: @Algebraic.mapFor (Vector n) W (coordinates n) target, S: @Points.FiniteSubset W]: \Prop :=
+  \forall (p: @Algebraic.mapFor W W target target) ->
+    (\forall (x: W) -> @Points.Member W S x -> p.apply x = x) ->
+    \forall (v: Vector n) -> p.apply (f.apply v) = f.apply v;
+\definition zero[W: \Set][target: @Algebraic.VectorSpace W]
+  [f: @Algebraic.mapFor (Vector @N.Nat^::zero) W (coordinates @N.Nat^::zero) target]:
+  Covers[W, target, @N.Nat^::zero, f, @Points.empty W] :=
+  \fun (p: @Algebraic.mapFor W W target target)(covers: _)(v: Vector @N.Nat^::zero) => \block {
+    \let image: f.apply v = target.zero := trans!{W} _ _ _
+      (congr!{{Vector @N.Nat^::zero} W} f.apply _ _
+        (@Fin.emptyTupleUnique @C.Complex v (coordinates @N.Nat^::zero).zero)) f.preservesZero \then
+    \return eq_reason_in!{W _
+      "=" _ "by" { congr!{W W} p.apply _ _ image }
+      "=" _ "by" { p.preservesZero }
+      "=" _ "by" { sym!{W} _ _ image }
+    }
+  };
+\definition step[W: \Set][target: @Algebraic.VectorSpace W][n: @N.Nat^]
+  [f: @Algebraic.mapFor (Vector (@N.Nat^::succ n)) W (coordinates (@N.Nat^::succ n)) target]
+  [S: @Points.FiniteSubset W]: Covers[W, target, n,
+    @Algebraic.composeLinearMap (Vector n) (Vector (@N.Nat^::succ n)) W (coordinates n)
+      (coordinates (@N.Nat^::succ n)) target f (@Coordinates.embedding n), S] ->
+  Covers[W, target, @N.Nat^::succ n, f, @Points.insert W (f.apply (@Coordinates.first n)) S] :=
+  \fun (previous: _)(p: @Algebraic.mapFor W W target target)(covers: _)(v: Vector (@N.Nat^::succ n)) => \block {
+    \let a: @C.Complex := @Coordinates.head n v \then
+    \let e: Vector (@N.Nat^::succ n) := @Coordinates.first n \then
+    \let u: Vector n := @Coordinates.tail n v \then
+    \let tail: Vector (@N.Nat^::succ n) := (@Coordinates.embedding n).apply u \then
+    \let scaled: Vector (@N.Nat^::succ n) := (coordinates (@N.Nat^::succ n)).smul a e \then
+    \let firstFixed: p.apply (f.apply e) = f.apply e := covers (f.apply e) (@Points.inInsertNew W (f.apply e) S) \then
+    \let tailFixed: p.apply (f.apply tail) = f.apply tail := previous p
+      (\fun (x: W)(member: @Points.Member W S x) => covers x (@Points.inInsertOld W (f.apply e) S x member)) u \then
+    \let left: f.apply scaled = target.smul a (f.apply e) := f.preservesScale a e \then
+    \let fixScaled: p.apply (f.apply scaled) = f.apply scaled := eq_reason_in!{W _
+      "=" _ "by" { congr!{W W} p.apply _ _ left }
+      "=" _ "by" { p.preservesScale a (f.apply e) }
+      "=" _ "by" { congr!{W W} (target.smul a) _ _ firstFixed }
+      "=" _ "by" { sym!{W} _ _ left }
+    } \then
+    \let split: f.apply v = target.add (f.apply scaled) (f.apply tail) :=
+      trans!{W} _ _ _ (congr!{{Vector (@N.Nat^::succ n)} W} f.apply _ _
+        (sym!{{Vector (@N.Nat^::succ n)}} _ _ (@Coordinates.decompose n v))) (f.preservesAdd scaled tail) \then
+    \return eq_reason_in!{W _
+      "=" _ "by" { congr!{W W} p.apply _ _ split }
+      "=" _ "by" { p.preservesAdd (f.apply scaled) (f.apply tail) }
+      "=" _ "by" { congr!{W W W} target.add _ _ _ _ fixScaled tailFixed }
+      "=" _ "by" { sym!{W} _ _ split }
+    }
+  };
+\definition existsCover[W: \Set][target: @Algebraic.VectorSpace W]:
+  \forall (n: @N.Nat^)(f: @Algebraic.mapFor (Vector n) W (coordinates n) target) ->
+    \exists (S: @Points.FiniteSubset W \where Covers[W, target, n, f, S]) :=
+  \induction (n: @N.Nat^) \return \forall (f: @Algebraic.mapFor (Vector n) W (coordinates n) target) ->
+    \exists (S: @Points.FiniteSubset W \where Covers[W, target, n, f, S]) \with {
+      | zero: \fun (f: @Algebraic.mapFor (Vector @N.Nat^::zero) W (coordinates @N.Nat^::zero) target) =>
+        @Logic.existsIntro[@Points.FiniteSubset W, { S: @Points.FiniteSubset W \where Covers[W, target, @N.Nat^::zero, f, S] }]
+          (@Points.empty W) (zero W target f)
+      | succ: \fun (n: @N.Nat^)(previous: _)
+          (f: @Algebraic.mapFor (Vector (@N.Nat^::succ n)) W (coordinates (@N.Nat^::succ n)) target) => \block {
+        \let g: @Algebraic.mapFor (Vector n) W (coordinates n) target :=
+          @Algebraic.composeLinearMap (Vector n) (Vector (@N.Nat^::succ n)) W (coordinates n)
+            (coordinates (@N.Nat^::succ n)) target f (@Coordinates.embedding n) \then
+        \takefrom S: \Cast[@Points.FiniteSubset W] ({ S: @Points.FiniteSubset W \where Covers[W, target, n, g, S] }) \by previous g \then
+        \let covers: Covers[W, target, n, g, S] := \bysub(@Points.FiniteSubset W,
+          { S: @Points.FiniteSubset W \where Covers[W, target, n, g, S] }, S) \then
+        \return @Logic.existsIntro[@Points.FiniteSubset W, { T: @Points.FiniteSubset W \where Covers[W, target, @N.Nat^::succ n, f, T] }]
+          (@Points.insert W (f.apply (@Coordinates.first n)) S) (step W target n f S covers)
+      }
+    };
