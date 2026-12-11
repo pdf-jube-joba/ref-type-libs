@@ -1,0 +1,94 @@
+\import {
+  @Algebra.HomSpaceTerms[] \as Maps,
+  @Modules.IndexedTensorMaps[] \as Tensor,
+  @Modules.IndexedTensorCore[] \as Core,
+  @Modules.ShortExactTerms[] \as Sequences,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as SplitEquality,
+};
+\use { @SplitEquality.eq_reason_in };
+\definition bundle[A, N: @Modules.Bundle]: @Modules.Bundle := @Tensor.tensorBundle A N;
+\definition map[A, B, N: @Modules.Bundle][f: @Modules.MapBetween A B]: @Modules.MapBetween (bundle A N) (bundle B N) :=
+  @Tensor.mapTensor A N B N f (@Modules.identityLinear N.Carrier N.space);
+\definition onPure[A, B, N: @Modules.Bundle][f: @Modules.MapBetween A B][x: A.Carrier][n: N.Carrier]:
+  (map A B N f).apply (@Tensor.pureTensor A N x n) = @Tensor.pureTensor B N (f.apply x) n :=
+  @Tensor.mapOnTensor A N B N f (@Modules.identityLinear N.Carrier N.space) x n;
+\definition composite[A, B, C, N: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B C]:
+  @Modules.MapBetween (bundle A N) (bundle C N) := @Modules.composeMaps (bundle A N) (bundle B N) (bundle C N) (map B C N g) (map A B N f);
+\definition compositeOnPure[A, B, C, N: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B C][x: A.Carrier][n: N.Carrier]:
+  (composite A B C N f g).apply (@Tensor.pureTensor A N x n) = @Tensor.pureTensor C N (g.apply (f.apply x)) n :=
+  trans!{{(bundle C N).Carrier}} _ _ _
+    (congr!{{(bundle B N).Carrier} {(bundle C N).Carrier}} (map B C N g).apply _ _ (onPure A B N f x n))
+    (onPure B C N g (f.apply x) n);
+\definition evaluate[A, B: @Modules.Bundle][f, g: @Modules.MapBetween A B][same: f = g][x: A.Carrier]: f.apply x = g.apply x :=
+  congr!{{@Modules.MapBetween A B} {B.Carrier}} (\fun (h: @Modules.MapBetween A B) => h.apply x) f g same;
+\definition roundtrip[A, B, N: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B A]
+  [fixes: \forall (x: A.Carrier) -> g.apply (f.apply x) = x]:
+  \forall (t: (bundle A N).Carrier) -> (composite A B A N f g).apply t = t := \block {
+  \let identity: @Modules.MapBetween (bundle A N) (bundle A N) := @Modules.identityLinear (bundle A N).Carrier (bundle A N).space \then
+  \let mapsEqual: composite A B A N f g = identity := @Tensor.tensorExt A N (bundle A N) (composite A B A N f g) identity
+    (\fun (x: A.Carrier)(n: N.Carrier) => trans!{{(bundle A N).Carrier}} _ _ _ (compositeOnPure A B A N f g x n)
+      (congr!{A.Carrier {(bundle A N).Carrier}} (\fun (a: A.Carrier) => @Tensor.pureTensor A N a n) _ _ (fixes x))) \then
+  \return \fun (t: (bundle A N).Carrier) => evaluate (bundle A N) (bundle A N) (composite A B A N f g) identity mapsEqual t
+};
+\definition compositeZero[A, B, C, N: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B C]
+  [zero: \forall (x: A.Carrier) -> g.apply (f.apply x) = C.space.zero]:
+  \forall (t: (bundle A N).Carrier) -> (composite A B C N f g).apply t = (bundle C N).space.zero := \block {
+  \let zeroMap: @Modules.MapBetween (bundle A N) (bundle C N) := @Modules.zeroMapBetween (bundle A N) (bundle C N) \then
+  \let mapsEqual: composite A B C N f g = zeroMap := @Tensor.tensorExt A N (bundle C N) (composite A B C N f g) zeroMap
+    (\fun (x: A.Carrier)(n: N.Carrier) => eq_reason_in!{{(bundle C N).Carrier} _
+      "=" _ "by" { compositeOnPure A B C N f g x n }
+      "=" _ "by" { congr!{C.Carrier {(bundle C N).Carrier}} (\fun (c: C.Carrier) => @Tensor.pureTensor C N c n) _ _ (zero x) }
+      "=" _ "by" { @Tensor.zeroLeft C N n }
+    }) \then
+  \return \fun (t: (bundle A N).Carrier) => evaluate (bundle A N) (bundle C N) (composite A B C N f g) zeroMap mapsEqual t
+};
+\definition reconstruct[A, B, C, N: @Modules.Bundle][inc: @Modules.MapBetween A B][proj: @Modules.MapBetween B C]
+  [retract: @Modules.MapBetween B A][section: @Modules.MapBetween C B]
+  [decompose: \forall (b: B.Carrier) -> B.space.add (inc.apply (retract.apply b)) (section.apply (proj.apply b)) = b]:
+  \forall (z: (bundle B N).Carrier) -> (bundle B N).space.add ((composite B A B N retract inc).apply z) ((composite B C B N proj section).apply z) = z := \block {
+  \let left: @Modules.MapBetween (bundle B N) (bundle B N) := composite B A B N retract inc \then
+  \let right: @Modules.MapBetween (bundle B N) (bundle B N) := composite B C B N proj section \then
+  \let sum: @Modules.MapBetween (bundle B N) (bundle B N) := @Maps.add (bundle B N).Carrier (bundle B N).Carrier (bundle B N).space (bundle B N).space left right \then
+  \let identity: @Modules.MapBetween (bundle B N) (bundle B N) := @Modules.identityLinear (bundle B N).Carrier (bundle B N).space \then
+  \let mapsEqual: sum = identity := @Tensor.tensorExt B N (bundle B N) sum identity
+    (\fun (b: B.Carrier)(n: N.Carrier) => eq_reason_in!{{(bundle B N).Carrier} _
+      "=" _ "by" { congr!{{(bundle B N).Carrier} {(bundle B N).Carrier} {(bundle B N).Carrier}} (bundle B N).space.add _ _ _ _
+        (compositeOnPure B A B N retract inc b n) (compositeOnPure B C B N proj section b n) }
+      "=" _ "by" { sym!{{(bundle B N).Carrier}} _ _ ((@Core.bilinear B.Carrier N.Carrier B.space N.space).addLeft (inc.apply (retract.apply b)) (section.apply (proj.apply b)) n) }
+      "=" _ "by" { congr!{B.Carrier {(bundle B N).Carrier}} (\fun (z: B.Carrier) => @Tensor.pureTensor B N z n) _ _ (decompose b) }
+    }) \then
+  \return \fun (z: (bundle B N).Carrier) => evaluate (bundle B N) (bundle B N) sum identity mapsEqual z
+};
+\definition sequence[A, B, C, N: @Modules.Bundle][s: @Sequences.Sequence A B C]
+  [retract: @Modules.MapBetween B A][section: @Modules.MapBetween C B]
+  [left: \forall (x: A.Carrier) -> retract.apply (s.inclusion.apply x) = x]
+  [right: \forall (x: C.Carrier) -> s.projection.apply (section.apply x) = x]
+  [decompose: \forall (b: B.Carrier) -> B.space.add (s.inclusion.apply (retract.apply b)) (section.apply (s.projection.apply b)) = b]:
+  @Sequences.Sequence (bundle A N) (bundle B N) (bundle C N) := \block {
+  \let data: @Sequences.Data[(bundle A N), (bundle B N), (bundle C N)] := @Sequences.Data[(bundle A N), (bundle B N), (bundle C N)] { inclusion := map A B N s.inclusion, projection := map B C N s.projection } \then
+  \let retraction: @Modules.MapBetween (bundle B N) (bundle A N) := map B A N retract \then
+  \let sectionMap: @Modules.MapBetween (bundle C N) (bundle B N) := map C B N section \then
+  \let leftLaw: \forall (x: (bundle A N).Carrier) -> retraction.apply (data.inclusion.apply x) = x := roundtrip A B N s.inclusion retract left \then
+  \return \into[@Sequences.Data[(bundle A N), (bundle B N), (bundle C N)]](data, @Sequences.Sequence (bundle A N) (bundle B N) (bundle C N)) \by {
+    @Sequences.Laws[(bundle A N), (bundle B N), (bundle C N), data] {
+      injective := \fun (x, y: (bundle A N).Carrier)(same: _) => eq_reason_in!{{(bundle A N).Carrier} _
+        "=" _ "by" { sym!{{(bundle A N).Carrier}} _ _ (leftLaw x) }
+        "=" _ "by" { congr!{{(bundle B N).Carrier} {(bundle A N).Carrier}} retraction.apply _ _ same }
+        "=" _ "by" { leftLaw y }
+      },
+      onto := \fun (z: (bundle C N).Carrier) => @Logic.existsIntro[(bundle B N).Carrier, { y: (bundle B N).Carrier \where data.projection.apply y = z }]
+        (sectionMap.apply z) (roundtrip C B N section s.projection right z),
+      zero := compositeZero A B C N s.inclusion s.projection s.zero,
+      kernelImage := \fun (y: (bundle B N).Carrier)(killed: data.projection.apply y = (bundle C N).space.zero) =>
+        @Logic.existsIntro[(bundle A N).Carrier, { x: (bundle A N).Carrier \where data.inclusion.apply x = y }] (retraction.apply y)
+          (eq_reason_in!{{(bundle B N).Carrier} _
+            "=" _ "by" { sym!{{(bundle B N).Carrier}} _ _ ((bundle B N).space.additive.group.monoid.rightIdentity (data.inclusion.apply (retraction.apply y))) }
+            "=" _ "by" { congr!{{(bundle B N).Carrier} {(bundle B N).Carrier}} ((bundle B N).space.add (data.inclusion.apply (retraction.apply y))) _ _
+              (sym!{{(bundle B N).Carrier}} _ _ (trans!{{(bundle B N).Carrier}} _ _ _
+                (congr!{{(bundle C N).Carrier} {(bundle B N).Carrier}} sectionMap.apply _ _ killed) (@Modules.mapPreservesZero (bundle C N) (bundle B N) sectionMap))) }
+            "=" _ "by" { reconstruct A B C N s.inclusion s.projection retract section decompose y }
+          }),
+    }
+  }
+};
