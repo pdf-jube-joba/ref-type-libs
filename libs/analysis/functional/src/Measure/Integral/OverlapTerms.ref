@@ -6,59 +6,19 @@
   @Finite[mu := mu] \as FiniteMeasure,
   @AssemblyTerms[] \as Assembly,
   std.Logic[].Equality[] \as Equality,
+  @IndexedOverlapTerms[] \as Indexed,
 };
 \use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
-\definition row[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) -> Simple[m] :=
-  \fun (j: @Fin.Fin n) => Simple[m] {
-    cells := \fun (i: @Fin.Fin m) => @Sets.Intersection (s.cells i) (t.cells j),
-    coefficients := \fun (i: @Fin.Fin m) => @Real.add (s.coefficients i) (t.coefficients j),
-    measurable := \fun (i: @Fin.Fin m) => @Sigma.intersectionMeasurable mu.sigma (s.cells i) (t.cells j) (s.measurable i) (t.measurable j),
-    nonnegative := \fun (i: @Fin.Fin m) => @Laws.addNonnegative (s.coefficients i) (t.coefficients j) (s.nonnegative i) (t.nonnegative j),
-    disjoint := \fun (i, k: @Fin.Fin m) (different: @Logic.Not (i = k)) (x: A)
-      (left: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x)
-      (right: @Sets.Member (@Sets.Intersection (s.cells k) (t.cells j)) x) => s.disjoint i k different x left.left right.left,
-  };
-
+\definition row[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) -> Simple[m] := @Indexed.row mu m n s t;
 \definition rowsDisjoint[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j, k: @Fin.Fin n) -> @Logic.Not (j = k) ->
-  \forall (i, h: @Fin.Fin m) -> @Sets.Disjoint (((row m n s t) j).cells i) (((row m n s t) k).cells h) :=
-  \fun (j, k: @Fin.Fin n) (different: @Logic.Not (j = k)) (i, h: @Fin.Fin m) (x: A)
-    (left: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x)
-    (right: @Sets.Member (@Sets.Intersection (s.cells h) (t.cells k)) x) => t.disjoint j k different x left.right right.right;
-
+  \forall (i, h: @Fin.Fin m) -> @Sets.Disjoint (((row m n s t) j).cells i) (((row m n s t) k).cells h) := @Indexed.rowsDisjoint mu m n s t;
 \definition dominated[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (f, g: A -> @Real.Real) -> Dominated m s f -> Dominated n t g ->
-  \forall (j: @Fin.Fin n) -> Dominated m ((row m n s t) j) (\fun (x: A) => @Real.add (f x) (g x)) :=
-  \fun (f, g: A -> @Real.Real) (sf: Dominated m s f) (tg: Dominated n t g) (j: @Fin.Fin n) (i: @Fin.Fin m) (x: A)
-    (member: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x) =>
-    @R.leTrans (@Real.add (s.coefficients i) (t.coefficients j)) (@Real.add (f x) (t.coefficients j)) (@Real.add (f x) (g x))
-      (@Laws.addMonotoneRight (s.coefficients i) (f x) (t.coefficients j) (sf i x member.left))
-      (@Laws.addMonotoneLeft (t.coefficients j) (g x) (f x) (tg j x member.right));
-
+  \forall (j: @Fin.Fin n) -> Dominated m ((row m n s t) j) (\fun (x: A) => @Real.add (f x) (g x)) := @Indexed.dominated mu m n s t;
 \definition rowIntegral[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (j: @Fin.Fin n) ->
   simpleIntegral m ((row m n s t) j) = add
     (sum m (\fun (i: @Fin.Fin m) => scale (s.coefficients i) (mu.value (@Sets.Intersection (s.cells i) (t.cells j)))))
-    (sum m (\fun (i: @Fin.Fin m) => scale (t.coefficients j) (mu.value (@Sets.Intersection (s.cells i) (t.cells j))))) :=
-  \fun (j: @Fin.Fin n) => \block {
-    \let v: @Fin.Fin m -> Value := \fun (i: @Fin.Fin m) => mu.value (@Sets.Intersection (s.cells i) (t.cells j)) \then
-    \let vn: \forall (i: @Fin.Fin m) -> NonnegativeValue[v i] := \fun (i: @Fin.Fin m) => @FiniteMeasure.laws.nonnegative
-      (@Sets.Intersection (s.cells i) (t.cells j)) (((row m n s t) j).measurable i) \then
-    \return eq_reason_in!{Value _
-      "=" _ "by" { congr!{{@Fin.Fin m -> Value} Value} (sum m) _ _
-        (\axiom:funext((\fun (i: @Fin.Fin m) => scale (@Real.add (s.coefficients i) (t.coefficients j)) (v i)),
-          (\fun (i: @Fin.Fin m) => add (scale (s.coefficients i) (v i)) (scale (t.coefficients j) (v i))),
-          \fun (i: @Fin.Fin m) => @ScalarAdd.scalarAdd (s.coefficients i) (t.coefficients j) (v i) (s.nonnegative i) (t.nonnegative j))) }
-      "=" _ "by" { @Values.sumAdd m (\fun (i: @Fin.Fin m) => scale (s.coefficients i) (v i))
-        (\fun (i: @Fin.Fin m) => scale (t.coefficients j) (v i))
-        (\fun (i: @Fin.Fin m) => @Values.scaleNonnegative (s.coefficients i) (v i) (s.nonnegative i) (vn i))
-        (\fun (i: @Fin.Fin m) => @Values.scaleNonnegative (t.coefficients j) (v i) (t.nonnegative j) (vn i)) }
-    }
-  };
-
-\definition rows[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: (@Assembly.Rows m) n := \into[@Fin.Fin n -> Simple[m]] ((row m n s t),
-  { f: @Fin.Fin n -> Simple[m] \where (@Assembly.Apart m) n f }) \by { (rowsDisjoint m n s t) };
-
-\definition matrix[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: @Assembly.Data[m, n, (rows m n s t)] := (@Assembly.assemble m) n (rows m n s t);
-
+    (sum m (\fun (i: @Fin.Fin m) => scale (t.coefficients j) (mu.value (@Sets.Intersection (s.cells i) (t.cells j))))) := @Indexed.rowIntegral mu m n s t;
+\definition rows[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: (@Assembly.Rows m) n := @Indexed.rows mu m n s t;
+\definition matrix[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: @Assembly.Data[m, n, (rows m n s t)] := @Indexed.matrix mu m n s t;
 \definition matrixDominated[m, n: @N.Nat^][s: Simple[m]][t: Simple[n]]: \forall (f, g: A -> @Real.Real) -> Dominated m s f -> Dominated n t g ->
-  Dominated ((@Assembly.count m n)) (matrix m n s t).simple (\fun (x: A) => @Real.add (f x) (g x)) :=
-  \fun (f, g: A -> @Real.Real) (sf: Dominated m s f) (tg: Dominated n t g) =>
-    (matrix m n s t).dominated (\fun (x: A) => @Real.add (f x) (g x)) ((dominated m n s t) f g sf tg);
+  Dominated ((@Assembly.count m n)) (matrix m n s t).simple (\fun (x: A) => @Real.add (f x) (g x)) := @Indexed.matrixDominated mu m n s t;

@@ -1,130 +1,18 @@
-\import {
-  std.Logic[].Equality[] \as Equality,
-  real.Analysis[].Geometric[q := @Real.half] \as Dyadic,
-  @Real.SquareRoot[] \as SquareRoot,
-  @Real.Estimates[] \as E,
-  @R.Arithmetic[].Prop[] \as Laws,
-  @ScalarLimits[] \as Limits,
-  @Real.Sequence[] \as Sequence,
-  @Sequence.Operations[] \as Operations,
-  @Recovery[] \as Recovery,
-  dedekind_reals.DedekindReal[].Order[] \as Order,
-};
-\use { @Equality.sym };
-\definition values[f: NonnegativeSequence][n: @N.Nat^] [x: A]: \Pow @Real.Real :=
-  { y: @Real.Real \where \exists ( k: @N.Nat^ \where @Logic.And[@Nat.Le n k, y = f k x] ) };
-
-\definition valueMember[f: NonnegativeSequence]: \forall (n, k: @N.Nat^) (x: A) -> @Nat.Le n k -> @Complete.Member ((values f) n x) (f k x) :=
-  \fun (n, k: @N.Nat^) (x: A) (later: @Nat.Le n k) =>
-    @Logic.existsIntro[@N.Nat^, { j: @N.Nat^ \where @Logic.And[@Nat.Le n j, f k x = f j x] }] k (@Logic.And[_, _]::# later (\refl(f k x)));
-
-\definition valueNonempty[f: NonnegativeSequence]: \forall (n: @N.Nat^) (x: A) -> @Complete.Nonempty ((values f) n x) :=
-  \fun (n: @N.Nat^) (x: A) => \exact(\into[@Real.Real](f n x, (values f) n x) \by { (valueMember f) n n x (@Nat.leRefl n) }, \Cast[@Real.Real] ((values f) n x));
-
-\definition valueBoundedBelow[f: NonnegativeSequence]: \forall (n: @N.Nat^) (x: A) -> @Complete.BoundedBelow ((values f) n x) :=
-  \fun (n: @N.Nat^) (x: A) => @Logic.existsIntro[@Real.Real, { l: @Real.Real \where @Complete.LowerBound ((values f) n x) l }] @Real.zero
-    (\fun (y: @Real.Real) (member: @Complete.Member ((values f) n x) y) => \block {
-      \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @Logic.And[@Nat.Le n k, y = f k x] }) \by member \then
-      \let data: @Logic.And[@Nat.Le n k, y = f k x] := \bysub(@N.Nat^, { k: @N.Nat^ \where @Logic.And[@Nat.Le n k, y = f k x] }, k) \then
-      \return @R.leReplaceRight @Real.zero (f k x) y (sym!{@Real.Real} _ _ data.right) ((sequenceLaw f).right k x)
-    });
-
-\definition domain[f: NonnegativeSequence][n: @N.Nat^] [x: A]: @Complete.InfimumDomain :=
-  \into[\Pow @Real.Real]((values f) n x, @Complete.InfimumDomainSet) \by { @Logic.And[_, _]::# ((valueNonempty f) n x) ((valueBoundedBelow f) n x) };
-
-\definition value[f: NonnegativeSequence][n: @N.Nat^] [x: A]: @Real.Real := @Complete.infimum ((domain f) n x);
-
-\definition valueLaw[f: NonnegativeSequence]: \forall (n: @N.Nat^) (x: A) -> @Complete.GreatestLowerBound ((values f) n x) ((value f) n x) :=
-  \fun (n: @N.Nat^) (x: A) => @Complete.infimumLaw ((domain f) n x);
-
-\definition lower[f: NonnegativeSequence]: \forall (n, k: @N.Nat^) -> @Nat.Le n k -> \forall (x: A) -> @R.Le ((value f) n x) (f k x) :=
-  \fun (n, k: @N.Nat^) (later: @Nat.Le n k) (x: A) => ((valueLaw f) n x).left (f k x) ((valueMember f) n k x later);
-
-\definition increasing[f: NonnegativeSequence]: FunctionIncreasing (value f) :=
-  \fun (n: @N.Nat^) (x: A) => ((valueLaw f) (@N.Nat^::succ n) x).right ((value f) n x)
-    (\fun (y: @Real.Real) (member: @Complete.Member ((values f) (@N.Nat^::succ n) x) y) => \block {
-      \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @Logic.And[@Nat.Le (@N.Nat^::succ n) k, y = f k x] }) \by member \then
-      \let data: @Logic.And[@Nat.Le (@N.Nat^::succ n) k, y = f k x] := \bysub(@N.Nat^, { k: @N.Nat^ \where @Logic.And[@Nat.Le (@N.Nat^::succ n) k, y = f k x] }, k) \then
-      \return @R.leReplaceRight ((value f) n x) (f k x) y (sym!{@Real.Real} _ _ data.right)
-        ((lower f) n k (@Nat.leTrans n (@N.Nat^::succ n) k (@Nat.leSelfSucc n) data.left) x)
-    });
-
-\definition test[f: NonnegativeSequence][n: @N.Nat^] [r: @Real.Real] [j, k: @N.Nat^]: \Pow A :=
-  { x: A \where @Nat.Le n k -> @R.Lt (@Real.add r (@Dyadic.value j)) (f k x) };
-
-\definition tests[f: NonnegativeSequence][n: @N.Nat^] [r: @Real.Real] [j: @N.Nat^]: \Pow A := @Sigma.intersection ((test f) n r j);
-
-\definition testMeasurable[f: NonnegativeSequence]: \forall (n: @N.Nat^) (r: @Real.Real) (j, k: @N.Nat^) -> Measurable mu.sigma ((test f) n r j k) :=
-  \fun (n: @N.Nat^) (r: @Real.Real) (j, k: @N.Nat^) =>
-    @Sigma.conditionalMeasurable mu.sigma ({ x: A \where @R.Lt (@Real.add r (@Dyadic.value j)) (f k x) }) (@Nat.Le n k)
-      ((sequenceLaw f).left k (@Real.add r (@Dyadic.value j)));
-
-\definition superlevel[f: NonnegativeSequence]: \forall (n: @N.Nat^) (r: @Real.Real) ->
-  { x: A \where @R.Lt r ((value f) n x) } = union ((tests f) n r) :=
-  \fun (n: @N.Nat^) (r: @Real.Real) => \axiom:setext({ x: A \where @R.Lt r ((value f) n x) }, union ((tests f) n r),
-    \fun (x: A) (less: @R.Lt r ((value f) n x)) => \block {
-      \let gap: @Real.Real := @Real.sub ((value f) n x) r \then
-      \takefrom j: \Cast[@N.Nat^] ({ j: @N.Nat^ \where \forall (k: @N.Nat^) -> @Nat.Le j k -> @R.Lt (@Dyadic.value k) gap })
-        \by @Limits.dyadicSmall gap (@SquareRoot.subPositive ((value f) n x) r less) \then
-      \let small: @R.Lt (@Dyadic.value j) gap :=
-        (\bysub(@N.Nat^, { j: @N.Nat^ \where \forall (k: @N.Nat^) -> @Nat.Le j k -> @R.Lt (@Dyadic.value k) gap }, j)) j (@Nat.leRefl j) \then
-      \let inside: @R.Lt (@Real.add r (@Dyadic.value j)) ((value f) n x) :=
-        @R.ltReplaceRight (@Real.add r (@Dyadic.value j)) (@Real.add r gap) ((value f) n x) (@E.addSubCancel ((value f) n x) r)
-          (@Laws.ltAddLeft r (@Dyadic.value j) gap small) \then
-      \return @Logic.existsIntro[@N.Nat^, { j: @N.Nat^ \where @Sets.Member ((tests f) n r j) x }] j
-        (\fun (k: @N.Nat^) (later: @Nat.Le n k) => @R.ltLeTrans (@Real.add r (@Dyadic.value j)) ((value f) n x) (f k x) inside ((lower f) n k later x))
-    },
-    \fun (x: A) (member: @Sets.Member (union ((tests f) n r)) x) => \block {
-      \takefrom j: \Cast[@N.Nat^] ({ j: @N.Nat^ \where @Sets.Member ((tests f) n r j) x }) \by member \then
-      \let all: @Sets.Member ((tests f) n r j) x := \bysub(@N.Nat^, { j: @N.Nat^ \where @Sets.Member ((tests f) n r j) x }, j) \then
-      \let bound: @Complete.LowerBound ((values f) n x) (@Real.add r (@Dyadic.value j)) := \fun (y: @Real.Real) (member: @Complete.Member ((values f) n x) y) => \block {
-        \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @Logic.And[@Nat.Le n k, y = f k x] }) \by member \then
-        \let data: @Logic.And[@Nat.Le n k, y = f k x] := \bysub(@N.Nat^, { k: @N.Nat^ \where @Logic.And[@Nat.Le n k, y = f k x] }, k) \then
-        \return @R.leReplaceRight (@Real.add r (@Dyadic.value j)) (f k x) y (sym!{@Real.Real} _ _ data.right)
-          (@Order.leOfLt (@Real.add r (@Dyadic.value j)) (f k x) (all k data.left))
-      } \then
-      \return @R.ltLeTrans r (@Real.add r (@Dyadic.value j)) ((value f) n x)
-        (@SquareRoot.addPositive r (@Dyadic.value j) (@Limits.dyadicPositive j)) (((valueLaw f) n x).right (@Real.add r (@Dyadic.value j)) bound)
-    });
-
-\definition measurable[f: NonnegativeSequence]: \forall (n: @N.Nat^) -> IsMeasurable mu ((value f) n) :=
-  \fun (n: @N.Nat^) (r: @Real.Real) => \idelim union ((tests f) n r) = { x: A \where @R.Lt r ((value f) n x) }
-    \with S: \Pow A => Measurable mu.sigma S \by {
-      base: (@Sigma.laws mu.sigma).countableUnion ((tests f) n r)
-        (\fun (j: @N.Nat^) => @Sigma.intersectionCountableMeasurable mu.sigma ((test f) n r j) ((testMeasurable f) n r j)),
-      equality: sym!{{\Pow A}} _ _ ((superlevel f) n r)
-    };
-
-\definition envelope[f: NonnegativeSequence]: MeasurableSequence := \into[@N.Nat^ -> A -> @Real.Real]((value f),
-  { g: @N.Nat^ -> A -> @Real.Real \where \forall (n: @N.Nat^) -> IsMeasurable mu (g n) }) \by { (measurable f) };
-
-\definition convergenceUpper[f: NonnegativeSequence]: \forall (g: A -> @Real.Real) -> (\forall (x: A) -> @Sequence.Converges (\fun (k: @N.Nat^) => f k x) (g x)) ->
-  \forall (n: @N.Nat^) (x: A) -> @R.Le ((value f) n x) (g x) :=
-  \fun (g: A -> @Real.Real) (converges: _) (n: @N.Nat^) (x: A) =>
-    @Operations.lowerBoundLimit (\fun (k: @N.Nat^) => f k x) (g x) ((value f) n x) n (converges x)
-      (\fun (k: @N.Nat^) (later: @Nat.Le n k) => (lower f) n k later x);
-
-\definition convergenceSup[f: NonnegativeSequence]: \forall (g: A -> @Real.Real) -> (\forall (x: A) -> @Sequence.Converges (\fun (k: @N.Nat^) => f k x) (g x)) ->
-  PointwiseSup (envelope f) g :=
-  \fun (g: A -> @Real.Real) (converges: _) (x: A) => @Complete.LeastUpperBound[PointValues (envelope f) x, g x] {
-    upper := \fun (y: @Real.Real) (member: @Complete.Member (PointValues (envelope f) x) y) => \block {
-      \takefrom n: \Cast[@N.Nat^] ({ n: @N.Nat^ \where y = (value f) n x }) \by member \then
-      \return @R.leReplaceLeft ((value f) n x) y (g x) (sym!{@Real.Real} _ _ (\bysub(@N.Nat^, { n: @N.Nat^ \where y = (value f) n x }, n))) ((convergenceUpper f) g converges n x)
-    },
-    least := \fun (b: @Real.Real) (bound: @Complete.UpperBound (PointValues (envelope f) x) b) =>
-      @Order.leOfNotLtReverse (g x) b (\fun (less: @R.Lt b (g x)) => \block {
-        \let r: @Real.Real := @Real.midpoint b (g x) \then
-        \takefrom n: \Cast[@N.Nat^] ({ n: @N.Nat^ \where \forall (k: @N.Nat^) -> @Nat.Le n k -> @R.Lt r (f k x) })
-          \by @Recovery.eventuallyAbove (\fun (k: @N.Nat^) => f k x) (g x) r (converges x) (@Values.midpointStrictRight b (g x) less) \then
-        \let later: \forall (k: @N.Nat^) -> @Nat.Le n k -> @R.Lt r (f k x) :=
-          \bysub(@N.Nat^, { n: @N.Nat^ \where \forall (k: @N.Nat^) -> @Nat.Le n k -> @R.Lt r (f k x) }, n) \then
-        \let lowerBound: @Complete.LowerBound ((values f) n x) r := \fun (y: @Real.Real) (member: @Complete.Member ((values f) n x) y) => \block {
-          \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @Logic.And[@Nat.Le n k, y = f k x] }) \by member \then
-          \let data: @Logic.And[@Nat.Le n k, y = f k x] := \bysub(@N.Nat^, { k: @N.Nat^ \where @Logic.And[@Nat.Le n k, y = f k x] }, k) \then
-          \return @R.leReplaceRight r (f k x) y (sym!{@Real.Real} _ _ data.right) (@Order.leOfLt r (f k x) (later k data.left))
-        } \then
-        \let rBelow: @R.Le r ((value f) n x) := ((valueLaw f) n x).right r lowerBound \then
-        \let toBound: @R.Le r b := @R.leTrans r ((value f) n x) b rBelow (bound ((value f) n x) (pointValueMember (envelope f) x n)) \then
-        \return @R.ltNotLeReverse b r (@Values.midpointStrictLeft b (g x) less) toBound
-      }),
-  };
+\import { @Terms.TailTerms[] \as Indexed };
+\definition values: _ := @Indexed.values mu;
+\definition valueMember: _ := @Indexed.valueMember mu;
+\definition valueNonempty: _ := @Indexed.valueNonempty mu;
+\definition valueBoundedBelow: _ := @Indexed.valueBoundedBelow mu;
+\definition domain: _ := @Indexed.domain mu;
+\definition value: _ := @Indexed.value mu;
+\definition valueLaw: _ := @Indexed.valueLaw mu;
+\definition lower: _ := @Indexed.lower mu;
+\definition increasing: _ := @Indexed.increasing mu;
+\definition test: _ := @Indexed.test mu;
+\definition tests: _ := @Indexed.tests mu;
+\definition testMeasurable: _ := @Indexed.testMeasurable mu;
+\definition superlevel: _ := @Indexed.superlevel mu;
+\definition measurable: _ := @Indexed.measurable mu;
+\definition envelope: _ := @Indexed.envelope mu;
+\definition convergenceUpper: _ := @Indexed.convergenceUpper mu;
+\definition convergenceSup: _ := @Indexed.convergenceSup mu;

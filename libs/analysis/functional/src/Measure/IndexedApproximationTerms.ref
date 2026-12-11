@@ -1,0 +1,100 @@
+\import {
+  @MeasurableFunctionTerms[] \as Functions,
+  @Sigma[] \as Sigma,
+  @Real.Distance[] \as Distance,
+  @IndexedStepTerms[] \as Step,
+  @IndexedMaximumTerms[] \as Maximum,
+  @SimpleEvaluationTerms[] \as Eval,
+  std.Data[].Bool[].Classical[] \as Classical,
+  @R.Order[] \as Order,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @R.Arithmetic[].Def[] \as Op,
+  std.Arithmetic[].Rat[].Enumeration[] \as Enumeration,
+  @R.Completeness[] \as Complete,
+  @ConvergenceTerms[] \as Convergence,
+  std.Logic[].Equality[] \as Equality,
+  @IntegralValueTerms[] \as Values,
+};
+\use { @Equality.sym, @Equality.congr };
+\definition datum[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (k: @N.Nat^) -> @Step.StepData[mu] := \fun (k: @N.Nat^) => @Step.StepData[mu] {
+  set := { x: A \where @R.Lt (@Functions.rational k) (f.function x) },
+  coefficient := @Distance.max @Real.zero (@Functions.rational k),
+  measurable := f.measurable (@Functions.rational k),
+  nonnegative := @Distance.maxLeft @Real.zero (@Functions.rational k),
+};
+\definition zeroDatum[mu: Measure]: @Step.StepData[mu] := @Step.StepData[mu] {
+  set := @Sets.Empty, coefficient := @Real.zero, measurable := (@Sigma.laws mu.sigma).empty, nonnegative := @R.leRefl @Real.zero,
+};
+\structure Stage[mu: Measure]: \Set := { size: @N.Nat^, simple: (@Values.CompleteSimple mu size) };
+\definition ofStep[mu: Measure][p: @Step.StepData[mu]]: Stage[mu] := Stage[mu] { size := (@Step.size mu) p, simple := (@Step.simple mu) p };
+\definition atStage[mu: Measure][stage: Stage[mu]]: A -> @Real.Real := (@Eval.value mu) stage.size stage.simple;
+\definition stepValue[mu: Measure][p: @Step.StepData[mu]]: A -> @Real.Real := (atStage mu) ((ofStep mu) p);
+\definition next[mu: Measure][previous, current: Stage[mu]]: Stage[mu] := Stage[mu] {
+  size := (@Maximum.count mu) previous.size current.size previous.simple current.simple,
+  simple := (@Maximum.simple mu) previous.size current.size previous.simple current.simple,
+};
+\definition stages[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: @N.Nat^ -> Stage[mu] := \induction (k: @N.Nat^) \return Stage[mu] \with {
+  | zero: (ofStep mu) (zeroDatum mu)
+  | succ: \fun (k: @N.Nat^) (previous: Stage[mu]) => (next mu) previous ((ofStep mu) ((datum mu) f k))
+};
+\definition value[mu: Measure][f: @Values.NonnegativeMeasurable[mu]][k: @N.Nat^][x: A]: @Real.Real := (atStage mu) ((stages mu) f k) x;
+\definition measurable[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (k: @N.Nat^) -> IsMeasurable mu ((value mu) f k) :=
+  \fun (k: @N.Nat^) => (@Eval.measurable mu) ((stages mu) f k).size ((stages mu) f k).simple;
+\definition nonnegative[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (k: @N.Nat^) (x: A) -> @R.Le @Real.zero ((value mu) f k x) :=
+  \fun (k: @N.Nat^) => (@Eval.nonnegative mu) ((stages mu) f k).size ((stages mu) f k).simple;
+\definition nextValue[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (k: @N.Nat^) (x: A) ->
+  (value mu) f (@N.Nat^::succ k) x = @Distance.max ((value mu) f k x) ((stepValue mu) ((datum mu) f k) x) :=
+  \fun (k: @N.Nat^) (x: A) => (@Maximum.value mu) ((stages mu) f k).size ((@Step.size mu) ((datum mu) f k))
+    ((stages mu) f k).simple ((@Step.simple mu) ((datum mu) f k)) x;
+\definition increasing[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (k: @N.Nat^) (x: A) -> @R.Le (((value mu) f) k x) (((value mu) f) (@N.Nat^::succ k) x) :=
+  \fun (k: @N.Nat^) (x: A) => @R.leReplaceRight _ _ _ (sym!{@Real.Real} _ _ ((nextValue mu) f k x))
+    (@Distance.maxLeft (((value mu) f) k x) (((stepValue mu) ((datum mu) f k)) x));
+\definition zeroValue[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (x: A) -> ((value mu) f) @N.Nat^::zero x = @Real.zero :=
+  \fun (x: A) => ((@Step.outside mu) (zeroDatum mu)) x (\fun (impossible: @Logic.False) => impossible);
+\definition stepBound[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (k: @N.Nat^) (x: A) -> @R.Le
+  (((stepValue mu) ((datum mu) f k)) x) (f.function x) :=
+  \fun (k: @N.Nat^) (x: A) => @Logic.orElim _ _ _ (@Classical.excludedMiddle (@Sets.Member ((datum mu) f k).set x))
+    (\fun (inside: @Sets.Member ((datum mu) f k).set x) => @R.leReplaceLeft _ _ _
+      (sym!{@Real.Real} _ _ (((@Step.inside mu) ((datum mu) f k)) x inside))
+      (@Distance.maxLeast @Real.zero (@Functions.rational k) (f.function x) (f.nonnegative x) (@Order.leOfLt _ _ inside)))
+    (\fun (outside: @Sets.Member (@Sets.Complement ((datum mu) f k).set) x) => @R.leReplaceLeft _ _ _
+      (sym!{@Real.Real} _ _ (((@Step.outside mu) ((datum mu) f k)) x outside)) (f.nonnegative x));
+\definition bounded[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (k: @N.Nat^) (x: A) -> @R.Le (((value mu) f) k x) (f.function x) :=
+  \induction (k: @N.Nat^) \return \forall (x: A) -> @R.Le (((value mu) f) k x) (f.function x) \with {
+    | zero: \fun (x: A) => @R.leReplaceLeft @Real.zero (((value mu) f) @N.Nat^::zero x) (f.function x) (sym!{@Real.Real} _ _ ((zeroValue mu) f x)) (f.nonnegative x)
+    | succ: \fun (k: @N.Nat^) (previous: _) (x: A) => @R.leReplaceLeft _ _ _ (sym!{@Real.Real} _ _ ((nextValue mu) f k x))
+      (@Distance.maxLeast (((value mu) f) k x) _ (f.function x) (previous x) ((stepBound mu) f k x))
+  };
+\definition witness[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: \forall (x: A) (r: @Real.Real) -> @R.Lt r (f.function x) ->
+  \exists ( k: @N.Nat^ \where @R.Lt r (((value mu) f) k x) ) :=
+  \fun (x: A) (r: @Real.Real) (less: @R.Lt r (f.function x)) => \block {
+    \takefrom q: \Cast[@R.Rat] ({ q: @R.Rat \where @Logic.And[@R.Lt r (@Op.ofRat q), @R.Lt (@Op.ofRat q) (f.function x)] })
+      \by @Laws.rationalDensity r (f.function x) less \then
+    \let between: @Logic.And[@R.Lt r (@Op.ofRat q), @R.Lt (@Op.ofRat q) (f.function x)] :=
+      \bysub(@R.Rat, { q: @R.Rat \where @Logic.And[@R.Lt r (@Op.ofRat q), @R.Lt (@Op.ofRat q) (f.function x)] }, q) \then
+    \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @Enumeration.fraction k = q }) \by @Enumeration.exhaustive q \then
+    \let eq: @Enumeration.fraction k = q := \bysub(@N.Nat^, { k: @N.Nat^ \where @Enumeration.fraction k = q }, k) \then
+    \let realEq: @Functions.rational k = @Op.ofRat q := congr!{@R.Rat @Real.Real} @Op.ofRat _ _ eq \then
+    \let inSet: @Sets.Member ((datum mu) f k).set x := @R.ltReplaceLeft (@Op.ofRat q) (@Functions.rational k) (f.function x) (sym!{@Real.Real} _ _ realEq) between.right \then
+    \let belowCoefficient: @R.Lt r (@Distance.max @Real.zero (@Functions.rational k)) :=
+      @R.ltLeTrans r (@Functions.rational k) (@Distance.max @Real.zero (@Functions.rational k))
+        (@R.ltReplaceRight r (@Op.ofRat q) (@Functions.rational k) (sym!{@Real.Real} _ _ realEq) between.left)
+        (@Distance.maxRight @Real.zero (@Functions.rational k)) \then
+    \let belowStep: @R.Lt r (((stepValue mu) ((datum mu) f k)) x) :=
+      @R.ltReplaceRight r _ _ (sym!{@Real.Real} _ _ (((@Step.inside mu) ((datum mu) f k)) x inSet)) belowCoefficient \then
+    \let stepBelowNext: @R.Le (((stepValue mu) ((datum mu) f k)) x) (((value mu) f) (@N.Nat^::succ k) x) :=
+      @R.leReplaceRight _ _ _ (sym!{@Real.Real} _ _ ((nextValue mu) f k x)) (@Distance.maxRight (((value mu) f) k x) _) \then
+    \return @Logic.existsIntro[@N.Nat^, { j: @N.Nat^ \where @R.Lt r (((value mu) f) j x) }] (@N.Nat^::succ k) (@R.ltLeTrans r _ _ belowStep stepBelowNext)
+  };
+\definition pointwiseSup[mu: Measure][f: @Values.NonnegativeMeasurable[mu]]: @Convergence.PointwiseSup ((value mu) f) f.function := \fun (x: A) => @Complete.LeastUpperBound[@Convergence.PointValues ((value mu) f) x, f.function x] {
+  upper := \fun (y: @Real.Real) (member: @Complete.Member (@Convergence.PointValues ((value mu) f) x) y) => \block {
+    \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where y = ((value mu) f) k x }) \by member \then
+    \return @R.leReplaceLeft (((value mu) f) k x) y (f.function x) (sym!{@Real.Real} _ _ (\bysub(@N.Nat^, { k: @N.Nat^ \where y = ((value mu) f) k x }, k))) ((bounded mu) f k x)
+  },
+  least := \fun (b: @Real.Real) (upper: @Complete.UpperBound (@Convergence.PointValues ((value mu) f) x) b) =>
+    @Order.leOfNotLtReverse (f.function x) b (\fun (less: @R.Lt b (f.function x)) => \block {
+      \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @R.Lt b (((value mu) f) k x) }) \by (witness mu) f x b less \then
+      \return @R.ltNotLeReverse b (((value mu) f) k x) (\bysub(@N.Nat^, { k: @N.Nat^ \where @R.Lt b (((value mu) f) k x) }, k))
+        (upper (((value mu) f) k x) (@Convergence.pointValueMember ((value mu) f) x k))
+    }),
+};

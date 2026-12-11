@@ -1,99 +1,19 @@
-\import {
-  @Functions[mu := mu] \as Functions,
-  @Sigma[] \as Sigma,
-  @Real.Distance[] \as Distance,
-  @StepTerms[] \as Step,
-  @MaximumTerms[] \as Maximum,
-  @EvaluationTerms[] \as Eval,
-  std.Data[].Bool[].Classical[] \as Classical,
-  @R.Order[] \as Order,
-  @R.Arithmetic[].Prop[] \as Laws,
-  @R.Arithmetic[].Def[] \as Op,
-  std.Arithmetic[].Rat[].Enumeration[] \as Enumeration,
-  @R.Completeness[] \as Complete,
-  @Convergence[] \as Convergence,
-  std.Logic[].Equality[] \as Equality,
-};
-\use { @Equality.sym, @Equality.congr };
-\definition datum[f: NonnegativeMeasurable]: \forall (k: @N.Nat^) -> StepData := \fun (k: @N.Nat^) => StepData {
-  set := { x: A \where @R.Lt (@Functions.rational k) (f.function x) },
-  coefficient := @Distance.max @Real.zero (@Functions.rational k),
-  measurable := f.measurable (@Functions.rational k),
-  nonnegative := @Distance.maxLeft @Real.zero (@Functions.rational k),
-};
-\definition zeroDatum: StepData := StepData {
-  set := @Sets.Empty, coefficient := @Real.zero, measurable := (@Sigma.laws mu.sigma).empty, nonnegative := @R.leRefl @Real.zero,
-};
-\structure Stage: \Set := { size: @N.Nat^, simple: CompleteSimple[size] };
-\definition ofStep[p: StepData]: Stage := Stage { size := @Step.size p, simple := @Step.simple p };
-\definition atStage[stage: Stage]: A -> @Real.Real := @Eval.value stage.size stage.simple;
-\definition stepValue[p: StepData]: A -> @Real.Real := atStage (ofStep p);
-\definition next[previous, current: Stage]: Stage := Stage {
-  size := @Maximum.count previous.size current.size previous.simple current.simple,
-  simple := @Maximum.simple previous.size current.size previous.simple current.simple,
-};
-\definition stages[f: NonnegativeMeasurable]: @N.Nat^ -> Stage := \induction (k: @N.Nat^) \return Stage \with {
-  | zero: ofStep zeroDatum
-  | succ: \fun (k: @N.Nat^) (previous: Stage) => next previous (ofStep (datum f k))
-};
-\definition value[f: NonnegativeMeasurable][k: @N.Nat^][x: A]: @Real.Real := atStage (stages f k) x;
-\definition measurable[f: NonnegativeMeasurable]: \forall (k: @N.Nat^) -> IsMeasurable mu (value f k) :=
-  \fun (k: @N.Nat^) => @Eval.measurable (stages f k).size (stages f k).simple;
-\definition nonnegative[f: NonnegativeMeasurable]: \forall (k: @N.Nat^) (x: A) -> @R.Le @Real.zero (value f k x) :=
-  \fun (k: @N.Nat^) => @Eval.nonnegative (stages f k).size (stages f k).simple;
-\definition nextValue[f: NonnegativeMeasurable]: \forall (k: @N.Nat^) (x: A) ->
-  value f (@N.Nat^::succ k) x = @Distance.max (value f k x) (stepValue (datum f k) x) :=
-  \fun (k: @N.Nat^) (x: A) => @Maximum.value (stages f k).size (@Step.size (datum f k))
-    (stages f k).simple (@Step.simple (datum f k)) x;
-\definition increasing[f: NonnegativeMeasurable]: \forall (k: @N.Nat^) (x: A) -> @R.Le ((value f) k x) ((value f) (@N.Nat^::succ k) x) :=
-  \fun (k: @N.Nat^) (x: A) => @R.leReplaceRight _ _ _ (sym!{@Real.Real} _ _ (nextValue f k x))
-    (@Distance.maxLeft ((value f) k x) ((stepValue (datum f k)) x));
-\definition zeroValue[f: NonnegativeMeasurable]: \forall (x: A) -> (value f) @N.Nat^::zero x = @Real.zero :=
-  \fun (x: A) => (@Step.outside zeroDatum) x (\fun (impossible: @Logic.False) => impossible);
-\definition stepBound[f: NonnegativeMeasurable]: \forall (k: @N.Nat^) (x: A) -> @R.Le
-  ((stepValue (datum f k)) x) (f.function x) :=
-  \fun (k: @N.Nat^) (x: A) => @Logic.orElim _ _ _ (@Classical.excludedMiddle (@Sets.Member (datum f k).set x))
-    (\fun (inside: @Sets.Member (datum f k).set x) => @R.leReplaceLeft _ _ _
-      (sym!{@Real.Real} _ _ ((@Step.inside (datum f k)) x inside))
-      (@Distance.maxLeast @Real.zero (@Functions.rational k) (f.function x) (f.nonnegative x) (@Order.leOfLt _ _ inside)))
-    (\fun (outside: @Sets.Member (@Sets.Complement (datum f k).set) x) => @R.leReplaceLeft _ _ _
-      (sym!{@Real.Real} _ _ ((@Step.outside (datum f k)) x outside)) (f.nonnegative x));
-\definition bounded[f: NonnegativeMeasurable]: \forall (k: @N.Nat^) (x: A) -> @R.Le ((value f) k x) (f.function x) :=
-  \induction (k: @N.Nat^) \return \forall (x: A) -> @R.Le ((value f) k x) (f.function x) \with {
-    | zero: \fun (x: A) => @R.leReplaceLeft @Real.zero ((value f) @N.Nat^::zero x) (f.function x) (sym!{@Real.Real} _ _ (zeroValue f x)) (f.nonnegative x)
-    | succ: \fun (k: @N.Nat^) (previous: _) (x: A) => @R.leReplaceLeft _ _ _ (sym!{@Real.Real} _ _ (nextValue f k x))
-      (@Distance.maxLeast ((value f) k x) _ (f.function x) (previous x) (stepBound f k x))
-  };
-\definition witness[f: NonnegativeMeasurable]: \forall (x: A) (r: @Real.Real) -> @R.Lt r (f.function x) ->
-  \exists ( k: @N.Nat^ \where @R.Lt r ((value f) k x) ) :=
-  \fun (x: A) (r: @Real.Real) (less: @R.Lt r (f.function x)) => \block {
-    \takefrom q: \Cast[@R.Rat] ({ q: @R.Rat \where @Logic.And[@R.Lt r (@Op.ofRat q), @R.Lt (@Op.ofRat q) (f.function x)] })
-      \by @Laws.rationalDensity r (f.function x) less \then
-    \let between: @Logic.And[@R.Lt r (@Op.ofRat q), @R.Lt (@Op.ofRat q) (f.function x)] :=
-      \bysub(@R.Rat, { q: @R.Rat \where @Logic.And[@R.Lt r (@Op.ofRat q), @R.Lt (@Op.ofRat q) (f.function x)] }, q) \then
-    \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @Enumeration.fraction k = q }) \by @Enumeration.exhaustive q \then
-    \let eq: @Enumeration.fraction k = q := \bysub(@N.Nat^, { k: @N.Nat^ \where @Enumeration.fraction k = q }, k) \then
-    \let realEq: @Functions.rational k = @Op.ofRat q := congr!{@R.Rat @Real.Real} @Op.ofRat _ _ eq \then
-    \let inSet: @Sets.Member (datum f k).set x := @R.ltReplaceLeft (@Op.ofRat q) (@Functions.rational k) (f.function x) (sym!{@Real.Real} _ _ realEq) between.right \then
-    \let belowCoefficient: @R.Lt r (@Distance.max @Real.zero (@Functions.rational k)) :=
-      @R.ltLeTrans r (@Functions.rational k) (@Distance.max @Real.zero (@Functions.rational k))
-        (@R.ltReplaceRight r (@Op.ofRat q) (@Functions.rational k) (sym!{@Real.Real} _ _ realEq) between.left)
-        (@Distance.maxRight @Real.zero (@Functions.rational k)) \then
-    \let belowStep: @R.Lt r ((stepValue (datum f k)) x) :=
-      @R.ltReplaceRight r _ _ (sym!{@Real.Real} _ _ ((@Step.inside (datum f k)) x inSet)) belowCoefficient \then
-    \let stepBelowNext: @R.Le ((stepValue (datum f k)) x) ((value f) (@N.Nat^::succ k) x) :=
-      @R.leReplaceRight _ _ _ (sym!{@Real.Real} _ _ (nextValue f k x)) (@Distance.maxRight ((value f) k x) _) \then
-    \return @Logic.existsIntro[@N.Nat^, { j: @N.Nat^ \where @R.Lt r ((value f) j x) }] (@N.Nat^::succ k) (@R.ltLeTrans r _ _ belowStep stepBelowNext)
-  };
-\definition pointwiseSup[f: NonnegativeMeasurable]: @Convergence.PointwiseSup (value f) f.function := \fun (x: A) => @Complete.LeastUpperBound[@Convergence.PointValues (value f) x, f.function x] {
-  upper := \fun (y: @Real.Real) (member: @Complete.Member (@Convergence.PointValues (value f) x) y) => \block {
-    \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where y = (value f) k x }) \by member \then
-    \return @R.leReplaceLeft ((value f) k x) y (f.function x) (sym!{@Real.Real} _ _ (\bysub(@N.Nat^, { k: @N.Nat^ \where y = (value f) k x }, k))) (bounded f k x)
-  },
-  least := \fun (b: @Real.Real) (upper: @Complete.UpperBound (@Convergence.PointValues (value f) x) b) =>
-    @Order.leOfNotLtReverse (f.function x) b (\fun (less: @R.Lt b (f.function x)) => \block {
-      \takefrom k: \Cast[@N.Nat^] ({ k: @N.Nat^ \where @R.Lt b ((value f) k x) }) \by witness f x b less \then
-      \return @R.ltNotLeReverse b ((value f) k x) (\bysub(@N.Nat^, { k: @N.Nat^ \where @R.Lt b ((value f) k x) }, k))
-        (upper ((value f) k x) (@Convergence.pointValueMember (value f) x k))
-    }),
-};
+\import { @IndexedApproximationTerms[] \as Terms };
+\definition datum: _ := @Terms.datum mu;
+\definition zeroDatum: _ := @Terms.zeroDatum mu;
+\definition Stage: \Set := @Terms.Stage[mu];
+\definition ofStep: _ := @Terms.ofStep mu;
+\definition atStage: _ := @Terms.atStage mu;
+\definition stepValue: _ := @Terms.stepValue mu;
+\definition next: _ := @Terms.next mu;
+\definition stages: _ := @Terms.stages mu;
+\definition value: _ := @Terms.value mu;
+\definition measurable: _ := @Terms.measurable mu;
+\definition nonnegative: _ := @Terms.nonnegative mu;
+\definition nextValue: _ := @Terms.nextValue mu;
+\definition increasing: _ := @Terms.increasing mu;
+\definition zeroValue: _ := @Terms.zeroValue mu;
+\definition stepBound: _ := @Terms.stepBound mu;
+\definition bounded: _ := @Terms.bounded mu;
+\definition witness: _ := @Terms.witness mu;
+\definition pointwiseSup: _ := @Terms.pointwiseSup mu;

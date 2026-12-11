@@ -1,0 +1,67 @@
+\import {
+  @Sigma[] \as Sigma,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @ValueLaws[] \as Values,
+  @Values.ScalarAdd[] \as ScalarAdd,
+  @FiniteTerms[] \as FiniteMeasure,
+  @IndexedAssemblyTerms[] \as Assembly,
+  std.Logic[].Equality[] \as Equality,
+  @IntegralValueTerms[] \as SimpleValues,
+  @IndexedSimplePairs[] \as Pairs,
+  @IntegralRealTerms[] \as Reals,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
+\definition row[mu: Measure][m, n: @N.Nat^][s: @SimpleValues.Simple[mu, m]][t: @SimpleValues.Simple[mu, n]]: \forall (j: @Fin.Fin n) -> @SimpleValues.Simple[mu, m] :=
+  \fun (j: @Fin.Fin n) => @SimpleValues.Simple[mu, m] {
+    cells := \fun (i: @Fin.Fin m) => @Sets.Intersection (s.cells i) (t.cells j),
+    coefficients := \fun (i: @Fin.Fin m) => @Real.add (s.coefficients i) (t.coefficients j),
+    measurable := \fun (i: @Fin.Fin m) => @Sigma.intersectionMeasurable mu.sigma (s.cells i) (t.cells j) (s.measurable i) (t.measurable j),
+    nonnegative := \fun (i: @Fin.Fin m) => @Laws.addNonnegative (s.coefficients i) (t.coefficients j) (s.nonnegative i) (t.nonnegative j),
+    disjoint := \fun (i, k: @Fin.Fin m) (different: @Logic.Not (i = k)) (x: A)
+      (left: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x)
+      (right: @Sets.Member (@Sets.Intersection (s.cells k) (t.cells j)) x) => s.disjoint i k different x left.left right.left,
+  };
+
+\definition rowsDisjoint[mu: Measure][m, n: @N.Nat^][s: @SimpleValues.Simple[mu, m]][t: @SimpleValues.Simple[mu, n]]: \forall (j, k: @Fin.Fin n) -> @Logic.Not (j = k) ->
+  \forall (i, h: @Fin.Fin m) -> @Sets.Disjoint ((((row mu) m n s t) j).cells i) ((((row mu) m n s t) k).cells h) :=
+  \fun (j, k: @Fin.Fin n) (different: @Logic.Not (j = k)) (i, h: @Fin.Fin m) (x: A)
+    (left: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x)
+    (right: @Sets.Member (@Sets.Intersection (s.cells h) (t.cells k)) x) => t.disjoint j k different x left.right right.right;
+
+\definition dominated[mu: Measure][m, n: @N.Nat^][s: @SimpleValues.Simple[mu, m]][t: @SimpleValues.Simple[mu, n]]: \forall (f, g: A -> @Real.Real) -> (@SimpleValues.Dominated mu) m s f -> (@SimpleValues.Dominated mu) n t g ->
+  \forall (j: @Fin.Fin n) -> (@SimpleValues.Dominated mu) m (((row mu) m n s t) j) (\fun (x: A) => @Real.add (f x) (g x)) :=
+  \fun (f, g: A -> @Real.Real) (sf: (@SimpleValues.Dominated mu) m s f) (tg: (@SimpleValues.Dominated mu) n t g) (j: @Fin.Fin n) (i: @Fin.Fin m) (x: A)
+    (member: @Sets.Member (@Sets.Intersection (s.cells i) (t.cells j)) x) =>
+    @R.leTrans (@Real.add (s.coefficients i) (t.coefficients j)) (@Real.add (f x) (t.coefficients j)) (@Real.add (f x) (g x))
+      (@Laws.addMonotoneRight (s.coefficients i) (f x) (t.coefficients j) (sf i x member.left))
+      (@Laws.addMonotoneLeft (t.coefficients j) (g x) (f x) (tg j x member.right));
+
+\definition rowIntegral[mu: Measure][m, n: @N.Nat^][s: @SimpleValues.Simple[mu, m]][t: @SimpleValues.Simple[mu, n]]: \forall (j: @Fin.Fin n) ->
+  (@SimpleValues.simpleIntegral mu) m (((row mu) m n s t) j) = add
+    (sum m (\fun (i: @Fin.Fin m) => scale (s.coefficients i) (mu.value (@Sets.Intersection (s.cells i) (t.cells j)))))
+    (sum m (\fun (i: @Fin.Fin m) => scale (t.coefficients j) (mu.value (@Sets.Intersection (s.cells i) (t.cells j))))) :=
+  \fun (j: @Fin.Fin n) => \block {
+    \let v: @Fin.Fin m -> Value := \fun (i: @Fin.Fin m) => mu.value (@Sets.Intersection (s.cells i) (t.cells j)) \then
+    \let vn: \forall (i: @Fin.Fin m) -> NonnegativeValue[v i] := \fun (i: @Fin.Fin m) => (@FiniteMeasure.laws mu).nonnegative
+      (@Sets.Intersection (s.cells i) (t.cells j)) ((((row mu) m n s t) j).measurable i) \then
+    \return eq_reason_in!{Value _
+      "=" _ "by" { congr!{{@Fin.Fin m -> Value} Value} (sum m) _ _
+        (\axiom:funext((\fun (i: @Fin.Fin m) => scale (@Real.add (s.coefficients i) (t.coefficients j)) (v i)),
+          (\fun (i: @Fin.Fin m) => add (scale (s.coefficients i) (v i)) (scale (t.coefficients j) (v i))),
+          \fun (i: @Fin.Fin m) => @ScalarAdd.scalarAdd (s.coefficients i) (t.coefficients j) (v i) (s.nonnegative i) (t.nonnegative j))) }
+      "=" _ "by" { @Values.sumAdd m (\fun (i: @Fin.Fin m) => scale (s.coefficients i) (v i))
+        (\fun (i: @Fin.Fin m) => scale (t.coefficients j) (v i))
+        (\fun (i: @Fin.Fin m) => @Values.scaleNonnegative (s.coefficients i) (v i) (s.nonnegative i) (vn i))
+        (\fun (i: @Fin.Fin m) => @Values.scaleNonnegative (t.coefficients j) (v i) (t.nonnegative j) (vn i)) }
+    }
+  };
+
+\definition rows[mu: Measure][m, n: @N.Nat^][s: @SimpleValues.Simple[mu, m]][t: @SimpleValues.Simple[mu, n]]: ((@Assembly.Rows mu) m) n := \into[@Fin.Fin n -> @SimpleValues.Simple[mu, m]] (((row mu) m n s t),
+  { f: @Fin.Fin n -> @SimpleValues.Simple[mu, m] \where ((@Assembly.Apart mu) m) n f }) \by { ((rowsDisjoint mu) m n s t) };
+
+\definition matrix[mu: Measure][m, n: @N.Nat^][s: @SimpleValues.Simple[mu, m]][t: @SimpleValues.Simple[mu, n]]: @Assembly.Data[mu, m, n, ((rows mu) m n s t)] := ((@Assembly.assemble mu) m) n ((rows mu) m n s t);
+
+\definition matrixDominated[mu: Measure][m, n: @N.Nat^][s: @SimpleValues.Simple[mu, m]][t: @SimpleValues.Simple[mu, n]]: \forall (f, g: A -> @Real.Real) -> (@SimpleValues.Dominated mu) m s f -> (@SimpleValues.Dominated mu) n t g ->
+  (@SimpleValues.Dominated mu) (((@Assembly.count mu) m n)) ((matrix mu) m n s t).simple (\fun (x: A) => @Real.add (f x) (g x)) :=
+  \fun (f, g: A -> @Real.Real) (sf: (@SimpleValues.Dominated mu) m s f) (tg: (@SimpleValues.Dominated mu) n t g) =>
+    ((matrix mu) m n s t).dominated (\fun (x: A) => @Real.add (f x) (g x)) (((dominated mu) m n s t) f g sf tg);

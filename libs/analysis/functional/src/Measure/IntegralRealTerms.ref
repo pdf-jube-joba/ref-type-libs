@@ -1,0 +1,151 @@
+\import {
+  @IntegralValueTerms[] \as Values,
+  dedekind_reals.DedekindReal[].Completeness[] \as Complete,
+  dedekind_reals.DedekindReal[].Arithmetic[].Prop[] \as Arithmetic,
+  real.Analysis[].Distance[] \as Distance,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym };
+\structure IntegralBound[mu: Measure, f: A -> @Real.Real, b: @Real.Real]: \Prop := {
+  nonnegative: @R.Le @Real.zero b,
+  bound: \forall (r: @Real.Real) -> below ((@Values.lowerIntegral mu) f) r -> @R.Le r b,
+};
+\definition Finite[mu: Measure][f: A -> @Real.Real]: \Prop :=
+  @Logic.And[\forall (x: A) -> @R.Le @Real.zero (f x), \exists ( b: @Real.Real \where IntegralBound[mu, f, b] )];
+\definition Integrable[mu: Measure][f: A -> @Real.Real]: \Prop :=
+  @Logic.And[IsMeasurable mu f, (Finite mu) (\fun (x: A) => @Product.abs (f x))];
+\definition positivePart[f: A -> @Real.Real]: A -> @Real.Real :=
+  \fun (x: A) => @Distance.max @Real.zero (f x);
+\definition negativePart[f: A -> @Real.Real]: A -> @Real.Real :=
+  \fun (x: A) => @Distance.max @Real.zero (@Real.neg (f x));
+\structure Parts[mu: Measure, f: A -> @Real.Real, value, positive, negative: @Real.Real]: \Prop := {
+  positiveLaw: @Complete.LeastUpperBound[(@Values.lowerIntegral mu) (positivePart f), positive],
+  negativeLaw: @Complete.LeastUpperBound[(@Values.lowerIntegral mu) (negativePart f), negative],
+  difference: value = @Real.sub positive negative,
+};
+\structure HasIntegral[mu: Measure, f: A -> @Real.Real, value: @Real.Real]: \Prop := {
+  integrable: (Integrable mu) f,
+  parts: \exists ( positive: @Real.Real \where \exists ( negative: @Real.Real \where Parts[mu, f, value, positive, negative] ) ),
+};
+
+\definition Representatives[mu: Measure]: \Set := \Cast[A -> @Real.Real] ({ f: A -> @Real.Real \where (Integrable mu) f });
+\definition finiteMono[mu: Measure]: \forall (f, g: A -> @Real.Real) ->
+  (\forall (x: A) -> @R.Le @Real.zero (f x)) ->
+  (\forall (x: A) -> @R.Le (f x) (g x)) -> (Finite mu) g -> (Finite mu) f :=
+  \fun (f, g: _) (nonnegative: _) (order: _) (finite: _) => \block {
+    \takefrom b: \Cast[@Real.Real] ({ b: @Real.Real \where IntegralBound[mu, g, b] }) \by finite.right \then
+    \let bound: IntegralBound[mu, g, b] := \bysub(@Real.Real, { b: @Real.Real \where IntegralBound[mu, g, b] }, b) \then
+    \return @Logic.And[_, _]::# nonnegative
+      (@Logic.existsIntro[@Real.Real, { b: @Real.Real \where IntegralBound[mu, f, b] }] b
+        (IntegralBound[mu, f, b] {
+          nonnegative := bound.nonnegative,
+          bound := \fun (r: _) (member: _) => bound.bound r ((@Values.lowerIntegralMono mu) f g order r member),
+        }))
+  };
+
+\definition integralUnique[mu: Measure]: \forall (f: A -> @Real.Real) (u, v: @Real.Real) ->
+  HasIntegral[mu, f, u] -> HasIntegral[mu, f, v] -> u = v :=
+  \fun (f: A -> @Real.Real) (u, v: @Real.Real) (hu: HasIntegral[mu, f, u]) (hv: HasIntegral[mu, f, v]) => \block {
+    \takefrom pu: \Cast[@Real.Real] ({ p: @Real.Real \where \exists ( n: @Real.Real \where Parts[mu, f, u, p, n] ) }) \by hu.parts \then
+    \takefrom nu: \Cast[@Real.Real] ({ n: @Real.Real \where Parts[mu, f, u, pu, n] })
+      \by (\bysub(@Real.Real, { p: @Real.Real \where \exists ( n: @Real.Real \where Parts[mu, f, u, p, n] ) }, pu)) \then
+    \takefrom pv: \Cast[@Real.Real] ({ p: @Real.Real \where \exists ( n: @Real.Real \where Parts[mu, f, v, p, n] ) }) \by hv.parts \then
+    \takefrom nv: \Cast[@Real.Real] ({ n: @Real.Real \where Parts[mu, f, v, pv, n] })
+      \by (\bysub(@Real.Real, { p: @Real.Real \where \exists ( n: @Real.Real \where Parts[mu, f, v, p, n] ) }, pv)) \then
+    \let up: Parts[mu, f, u, pu, nu] := \bysub(@Real.Real, { n: @Real.Real \where Parts[mu, f, u, pu, n] }, nu) \then
+    \let vp: Parts[mu, f, v, pv, nv] := \bysub(@Real.Real, { n: @Real.Real \where Parts[mu, f, v, pv, n] }, nv) \then
+    \let positives: pu = pv := @Complete.leastUpperBoundUnique ((@Values.lowerIntegral mu) (positivePart f)) pu pv up.positiveLaw vp.positiveLaw \then
+    \let negatives: nu = nv := @Complete.leastUpperBoundUnique ((@Values.lowerIntegral mu) (negativePart f)) nu nv up.negativeLaw vp.negativeLaw \then
+    \return (\idelim v = @Real.sub pv nv \with t: @Real.Real => u = t -> u = v
+      \by { base: \fun (equal: u = v) => equal, equality: vp.difference })
+      (\idelim pu = pv \with p: @Real.Real => u = @Real.sub p nv
+        \by { base: \idelim nu = nv \with n: @Real.Real => u = @Real.sub pu n
+          \by { base: up.difference, equality: negatives }, equality: positives })
+  };
+
+\definition emptySimple[mu: Measure]: @Values.Simple[mu, @N.Nat^::zero] := @Values.Simple[mu, @N.Nat^::zero] {
+  cells := \fun (_: @Fin.Fin @N.Nat^::zero) => @Sets.Empty,
+  coefficients := \fun (_: @Fin.Fin @N.Nat^::zero) => @Real.zero,
+  measurable := \fun (i: @Fin.Fin @N.Nat^::zero) => @Logic.falseElim _ (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i)),
+  nonnegative := \fun (i: @Fin.Fin @N.Nat^::zero) => @Logic.falseElim _ (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i)),
+  disjoint := \fun (i: @Fin.Fin @N.Nat^::zero) => @Logic.falseElim _ (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i)),
+};
+
+\definition emptyDominated[mu: Measure]: \forall (f: A -> @Real.Real) -> (@Values.Dominated mu) @N.Nat^::zero (emptySimple mu) f :=
+  \fun (f: _) (i: @Fin.Fin @N.Nat^::zero) => @Logic.falseElim _ (@Fin.zeroImpossible i (@Fin.bound @N.Nat^::zero i));
+
+\definition lowerIntegralNegative[mu: Measure]: \forall (f: A -> @Real.Real) (r: @Real.Real) ->
+  @R.Lt r @Real.zero -> below ((@Values.lowerIntegral mu) f) r :=
+  \fun (f: _) (r: _) (negative: _) =>
+    @Logic.existsIntro[@N.Nat^, { n: @N.Nat^ \where \exists ( s: @Values.Simple[mu, n] \where @Logic.And[(@Values.Dominated mu) n s f, below ((@Values.simpleIntegral mu) n s) r] ) }] @N.Nat^::zero
+      (@Logic.existsIntro[@Values.Simple[mu, @N.Nat^::zero], { s: @Values.Simple[mu, @N.Nat^::zero] \where @Logic.And[(@Values.Dominated mu) @N.Nat^::zero s f, below ((@Values.simpleIntegral mu) @N.Nat^::zero s) r] }]
+        (emptySimple mu) (@Logic.And[_, _]::# ((emptyDominated mu) f) negative));
+
+\definition negativeOne: @R.Lt (@Real.neg @Real.one) @Real.zero :=
+  @R.ltReplaceRight (@Real.neg @Real.one) (@Real.neg @Real.zero) @Real.zero @Arithmetic.negZero
+    (@Arithmetic.negStrictAntitone @Real.zero @Real.one @Product.onePositive);
+
+\definition lowerIntegralNonempty[mu: Measure]: \forall (f: A -> @Real.Real) -> @Complete.Nonempty ((@Values.lowerIntegral mu) f) :=
+  \fun (f: A -> @Real.Real) =>
+    \exact(\into[@Real.Real](@Real.neg @Real.one, (@Values.lowerIntegral mu) f) \by { (lowerIntegralNegative mu) f (@Real.neg @Real.one) negativeOne },
+      \Cast[@Real.Real] ((@Values.lowerIntegral mu) f));
+
+\definition finiteSupExists[mu: Measure]: \forall (f: A -> @Real.Real) -> (Finite mu) f ->
+  \exists ( u: @Real.Real \where @Complete.LeastUpperBound[(@Values.lowerIntegral mu) f, u] ) :=
+  \fun (f: A -> @Real.Real) (finite: (Finite mu) f) => \block {
+    \takefrom b: \Cast[@Real.Real] ({ b: @Real.Real \where IntegralBound[mu, f, b] }) \by finite.right \then
+    \let bound: IntegralBound[mu, f, b] := \bysub(@Real.Real, { b: @Real.Real \where IntegralBound[mu, f, b] }, b) \then
+    \return @Complete.complete ((@Values.lowerIntegral mu) f) ((lowerIntegralNonempty mu) f)
+      (@Logic.existsIntro[@Real.Real, { u: @Real.Real \where @Complete.UpperBound ((@Values.lowerIntegral mu) f) u }] b bound.bound)
+  };
+
+\definition positivePartNonnegative: \forall (f: A -> @Real.Real) (x: A) -> @R.Le @Real.zero (positivePart f x) :=
+  \fun (f: _) (x: _) => @Distance.maxLeft @Real.zero (f x);
+\definition negativePartNonnegative: \forall (f: A -> @Real.Real) (x: A) -> @R.Le @Real.zero (negativePart f x) :=
+  \fun (f: _) (x: _) => @Distance.maxLeft @Real.zero (@Real.neg (f x));
+\definition positivePartBound: \forall (f: A -> @Real.Real) (x: A) -> @R.Le (positivePart f x) (@Product.abs (f x)) :=
+  \fun (f: _) (x: _) => @Distance.maxLeast @Real.zero (f x) (@Product.abs (f x)) (@Product.absNonnegative (f x))
+    (@R.leReplaceRight (f x) (@Distance.max (@Real.neg (f x)) (f x)) (@Product.abs (f x))
+      (sym!{@Real.Real} _ _ (@Product.absExpression (f x))) (@Distance.maxRight (@Real.neg (f x)) (f x)));
+\definition negativePartBound: \forall (f: A -> @Real.Real) (x: A) -> @R.Le (negativePart f x) (@Product.abs (f x)) :=
+  \fun (f: _) (x: _) => @Distance.maxLeast @Real.zero (@Real.neg (f x)) (@Product.abs (f x)) (@Product.absNonnegative (f x))
+    (@R.leReplaceRight (@Real.neg (f x)) (@Distance.max (@Real.neg (f x)) (f x)) (@Product.abs (f x))
+      (sym!{@Real.Real} _ _ (@Product.absExpression (f x))) (@Distance.maxLeft (@Real.neg (f x)) (f x)));
+\definition integralExists[mu: Measure]: \forall (f: A -> @Real.Real) -> (Integrable mu) f ->
+  \exists ( value: @Real.Real \where HasIntegral[mu, f, value] ) :=
+  \fun (f: A -> @Real.Real) (integrable: (Integrable mu) f) => \block {
+    \takefrom p: \Cast[@Real.Real] ({ p: @Real.Real \where @Complete.LeastUpperBound[(@Values.lowerIntegral mu) (positivePart f), p] })
+      \by (finiteSupExists mu) (positivePart f) ((finiteMono mu) (positivePart f) (\fun (x: A) => @Product.abs (f x))
+        (positivePartNonnegative f) (positivePartBound f) integrable.right) \then
+    \takefrom n: \Cast[@Real.Real] ({ n: @Real.Real \where @Complete.LeastUpperBound[(@Values.lowerIntegral mu) (negativePart f), n] })
+      \by (finiteSupExists mu) (negativePart f) ((finiteMono mu) (negativePart f) (\fun (x: A) => @Product.abs (f x))
+        (negativePartNonnegative f) (negativePartBound f) integrable.right) \then
+    \return @Logic.existsIntro[@Real.Real, { value: @Real.Real \where HasIntegral[mu, f, value] }] (@Real.sub p n)
+      (HasIntegral[mu, f, @Real.sub p n] {
+        integrable := integrable,
+        parts := @Logic.existsIntro[@Real.Real, { q: @Real.Real \where \exists ( t: @Real.Real \where Parts[mu, f, @Real.sub p n, q, t] ) }] p
+          (@Logic.existsIntro[@Real.Real, { t: @Real.Real \where Parts[mu, f, @Real.sub p n, p, t] }] n
+            (Parts[mu, f, @Real.sub p n, p, n] {
+              positiveLaw := \bysub(@Real.Real, { p: @Real.Real \where @Complete.LeastUpperBound[(@Values.lowerIntegral mu) (positivePart f), p] }, p),
+              negativeLaw := \bysub(@Real.Real, { n: @Real.Real \where @Complete.LeastUpperBound[(@Values.lowerIntegral mu) (negativePart f), n] }, n),
+              difference := \refl(@Real.sub p n),
+            })),
+      })
+  };
+
+\definition IntegralValue[mu: Measure][f: (Representatives mu)]: \Set := \Cast[@Real.Real] ({ value: @Real.Real \where HasIntegral[mu, f, value] });
+\definition integralCandidateUnique[mu: Measure]: \forall (f: (Representatives mu)) (u, v: (IntegralValue mu) f) -> u = v :=
+  \fun (f: (Representatives mu)) (u, v: (IntegralValue mu) f) => (integralUnique mu) f u v
+    (\bysub(@Real.Real, { value: @Real.Real \where HasIntegral[mu, f, value] }, u))
+    (\bysub(@Real.Real, { value: @Real.Real \where HasIntegral[mu, f, value] }, v));
+\definition integral[mu: Measure][f: (Representatives mu)]: @Real.Real :=
+  \choice (IntegralValue mu) f \by {
+    existence: (integralExists mu) f (\bysub(A -> @Real.Real, { f: A -> @Real.Real \where (Integrable mu) f }, f)),
+    uniqueness: (integralCandidateUnique mu) f
+  };
+\definition integralLaw[mu: Measure]: \forall (f: (Representatives mu)) -> HasIntegral[mu, f, (integral mu) f] :=
+  \fun (f: (Representatives mu)) => \bysub(@Real.Real, { value: @Real.Real \where HasIntegral[mu, f, value] },
+    \choice (IntegralValue mu) f \by {
+      existence: (integralExists mu) f (\bysub(A -> @Real.Real, { f: A -> @Real.Real \where (Integrable mu) f }, f)),
+      uniqueness: (integralCandidateUnique mu) f
+    });

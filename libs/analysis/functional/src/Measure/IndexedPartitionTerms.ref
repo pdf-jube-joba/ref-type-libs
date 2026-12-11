@@ -1,0 +1,55 @@
+\import {
+  @Sigma[] \as Sigma,
+  @ValueLaws[] \as Values,
+  @FiniteTerms[] \as FiniteMeasure,
+  std.Logic[].Equality[] \as ImportedEquality,
+  @IntegralValueTerms[] \as SimpleValues,
+  @IndexedSimplePairs[] \as Pairs,
+  @IntegralRealTerms[] \as Reals,
+};
+\use { @ImportedEquality.eq_reason_in, @ImportedEquality.sym, @ImportedEquality.congr };
+\definition MeasurableSet[mu: Measure]: \Set := \Cast[\Pow A] ({ S: \Pow A \where Measurable mu.sigma S });
+\definition measurable[mu: Measure][S: (MeasurableSet mu)]: Measurable mu.sigma S := \bysub(\Pow A, { S: \Pow A \where Measurable mu.sigma S }, S);
+\definition inside[mu: Measure][S: (MeasurableSet mu)] [n: @N.Nat^] [s: @SimpleValues.Simple[mu, n]]: @SimpleValues.Simple[mu, n] := @SimpleValues.Simple[mu, n] {
+  cells := \fun (i: @Fin.Fin n) => @Sets.Intersection (s.cells i) S,
+  coefficients := s.coefficients,
+  measurable := \fun (i: @Fin.Fin n) => @Sigma.intersectionMeasurable mu.sigma (s.cells i) S (s.measurable i) ((measurable mu) S),
+  nonnegative := s.nonnegative,
+  disjoint := \fun (i, j: @Fin.Fin n) (different: @Logic.Not (i = j)) (x: A)
+    (left: @Sets.Member (@Sets.Intersection (s.cells i) S) x) (right: @Sets.Member (@Sets.Intersection (s.cells j) S) x) => s.disjoint i j different x left.left right.left,
+};
+\definition outside[mu: Measure][S: (MeasurableSet mu)] [n: @N.Nat^] [s: @SimpleValues.Simple[mu, n]]: @SimpleValues.Simple[mu, n] := @SimpleValues.Simple[mu, n] {
+  cells := \fun (i: @Fin.Fin n) => @Sigma.difference (s.cells i) S,
+  coefficients := s.coefficients,
+  measurable := \fun (i: @Fin.Fin n) => @Sigma.differenceMeasurable mu.sigma (s.cells i) S (s.measurable i) ((measurable mu) S),
+  nonnegative := s.nonnegative,
+  disjoint := \fun (i, j: @Fin.Fin n) (different: @Logic.Not (i = j)) (x: A)
+    (left: @Sets.Member (@Sigma.difference (s.cells i) S) x) (right: @Sets.Member (@Sigma.difference (s.cells j) S) x) => s.disjoint i j different x left.left right.left,
+};
+\definition cellSplit[mu: Measure]: \forall (S: (MeasurableSet mu)) (T: \Pow A) -> Measurable mu.sigma T ->
+  mu.value T = add (mu.value (@Sets.Intersection T S)) (mu.value (@Sigma.difference T S)) :=
+  \fun (S: (MeasurableSet mu)) (T: \Pow A) (t: Measurable mu.sigma T) => eq_reason_in!{Value _
+    "=" _ "by" { congr!{{\Pow A} Value} mu.value _ _ (@FiniteMeasure.partitionBy T S) }
+    "=" _ "by" { (@FiniteMeasure.additivity mu) (@Sigma.difference T S) (@Sets.Intersection T S)
+      (@Sigma.differenceMeasurable mu.sigma T S t ((measurable mu) S)) (@Sigma.intersectionMeasurable mu.sigma T S t ((measurable mu) S)) (@FiniteMeasure.partitionDisjoint T S) }
+    "=" _ "by" { @Values.addComm (mu.value (@Sigma.difference T S)) (mu.value (@Sets.Intersection T S)) }
+  };
+\definition integralSplit[mu: Measure]: \forall (S: (MeasurableSet mu)) (n: @N.Nat^) (s: @SimpleValues.Simple[mu, n]) ->
+  (@SimpleValues.simpleIntegral mu) n s = add ((@SimpleValues.simpleIntegral mu) n ((inside mu) S n s)) ((@SimpleValues.simpleIntegral mu) n ((outside mu) S n s)) :=
+  \fun (S: (MeasurableSet mu)) (n: @N.Nat^) (s: @SimpleValues.Simple[mu, n]) => eq_reason_in!{Value _
+    "=" _ "by" { congr!{{@Fin.Fin n -> Value} Value} (sum n) _ _
+      (\axiom:funext((\fun (i: @Fin.Fin n) => scale (s.coefficients i) (mu.value (s.cells i))),
+        (\fun (i: @Fin.Fin n) => add (scale (s.coefficients i) (mu.value (@Sets.Intersection (s.cells i) S))) (scale (s.coefficients i) (mu.value (@Sigma.difference (s.cells i) S)))),
+        \fun (i: @Fin.Fin n) => eq_reason_in!{Value _
+          "=" _ "by" { congr!{Value Value} (scale (s.coefficients i)) _ _ ((cellSplit mu) S (s.cells i) (s.measurable i)) }
+          "=" _ "by" { @Values.scaleAdd (s.coefficients i) (mu.value (@Sets.Intersection (s.cells i) S)) (mu.value (@Sigma.difference (s.cells i) S)) (s.nonnegative i)
+            ((@FiniteMeasure.laws mu).nonnegative (@Sets.Intersection (s.cells i) S) (((inside mu) S n s).measurable i))
+            ((@FiniteMeasure.laws mu).nonnegative (@Sigma.difference (s.cells i) S) (((outside mu) S n s).measurable i)) }
+        })) }
+    "=" _ "by" { @Values.sumAdd n (\fun (i: @Fin.Fin n) => scale (s.coefficients i) (mu.value (@Sets.Intersection (s.cells i) S)))
+      (\fun (i: @Fin.Fin n) => scale (s.coefficients i) (mu.value (@Sigma.difference (s.cells i) S)))
+      (\fun (i: @Fin.Fin n) => @Values.scaleNonnegative (s.coefficients i) (mu.value (@Sets.Intersection (s.cells i) S)) (s.nonnegative i)
+        ((@FiniteMeasure.laws mu).nonnegative (@Sets.Intersection (s.cells i) S) (((inside mu) S n s).measurable i)))
+      (\fun (i: @Fin.Fin n) => @Values.scaleNonnegative (s.coefficients i) (mu.value (@Sigma.difference (s.cells i) S)) (s.nonnegative i)
+        ((@FiniteMeasure.laws mu).nonnegative (@Sigma.difference (s.cells i) S) (((outside mu) S n s).measurable i))) }
+  };
