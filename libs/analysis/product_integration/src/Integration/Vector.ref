@@ -1,19 +1,43 @@
-\import std.Data[].FinSet[] \as Fin;
-\import measure_convergence.On[A := Sigma.Point, mu := Product.measure].Vector[n := n] \as JV;
-\import measure_convergence.On[A := A, mu := mu].Vector[n := n] \as LV;
-\import measure_convergence.On[A := B, mu := nu].Vector[n := n] \as RV;
-\structure Certificate[f: JV.Representatives]: \Set := {
-  exception: Null.NullSet,
-  sections: A -> RV.Representatives,
-  sectionValues: \forall (x: A) -> Logic.Not (ASets.Member exception x) -> \forall (y: B) -> sections x y = f (Pair.pair A B x y),
-  outer: LV.Representatives,
-  outerValues: \forall (x: A) -> outer x = RV.integral (sections x),
-  exchange: JV.integral f = LV.integral outer,
+\import {
+  std.Data[].FinSet[] \as Fin,
+  measure_convergence.On[A := @Sigma.Point, mu := @Product.measure].Vector[n := n] \as JV,
+  measure_convergence.On[A := A, mu := mu].Vector[n := n] \as LV,
+  measure_convergence.On[A := B, mu := nu].Vector[n := n] \as RV,
+  @FiniteNull[A := A, mu := mu] \as Nulls,
 };
-\module For(f: JV.Representatives, components: \forall (i: Fin.Fin n) -> AEFubini[JV.component f i]);
-\definition fubini: \forall (f: JV.Representatives) -> \exists Certificate[f] := \fun (f: JV.Representatives) => \block {
-  \takefrom components: \forall (i: Fin.Fin n) -> AEFubini[JV.component f i] \by
-    \axiom:classicalIndefiniteChoice(Fin.Fin n, (\fun (i: Fin.Fin n) => AEFubini[JV.component f i]),
-      \fun (i: Fin.Fin n) => \root.Integration[A := A, B := B, mu := mu, nu := nu, left := left, right := right].fubini (JV.component f i)) \then
-  \return \exact(\root.Integration[A := A, B := B, mu := mu, nu := nu, left := left, right := right].Vector[n := n].For[f := f, components := components].certificate, Certificate[f])
+\structure Certificate[f: @JV.Representatives]: \Set := {
+  exception: @Null.NullSet,
+  sections: A -> @RV.Representatives,
+  sectionValues: \forall (x: A) -> @Logic.Not (@ASets.Member exception x) -> \forall (y: B) -> sections x y = f (@Pair.pair A B x y),
+  outer: @LV.Representatives,
+  outerValues: \forall (x: A) -> outer x = @RV.integral (sections x),
+  exchange: @JV.integral f = @LV.integral outer,
+};
+\definition indexedException[f: @JV.Representatives][components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i]]: @Null.NullSet := @Nulls.union n (\fun (i: @Fin.Fin n) => (components i).exception);
+\definition indexedSection[f: @JV.Representatives][components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i]][x: A]: @RV.Representatives := \into[@RV.Function]((\fun (y: B) (i: @Fin.Fin n) => (components i).sections x y), @RV.Representatives) \by {
+  \fun (i: @Fin.Fin n) => (@RI.integralLaw ((components i).sections x)).integrable
+};
+\definition indexedOuter[f: @JV.Representatives][components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i]]: @LV.Representatives := \into[@LV.Function]((\fun (x: A) (i: @Fin.Fin n) => (components i).outer x), @LV.Representatives) \by {
+  \fun (i: @Fin.Fin n) => (@LI.integralLaw (components i).outer).integrable
+};
+\definition indexedSectionIntegral[f: @JV.Representatives][components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i]][x: A] [i: @Fin.Fin n]: @RI.integral ((components i).sections x) = @RV.integral ((indexedSection f components) x) i :=
+  congr!{@RI.Representatives @Real.Real} @RI.integral _ _ (\axiom:funext((components i).sections x, @RV.component ((indexedSection f components) x) i, \fun (y: B) => \refl((components i).sections x y)));
+\definition indexedOuterIntegral[f: @JV.Representatives][components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i]][i: @Fin.Fin n]: @LI.integral (components i).outer = @LV.integral (indexedOuter f components) i :=
+  congr!{@LI.Representatives @Real.Real} @LI.integral _ _ (\axiom:funext((components i).outer, @LV.component (indexedOuter f components) i, \fun (x: A) => \refl((components i).outer x)));
+\definition indexedCertificate[f: @JV.Representatives][components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i]]: Certificate[f] := Certificate[f] {
+  exception := (indexedException f components),
+  sections := (indexedSection f components),
+  sectionValues := \fun (x: A) (outside: @Logic.Not (@ASets.Member (indexedException f components) x)) (y: B) =>
+    \axiom:funext((indexedSection f components) x y, f (@Pair.pair A B x y), \fun (i: @Fin.Fin n) => (components i).sectionValues x
+      (\fun (inside: @ASets.Member (components i).exception x) => outside (@Nulls.included n (\fun (i: @Fin.Fin n) => (components i).exception) i x inside)) y),
+  outer := (indexedOuter f components),
+  outerValues := \fun (x: A) => \axiom:funext((indexedOuter f components) x, @RV.integral ((indexedSection f components) x), \fun (i: @Fin.Fin n) => eq_reason_in!{@Real.Real _ "=" _ "by" { (components i).outerValues x } "=" _ "by" { (indexedSectionIntegral f components) x i } }),
+  exchange := \axiom:funext(@JV.integral f, @LV.integral (indexedOuter f components), \fun (i: @Fin.Fin n) => eq_reason_in!{@Real.Real _ "=" _ "by" { (components i).exchange } "=" _ "by" { (indexedOuterIntegral f components) i } }),
+};
+\module For(f: @JV.Representatives, components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i]);
+\definition fubini: \forall (f: @JV.Representatives) -> \exists Certificate[f] := \fun (f: @JV.Representatives) => \block {
+  \takefrom components: \forall (i: @Fin.Fin n) -> AEFubini[@JV.component f i] \by
+    \axiom:classicalIndefiniteChoice(@Fin.Fin n, (\fun (i: @Fin.Fin n) => AEFubini[@JV.component f i]),
+      \fun (i: @Fin.Fin n) => @IntegrableProofs.fubini (@JV.component f i)) \then
+  \return \exact((indexedCertificate f components), Certificate[f])
 };
