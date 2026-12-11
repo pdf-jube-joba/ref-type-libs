@@ -1,0 +1,78 @@
+\import {
+  @Fundamental.Minimum[] \as Minimum,
+  @Fundamental.UnitRoots[] \as ScalarLaws,
+  @On[S := @Minimum.box @Real.one] \as UnitBox,
+  @Real.Estimates[].Product[] \as Products,
+  @Plane.Functions[A := (@Fin.Fin n -> @C.Complex)] \as Functions,
+  @Coordinates.Universal[A := (@Fin.Fin n -> @C.Complex)] \as Into,
+  topology.Maps[A := (@Fin.Fin n -> @C.Complex), B := @Real.Real] \as Constants,
+  topology.Maps[A := (@Fin.Fin n -> @C.Complex), B := (@Fin.Fin n -> @C.Complex)] \as Maps,
+  topology.Continuity[A := (@Fin.Fin n -> @C.Complex), B := (@Fin.Fin n -> @C.Complex)] \as Continuity,
+  topology.Compactness[A := (@Fin.Fin n -> @C.Complex), B := (@Fin.Fin n -> @C.Complex)] \as Compact,
+};
+\definition box[r: @Real.Real]: \Pow (Vector n) :=
+  { a: Vector n \where \forall (i: @Fin.Fin n) -> @Scalars.Member (@Minimum.box r) (a i) };
+\definition scale[r: @Real.Real][a: Vector n]: Vector n :=
+  \fun (i: @Fin.Fin n) => @Op.scale r (a i);
+\definition interval[a, r, x: @Real.Real][nonnegative: @R.Le @Real.zero a]:
+  @Logic.And[@R.Le (@Real.neg r) x, @R.Le x r] ->
+  @Logic.And[@R.Le (@Real.neg (@Real.mul a r)) (@Real.mul a x), @R.Le (@Real.mul a x) (@Real.mul a r)] :=
+  \fun (bounds: _) => @Logic.And[_, _]::#
+    (@R.leReplaceLeft _ _ _ (@Laws.fieldMulNegRight a r)
+      (@Estimates.mulMonotone a (@Real.neg r) x nonnegative bounds.left))
+    (@Estimates.mulMonotone a x r nonnegative bounds.right);
+\definition scaleBound[a, r: @Real.Real][nonnegative: @R.Le @Real.zero a]:
+  \forall (p: Vector n) -> @Space.Member (box r) p -> @Space.Member (box (@Real.mul a r)) (scale a p) :=
+  \fun (p: Vector n)(inside: _)(i: @Fin.Fin n) => @Logic.And[_, _]::#
+    (interval a r (@C.re (p i)) nonnegative ((inside i).left))
+    (interval a r (@C.im (p i)) nonnegative ((inside i).right));
+\definition continuous[a: @Real.Real]: @Continuity.Continuous topology topology (scale a) :=
+  @Into.continuous topology @Plane.topology (scale a)
+    (\fun (i: @Fin.Fin n) => @Functions.scaleContinuous topology (\fun (_: Vector n) => a)
+      (@Coordinates.evaluate i) (@Constants.constantContinuous topology @Line.topology a)
+      (@Coordinates.evaluationContinuous @Plane.topology i));
+\definition inverseProduct[r: @Real.Real][positive: @R.Lt @Real.zero r]:
+  @Real.mul (@Laws.fieldInv r) r = @Real.one :=
+  @Laws.fieldInverseNonzero r (\fun (same: r = @Real.zero) => @Order.ltNotEq @Real.zero r positive (sym!{@Real.Real} _ _ same));
+\definition scaledDown[r: @Real.Real][positive: @R.Lt @Real.zero r]: \forall (p: Vector n) ->
+  @Space.Member (box r) p -> @Space.Member (box @Real.one) (scale (@Laws.fieldInv r) p) :=
+  \fun (p: Vector n)(inside: _) =>
+    \idelim @Real.mul (@Laws.fieldInv r) r = @Real.one
+    \with b: @Real.Real => @Space.Member (box b) (scale (@Laws.fieldInv r) p) \by {
+      base: scaleBound (@Laws.fieldInv r) r (@Order.leOfLt _ _ (@Products.invPositive r positive)) p inside,
+      equality: inverseProduct r positive
+    };
+\definition scaledUp[r: @Real.Real][positive: @R.Lt @Real.zero r]: \forall (p: Vector n) ->
+  @Space.Member (box @Real.one) p -> @Space.Member (box r) (scale r p) :=
+  \fun (p: Vector n)(inside: _) =>
+    \idelim @Real.mul r @Real.one = r \with b: @Real.Real => @Space.Member (box b) (scale r p) \by {
+      base: scaleBound r @Real.one (@Order.leOfLt _ _ positive) p inside,
+      equality: trans!{@Real.Real} _ _ _ (@Laws.fieldMulComm r @Real.one) (@Laws.fieldMulOneLeft r)
+    };
+\definition inverseScale[r: @Real.Real][positive: @R.Lt @Real.zero r][p: Vector n]:
+  scale r (scale (@Laws.fieldInv r) p) = p :=
+  \axiom:funext(scale r (scale (@Laws.fieldInv r) p), p, \fun (i: @Fin.Fin n) =>
+    trans!{@C.Complex} _ _ _ (sym!{@C.Complex} _ _ (@ScalarLaws.scaleAssoc r (@Laws.fieldInv r) (p i)))
+      (trans!{@C.Complex} _ _ _
+        (congr!{@Real.Real @C.Complex} (\fun (c: @Real.Real) => @Op.scale c (p i)) _ _
+          (trans!{@Real.Real} _ _ _ (@Laws.fieldMulComm r (@Laws.fieldInv r)) (inverseProduct r positive)))
+        (@ScalarLaws.scaleOne (p i))));
+\definition image[r: @Real.Real][positive: @R.Lt @Real.zero r]:
+  @Maps.Image (scale r) (box @Real.one) = box r :=
+  \axiom:setext(@Maps.Image (scale r) (box @Real.one), box r,
+    (\fun (p: Vector n)(member: _) => @Maps.imageElim (scale r) (box @Real.one) p (@Space.Member (box r) p)
+      (\fun (q: Vector n)(inside: _)(same: scale r q = p) =>
+        \idelim scale r q = p \with u: Vector n => @Space.Member (box r) u \by {
+          base: scaledUp r positive q inside, equality: same
+        }) member),
+    (\fun (p: Vector n)(inside: _) => \idelim scale r (scale (@Laws.fieldInv r) p) = p
+      \with u: Vector n => @Space.Member (@Maps.Image (scale r) (box @Real.one)) u \by {
+        base: @Maps.imageMember (scale r) (box @Real.one) (scale (@Laws.fieldInv r) p) (scaledDown r positive p inside),
+        equality: inverseScale r positive p
+      }));
+\definition compact[r: @Real.Real][positive: @R.Lt @Real.zero r]: @Space.IsCompactIn topology (box r) :=
+  \idelim @Maps.Image (scale r) (box @Real.one) = box r
+  \with S: \Pow (Vector n) => @Space.IsCompactIn topology S \by {
+    base: @Compact.continuousImage topology topology (scale r) (continuous r) (box @Real.one) (@UnitBox.compact (@Minimum.compact @Real.one)),
+    equality: image r positive
+  };
