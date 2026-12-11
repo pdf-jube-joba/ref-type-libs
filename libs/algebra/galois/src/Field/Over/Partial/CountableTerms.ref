@@ -1,0 +1,108 @@
+\import {
+  @Polynomial[] \as Polynomials,
+  std.Set[].Infinite[A := K] \as Indices,
+  @Automorphism[] \as Automorphisms,
+  @RelativeExtension[] \as Enlarge,
+  @UnionTerms[] \as Union,
+};
+\structure Conditions[initial: Isomorphism, enumeration: @Countability.Enumerator, index: @N.Nat^ -> K]: \Prop := {
+  closed: @Polynomials.AlgebraicallyClosed (\fun (x: K) => @Logic.True),
+  injective: @Indices.Injective index,
+  domainIndex: \forall (n: @N.Nat^) -> @Subfields.Member initial.domain (index n),
+  rangeIndex: \forall (n: @N.Nat^) -> @Subfields.Member initial.range (index n),
+  domainAlgebraic: \forall (x: K) -> @Polynomials.Algebraic (@Subfields.Member initial.domain) x,
+  rangeAlgebraic: \forall (x: K) -> @Polynomials.Algebraic (@Subfields.Member initial.range) x,
+};
+\structure State[initial: Isomorphism, enumeration: @Countability.Enumerator, index: @N.Nat^ -> K]: \Set := {
+  isomorphism: Isomorphism,
+  extends: Extends[initial, isomorphism],
+};
+\definition start[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K]: State[initial, enumeration, index] := State[initial, enumeration, index] { isomorphism := initial, extends := extendsRefl initial };
+\definition sourceAlgebraicAt[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][state: State[initial, enumeration, index]]: Conditions[initial, enumeration, index] -> \forall (x: K) -> @Polynomials.Algebraic (@Subfields.Member state.isomorphism.domain) x :=
+  \fun (conditions: Conditions[initial, enumeration, index])(x: K) => @Polynomials.algebraicMonotone (@Subfields.Member initial.domain) (@Subfields.Member state.isomorphism.domain) state.extends.domain x (conditions.domainAlgebraic x);
+\definition rangeAlgebraicAt[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][state: State[initial, enumeration, index]]: Conditions[initial, enumeration, index] -> \forall (x: K) -> @Polynomials.Algebraic (@Subfields.Member state.isomorphism.range) x :=
+  \fun (conditions: Conditions[initial, enumeration, index])(x: K) => @Polynomials.algebraicMonotone (@Subfields.Member initial.range) (@Subfields.Member state.isomorphism.range) state.extends.range x (conditions.rangeAlgebraic x);
+\structure StepOutput[initial: Isomorphism, enumeration: @Countability.Enumerator, index: @N.Nat^ -> K, n: @N.Nat^, state: State[initial, enumeration, index]]: \Set := {
+  next: State[initial, enumeration, index],
+  extends: Extends[state.isomorphism, next.isomorphism],
+  domain: @Subfields.Member next.isomorphism.domain (enumeration.sequence n),
+  range: @Subfields.Member next.isomorphism.range (enumeration.sequence n),
+};
+\definition stepExists[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K]: Conditions[initial, enumeration, index] -> \forall (n: @N.Nat^)(state: State[initial, enumeration, index]) -> \exists StepOutput[initial, enumeration, index, n, state] := \block {
+  \fun (conditions: Conditions[initial, enumeration, index])(n: @N.Nat^)(state: State[initial, enumeration, index]) \then
+  \takefrom source: @Enlarge.Enlargement[state.isomorphism, enumeration.sequence n]
+    \by @Enlarge.exists state.isomorphism (enumeration.sequence n) conditions.closed
+      ((sourceAlgebraicAt initial enumeration index) state conditions (enumeration.sequence n)) \then
+  \let middle: State[initial, enumeration, index] := State[initial, enumeration, index] { isomorphism := source.isomorphism, extends := extendsTrans _ _ _ state.extends source.extends } \then
+  \takefrom range: @Enlarge.Enlargement[inverse middle.isomorphism, enumeration.sequence n]
+    \by @Enlarge.exists (inverse middle.isomorphism) (enumeration.sequence n) conditions.closed
+      ((rangeAlgebraicAt initial enumeration index) middle conditions (enumeration.sequence n)) \then
+  \let extension: Extends[middle.isomorphism, inverse range.isomorphism] := restoreExtends middle.isomorphism range.isomorphism range.extends \then
+  \let next: State[initial, enumeration, index] := State[initial, enumeration, index] {
+    isomorphism := inverse range.isomorphism,
+    extends := extendsTrans _ _ _ middle.extends extension,
+  } \then
+  \return \exact(StepOutput[initial, enumeration, index, n, state] {
+    next := next,
+    extends := extendsTrans _ _ _ source.extends extension,
+    domain := extension.domain (enumeration.sequence n) source.contains,
+    range := range.contains,
+  }, StepOutput[initial, enumeration, index, n, state])
+};
+\structure Step[initial: Isomorphism, enumeration: @Countability.Enumerator, index: @N.Nat^ -> K, n: @N.Nat^]: \Set := {
+  apply: State[initial, enumeration, index] -> State[initial, enumeration, index],
+  extends: \forall (state: State[initial, enumeration, index]) -> Extends[state.isomorphism, (apply state).isomorphism],
+  domain: \forall (state: State[initial, enumeration, index]) -> @Subfields.Member (apply state).isomorphism.domain (enumeration.sequence n),
+  range: \forall (state: State[initial, enumeration, index]) -> @Subfields.Member (apply state).isomorphism.range (enumeration.sequence n),
+};
+\definition stepFunctionExists[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K]: Conditions[initial, enumeration, index] -> \forall (n: @N.Nat^) -> \exists Step[initial, enumeration, index, n] := \block {
+  \fun (conditions: Conditions[initial, enumeration, index])(n: @N.Nat^) \then
+  \takefrom next: (\forall (state: State[initial, enumeration, index]) -> StepOutput[initial, enumeration, index, n, state]) \by
+    \axiom:classicalIndefiniteChoice(State[initial, enumeration, index], (\fun (state: State[initial, enumeration, index]) => StepOutput[initial, enumeration, index, n, state]), (stepExists initial enumeration index) conditions n) \then
+  \return \exact(Step[initial, enumeration, index, n] {
+    apply := \fun (state: State[initial, enumeration, index]) => (next state).next,
+    extends := \fun (state: State[initial, enumeration, index]) => (next state).extends,
+    domain := \fun (state: State[initial, enumeration, index]) => (next state).domain,
+    range := \fun (state: State[initial, enumeration, index]) => (next state).range,
+  }, Step[initial, enumeration, index, n])
+};
+\structure Extension[initial: Isomorphism, enumeration: @Countability.Enumerator, index: @N.Nat^ -> K]: \Set := {
+  automorphism: @Automorphisms.Automorphism,
+  forward: \forall (x: K) -> @Subfields.Member initial.domain x -> automorphism.map.apply x = initial.forward x,
+  backward: \forall (y: K) -> @Subfields.Member initial.range y -> automorphism.backward y = initial.backward y,
+};
+\definition stateAt[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][steps: \forall (n: @N.Nat^) -> Step[initial, enumeration, index, n]]: @N.Nat^ -> State[initial, enumeration, index] := \induction (n: @N.Nat^) \return State[initial, enumeration, index] \with {
+  | zero: (start initial enumeration index)
+  | succ: \fun (n: @N.Nat^)(previous: State[initial, enumeration, index]) => (steps n).apply previous
+};
+\definition sequenceAt[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][steps: \forall (n: @N.Nat^) -> Step[initial, enumeration, index, n]][n: @N.Nat^]: Isomorphism := (((stateAt initial enumeration index) steps) n).isomorphism;
+\definition chainAt[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][steps: \forall (n: @N.Nat^) -> Step[initial, enumeration, index, n]]: (@Union.Chain ((sequenceAt initial enumeration index) steps)) := \fun (n: @N.Nat^) => (steps n).extends (((stateAt initial enumeration index) steps) n);
+\definition domainAt[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][steps: \forall (n: @N.Nat^) -> Step[initial, enumeration, index, n]]: (@Union.DomainTotal ((sequenceAt initial enumeration index) steps)) := \block {
+  \fun (x: K) \then
+  \takefrom n: \Cast[@N.Nat^] ({ n: @N.Nat^ \where enumeration.sequence n = x }) \by enumeration.exhaustive x \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Subfields.Member (((sequenceAt initial enumeration index) steps) k).domain x }] (@N.Nat^::succ n)
+    (\idelim enumeration.sequence n = x \with y: K => @Subfields.Member (((sequenceAt initial enumeration index) steps) (@N.Nat^::succ n)).domain y
+      \by { base: (steps n).domain (((stateAt initial enumeration index) steps) n), equality: \bysub(@N.Nat^, { n: @N.Nat^ \where enumeration.sequence n = x }, n) })
+};
+\definition rangeAt[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][steps: \forall (n: @N.Nat^) -> Step[initial, enumeration, index, n]]: (@Union.RangeTotal ((sequenceAt initial enumeration index) steps)) := \block {
+  \fun (x: K) \then
+  \takefrom n: \Cast[@N.Nat^] ({ n: @N.Nat^ \where enumeration.sequence n = x }) \by enumeration.exhaustive x \then
+  \return @Logic.existsIntro[@N.Nat^, { k: @N.Nat^ \where @Subfields.Member (((sequenceAt initial enumeration index) steps) k).range x }] (@N.Nat^::succ n)
+    (\idelim enumeration.sequence n = x \with y: K => @Subfields.Member (((sequenceAt initial enumeration index) steps) (@N.Nat^::succ n)).range y
+      \by { base: (steps n).range (((stateAt initial enumeration index) steps) n), equality: \bysub(@N.Nat^, { n: @N.Nat^ \where enumeration.sequence n = x }, n) })
+};
+\definition chosenExists[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K][steps: \forall (n: @N.Nat^) -> Step[initial, enumeration, index, n]]: \exists Extension[initial, enumeration, index] := \block {
+  \takefrom limit: @Union.Result[((sequenceAt initial enumeration index) steps)] \by (@Union.exists ((sequenceAt initial enumeration index) steps)) ((chainAt initial enumeration index) steps) ((domainAt initial enumeration index) steps) ((rangeAt initial enumeration index) steps) \then
+  \return \exact(Extension[initial, enumeration, index] {
+    automorphism := limit.automorphism,
+    forward := limit.forward @N.Nat^::zero,
+    backward := limit.backward @N.Nat^::zero,
+  }, Extension[initial, enumeration, index])
+};
+
+\definition exists[initial: Isomorphism][enumeration: @Countability.Enumerator][index: @N.Nat^ -> K]: Conditions[initial, enumeration, index] -> \exists Extension[initial, enumeration, index] := \block {
+  \fun (conditions: Conditions[initial, enumeration, index]) \then
+  \takefrom steps: (\forall (n: @N.Nat^) -> Step[initial, enumeration, index, n]) \by
+    \axiom:classicalIndefiniteChoice(@N.Nat^, (\fun (n: @N.Nat^) => Step[initial, enumeration, index, n]), (stepFunctionExists initial enumeration index) conditions) \then
+  \return (chosenExists initial enumeration index) steps
+};
