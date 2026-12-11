@@ -1,0 +1,259 @@
+\import {
+  @BridgeChoices[] \as Chosen,
+  @CoverPair[] \as Pair,
+  @I.Halves[] \as Halves,
+  @SubspacePaths[A := A, source := source, U := U] \as LeftPaths,
+  @SubspacePaths[A := A, source := source, U := V] \as RightPaths,
+  @UnbasedPaths[A := A, source := source] \as Raw,
+  @Raw.Squares[] \as Squares,
+  @UnbasedPaths[A := @LeftSubspace.CarrierSet, source := @LeftSubspace.topology source] \as LeftRaw,
+  @UnbasedPaths[A := @RightSubspace.CarrierSet, source := @RightSubspace.topology source] \as RightRaw,
+  @UnbasedPaths[A := @OverlapSubspace.CarrierSet, source := @OverlapSubspace.topology source] \as OverlapRaw,
+  @IndexedHolonomy[A := @LeftSubspace.CarrierSet, source := @LeftSubspace.topology source] \as LeftHolonomy,
+  @IndexedHolonomy[A := @RightSubspace.CarrierSet, source := @RightSubspace.topology source] \as RightHolonomy,
+  @IndexedHolonomy[A := @OverlapSubspace.CarrierSet, source := @OverlapSubspace.topology source] \as OverlapHolonomy,
+  @IndexedHolonomy[A := A, source := source] \as AmbientHolonomy,
+  @IndexedHolonomyNaturality[A := @OverlapSubspace.CarrierSet, B := @LeftSubspace.CarrierSet,
+    source := @OverlapSubspace.topology source, target := @LeftSubspace.topology source, f := @IntoLeft.inclusion, continuous := @IntoLeft.continuous] \as LeftNaturality,
+  @IndexedHolonomyNaturality[A := @OverlapSubspace.CarrierSet, B := @RightSubspace.CarrierSet,
+    source := @OverlapSubspace.topology source, target := @RightSubspace.topology source, f := @IntoRight.inclusion, continuous := @IntoRight.continuous] \as RightNaturality,
+  @CoverCore[A := A, source := source, family := @Pair.family] \as Cover,
+  @Cover.IntegralTerms[] \as IntegralTerms,
+  @IntegralTerms.Squares[] \as IntegralSquares,
+  @Cover.DescentTerms[] \as DescentTerms,
+  @DescentTerms.Pointwise[] \as Pointwise,
+  algebraic_topology.Cylinder[A := @I.Carrier] \as Square,
+  @Paths[A := @LeftSubspace.CarrierSet, source := @LeftSubspace.topology source] \as LeftBased,
+  @LeftBased.Maps[B := A, target := source] \as LeftProjection,
+  @LeftBased.ClassTerms[] \as LeftClasses,
+  @Groupoid[A := @LeftSubspace.CarrierSet, source := @LeftSubspace.topology source].Maps[B := A, target := source] \as LeftNative,
+  @Paths[A := @RightSubspace.CarrierSet, source := @RightSubspace.topology source] \as RightBased,
+  @RightBased.Maps[B := A, target := source] \as RightProjection,
+  @RightBased.ClassTerms[] \as RightClasses,
+  @Groupoid[A := @RightSubspace.CarrierSet, source := @RightSubspace.topology source].Maps[B := A, target := source] \as RightNative,
+  @IndexedHolonomyNaturality[A := @LeftSubspace.CarrierSet, B := A, source := @LeftSubspace.topology source, target := source,
+    f := \fun (x: @LeftSubspace.CarrierSet) => x, continuous := @LeftContinuous.inclusionContinuous source] \as LeftToAmbient,
+  @IndexedHolonomyNaturality[A := @RightSubspace.CarrierSet, B := A, source := @RightSubspace.topology source, target := source,
+    f := \fun (x: @RightSubspace.CarrierSet) => x, continuous := @RightContinuous.inclusionContinuous source] \as RightToAmbient,
+  @Paths.ClassTerms[] \as Classes,
+  std.Alg[].Monoid[] \as Monoid,
+};
+\structure Input[b: A, T: \Set, l: @LeftSubspace.CarrierSet, r: @RightSubspace.CarrierSet]: \Set := {
+  bridges: @Chosen.Family b,
+  group: @GroupTypes.Group[T],
+  left: @GroupMaps.indexedGroupMap (@LeftGroups.Carrier l) T (@LeftGroups.group l) group,
+  right: @GroupMaps.indexedGroupMap (@RightGroups.Carrier r) T (@RightGroups.group r) group,
+};
+\definition monoid[V: \Set][group: @GroupTypes.Group[V]]: @Monoid.Monoid[V] :=
+  \into[@Monoid.MonoidData[V]](@GroupTypes.groupMonoid V group, @Monoid.Monoid[V]) \by { group.monoid };
+\definition compose[C, B, T: \Set][sourceGroup: @GroupTypes.Group[C]][middleGroup: @GroupTypes.Group[B]][targetGroup: @GroupTypes.Group[T]]
+  [f: @GroupMaps.indexedGroupMap C B sourceGroup middleGroup][g: @GroupMaps.indexedGroupMap B T middleGroup targetGroup]:
+  @GroupMaps.indexedGroupMap C T sourceGroup targetGroup := \block {
+  \let value: C -> T := \fun (c: C) => g (f c) \then
+  \let first: @GroupMaps.IndexedMonoidLaws[C, B, (monoid C sourceGroup), (monoid B middleGroup), f] :=
+    @GroupMaps.indexedMonoidLaws C B (monoid C sourceGroup) (monoid B middleGroup) f \then
+  \let last: @GroupMaps.IndexedMonoidLaws[B, T, (monoid B middleGroup), (monoid T targetGroup), g] :=
+    @GroupMaps.indexedMonoidLaws B T (monoid B middleGroup) (monoid T targetGroup) g \then
+  \return \into[C -> T](value, @GroupMaps.indexedGroupMap C T sourceGroup targetGroup) \by {
+    @GroupMaps.IndexedMonoidLaws[C, T, (monoid C sourceGroup), (monoid T targetGroup), value] {
+      unit := trans!{T} (g (f sourceGroup.unit)) (g middleGroup.unit) targetGroup.unit
+        (congr!{B T} g _ _ first.unit) last.unit,
+      operation := \fun (x, y: C) => trans!{T} (g (f (sourceGroup.op x y))) (g (middleGroup.op (f x) (f y))) (targetGroup.op (g (f x)) (g (f y)))
+        (congr!{B T} g _ _ (first.operation x y)) (last.operation (f x) (f y)),
+    }
+  }
+};
+\definition coverAt[b: A][h: Hypotheses[b]]: @Space.IsOpenCover[source, @Pair.family, @Space.Whole] := @Pair.cover b h;
+\definition overlapHom[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]]:
+  @GroupMaps.indexedGroupMap (overlapCarrierAt b h) T (overlapGroupAt b h) d.group :=
+  compose (overlapCarrierAt b h) (leftCarrierAt b h) T (overlapGroupAt b h) (leftGroupAt b h) d.group (overlapToLeftAt b h) d.left;
+\definition Compatible[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]]: \Prop := \forall (a: (overlapCarrierAt b h)) -> d.left ((overlapToLeftAt b h) a) = d.right ((overlapToRightAt b h) a);
+\definition leftValue[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][p: @Raw.Carrier][within: @LeftPaths.Within p]: T := (@LeftHolonomy.valueFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) (@LeftPaths.raw p within);
+\definition rightValue[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][p: @Raw.Carrier][within: @RightPaths.Within p]: T := (@RightHolonomy.valueFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) (@RightPaths.raw p within);
+\definition onOverlap[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]]: (Compatible b T h d) -> \forall (p: @Raw.Carrier)(inU: @LeftPaths.Within p)(inV: @RightPaths.Within p) -> (leftValue b T h d) p inU = (rightValue b T h d) p inV := \block {
+  \fun (compatible: _)(p: @Raw.Carrier)(inU: _)(inV: _) \then
+  \let both: @OverlapPaths.Within p := \fun (t: @I.Carrier) => @Logic.And[_, _]::# (inU t) (inV t) \then
+  \let q: @OverlapRaw.Carrier := @OverlapPaths.raw p both \then
+  \return eq_reason!{{(leftValue b T h d) p inU}
+    "=" {(@LeftHolonomy.valueFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) ((@LeftNaturality.raw) q)} "by" {
+      congr!{@LeftRaw.Carrier T} (@LeftHolonomy.valueFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) _ _ (\axiom:funext(@LeftPaths.raw p inU, (@LeftNaturality.raw) q, \fun (t: @I.Carrier) => \refl(p t)))}
+    "=" {(@OverlapHolonomy.valueFor (overlapBaseAt b h) T d.group (@Chosen.overlap b h d.bridges) (overlapHom b T h d)) q} "by" {(@LeftNaturality.valueFor (overlapBaseAt b h) T d.group (@Chosen.overlap b h d.bridges) (@Chosen.left b h d.bridges) (overlapHom b T h d) d.left) (\fun (x: @OverlapSubspace.CarrierSet)(t: @I.Carrier) => \refl(d.bridges x t)) (\fun (a: (overlapCarrierAt b h)) => \refl((overlapHom b T h d) a)) q}
+    "=" {(@RightHolonomy.valueFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) ((@RightNaturality.raw) q)} "by" {
+      sym!{T} _ _ ((@RightNaturality.valueFor (overlapBaseAt b h) T d.group (@Chosen.overlap b h d.bridges) (@Chosen.right b h d.bridges) (overlapHom b T h d) d.right) (\fun (x: @OverlapSubspace.CarrierSet)(t: @I.Carrier) => \refl(d.bridges x t)) compatible q)}
+    "=" {(rightValue b T h d) p inV} "by" {
+      congr!{@RightRaw.Carrier T} (@RightHolonomy.valueFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) _ _ (\axiom:funext((@RightNaturality.raw) q, @RightPaths.raw p inV, \fun (t: @I.Carrier) => \refl(p t)))}}
+};
+\definition cases: \forall (p: @Cover.SmallPath) -> @Logic.Or[@LeftPaths.Within p, @RightPaths.Within p] := \block {
+  \fun (p: @Cover.SmallPath) \then
+  \takefrom S: \Cast[\Pow A] ({ S: \Pow A \where @Logic.And[\In[\Pow A] @Pair.family S, @Cover.Within p S] }) \by \bysub(@Raw.Carrier, @Cover.SmallPath, p) \then
+  \let data: @Logic.And[\In[\Pow A] @Pair.family S, @Cover.Within p S] := \bysub(\Pow A, { S: \Pow A \where @Logic.And[\In[\Pow A] @Pair.family S, @Cover.Within p S] }, S) \then
+  \return either!{{(data.left)} {@Logic.Or[@LeftPaths.Within p, @RightPaths.Within p]}
+    {\fun (same: S = U) => @Logic.Or[_, _]::left (\idelim S = U \with T: \Pow A => @Cover.Within p T \by { base: data.right, equality: same })}
+    {\fun (same: S = V) => @Logic.Or[_, _]::right (\idelim S = V \with T: \Pow A => @Cover.Within p T \by { base: data.right, equality: same })}}
+};
+\structure ExtensionLaws[b: A, T: \Set, h: Hypotheses[b], d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)], k: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group]: \Prop := {
+  left: \forall (a: (leftCarrierAt b h)) -> k ((leftInducedAt b h) a) = d.left a,
+  right: \forall (a: (rightCarrierAt b h)) -> k ((rightInducedAt b h) a) = d.right a,
+};
+\definition Extension[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]]: \Set := \Cast[@GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group]
+  ({ k: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group \where ExtensionLaws[b, T, h, d, k] });
+\structure PathAgreement[b: A, T: \Set, h: Hypotheses[b], d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)], p: @Cover.SmallPath, g: T]: \Prop := {
+  left: \forall (within: @LeftPaths.Within p) -> (leftValue b T h d) p within = g,
+  right: \forall (within: @RightPaths.Within p) -> (rightValue b T h d) p within = g,
+};
+\definition LocalValue[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][p: @Cover.SmallPath]: \Set := \Cast[T] ({ g: T \where PathAgreement[b, T, h, d, p, g] });
+\definition localValueExists[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (p: @Cover.SmallPath) -> \exists (LocalValue b T h d) p :=
+  \fun (p: @Cover.SmallPath) => either!{{(cases p)} {\exists (LocalValue b T h d) p}
+    {\fun (inU: _) => \exact(\into[T]((leftValue b T h d) p inU, (LocalValue b T h d) p) \by { PathAgreement[b, T, h, d, p, (leftValue b T h d) p inU] {
+      left := \fun (_: _) => \refl((leftValue b T h d) p inU), right := \fun (inV: _) => sym!{T} _ _ ((onOverlap b T h d) compatible p inU inV) } }, (LocalValue b T h d) p)}
+    {\fun (inV: _) => \exact(\into[T]((rightValue b T h d) p inV, (LocalValue b T h d) p) \by { PathAgreement[b, T, h, d, p, (rightValue b T h d) p inV] {
+      left := \fun (inU: _) => (onOverlap b T h d) compatible p inU inV, right := \fun (_: _) => \refl((rightValue b T h d) p inV) } }, (LocalValue b T h d) p)}};
+\definition uniqueLocalValue[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]]: \forall (p: @Cover.SmallPath)(g, other: (LocalValue b T h d) p) -> g = other :=
+  \fun (p: @Cover.SmallPath)(g, other: (LocalValue b T h d) p) => either!{{(cases p)} {g = other}
+    {\fun (inU: _) => trans!{T} _ _ _ (sym!{T} _ _ ((\bysub(T, (LocalValue b T h d) p, g)).left inU)) ((\bysub(T, (LocalValue b T h d) p, other)).left inU)}
+    {\fun (inV: _) => trans!{T} _ _ _ (sym!{T} _ _ ((\bysub(T, (LocalValue b T h d) p, g)).right inV)) ((\bysub(T, (LocalValue b T h d) p, other)).right inV)}};
+\definition localValue[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][p: @Cover.SmallPath]: (LocalValue b T h d) p := \choice (LocalValue b T h d) p \by { existence: ((localValueExists b T h d) compatible) p, uniqueness: (uniqueLocalValue b T h d) p };
+\definition agreesAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][p: @Cover.SmallPath]: PathAgreement[b, T, h, d, p, ((localValue b T h d) compatible) p] := \bysub(T, (LocalValue b T h d) p, ((localValue b T h d) compatible) p);
+\definition leftSplitAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (p: @Cover.SmallPath) -> @LeftPaths.Within p -> ((localValue b T h d) compatible) p = d.group.op (((localValue b T h d) compatible) (@Cover.firstSmallPath p)) (((localValue b T h d) compatible) (@Cover.secondSmallPath p)) :=
+  \fun (p: @Cover.SmallPath)(within: _) => eq_reason_in!{T _
+    "=" _ "by" { sym!{T} _ _ ((((agreesAt b T h d) compatible) p).left within) }
+    "=" _ "by" { (@LeftHolonomy.splitFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) (@LeftPaths.raw p within) }
+    "=" _ "by" { congr!{T T T} d.group.op _ _ _ _ ((((agreesAt b T h d) compatible) (@Cover.firstSmallPath p)).left (\fun (t: @I.Carrier) => within (@Halves.lower t)))
+        ((((agreesAt b T h d) compatible) (@Cover.secondSmallPath p)).left (\fun (t: @I.Carrier) => within (@Halves.upper t))) }
+  };
+\definition rightSplitAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (p: @Cover.SmallPath) -> @RightPaths.Within p -> ((localValue b T h d) compatible) p = d.group.op (((localValue b T h d) compatible) (@Cover.firstSmallPath p)) (((localValue b T h d) compatible) (@Cover.secondSmallPath p)) :=
+  \fun (p: @Cover.SmallPath)(within: _) => eq_reason_in!{T _
+    "=" _ "by" { sym!{T} _ _ ((((agreesAt b T h d) compatible) p).right within) }
+    "=" _ "by" { (@RightHolonomy.splitFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) (@RightPaths.raw p within) }
+    "=" _ "by" { congr!{T T T} d.group.op _ _ _ _ ((((agreesAt b T h d) compatible) (@Cover.firstSmallPath p)).right (\fun (t: @I.Carrier) => within (@Halves.lower t)))
+        ((((agreesAt b T h d) compatible) (@Cover.secondSmallPath p)).right (\fun (t: @I.Carrier) => within (@Halves.upper t))) }
+  };
+\definition localData[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: @Cover.LocalData[T, d.group] := @Cover.LocalData[T, d.group] { value := ((localValue b T h d) compatible),
+  split := \fun (p: @Cover.SmallPath) => either!{{(cases p)} {((localValue b T h d) compatible) p = d.group.op (((localValue b T h d) compatible) (@Cover.firstSmallPath p)) (((localValue b T h d) compatible) (@Cover.secondSmallPath p))} {((leftSplitAt b T h d) compatible) p} {((rightSplitAt b T h d) compatible) p}} };
+
+\definition constantAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: (@IntegralTerms.ConstantLawWith T d.group) ((localData b T h d) compatible) := \block {
+  \fun (x: A)(small: _) \then
+  \let p: @Cover.SmallPath := @Cover.asSmall (@Raw.forget x x (@Paths.constant x)) small \then
+  \return either!{{(cases p)} {((localValue b T h d) compatible) p = d.group.unit}
+    {\fun (within: @LeftPaths.Within p) => trans!{T} _ _ _ (sym!{T} _ _ ((((agreesAt b T h d) compatible) p).left within))
+      ((@LeftHolonomy.constantFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) (\into[A](x, U) \by { within @I.start }))}
+    {\fun (within: @RightPaths.Within p) => trans!{T} _ _ _ (sym!{T} _ _ ((((agreesAt b T h d) compatible) p).right within))
+      ((@RightHolonomy.constantFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) (\into[A](x, V) \by { within @I.start }))}}
+};
+\definition EquationAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][F: @Squares.Family][bottom: @Cover.Small (@Squares.bottom F)][right: @Cover.Small (@Squares.right F)]
+  [left: @Cover.Small (@Squares.left F)][top: @Cover.Small (@Squares.top F)]: \Prop :=
+  d.group.op (((localValue b T h d) compatible) (@Cover.asSmall (@Squares.bottom F) bottom)) (((localValue b T h d) compatible) (@Cover.asSmall (@Squares.right F) right)) =
+  d.group.op (((localValue b T h d) compatible) (@Cover.asSmall (@Squares.left F) left)) (((localValue b T h d) compatible) (@Cover.asSmall (@Squares.top F) top));
+\definition leftSquareAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (F: @Squares.Family)(within: \forall (q: @Square.Carrier) -> @Space.Member U (F q))
+  (bottom: @Cover.Small (@Squares.bottom F))(right: @Cover.Small (@Squares.right F))(left: @Cover.Small (@Squares.left F))(top: @Cover.Small (@Squares.top F)) ->
+  ((EquationAt b T h d) compatible) F bottom right left top :=
+  \fun (F: _)(within: _)(bottom: _)(right: _)(left: _)(top: _) => eq_reason_in!{T _
+    "=" _ "by" { congr!{T T T} d.group.op _ _ _ _
+      (sym!{T} _ _ ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.bottom F) bottom)).left (\fun (t: @I.Carrier) => within (@Square.at t @I.start))))
+      (sym!{T} _ _ ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.right F) right)).left (\fun (t: @I.Carrier) => within (@Square.at @I.end t)))) }
+    "=" _ "by" { (@LeftHolonomy.commutesFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) (@LeftPaths.square F within) }
+    "=" _ "by" { congr!{T T T} d.group.op _ _ _ _
+        ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.left F) left)).left (\fun (t: @I.Carrier) => within (@Square.at @I.start t)))
+        ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.top F) top)).left (\fun (t: @I.Carrier) => within (@Square.at t @I.end))) }
+  };
+\definition rightSquareAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (F: @Squares.Family)(within: \forall (q: @Square.Carrier) -> @Space.Member V (F q))
+  (bottom: @Cover.Small (@Squares.bottom F))(right: @Cover.Small (@Squares.right F))(left: @Cover.Small (@Squares.left F))(top: @Cover.Small (@Squares.top F)) ->
+  ((EquationAt b T h d) compatible) F bottom right left top :=
+  \fun (F: _)(within: _)(bottom: _)(right: _)(left: _)(top: _) => eq_reason_in!{T _
+    "=" _ "by" { congr!{T T T} d.group.op _ _ _ _
+      (sym!{T} _ _ ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.bottom F) bottom)).right (\fun (t: @I.Carrier) => within (@Square.at t @I.start))))
+      (sym!{T} _ _ ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.right F) right)).right (\fun (t: @I.Carrier) => within (@Square.at @I.end t)))) }
+    "=" _ "by" { (@RightHolonomy.commutesFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) (@RightPaths.square F within) }
+    "=" _ "by" { congr!{T T T} d.group.op _ _ _ _
+        ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.left F) left)).right (\fun (t: @I.Carrier) => within (@Square.at @I.start t)))
+        ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Squares.top F) top)).right (\fun (t: @I.Carrier) => within (@Square.at t @I.end))) }
+  };
+\definition squareAt[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: (@Cover.LocalSquareLawFor T d.group) ((localData b T h d) compatible) :=
+  \fun (F: _)(S: _)(member: @Logic.Or[S = U, S = V])(within: _) => either!{{member}
+    {((EquationAt b T h d) compatible) F (@IntegralSquares.bottomSmall F S member within) (@IntegralSquares.rightSmall F S member within)
+      (@IntegralSquares.leftSmall F S member within) (@IntegralSquares.topSmall F S member within)}
+    {\fun (same: S = U) => ((leftSquareAt b T h d) compatible) F (\idelim S = U \with T: \Pow A => @IntegralSquares.WithinSquare F T \by { base: within, equality: same }) _ _ _ _}
+    {\fun (same: S = V) => ((rightSquareAt b T h d) compatible) F (\idelim S = V \with T: \Pow A => @IntegralSquares.WithinSquare F T \by { base: within, equality: same }) _ _ _ _}};
+\definition localFunctor[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: @Cover.LocalFunctor[T, d.group] := @Cover.LocalFunctor[T, d.group] { data := ((localData b T h d) compatible), constant := ((constantAt b T h d) compatible), square := ((squareAt b T h d) compatible) };
+
+\definition extensionMap[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group := (@Pointwise.homomorphism T d.group) ((localFunctor b T h d) compatible) (coverAt b h) b;
+\definition leftOnClassProofFor[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (p: @LeftBased.Path (leftBaseAt b h) (leftBaseAt b h)) -> ((extensionMap b T h d) compatible) ((leftInducedAt b h) ((@LeftGroups.class (leftBaseAt b h)) p)) = d.left ((@LeftGroups.class (leftBaseAt b h)) p) := \block {
+  \fun (p: @LeftBased.Path (leftBaseAt b h) (leftBaseAt b h)) \then
+  \let q: @Paths.Path b b := @LeftProjection.apply (\fun (x: @LeftSubspace.CarrierSet) => x) (@LeftContinuous.inclusionContinuous source) (leftBaseAt b h) (leftBaseAt b h) p \then
+  \let within: @LeftPaths.Within (@Raw.forget b b q) := \fun (t: @I.Carrier) => \bysub(A, U, p t) \then
+  \let small: @Cover.Small (@Raw.forget b b q) := @Logic.existsIntro[\Pow A, { S: \Pow A \where @Logic.And[\In[\Pow A] @Pair.family S, @Cover.Within (@Raw.forget b b q) S] }] U
+    (@Logic.And[_, _]::# (@Logic.Or[U = U, U = V]::left (\refl(U))) within) \then
+  \return eq_reason_in!{T {((extensionMap b T h d) compatible) ((leftInducedAt b h) ((@LeftGroups.class (leftBaseAt b h)) p))}
+    "=" {((extensionMap b T h d) compatible) ((@AmbientGroups.class b) q)} "by" {
+      congr!{{@AmbientGroups.Carrier b} T} ((extensionMap b T h d) compatible) _ _ (@LeftNative.onClass (\fun (x: @LeftSubspace.CarrierSet) => x) (@LeftContinuous.inclusionContinuous source) (leftBaseAt b h) (leftBaseAt b h) p)}
+    "=" {((@DescentTerms.extend T d.group) ((localFunctor b T h d) compatible) (coverAt b h)) (@Raw.forget b b q)} "by" {((@Pointwise.onClass T d.group) ((localFunctor b T h d) compatible) (coverAt b h) b) q}
+    "=" {((localValue b T h d) compatible) (@Cover.asSmall (@Raw.forget b b q) small)} "by" {((@DescentTerms.restricts T d.group) ((localFunctor b T h d) compatible) (coverAt b h)) (@Cover.asSmall (@Raw.forget b b q) small)}
+    "=" {(leftValue b T h d) (@Raw.forget b b q) within} "by" {sym!{T} _ _ ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Raw.forget b b q) small)).left within)}
+    "=" {(@LeftHolonomy.valueFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) (@LeftRaw.forget (leftBaseAt b h) (leftBaseAt b h) p)} "by" {
+      congr!{@LeftRaw.Carrier T} (@LeftHolonomy.valueFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) _ _ (\axiom:funext(@LeftPaths.raw (@Raw.forget b b q) within, @LeftRaw.forget (leftBaseAt b h) (leftBaseAt b h) p, \fun (t: @I.Carrier) => \refl(p t)))}
+    "=" {d.left ((@LeftGroups.class (leftBaseAt b h)) p)} "by" {(@LeftHolonomy.onLoopFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) d.left) p}}
+};
+\definition restrictsLeftProofFor[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (a: (leftCarrierAt b h)) -> ((extensionMap b T h d) compatible) ((leftInducedAt b h) a) = d.left a :=
+  @LeftClasses.induction (leftBaseAt b h) (leftBaseAt b h)
+    (\fun (a: (leftCarrierAt b h)) => ((extensionMap b T h d) compatible) ((leftInducedAt b h) a) = d.left a) ((leftOnClassProofFor b T h d) compatible);
+\definition rightOnClassProofFor[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (p: @RightBased.Path (rightBaseAt b h) (rightBaseAt b h)) -> ((extensionMap b T h d) compatible) ((rightInducedAt b h) ((@RightGroups.class (rightBaseAt b h)) p)) = d.right ((@RightGroups.class (rightBaseAt b h)) p) := \block {
+  \fun (p: @RightBased.Path (rightBaseAt b h) (rightBaseAt b h)) \then
+  \let q: @Paths.Path b b := @RightProjection.apply (\fun (x: @RightSubspace.CarrierSet) => x) (@RightContinuous.inclusionContinuous source) (rightBaseAt b h) (rightBaseAt b h) p \then
+  \let within: @RightPaths.Within (@Raw.forget b b q) := \fun (t: @I.Carrier) => \bysub(A, V, p t) \then
+  \let small: @Cover.Small (@Raw.forget b b q) := @Logic.existsIntro[\Pow A, { S: \Pow A \where @Logic.And[\In[\Pow A] @Pair.family S, @Cover.Within (@Raw.forget b b q) S] }] V
+    (@Logic.And[_, _]::# (@Logic.Or[V = U, V = V]::right (\refl(V))) within) \then
+  \return eq_reason_in!{T {((extensionMap b T h d) compatible) ((rightInducedAt b h) ((@RightGroups.class (rightBaseAt b h)) p))}
+    "=" {((extensionMap b T h d) compatible) ((@AmbientGroups.class b) q)} "by" {
+      congr!{{@AmbientGroups.Carrier b} T} ((extensionMap b T h d) compatible) _ _ (@RightNative.onClass (\fun (x: @RightSubspace.CarrierSet) => x) (@RightContinuous.inclusionContinuous source) (rightBaseAt b h) (rightBaseAt b h) p)}
+    "=" {((@DescentTerms.extend T d.group) ((localFunctor b T h d) compatible) (coverAt b h)) (@Raw.forget b b q)} "by" {((@Pointwise.onClass T d.group) ((localFunctor b T h d) compatible) (coverAt b h) b) q}
+    "=" {((localValue b T h d) compatible) (@Cover.asSmall (@Raw.forget b b q) small)} "by" {((@DescentTerms.restricts T d.group) ((localFunctor b T h d) compatible) (coverAt b h)) (@Cover.asSmall (@Raw.forget b b q) small)}
+    "=" {(rightValue b T h d) (@Raw.forget b b q) within} "by" {sym!{T} _ _ ((((agreesAt b T h d) compatible) (@Cover.asSmall (@Raw.forget b b q) small)).right within)}
+    "=" {(@RightHolonomy.valueFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) (@RightRaw.forget (rightBaseAt b h) (rightBaseAt b h) p)} "by" {
+      congr!{@RightRaw.Carrier T} (@RightHolonomy.valueFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) _ _ (\axiom:funext(@RightPaths.raw (@Raw.forget b b q) within, @RightRaw.forget (rightBaseAt b h) (rightBaseAt b h) p, \fun (t: @I.Carrier) => \refl(p t)))}
+    "=" {d.right ((@RightGroups.class (rightBaseAt b h)) p)} "by" {(@RightHolonomy.onLoopFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) d.right) p}}
+};
+\definition restrictsRightProofFor[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: \forall (a: (rightCarrierAt b h)) -> ((extensionMap b T h d) compatible) ((rightInducedAt b h) a) = d.right a :=
+  @RightClasses.induction (rightBaseAt b h) (rightBaseAt b h)
+    (\fun (a: (rightCarrierAt b h)) => ((extensionMap b T h d) compatible) ((rightInducedAt b h) a) = d.right a) ((rightOnClassProofFor b T h d) compatible);
+\definition extensionFor[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]: (Extension b T h d) := \into[@GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group](((extensionMap b T h d) compatible), (Extension b T h d)) \by {
+  ExtensionLaws[b, T, h, d, ((extensionMap b T h d) compatible)] { left := ((restrictsLeftProofFor b T h d) compatible), right := ((restrictsRightProofFor b T h d) compatible) }
+};
+
+\definition existsExtension[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]]: (Compatible b T h d) -> \exists (Extension b T h d) :=
+  \fun (compatible: (Compatible b T h d)) => \exact((extensionFor b T h d) compatible, (Extension b T h d));
+
+\definition candidate[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][k: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group][restrictions: ExtensionLaws[b, T, h, d, k]]: (@DescentTerms.GlobalFunctor T d.group (localFunctor b T h d compatible)) := \into[@Raw.Carrier -> T]((@AmbientHolonomy.valueFor b T d.group (@Chosen.global b h d.bridges) k), (@DescentTerms.GlobalFunctor T d.group (localFunctor b T h d compatible))) \by {
+  @DescentTerms.GlobalLaws[T, d.group, (localFunctor b T h d compatible), (@AmbientHolonomy.valueFor b T d.group (@Chosen.global b h d.bridges) k)] { constant := (@AmbientHolonomy.constantFor b T d.group (@Chosen.global b h d.bridges) k), split := (@AmbientHolonomy.splitFor b T d.group (@Chosen.global b h d.bridges) k), composition := (@AmbientHolonomy.compositionFor b T d.group (@Chosen.global b h d.bridges) k), homotopy := (@AmbientHolonomy.homotopyFor b T d.group (@Chosen.global b h d.bridges) k) }
+};
+\definition leftAgreement[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][k: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group][restrictions: ExtensionLaws[b, T, h, d, k]]: \forall (p: @Cover.SmallPath) -> @LeftPaths.Within p -> (candidate b T h d compatible k restrictions) p = (localValue b T h d compatible) p :=
+  \fun (p: @Cover.SmallPath)(within: _) => eq_reason_in!{T _
+    "=" _ "by" { congr!{@Raw.Carrier T} (@AmbientHolonomy.valueFor b T d.group (@Chosen.global b h d.bridges) k) p (@LeftToAmbient.raw (@LeftPaths.raw p within))
+      (@Raw.extensional p (@LeftToAmbient.raw (@LeftPaths.raw p within)) (\fun (t: @I.Carrier) => \refl(p t))) }
+    "=" _ "by" { (@LeftToAmbient.valueFor (leftBaseAt b h) T d.group (@Chosen.left b h d.bridges) (@Chosen.global b h d.bridges) d.left k) (\fun (x: @LeftSubspace.CarrierSet)(t: @I.Carrier) => \refl(d.bridges x t)) (\fun (a: (leftCarrierAt b h)) => sym!{T} _ _ (restrictions.left a)) (@LeftPaths.raw p within) }
+    "=" _ "by" { ((agreesAt b T h d compatible) p).left within }
+  };
+\definition rightAgreement[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][k: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group][restrictions: ExtensionLaws[b, T, h, d, k]]: \forall (p: @Cover.SmallPath) -> @RightPaths.Within p -> (candidate b T h d compatible k restrictions) p = (localValue b T h d compatible) p :=
+  \fun (p: @Cover.SmallPath)(within: _) => eq_reason_in!{T _
+    "=" _ "by" { congr!{@Raw.Carrier T} (@AmbientHolonomy.valueFor b T d.group (@Chosen.global b h d.bridges) k) p (@RightToAmbient.raw (@RightPaths.raw p within))
+      (@Raw.extensional p (@RightToAmbient.raw (@RightPaths.raw p within)) (\fun (t: @I.Carrier) => \refl(p t))) }
+    "=" _ "by" { (@RightToAmbient.valueFor (rightBaseAt b h) T d.group (@Chosen.right b h d.bridges) (@Chosen.global b h d.bridges) d.right k) (\fun (x: @RightSubspace.CarrierSet)(t: @I.Carrier) => \refl(d.bridges x t)) (\fun (a: (rightCarrierAt b h)) => sym!{T} _ _ (restrictions.right a)) (@RightPaths.raw p within) }
+    "=" _ "by" { ((agreesAt b T h d compatible) p).right within }
+  };
+\definition candidateAgrees[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][k: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group][restrictions: ExtensionLaws[b, T, h, d, k]]: (candidate b T h d compatible k restrictions) = (@DescentTerms.extend T d.group (localFunctor b T h d compatible) (coverAt b h)) := (@DescentTerms.unique T d.group (localFunctor b T h d compatible) (coverAt b h)) (candidate b T h d compatible k restrictions)
+  (\fun (p: @Cover.SmallPath) => either!{{(cases p)} {(candidate b T h d compatible k restrictions) p = (localValue b T h d compatible) p} {(leftAgreement b T h d compatible k restrictions) p} {(rightAgreement b T h d compatible k restrictions) p}});
+\definition candidateUnique[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)][k: @GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group][restrictions: ExtensionLaws[b, T, h, d, k]]: k = (extensionMap b T h d compatible) := \axiom:funext(k, (extensionMap b T h d compatible),
+  @Classes.induction b b (\fun (a: (@AmbientGroups.Carrier b)) => k a = (extensionMap b T h d compatible) a)
+    (\fun (p: @Paths.Path b b) => eq_reason_in!{T _
+      "=" _ "by" { sym!{T} _ _ ((@AmbientHolonomy.onLoopFor b T d.group (@Chosen.global b h d.bridges) k) p) }
+      "=" _ "by" { congr!{{@Raw.Carrier -> T} T} (\fun (f: @Raw.Carrier -> T) => f (@Raw.forget b b p)) (candidate b T h d compatible k restrictions) ((@DescentTerms.extend T d.group (localFunctor b T h d compatible) (coverAt b h))) (candidateAgrees b T h d compatible k restrictions) }
+      "=" _ "by" { sym!{T} _ _ ((@Pointwise.onClass T d.group (localFunctor b T h d compatible) (coverAt b h) b) p) }
+    }));
+
+\definition uniqueExtension[b: A][T: \Set][h: Hypotheses[b]][d: Input[b, T, (leftBaseAt b h), (rightBaseAt b h)]][compatible: (Compatible b T h d)]:
+  \forall (f, g: (Extension b T h d)) -> f = g :=
+  \fun (f, g: (Extension b T h d)) => trans!{{@GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group}}
+    f (extensionMap b T h d compatible) g
+    (candidateUnique b T h d compatible f (\bysub(@GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group, (Extension b T h d), f)))
+    (sym!{{@GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group}}
+      g (extensionMap b T h d compatible)
+      (candidateUnique b T h d compatible g (\bysub(@GroupMaps.indexedGroupMap (@AmbientGroups.Carrier b) T (@AmbientGroups.group b) d.group, (Extension b T h d), g))));
