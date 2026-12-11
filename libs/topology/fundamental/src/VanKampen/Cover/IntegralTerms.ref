@@ -1,0 +1,104 @@
+\definition Part[tree: Tree]: \Set := \Cast[@Paths.Carrier] ({ p: @Paths.Carrier \where Fine tree p });
+\definition asPart[tree: Tree][p: @Paths.Carrier][fine: Fine tree p]: Part tree := \into[@Paths.Carrier](p, Part tree) \by { fine };
+\definition partFirst[l, r: Tree][p: Part (Tree::branch l r)]: Part l := asPart l (@Paths.first p) (\bysub(@Paths.Carrier, Part (Tree::branch l r), p)).left;
+\definition partSecond[l, r: Tree][p: Part (Tree::branch l r)]: Part r := asPart r (@Paths.second p) (\bysub(@Paths.Carrier, Part (Tree::branch l r), p)).right;
+\definition evaluateFor[data: LocalData]: \forall (tree: Tree) -> Part tree -> G :=
+  \induction (tree: Tree) \return (Part tree -> G) \with {
+    | leaf: data.value
+    | branch: \fun (l: Tree)(left: Part l -> G)(r: Tree)(right: Part r -> G)(p: Part (Tree::branch l r)) =>
+      @Group.mul (left (partFirst l r p)) (right (partSecond l r p))
+  };
+\definition atFor[data: LocalData][tree: Tree][p: @Paths.Carrier][fine: Fine tree p]: G := (evaluateFor data) tree (asPart tree p fine);
+\definition localValueWith[data: LocalData][p: @Paths.Carrier][small: Small p]: G := localValueFor data p small;
+\definition localSplitFor[data: LocalData][p: @Paths.Carrier][small: Small p]: (localValueWith data) p small = @Group.mul
+  ((localValueWith data) (@Paths.first p) (firstSmall p small)) ((localValueWith data) (@Paths.second p) (secondSmall p small)) := data.split (asSmall p small);
+\definition onSmallFor[data: LocalData]: \forall (tree: Tree)(p: @Paths.Carrier)(small: Small p)(fine: Fine tree p) -> (atFor data) tree p fine = (localValueWith data) p small :=
+  \induction (tree: Tree) \return (\forall (p: @Paths.Carrier)(small: Small p)(fine: Fine tree p) -> (atFor data) tree p fine = (localValueWith data) p small) \with {
+    | leaf: \fun (p: @Paths.Carrier)(small: Small p)(fine: Fine Tree::leaf p) => \refl((localValueWith data) p small)
+    | branch: \fun (l: Tree)
+      (left: \forall (p: @Paths.Carrier)(small: Small p)(fine: Fine l p) -> (atFor data) l p fine = (localValueWith data) p small)(r: Tree)
+      (right: \forall (p: @Paths.Carrier)(small: Small p)(fine: Fine r p) -> (atFor data) r p fine = (localValueWith data) p small)
+      (p: @Paths.Carrier)(small: Small p)(fine: Fine (Tree::branch l r) p) => trans!{G} _ _ _
+        (congr!{G G G} @Group.mul _ _ _ _ (left (@Paths.first p) (firstSmall p small) fine.left) (right (@Paths.second p) (secondSmall p small) fine.right))
+        (sym!{G} _ _ ((localSplitFor data) p small))
+  };
+\definition independentFor[data: LocalData]: \forall (l, r: Tree)(p: @Paths.Carrier)(lf: Fine l p)(rf: Fine r p) -> (atFor data) l p lf = (atFor data) r p rf :=
+  \induction (l: Tree) \return (\forall (r: Tree)(p: @Paths.Carrier)(lf: Fine l p)(rf: Fine r p) -> (atFor data) l p lf = (atFor data) r p rf) \with {
+    | leaf: \fun (r: Tree)(p: @Paths.Carrier)(small: Fine Tree::leaf p)(fine: Fine r p) => sym!{G} _ _ ((onSmallFor data) r p small fine)
+    | branch: \fun (l1: Tree)
+      (left: \forall (r: Tree)(p: @Paths.Carrier)(lf: Fine l1 p)(rf: Fine r p) -> (atFor data) l1 p lf = (atFor data) r p rf)(l2: Tree)
+      (right: \forall (r: Tree)(p: @Paths.Carrier)(lf: Fine l2 p)(rf: Fine r p) -> (atFor data) l2 p lf = (atFor data) r p rf) =>
+      \induction (r: Tree) \return (\forall (p: @Paths.Carrier)(lf: Fine (Tree::branch l1 l2) p)(rf: Fine r p) -> (atFor data) (Tree::branch l1 l2) p lf = (atFor data) r p rf) \with {
+        | leaf: \fun (p: @Paths.Carrier)(lf: Fine (Tree::branch l1 l2) p)(small: Fine Tree::leaf p) => (onSmallFor data) (Tree::branch l1 l2) p small lf
+        | branch: \fun (r1: Tree)
+          (prior1: \forall (p: @Paths.Carrier)(lf: Fine (Tree::branch l1 l2) p)(rf: Fine r1 p) -> (atFor data) (Tree::branch l1 l2) p lf = (atFor data) r1 p rf)(r2: Tree)
+          (prior2: \forall (p: @Paths.Carrier)(lf: Fine (Tree::branch l1 l2) p)(rf: Fine r2 p) -> (atFor data) (Tree::branch l1 l2) p lf = (atFor data) r2 p rf)
+          (p: @Paths.Carrier)(lf: Fine (Tree::branch l1 l2) p)(rf: Fine (Tree::branch r1 r2) p) =>
+          congr!{G G G} @Group.mul _ _ _ _ (left r1 (@Paths.first p) lf.left rf.left) (right r2 (@Paths.second p) lf.right rf.right)
+      }
+  };
+\definition ValueFor[data: LocalData][p: @Paths.Carrier]: \Set := \Cast[G] ({ g: G \where \forall (tree: Tree)(fine: Fine tree p) -> g = (atFor data) tree p fine });
+\definition existsValueFor[data: LocalData]: @Space.IsOpenCover[source, family, @Space.Whole] -> \forall (p: @Paths.Carrier) -> \exists (ValueFor data) p := \block {
+  \fun (cover: _)(p: @Paths.Carrier) \then
+  \takefrom tree: Partition p \by existsPartitionFor (p) cover \then
+  \let fine: Fine tree p := \bysub(Tree, Partition p, tree) \then
+  \return \exact(\into[G]((atFor data) tree p fine, (ValueFor data) p) \by { \fun (other: Tree)(of: Fine other p) => (independentFor data) tree other p fine of }, (ValueFor data) p)
+};
+\definition uniqueValueFor[data: LocalData]: @Space.IsOpenCover[source, family, @Space.Whole] -> \forall (p: @Paths.Carrier)(a, b: (ValueFor data) p) -> a = b := \block {
+  \fun (cover: _)(p: @Paths.Carrier)(a, b: (ValueFor data) p) \then
+  \takefrom tree: Partition p \by existsPartitionFor (p) cover \then
+  \let fine: Fine tree p := \bysub(Tree, Partition p, tree) \then
+  \return trans!{G} _ _ _ ((\bysub(G, (ValueFor data) p, a)) tree fine) (sym!{G} _ _ ((\bysub(G, (ValueFor data) p, b)) tree fine))
+};
+\definition valueFor[data: LocalData][cover: @Space.IsOpenCover[source, family, @Space.Whole]][p: @Paths.Carrier]: (ValueFor data) p :=
+  \choice (ValueFor data) p \by { existence: (existsValueFor data) cover p, uniqueness: (uniqueValueFor data) cover p };
+\definition onPartitionFor[data: LocalData]: \forall (cover: @Space.IsOpenCover[source, family, @Space.Whole])(p: @Paths.Carrier)(tree: Tree)(fine: Fine tree p) ->
+  (valueFor data) cover p = (atFor data) tree p fine :=
+  \fun (cover: _)(p: _)(tree: _)(fine: _) => (\bysub(G, (ValueFor data) p, (valueFor data) cover p)) tree fine;
+\definition onLocalFor[data: LocalData]: \forall (cover: @Space.IsOpenCover[source, family, @Space.Whole])(p: @Paths.Carrier)(small: Small p) -> (valueFor data) cover p = (localValueWith data) p small :=
+  \fun (cover: _)(p: _)(small: _) => (onPartitionFor data) cover p Tree::leaf small;
+\definition splitFor[data: LocalData]: \forall (cover: @Space.IsOpenCover[source, family, @Space.Whole])(p: @Paths.Carrier) ->
+  (valueFor data) cover p = @Group.mul ((valueFor data) cover (@Paths.first p)) ((valueFor data) cover (@Paths.second p)) := \block {
+  \fun (cover: _)(p: @Paths.Carrier) \then
+  \takefrom l: Partition (@Paths.first p) \by existsPartitionFor (@Paths.first p) cover \then
+  \takefrom r: Partition (@Paths.second p) \by existsPartitionFor (@Paths.second p) cover \then
+  \let lf: Fine l (@Paths.first p) := \bysub(Tree, Partition (@Paths.first p), l) \then
+  \let rf: Fine r (@Paths.second p) := \bysub(Tree, Partition (@Paths.second p), r) \then
+  \return trans!{G} _ _ _ ((onPartitionFor data) cover p (Tree::branch l r) (@Logic.And[_, _]::# lf rf))
+    (congr!{G G G} @Group.mul _ _ _ _ (sym!{G} _ _ ((onPartitionFor data) cover (@Paths.first p) l lf)) (sym!{G} _ _ ((onPartitionFor data) cover (@Paths.second p) r rf)))
+};
+\definition uniqueOnPartitionFor[data: LocalData]: \forall (candidate: @Paths.Carrier -> G) ->
+  (\forall (p: @Paths.Carrier)(small: Small p) -> candidate p = (localValueWith data) p small) ->
+  (\forall (p: @Paths.Carrier) -> candidate p = @Group.mul (candidate (@Paths.first p)) (candidate (@Paths.second p))) ->
+  \forall (tree: Tree)(p: @Paths.Carrier)(fine: Fine tree p) -> candidate p = (atFor data) tree p fine :=
+  \fun (candidate: _)(local: _)(decomposes: _) => \induction (tree: Tree) \return
+    (\forall (p: @Paths.Carrier)(fine: Fine tree p) -> candidate p = (atFor data) tree p fine) \with {
+    | leaf: local
+    | branch: \fun (l: Tree)(left: \forall (p: @Paths.Carrier)(fine: Fine l p) -> candidate p = (atFor data) l p fine)
+      (r: Tree)(right: \forall (p: @Paths.Carrier)(fine: Fine r p) -> candidate p = (atFor data) r p fine)
+      (p: @Paths.Carrier)(fine: Fine (Tree::branch l r) p) => trans!{G} _ _ _ (decomposes p)
+        (congr!{G G G} @Group.mul _ _ _ _ (left (@Paths.first p) fine.left) (right (@Paths.second p) fine.right))
+  };
+\definition uniqueFor[data: LocalData]: \forall (cover: @Space.IsOpenCover[source, family, @Space.Whole])(candidate: @Paths.Carrier -> G) ->
+  (\forall (p: @Paths.Carrier)(small: Small p) -> candidate p = (localValueWith data) p small) ->
+  (\forall (p: @Paths.Carrier) -> candidate p = @Group.mul (candidate (@Paths.first p)) (candidate (@Paths.second p))) ->
+  \forall (p: @Paths.Carrier) -> candidate p = (valueFor data) cover p := \block {
+  \fun (cover: _)(candidate: _)(local: _)(decomposes: _)(p: @Paths.Carrier) \then
+  \takefrom tree: Partition p \by existsPartitionFor (p) cover \then
+  \let fine: Fine tree p := \bysub(Tree, Partition p, tree) \then
+  \return trans!{G} _ _ _ ((uniqueOnPartitionFor data) candidate local decomposes tree p fine) (sym!{G} _ _ ((onPartitionFor data) cover p tree fine))
+};
+\definition compositionFor[data: LocalData]: \forall (cover: @Space.IsOpenCover[source, family, @Space.Whole])(x, y, z: A)(p: @Based.Path x y)(q: @Based.Path y z) ->
+  (valueFor data) cover (@Paths.forget x z (@Join.concatenate x y z p q)) = @Group.mul ((valueFor data) cover (@Paths.forget x y p)) ((valueFor data) cover (@Paths.forget y z q)) :=
+  \fun (cover: _)(x, y, z: A)(p: _)(q: _) => trans!{G} _ _ _ ((splitFor data) cover (@Paths.forget x z (@Join.concatenate x y z p q)))
+    (congr!{G G G} @Group.mul _ _ _ _
+      (congr!{{@Paths.Carrier} G} (\fun (r: @Paths.Carrier) => (valueFor data) cover r) _ _ (@Paths.firstJoin x y z p q))
+      (congr!{{@Paths.Carrier} G} (\fun (r: @Paths.Carrier) => (valueFor data) cover r) _ _ (@Paths.secondJoin x y z p q)));
+\definition ConstantLawWith[data: LocalData]: \Prop := ConstantLawFor data;
+\definition constantValueFor[data: LocalData]: \forall (cover: @Space.IsOpenCover[source, family, @Space.Whole]) -> (ConstantLawWith data) -> \forall (x: A) -> (valueFor data) cover (@Paths.forget x x (@Based.constant x)) = @Group.one :=
+  \fun (cover: _)(local: _)(x: A) => @Space.unionMemberElim family x ((valueFor data) cover (@Paths.forget x x (@Based.constant x)) = @Group.one)
+    (\fun (U: \Pow A)(member: _)(inside: _) => trans!{G} _ _ _
+      ((onLocalFor data) cover (@Paths.forget x x (@Based.constant x)) (@Logic.existsIntro[\Pow A, { V: \Pow A \where @Logic.And[\In[\Pow A] family V, Within (@Paths.forget x x (@Based.constant x)) V] }] U
+        (@Logic.And[_, _]::# member (\fun (_: @I.Carrier) => inside))))
+      (local x (@Logic.existsIntro[\Pow A, { V: \Pow A \where @Logic.And[\In[\Pow A] family V, Within (@Paths.forget x x (@Based.constant x)) V] }] U
+        (@Logic.And[_, _]::# member (\fun (_: @I.Carrier) => inside))))) (cover.covers x (\refl(x)));
