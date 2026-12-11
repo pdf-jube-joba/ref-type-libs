@@ -1,0 +1,250 @@
+\import {
+  @RelativeCoefficients[] \as Coefficients,
+  @RelativePolynomialAgreement[] \as Agreement,
+  @AmbientPolynomialEvaluation[] \as Evaluation,
+  @RelativeRoots[] \as Roots,
+  @Polynomial[] \as Polynomial,
+  @PolynomialTerms[] \as Terms,
+  @Polynomial.Raw[] \as Raw,
+  @Raw.Operations[] \as Operations,
+  @Raw.Normalization[] \as Normalization,
+  @Raw.Division[] \as Division,
+  @PolynomialRepresentation[] \as Monic,
+  std.Alg[].Ring[] \as Rings,
+  algebra.Polynomial[].Over[R := K, coefficients := @Fields.fieldAsCommutativeRing K field] \as Abstract,
+  @Abstract.Universal[K := K, target := @Fields.fieldAsCommutativeRing K field] \as Universal,
+  @Raw.In[L := K, target := @Fields.fieldAsCommutativeRing K field] \as Into,
+  @ArithmeticTerms[K := K, field := field] \as Arithmetic,
+  std.Data[].Nat[].Basic[].Prop[] \as Order,
+  std.Data[].Nat[].Basic[].Def[] \as NatOp,
+  @Polynomial.Nonzero[] \as Nonzero,
+  algebra.Group[].Of[Carrier := @Abstract.Carrier, group := @Rings.additiveGroup @Abstract.Carrier @Raw.ring] \as PolynomialSum,
+  algebra.Group[].Of[Carrier := K, group := @Rings.additiveGroup K @Arithmetic.underlyingRing] \as FieldSum,
+};
+\use { @Equality.eq_reason_in };
+\definition positiveRoot[a: K]: \forall (p: @Coefficients.Coefficients) ->
+  @Polynomial.monicEvaluate p a = zero -> @Polynomial.Positive p :=
+  \induction (p: @Coefficients.Coefficients) \return @Polynomial.monicEvaluate p a = zero -> @Polynomial.Positive p \with {
+    | nil: \fun (impossible: one = zero) => @Logic.falseElim (@Polynomial.Positive @Lists.List[K]::nil) (@Arithmetic.oneNonzero impossible)
+    | cons: \fun (b: K)(tail: @Coefficients.Coefficients)
+        (previous: @Polynomial.monicEvaluate tail a = zero -> @Polynomial.Positive tail)
+        (root: @Polynomial.monicEvaluate (@Lists.List[K]::cons b tail) a = zero) => @Order.succNeZero (@Polynomial.degree tail)
+  };
+\definition normalizedRoot[S: @Subfields.Subfield][a: K][p: @Coefficients.Coefficients]
+  [f: @Normalization.NonzeroForm[@Subfields.Member S, p]][root: @Evaluation.value a p = zero]:
+  @Polynomial.monicEvaluate f.coefficients a = zero :=
+  @Arithmetic.cancelLeft f.leading (@Polynomial.monicEvaluate f.coefficients a) zero f.leadingNonzero
+    (eq_reason_in!{K _
+      "=" _ "by" { congr!{K K K} mul _ _ _ _
+        (sym!{K} _ _ (@Universal.constants @Evaluation.identity a f.leading))
+        (sym!{K} _ _ (@Evaluation.monicAgreement a f.coefficients)) }
+      "=" _ "by" { sym!{K} _ _ ((@Into.lawsAt @Evaluation.identity a).mul (@Abstract.constant f.leading) (@Monic.asPolynomial f.coefficients)) }
+      "=" _ "by" { congr!{@Abstract.Carrier K} (@Evaluation.eval a) _ _ (sym!{@Abstract.Carrier} _ _ f.factorization) }
+      "=" _ "by" { @Evaluation.rawAgreement a p }
+      "=" _ "by" { root }
+      "=" _ "by" { sym!{K} _ _ (field.ring.ring.semiring.zeroAbsorbsRight f.leading) }
+    });
+\definition tooShort[S: @Subfields.Subfield][a: K][m: @Roots.Minimal S a][p: @Coefficients.Coefficients]
+  [bound: @Order.Le (@Lists.length K p) (@Polynomial.degree m.coefficients)]
+  [over: @Polynomial.Over (@Subfields.Member S) p][root: @Evaluation.value a p = zero]: @Normalization.AllZero p :=
+  @Logic.orElim (@Normalization.AllZero p) (\exists @Normalization.NonzeroForm[@Subfields.Member S, p])
+    (@Normalization.AllZero p) (@Normalization.normalize (@Subfields.Member S) (@Subfields.laws S) p over)
+    (\fun (all: @Normalization.AllZero p) => all)
+    (\block {
+      \fun (nonzero: \exists @Normalization.NonzeroForm[@Subfields.Member S, p]) \then
+      \takefrom f: @Normalization.NonzeroForm[@Subfields.Member S, p] \by nonzero \then
+      \let rooted: @Polynomial.monicEvaluate f.coefficients a = zero := normalizedRoot S a p f root \then
+      \let smaller: @Roots.Witness S a := @Terms.AlgebraicWitness[K, field, { x: K \where @Subfields.Member S x }, a] {
+        coefficients := f.coefficients, over := f.over, positive := positiveRoot a f.coefficients rooted, root := rooted,
+      } \then
+      \return @Logic.falseElim (@Normalization.AllZero p) (@Order.ltIrrefl (@Polynomial.degree m.coefficients)
+        (@Order.leLtTrans _ _ _ (@Roots.least S a m smaller) (@Order.ltLeTrans _ _ _ f.bound bound)))
+    });
+\definition divisionRemainder[S: @Subfields.Subfield][a: K][m: @Roots.Minimal S a][p: @Coefficients.Coefficients]
+  [division: @Division.Result[@Subfields.Member S, p, m.coefficients]][root: @Evaluation.value a p = zero]:
+  @Evaluation.value a division.remainder = zero :=
+  eq_reason_in!{K _
+    "=" _ "by" { sym!{K} _ _ (@FieldSum.zeroLeft (@Evaluation.value a division.remainder)) }
+    "=" _ "by" { congr!{K K} (\fun (z: K) => add z (@Evaluation.value a division.remainder)) _ _
+      (sym!{K} _ _ (field.ring.ring.semiring.zeroAbsorbsLeft (@Evaluation.value a division.quotient))) }
+    "=" _ "by" { congr!{K K} (\fun (z: K) => add (mul z (@Evaluation.value a division.quotient)) (@Evaluation.value a division.remainder))
+      _ _ (sym!{K} _ _ m.root) }
+    "=" _ "by" { congr!{K K K} add _ _ _ _
+      (congr!{K K K} mul _ _ _ _ (sym!{K} _ _ (@Evaluation.monicAgreement a m.coefficients)) (sym!{K} _ _ (@Evaluation.rawAgreement a division.quotient)))
+      (sym!{K} _ _ (@Evaluation.rawAgreement a division.remainder)) }
+    "=" _ "by" { congr!{K K} (\fun (z: K) => add z (@Evaluation.eval a (@Raw.asPolynomial division.remainder))) _ _
+      (sym!{K} _ _ ((@Into.lawsAt @Evaluation.identity a).mul (@Monic.asPolynomial m.coefficients) (@Raw.asPolynomial division.quotient))) }
+    "=" _ "by" { sym!{K} _ _ ((@Into.lawsAt @Evaluation.identity a).add
+      (@Abstract.mul (@Monic.asPolynomial m.coefficients) (@Raw.asPolynomial division.quotient)) (@Raw.asPolynomial division.remainder)) }
+    "=" _ "by" { congr!{@Abstract.Carrier K} (@Evaluation.eval a) _ _ (sym!{@Abstract.Carrier} _ _ division.equation) }
+    "=" _ "by" { @Evaluation.rawAgreement a p }
+    "=" _ "by" { root }
+  };
+\structure Factor[S: @Subfields.Subfield, a: K, m: @Roots.Minimal S a, p: @Coefficients.Coefficients]: \Set := {
+  quotient: @Coefficients.Coefficients,
+  over: @Polynomial.Over (@Subfields.Member S) quotient,
+  bound: @Order.Le (@Lists.length K quotient) (@NatOp.sub (@Lists.length K p) (@Polynomial.degree m.coefficients)),
+  equation: @Raw.asPolynomial p = @Raw.asPolynomial (@Raw.times (@Raw.monic m.coefficients) quotient),
+};
+\definition factor[S: @Subfields.Subfield][a: K][m: @Roots.Minimal S a][p: @Coefficients.Coefficients]
+  [over: @Polynomial.Over (@Subfields.Member S) p][root: @Evaluation.value a p = zero]:
+  \exists Factor[S, a, m, p] := \block {
+  \takefrom division: @Division.Result[@Subfields.Member S, p, m.coefficients]
+    \by @Division.exists (@Subfields.Member S) (@Subfields.laws S) m.coefficients m.over p over \then
+  \let remainderZero: @Raw.asPolynomial division.remainder = @Abstract.zero :=
+    @Normalization.zeroLaw division.remainder
+      (tooShort S a m division.remainder division.bound division.remainderOver (divisionRemainder S a m p division root)) \then
+  \return \exact(Factor[S, a, m, p] {
+    quotient := division.quotient, over := division.quotientOver, bound := division.quotientBound,
+    equation := eq_reason_in!{@Abstract.Carrier _
+      "=" _ "by" { division.equation }
+      "=" _ "by" { congr!{@Abstract.Carrier @Abstract.Carrier}
+        (@Abstract.add (@Abstract.mul (@Monic.asPolynomial m.coefficients) (@Raw.asPolynomial division.quotient))) _ _ remainderZero }
+      "=" _ "by" { @PolynomialSum.zeroRight _ }
+      "=" _ "by" { congr!{@Abstract.Carrier @Abstract.Carrier} (\fun (q: @Abstract.Carrier) => @Abstract.mul q (@Raw.asPolynomial division.quotient))
+        _ _ (sym!{@Abstract.Carrier} _ _ (@Raw.monicLaw m.coefficients)) }
+      "=" _ "by" { sym!{@Abstract.Carrier} _ _ (@Raw.timesLaw (@Raw.monic m.coefficients) division.quotient) }
+    }
+  }, Factor[S, a, m, p])
+};
+\definition forward[p: Isomorphism][a, b: K][m: @Roots.Minimal p.domain a]
+  [closed: @Polynomial.AlgebraicallyClosed (\fun (x: K) => @Logic.True)]
+  [rootB: @Polynomial.monicEvaluate (@Coefficients.mapped p m.coefficients) b = zero]
+  [q: @Coefficients.Coefficients][member: @Coefficients.Over p q][rootA: @Evaluation.value a q = zero]:
+  @Evaluation.value b (@Coefficients.mapped p q) = zero := \block {
+  \takefrom divisor: Factor[p.domain, a, m, q] \by factor p.domain a m q member rootA \then
+  \return eq_reason_in!{K _
+    "=" _ "by" { @Evaluation.equalValue b (@Coefficients.mapped p q) (@Coefficients.mapped p (@Raw.times (@Raw.monic m.coefficients) divisor.quotient))
+      (@Agreement.preservesEquality p q (@Raw.times (@Raw.monic m.coefficients) divisor.quotient) closed divisor.equation) }
+    "=" _ "by" { congr!{@Coefficients.Coefficients K} (@Evaluation.value b) _ _
+      (@Coefficients.mappedTimes p divisor.quotient divisor.over (@Raw.monic m.coefficients)
+        (@Operations.monicOver (@Subfields.Member p.domain) (@Subfields.laws p.domain).one m.coefficients m.over)) }
+    "=" _ "by" { @Evaluation.onTimes b (@Coefficients.mapped p (@Raw.monic m.coefficients)) (@Coefficients.mapped p divisor.quotient) }
+    "=" _ "by" { congr!{K K} (\fun (z: K) => mul z (@Evaluation.value b (@Coefficients.mapped p divisor.quotient))) _ _
+      (trans!{K} _ _ _ (congr!{@Coefficients.Coefficients K} (@Evaluation.value b) _ _ (@Coefficients.mappedMonic p m.coefficients))
+        (trans!{K} _ _ _ (@Evaluation.onMonic b (@Coefficients.mapped p m.coefficients)) rootB)) }
+    "=" _ "by" { field.ring.ring.semiring.zeroAbsorbsLeft (@Evaluation.value b (@Coefficients.mapped p divisor.quotient)) }
+  }
+};
+
+\definition subtractionBound: \forall (n, d: @N.Nat^) -> @Order.Le (@NatOp.sub n d) n :=
+  \induction (n: @N.Nat^) \return \forall (d: @N.Nat^) -> @Order.Le (@NatOp.sub n d) n \with {
+    | zero: \fun (d: @N.Nat^) => \idelim @N.Nat^::zero = @NatOp.sub @N.Nat^::zero d \with j: @N.Nat^ => @Order.Le j @N.Nat^::zero
+        \by { base: @Order.zeroLe @N.Nat^::zero, equality: sym!{@N.Nat^} _ _ (@Order.subZeroLeft d) }
+    | succ: \fun (n: @N.Nat^)(previous: \forall (d: @N.Nat^) -> @Order.Le (@NatOp.sub n d) n) =>
+      \induction (d: @N.Nat^) \return @Order.Le (@NatOp.sub (@N.Nat^::succ n) d) (@N.Nat^::succ n) \with {
+        | zero: @Order.leRefl (@N.Nat^::succ n)
+        | succ: \fun (d: @N.Nat^)(unused: @Order.Le (@NatOp.sub (@N.Nat^::succ n) d) (@N.Nat^::succ n)) =>
+          @Order.leTrans (@NatOp.sub n d) n (@N.Nat^::succ n) (previous d) (@Order.leSelfSucc n)
+      }
+  };
+\definition positiveSubtraction[n: @N.Nat^]: \forall (d: @N.Nat^) -> @Logic.Not (d = @N.Nat^::zero) ->
+  @Order.Le (@NatOp.sub (@N.Nat^::succ n) d) n :=
+  \induction (d: @N.Nat^) \return @Logic.Not (d = @N.Nat^::zero) -> @Order.Le (@NatOp.sub (@N.Nat^::succ n) d) n \with {
+    | zero: \fun (positive: @Logic.Not (@N.Nat^::zero = @N.Nat^::zero)) =>
+      @Logic.falseElim (@Order.Le (@N.Nat^::succ n) n) (positive (\refl(@N.Nat^::zero)))
+    | succ: \fun (d: @N.Nat^)(unused: @Logic.Not (d = @N.Nat^::zero) -> @Order.Le (@NatOp.sub (@N.Nat^::succ n) d) n)
+        (positive: @Logic.Not (@N.Nat^::succ d = @N.Nat^::zero)) => subtractionBound n d
+  };
+\definition mappedWitness[p: Isomorphism][a, b: K][m: @Roots.Minimal p.domain a]
+  [root: @Polynomial.monicEvaluate (@Coefficients.mapped p m.coefficients) b = zero]: @Roots.Witness p.range b :=
+  @Terms.AlgebraicWitness[K, field, { x: K \where @Subfields.Member p.range x }, b] {
+    coefficients := @Coefficients.mapped p m.coefficients, over := @Coefficients.mappedOver p m.coefficients m.over,
+    positive := \fun (same: _) => m.positive (trans!{@N.Nat^} _ _ _ (sym!{@N.Nat^} _ _ (@Coefficients.mappedDegree p m.coefficients)) same),
+    root := root,
+  };
+\definition pulledMonic[p: Isomorphism][a: @Coefficients.Coefficients][member: @Coefficients.Over p a]:
+  @Coefficients.mapped (inverse p) (@Raw.monic (@Coefficients.mapped p a)) = @Raw.monic a :=
+  trans!{@Coefficients.Coefficients} _ _ _ (@Coefficients.mappedMonic (inverse p) (@Coefficients.mapped p a))
+    (congr!{@Coefficients.Coefficients @Coefficients.Coefficients} @Raw.monic _ _ (@Coefficients.inverseMapped p a member));
+\definition pulledFactor[p: Isomorphism][a, b: K][m: @Roots.Minimal p.domain a][r: @Roots.Minimal p.range b]
+  [closed: @Polynomial.AlgebraicallyClosed (\fun (x: K) => @Logic.True)]
+  [divisor: Factor[p.range, b, r, @Raw.monic (@Coefficients.mapped p m.coefficients)]]:
+  @Raw.asPolynomial (@Raw.monic m.coefficients) =
+    @Raw.asPolynomial (@Raw.times (@Raw.monic (@Coefficients.mapped (inverse p) r.coefficients)) (@Coefficients.mapped (inverse p) divisor.quotient)) :=
+  eq_reason_in!{@Abstract.Carrier _
+    "=" _ "by" { congr!{@Coefficients.Coefficients @Abstract.Carrier} @Raw.asPolynomial _ _ (sym!{@Coefficients.Coefficients} _ _ (pulledMonic p m.coefficients m.over)) }
+    "=" _ "by" { @Agreement.preservesEquality (inverse p) (@Raw.monic (@Coefficients.mapped p m.coefficients))
+      (@Raw.times (@Raw.monic r.coefficients) divisor.quotient) closed divisor.equation }
+    "=" _ "by" { congr!{@Coefficients.Coefficients @Abstract.Carrier} @Raw.asPolynomial _ _
+      (@Coefficients.mappedTimes (inverse p) divisor.quotient divisor.over (@Raw.monic r.coefficients)
+        (@Operations.monicOver (@Subfields.Member p.range) (@Subfields.laws p.range).one r.coefficients r.over)) }
+    "=" _ "by" { congr!{@Coefficients.Coefficients @Abstract.Carrier}
+      (\fun (v: @Coefficients.Coefficients) => @Raw.asPolynomial (@Raw.times v (@Coefficients.mapped (inverse p) divisor.quotient))) _ _
+      (@Coefficients.mappedMonic (inverse p) r.coefficients) }
+  };
+\definition pulledBound[p: Isomorphism][a, b: K][m: @Roots.Minimal p.domain a][r: @Roots.Minimal p.range b]
+  [divisor: Factor[p.range, b, r, @Raw.monic (@Coefficients.mapped p m.coefficients)]]:
+  @Order.Le (@Lists.length K (@Coefficients.mapped (inverse p) divisor.quotient)) (@Polynomial.degree m.coefficients) := \block {
+  \let monicLength: @Lists.length K (@Raw.monic (@Coefficients.mapped p m.coefficients)) = @N.Nat^::succ (@Polynomial.degree m.coefficients) :=
+    trans!{@N.Nat^} _ _ _ (@Operations.monicLength (@Coefficients.mapped p m.coefficients))
+      (congr!{@N.Nat^ @N.Nat^} @N.Nat^::succ _ _ (@Coefficients.mappedDegree p m.coefficients)) \then
+  \let sub: @Order.Le (@Lists.length K divisor.quotient) (@NatOp.sub (@N.Nat^::succ (@Polynomial.degree m.coefficients)) (@Polynomial.degree r.coefficients)) :=
+    \idelim @Lists.length K (@Raw.monic (@Coefficients.mapped p m.coefficients)) = @N.Nat^::succ (@Polynomial.degree m.coefficients)
+      \with n: @N.Nat^ => @Order.Le (@Lists.length K divisor.quotient) (@NatOp.sub n (@Polynomial.degree r.coefficients))
+      \by { base: divisor.bound, equality: monicLength } \then
+  \return @Agreement.mappedBound (inverse p) divisor.quotient (@Polynomial.degree m.coefficients)
+    (@Order.leTrans _ _ _ sub (positiveSubtraction (@Polynomial.degree m.coefficients) (@Polynomial.degree r.coefficients) r.positive))
+};
+\definition pulledRoot[p: Isomorphism][a, b: K][m: @Roots.Minimal p.domain a][r: @Roots.Minimal p.range b]
+  [closed: @Polynomial.AlgebraicallyClosed (\fun (x: K) => @Logic.True)]
+  [root: @Polynomial.monicEvaluate (@Coefficients.mapped p m.coefficients) b = zero]:
+  @Polynomial.monicEvaluate (@Coefficients.mapped (inverse p) r.coefficients) a = zero := \block {
+  \takefrom divisor: Factor[p.range, b, r, @Raw.monic (@Coefficients.mapped p m.coefficients)] \by
+    factor p.range b r (@Raw.monic (@Coefficients.mapped p m.coefficients))
+      (@Operations.monicOver (@Subfields.Member p.range) (@Subfields.laws p.range).one (@Coefficients.mapped p m.coefficients)
+        (@Coefficients.mappedOver p m.coefficients m.over))
+      (trans!{K} _ _ _ (@Evaluation.onMonic b (@Coefficients.mapped p m.coefficients)) root) \then
+  \let polynomial: @Coefficients.Coefficients := @Coefficients.mapped (inverse p) r.coefficients \then
+  \let quotient: @Coefficients.Coefficients := @Coefficients.mapped (inverse p) divisor.quotient \then
+  \let equality: @Raw.asPolynomial (@Raw.monic m.coefficients) = @Raw.asPolynomial (@Raw.times (@Raw.monic polynomial) quotient) :=
+    pulledFactor p a b m r closed divisor \then
+  \let productZero: mul (@Polynomial.monicEvaluate polynomial a) (@Evaluation.value a quotient) = zero :=
+    eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (\fun (z: K) => mul z (@Evaluation.value a quotient)) _ _ (sym!{K} _ _ (@Evaluation.onMonic a polynomial)) }
+      "=" _ "by" { sym!{K} _ _ (@Evaluation.onTimes a (@Raw.monic polynomial) quotient) }
+      "=" _ "by" { @Evaluation.equalValue a (@Raw.times (@Raw.monic polynomial) quotient) (@Raw.monic m.coefficients) (sym!{@Abstract.Carrier} _ _ equality) }
+      "=" _ "by" { @Evaluation.onMonic a m.coefficients }
+      "=" _ "by" { m.root }
+    } \then
+  \return @Logic.orElim (@Polynomial.monicEvaluate polynomial a = zero) (@Logic.Not (@Polynomial.monicEvaluate polynomial a = zero))
+    (@Polynomial.monicEvaluate polynomial a = zero) (@Classical.excludedMiddle (@Polynomial.monicEvaluate polynomial a = zero))
+    (\fun (same: _) => same)
+    (\block {
+      \fun (nonzero: @Logic.Not (@Polynomial.monicEvaluate polynomial a = zero)) \then
+      \let quotientZero: @Evaluation.value a quotient = zero :=
+        @Arithmetic.cancelLeft (@Polynomial.monicEvaluate polynomial a) (@Evaluation.value a quotient) zero nonzero
+          (trans!{K} _ _ _ productZero (sym!{K} _ _ (field.ring.ring.semiring.zeroAbsorbsRight (@Polynomial.monicEvaluate polynomial a)))) \then
+      \let rawZero: @Raw.asPolynomial quotient = @Abstract.zero := @Normalization.zeroLaw quotient
+        (tooShort p.domain a m quotient (pulledBound p a b m r divisor) (@Coefficients.mappedOver (inverse p) divisor.quotient divisor.over) quotientZero) \then
+      \return @Logic.falseElim (@Polynomial.monicEvaluate polynomial a = zero) (@Nonzero.monic closed m.coefficients
+        (eq_reason_in!{@Abstract.Carrier _
+          "=" _ "by" { sym!{@Abstract.Carrier} _ _ (@Raw.monicLaw m.coefficients) }
+          "=" _ "by" { equality }
+          "=" _ "by" { @Raw.timesLaw (@Raw.monic polynomial) quotient }
+          "=" _ "by" { congr!{@Abstract.Carrier @Abstract.Carrier} (@Abstract.mul (@Raw.asPolynomial (@Raw.monic polynomial))) _ _ rawZero }
+          "=" _ "by" { @Raw.ring.semiring.zeroAbsorbsRight (@Raw.asPolynomial (@Raw.monic polynomial)) }
+        }))
+    })
+};
+\definition backward[p: Isomorphism][a, b: K][m: @Roots.Minimal p.domain a]
+  [closed: @Polynomial.AlgebraicallyClosed (\fun (x: K) => @Logic.True)]
+  [root: @Polynomial.monicEvaluate (@Coefficients.mapped p m.coefficients) b = zero]
+  [q: @Coefficients.Coefficients][member: @Coefficients.Over p q][rootB: @Evaluation.value b (@Coefficients.mapped p q) = zero]:
+  @Evaluation.value a q = zero := \block {
+  \takefrom r: @Roots.Minimal p.range b \by @Roots.minimalExists p.range b
+    (\exact(mappedWitness p a b m root, @Roots.Witness p.range b)) \then
+  \return trans!{K} _ _ _
+    (congr!{@Coefficients.Coefficients K} (@Evaluation.value a) _ _ (sym!{@Coefficients.Coefficients} _ _ (@Coefficients.inverseMapped p q member)))
+    (forward (inverse p) b a r closed (pulledRoot p a b m r closed root) (@Coefficients.mapped p q)
+      (@Coefficients.mappedOver p q member) rootB)
+};
+\definition Equivalent[p: Isomorphism][a, b: K]: \Prop :=
+  \forall (q: @Coefficients.Coefficients) -> @Coefficients.Over p q ->
+    @Logic.PropEquiv[@Evaluation.value a q = zero, @Evaluation.value b (@Coefficients.mapped p q) = zero];
+\definition equivalent[p: Isomorphism][a, b: K][m: @Roots.Minimal p.domain a]
+  [closed: @Polynomial.AlgebraicallyClosed (\fun (x: K) => @Logic.True)]
+  [root: @Polynomial.monicEvaluate (@Coefficients.mapped p m.coefficients) b = zero]: Equivalent p a b :=
+  \fun (q: @Coefficients.Coefficients)(member: @Coefficients.Over p q) => @Logic.PropEquiv[_, _] {
+    ltr := forward p a b m closed root q member, rtl := backward p a b m closed root q member,
+  };
