@@ -1,19 +1,54 @@
-\import \root.Cochains[A := C, source := final].With[coefficients := M] \as SourceCochains;
-\import \root.Cochains[A := A, source := source].With[coefficients := M] \as TargetCochains;
-\import \parent.\parent.Coefficients[M := M, L := M] \as First;
-\import After.Coefficients[M := M, L := M] \as Second;
-\import Direct.Coefficients[M := M, L := M] \as DirectPullback;
-\import \root.Maps[A := A, B := B, source := source, target := target] \as Before;
-\import Modules.End[V := M.Carrier, space := M.space] \as Identity;
-\import resolutions.HomComplex[].Over[R := I.Int^, ring := Integers.commutativeRing].Composition[P := Domain.complex, Q := Codomain.complex, T := FinalChains.complex, N := M] \as Native;
-\import double_complexes.NonnegativeChain[].Over[R := I.Int^, ring := Integers.ring].Map[C := Domain.complex, D := FinalChains.complex] \as Chains;
-\import resolutions.HomComplex[].Over[R := I.Int^, ring := Integers.commutativeRing].Mapping[P := Domain.complex, Q := FinalChains.complex, N := M, L := M] \as Action;
-\import chain_complexes.Cochain[].Over[R := I.Int^, ring := Integers.ring].Map[C := SourceCochains.complex, D := TargetCochains.complex] \as Cochains;
-\definition action[arrow: Chains.Map]: Cochains.Map := Action.On[f := arrow, u := Identity.identity].map;
-\definition onCohomology: \forall (f: A -> B)(fc: Continuous f)(g: B -> C)(gc: After.Continuous g)(n: N.Nat^)(q: SourceCochains.cohomology n) ->
-  (DirectPullback.At[n := n].induced (\fun (x: A) => g (f x)) (Topology.composeContinuous source target final f g fc gc) Identity.identity).apply q =
-    (First.At[n := n].induced f fc Identity.identity).apply ((Second.At[n := n].induced g gc Identity.identity).apply q) :=
-  \fun (f: A -> B)(fc: Continuous f)(g: B -> C)(gc: After.Continuous g)(n: N.Nat^)(q: SourceCochains.cohomology n) => trans!{{TargetCochains.cohomology n}} _ _ _
-    (congr!{Chains.Map {TargetCochains.cohomology n}} (\fun (arrow: Chains.Map) => (Cochains.At[k := n].induced (action arrow)).apply q) _ _
-      (sym!{Chains.Map} _ _ (functoriality f fc g gc)))
-    (Native.At[k := n].onCohomology (Before.push f fc) (After.push g gc) q);
+\import {
+  resolutions.HomComplex[].Over[R := @I.Int^, ring := @Integers.commutativeRing] \as Hom,
+  @Hom.Composition[P := @Domain.complex, Q := @Codomain.complex, T := @FinalChains.complex, N := M] \as Native,
+  @Hom.On[P := @FinalChains.complex, N := M] \as SourceHom,
+  @Hom.On[P := @Codomain.complex, N := M] \as MiddleHom,
+  @Hom.On[P := @Domain.complex, N := M] \as TargetHom,
+  @Hom.IndexedCohomology[C := @SourceHom.complex] \as SourceCohomology,
+  @Hom.IndexedCohomology[C := @TargetHom.complex] \as TargetCohomology,
+  @Hom.IndexedCohomologyMap[C := @SourceHom.complex, D := @MiddleHom.complex] \as FirstMap,
+  @Hom.IndexedCohomologyMap[C := @MiddleHom.complex, D := @TargetHom.complex] \as SecondMap,
+  @Hom.IndexedCohomologyMap[C := @SourceHom.complex, D := @TargetHom.complex] \as DirectMap,
+  chain_complexes.Cochain[].Over[R := @I.Int^, ring := @Integers.ring] \as Cochains,
+  @Cochains.Map[C := @SourceHom.complex, D := @TargetHom.complex] \as CochainMaps,
+  @Hom.Mapping[P := @Domain.complex, Q := @FinalChains.complex, N := M, L := M] \as Action,
+  @Modules.End[V := M.Carrier, space := M.space] \as Identity,
+};
+\definition action[arrow: @Result.Map]: @CochainMaps.Map := @Action.induced arrow @Identity.identity;
+\definition direct[f: A -> B][fc: Continuous f][g: B -> C][gc: @After.Continuous g]: @CochainMaps.Map :=
+  action (@Direct.push (\fun (x: A) => g (f x)) (continuous f fc g gc));
+\definition composed[f: A -> B][fc: Continuous f][g: B -> C][gc: @After.Continuous g]: @CochainMaps.Map :=
+  @Cochains.composeMap @SourceHom.complex @MiddleHom.complex @TargetHom.complex
+    (@Native.second (push f fc)) (@Native.first (@After.push g gc));
+\definition cochainLaw[f: A -> B][fc: Continuous f][g: B -> C][gc: @After.Continuous g]:
+  direct f fc g gc = composed f fc g gc :=
+  trans!{@CochainMaps.Map} _ _ _
+    (congr!{@Result.Map @CochainMaps.Map} action _ _ (sym!{@Result.Map} _ _ (functoriality f fc g gc)))
+    (@Native.law (push f fc) (@After.push g gc));
+\definition onClass[f: A -> B][fc: Continuous f][g: B -> C][gc: @After.Continuous g][n: @N.Nat^]
+  [x: @Cochains.cycleCarrier @SourceHom.complex n]:
+  (@DirectMap.inducedLinearAt n (direct f fc g gc)).apply (@SourceCohomology.classOf n x) =
+    (@SecondMap.inducedLinearAt n (@Native.second (push f fc))).apply
+      ((@FirstMap.inducedLinearAt n (@Native.first (@After.push g gc))).apply (@SourceCohomology.classOf n x)) :=
+  eq_reason_in!{{@Cochains.cohomology @TargetHom.complex n} _
+    "=" _ "by" { @DirectMap.inducedLinearOnClass n (direct f fc g gc) x }
+    "=" _ "by" { congr!{@CochainMaps.Map {@Cochains.cohomology @TargetHom.complex n}}
+      (\fun (h: @CochainMaps.Map) => @TargetCohomology.classOf n (@DirectMap.cycleMapAt n h x)) _ _ (cochainLaw f fc g gc) }
+    "=" _ "by" { sym!{{@Cochains.cohomology @TargetHom.complex n}} _ _
+      (@SecondMap.inducedLinearOnClass n (@Native.second (push f fc))
+        (@FirstMap.cycleMapAt n (@Native.first (@After.push g gc)) x)) }
+    "=" _ "by" { congr!{{@Cochains.cohomology @MiddleHom.complex n} {@Cochains.cohomology @TargetHom.complex n}}
+      ((@SecondMap.inducedLinearAt n (@Native.second (push f fc))).apply) _ _
+      (sym!{{@Cochains.cohomology @MiddleHom.complex n}} _ _
+        (@FirstMap.inducedLinearOnClass n (@Native.first (@After.push g gc)) x)) }
+  };
+\definition onCohomology: \forall (f: A -> B)(fc: Continuous f)(g: B -> C)(gc: @After.Continuous g)(n: @N.Nat^)(q: @Cochains.cohomology @SourceHom.complex n) ->
+  (@DirectMap.inducedLinearAt n (direct f fc g gc)).apply q =
+    (@SecondMap.inducedLinearAt n (@Native.second (push f fc))).apply
+      ((@FirstMap.inducedLinearAt n (@Native.first (@After.push g gc))).apply q) :=
+  \fun (f: A -> B)(fc: Continuous f)(g: B -> C)(gc: @After.Continuous g)(n: @N.Nat^) =>
+    @SourceCohomology.classInduction n
+      (\fun (q: @Cochains.cohomology @SourceHom.complex n) => (@DirectMap.inducedLinearAt n (direct f fc g gc)).apply q =
+        (@SecondMap.inducedLinearAt n (@Native.second (push f fc))).apply
+          ((@FirstMap.inducedLinearAt n (@Native.first (@After.push g gc))).apply q))
+      (onClass f fc g gc n);
