@@ -1,0 +1,57 @@
+\import {
+  algebraic_topology.Interval[] \as Interval,
+  algebraic_topology.Homotopy[A := @Interval.Carrier, B := A] \as Homotopy,
+  std.Logic[].Equality[] \as Equality,
+  @PathCore[A := A, source := source] \as Source,
+  @PathCore[A := B, source := target] \as Target,
+  topology.Continuity[A := A, B := B] \as Continuous,
+  topology.Composition[A := @Interval.Carrier, B := A, C := B] \as Compose,
+  algebraic_topology.Homotopy[A := @Interval.Carrier, B := B] \as TargetHomotopy,
+  @Homotopy.Composition[C := B] \as Postcompose,
+  @PathJoinCore[A := A, source := source] \as SourceJoin,
+  @PathJoinCore[A := B, source := target] \as TargetJoin,
+};
+\use { @Equality.congr };
+\definition apply[f: A -> B][continuous: @Continuous.Continuous source target f][x, y: A][p: @Source.Path x y]:
+  @Target.Path (f x) (f y) := \into[@Target.Function](\fun (t: @Interval.Carrier) => f (p t), @Target.Path (f x) (f y)) \by {
+    @Target.Laws[f x, f y, \fun (t: @Interval.Carrier) => f (p t)] {
+      continuous := @Compose.composeContinuous @Interval.topology source target p f (@Source.laws x y p).continuous continuous,
+      start := congr!{A B} f _ _ (@Source.laws x y p).start,
+      end := congr!{A B} f _ _ (@Source.laws x y p).end,
+    }
+  };
+\definition homotopy[f: A -> B][continuous: @Continuous.Continuous source target f][x, y: A][p, q: @Source.Path x y]
+  [h: @Homotopy.RelativeHomotopy[@Interval.topology, source, @Source.Boundary, p, q]]:
+  @TargetHomotopy.RelativeHomotopy[@Interval.topology, target, @Source.Boundary, apply f continuous x y p, apply f continuous x y q] := \block {
+  \let mapped: @TargetHomotopy.Homotopy[@Interval.topology, target, apply f continuous x y p, apply f continuous x y q] :=
+    @Postcompose.postcompose @Interval.topology source target p q
+      (@Homotopy.forgetRelative @Interval.topology source @Source.Boundary p q h) f continuous \then
+  \return \into[@TargetHomotopy.Family](mapped,
+    @TargetHomotopy.RelativeHomotopy[@Interval.topology, target, @Source.Boundary, apply f continuous x y p, apply f continuous x y q]) \by {
+    @TargetHomotopy.RelativeLaws[@Interval.topology, target, @Source.Boundary, apply f continuous x y p, apply f continuous x y q, mapped] {
+      homotopy := @TargetHomotopy.laws @Interval.topology target (apply f continuous x y p) (apply f continuous x y q) mapped,
+      fixed := \fun (s, t: @Interval.Carrier)(member: \In[@Interval.Carrier] @Source.Boundary t) =>
+        congr!{A B} f _ _ ((@Homotopy.relativeLaws @Interval.topology source @Source.Boundary p q h).fixed s t member),
+    }
+  }
+};
+\definition respects: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x, y: A)(p, q: @Source.Path x y) ->
+  @Source.Homotopic x y p q -> @Target.Homotopic (f x) (f y) (apply f continuous x y p) (apply f continuous x y q) := \block {
+  \fun (f: _)(continuous: _)(x, y: A)(p, q: _)(related: _) \then
+  \takefrom h: @Homotopy.RelativeHomotopy[@Interval.topology, source, @Source.Boundary, p, q] \by related \then
+  \return \exact(homotopy f continuous x y p q h,
+    @TargetHomotopy.RelativeHomotopy[@Interval.topology, target, @Source.Boundary, apply f continuous x y p, apply f continuous x y q])
+};
+\definition mapConstant: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x: A) ->
+  apply f continuous x x (@Source.constant x) = @Target.constant (f x) :=
+  \fun (f: _)(continuous: _)(x: A) => \refl(@Target.constant (f x));
+\definition mapReverse: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x, y: A)(p: @Source.Path x y) ->
+  apply f continuous y x (@Source.reverse x y p) = @Target.reverse (f x) (f y) (apply f continuous x y p) :=
+  \fun (f: _)(continuous: _)(x, y: A)(p: _) => \refl(@Target.reverse (f x) (f y) (apply f continuous x y p));
+\definition mapConcatenate: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x, y, z: A)(p: @Source.Path x y)(q: @Source.Path y z) ->
+  apply f continuous x z (@SourceJoin.concatenate x y z p q) =
+    @TargetJoin.concatenate (f x) (f y) (f z) (apply f continuous x y p) (apply f continuous y z q) :=
+  \fun (f: _)(continuous: _)(x, y, z: A)(p: _)(q: _) => @TargetJoin.extensional (f x) (f y) (f z)
+    (apply f continuous x y p) (apply f continuous y z q) (apply f continuous x z (@SourceJoin.concatenate x y z p q))
+    (\fun (t: @Interval.Carrier)(member: @TargetJoin.Left t) => congr!{A B} f _ _ (@SourceJoin.onLeft x y z p q t member))
+    (\fun (t: @Interval.Carrier)(member: @TargetJoin.Right t) => congr!{A B} f _ _ (@SourceJoin.onRight x y z p q t member));

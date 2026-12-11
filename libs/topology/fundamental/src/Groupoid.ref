@@ -1,27 +1,70 @@
-\import \root.Paths[A := A, source := source] \as Paths;
-\import std.Logic[].Equality[] \as Equality;
-\use Equality.sym;
-\use Equality.trans;
-\use Equality.congr;
-\use Equality.eq_reason;
-\definition Arrow[x, y: A]: \Set := Paths.Between[x := x, y := y].Carrier;
-\definition class[x, y: A]: Paths.Path x y -> Arrow x y := Paths.Between[x := x, y := y].class;
-\definition identity[x: A]: Arrow x x := class x x (Paths.constant x);
-\definition compose[x, y, z: A]: Arrow x y -> Arrow y z -> Arrow x z := Paths.Concatenation[].Classes[x := x, y := y, z := z].compose;
-\definition inverse[x, y: A]: Arrow x y -> Arrow y x := Paths.ReverseHomotopy[].Between[x := x, y := y].inverse;
-\module At(x, y, z, w: A);
+\import {
+  @Paths[A := A, source := source] \as Paths,
+  @Paths.ClassTerms[] \as Classes,
+  @Paths.GroupoidOperations[] \as Operations,
+  @Paths.Concatenation[] \as Join,
+  @Paths.GroupoidLaws[] \as Raw,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason };
+\definition Arrow[x, y: A]: \Set := @Classes.Carrier x y;
+\definition class[x, y: A]: @Paths.Path x y -> Arrow x y := @Classes.class x y;
+\definition identity[x: A]: Arrow x x := @Operations.identity x;
+\definition compose[x, y, z: A]: Arrow x y -> Arrow y z -> Arrow x z := @Operations.compose x y z;
+\definition inverse[x, y: A]: Arrow x y -> Arrow y x := @Operations.inverse x y;
+\definition rightIdentityAt[x, y: A]: \forall (f: Arrow x y) -> compose x y y f (identity y) = f :=
+  @Classes.induction x y (\fun (f: Arrow x y) => compose x y y f (identity y) = f)
+    (\fun (p: @Paths.Path x y) => trans!{{Arrow x y}} _ _ _ (@Operations.onClassCompose x y y p (@Paths.constant y))
+      (@Classes.sameClass x y (@Join.concatenate x y y p (@Paths.constant y)) p (@Raw.rightUnit x y p)));
+\definition leftIdentityAt[x, y: A]: \forall (f: Arrow x y) -> compose x x y (identity x) f = f :=
+  @Classes.induction x y (\fun (f: Arrow x y) => compose x x y (identity x) f = f)
+    (\fun (p: @Paths.Path x y) => trans!{{Arrow x y}} _ _ _ (@Operations.onClassCompose x x y (@Paths.constant x) p)
+      (@Classes.sameClass x y (@Join.concatenate x x y (@Paths.constant x) p) p (@Raw.leftUnit x y p)));
+\definition rightInverseAt[x, y: A]: \forall (f: Arrow x y) -> compose x y x f (inverse x y f) = identity x :=
+  @Classes.induction x y (\fun (f: Arrow x y) => compose x y x f (inverse x y f) = identity x)
+    (\fun (p: @Paths.Path x y) => eq_reason!{
+      {compose x y x (class x y p) (inverse x y (class x y p))}
+      "=" {compose x y x (class x y p) (class y x (@Paths.reverse x y p))} "by" {
+        congr!{{Arrow y x} {Arrow x x}} (compose x y x (class x y p)) _ _ (@Operations.onClassInverse x y p)}
+      "=" {class x x (@Join.concatenate x y x p (@Paths.reverse x y p))} "by" {@Operations.onClassCompose x y x p (@Paths.reverse x y p)}
+      "=" {identity x} "by" {@Classes.sameClass x x _ _ (@Raw.rightInverse x y p)}});
+\definition leftInverseAt[x, y: A]: \forall (f: Arrow x y) -> compose y x y (inverse x y f) f = identity y :=
+  @Classes.induction x y (\fun (f: Arrow x y) => compose y x y (inverse x y f) f = identity y)
+    (\fun (p: @Paths.Path x y) => eq_reason!{
+      {compose y x y (inverse x y (class x y p)) (class x y p)}
+      "=" {compose y x y (class y x (@Paths.reverse x y p)) (class x y p)} "by" {
+        congr!{{Arrow y x} {Arrow y y}} (\fun (g: Arrow y x) => compose y x y g (class x y p)) _ _ (@Operations.onClassInverse x y p)}
+      "=" {class y y (@Join.concatenate y x y (@Paths.reverse x y p) p)} "by" {@Operations.onClassCompose y x y (@Paths.reverse x y p) p}
+      "=" {identity y} "by" {@Classes.sameClass y y _ _ (@Raw.leftInverse x y p)}});
+\definition associativeAt[x, y, z, w: A]: \forall (f: Arrow x y)(g: Arrow y z)(h: Arrow z w) ->
+  compose x z w (compose x y z f g) h = compose x y w f (compose y z w g h) :=
+  @Classes.induction x y (\fun (f: Arrow x y) => \forall (g: Arrow y z)(h: Arrow z w) ->
+    compose x z w (compose x y z f g) h = compose x y w f (compose y z w g h))
+    (\fun (p: @Paths.Path x y) => @Classes.induction y z (\fun (g: Arrow y z) => \forall (h: Arrow z w) ->
+      compose x z w (compose x y z (class x y p) g) h = compose x y w (class x y p) (compose y z w g h))
+      (\fun (q: @Paths.Path y z) => @Classes.induction z w (\fun (h: Arrow z w) =>
+        compose x z w (compose x y z (class x y p) (class y z q)) h = compose x y w (class x y p) (compose y z w (class y z q) h))
+        (\fun (r: @Paths.Path z w) => eq_reason!{
+          {compose x z w (compose x y z (class x y p) (class y z q)) (class z w r)}
+          "=" {compose x z w (class x z (@Join.concatenate x y z p q)) (class z w r)} "by" {
+            congr!{{Arrow x z} {Arrow x w}} (\fun (f: Arrow x z) => compose x z w f (class z w r)) _ _ (@Operations.onClassCompose x y z p q)}
+          "=" {class x w (@Join.concatenate x z w (@Join.concatenate x y z p q) r)} "by" {@Operations.onClassCompose x z w (@Join.concatenate x y z p q) r}
+          "=" {class x w (@Join.concatenate x y w p (@Join.concatenate y z w q r))} "by" {@Classes.sameClass x w _ _ (@Raw.associative x y z w p q r)}
+          "=" {compose x y w (class x y p) (class y w (@Join.concatenate y z w q r))} "by" {sym!{{Arrow x w}} _ _ (@Operations.onClassCompose x y w p (@Join.concatenate y z w q r))}
+          "=" {compose x y w (class x y p) (compose y z w (class y z q) (class z w r))} "by" {
+            congr!{{Arrow y w} {Arrow x w}} (compose x y w (class x y p)) _ _ (sym!{{Arrow y w}} _ _ (@Operations.onClassCompose y z w q r))}})));
 \definition leftIdentity: \forall (x, y: A)(f: Arrow x y) -> compose x x y (identity x) f = f :=
-  \fun (x, y: A) => At[x := x, y := y, z := y, w := y].leftIdentity;
+  \fun (x, y: A) => leftIdentityAt x y;
 \definition rightIdentity: \forall (x, y: A)(f: Arrow x y) -> compose x y y f (identity y) = f :=
-  \fun (x, y: A) => At[x := x, y := y, z := y, w := y].rightIdentity;
+  \fun (x, y: A) => rightIdentityAt x y;
 \definition rightInverse: \forall (x, y: A)(f: Arrow x y) -> compose x y x f (inverse x y f) = identity x :=
-  \fun (x, y: A) => At[x := x, y := y, z := y, w := y].rightInverse;
+  \fun (x, y: A) => rightInverseAt x y;
 \definition leftInverse: \forall (x, y: A)(f: Arrow x y) -> compose y x y (inverse x y f) f = identity y :=
-  \fun (x, y: A) => At[x := x, y := y, z := y, w := y].leftInverse;
+  \fun (x, y: A) => leftInverseAt x y;
 \definition associative: \forall (x, y, z, w: A)(f: Arrow x y)(g: Arrow y z)(h: Arrow z w) ->
   compose x z w (compose x y z f g) h = compose x y w f (compose y z w g h) :=
-  \fun (x, y, z, w: A) => At[x := x, y := y, z := z, w := w].associative;
-\module Maps(B: \Set, target: topology.Topology[Carrier := B].Topology);
+  \fun (x, y, z, w: A) => associativeAt x y z w;
+\module At(x, y, z, w: A);
 \definition inverseIdentity: \forall (x: A) -> inverse x x (identity x) = identity x :=
   \fun (x: A) => trans!{{Arrow x x}} _ _ _ (sym!{{Arrow x x}} _ _ (leftIdentity x x (inverse x x (identity x)))) (rightInverse x x (identity x));
 \definition cancelMiddle: \forall (s, t, u, v: A)(a: Arrow s t)(b: Arrow u t)(c: Arrow t v) ->
@@ -52,7 +95,6 @@
     "=" {compose x x y (compose x y x p (inverse x y q)) q} "by" {sym!{{Arrow x y}} _ _ (associative x y x y p (inverse x y q) q)}
     "=" {compose x x y (identity x) q} "by" {congr!{{Arrow x x} {Arrow x y}} (\fun (f: Arrow x x) => compose x x y f q) _ _ same}
     "=" q "by" {leftIdentity x y q}};
-\module Squares;
 \definition cancelRight: \forall (x, y, z: A)(f: Arrow y z)(g, h: Arrow x y) -> compose x y z g f = compose x y z h f -> g = h :=
   \fun (x, y, z: A)(f: _)(g, h: _)(same: _) => eq_reason!{g
     "=" {compose x y y g (identity y)} "by" {sym!{{Arrow x y}} _ _ (rightIdentity x y g)}
@@ -62,3 +104,5 @@
     "=" {compose x y y h (compose y z y f (inverse y z f))} "by" {associative x y z y h f (inverse y z f)}
     "=" {compose x y y h (identity y)} "by" {congr!{{Arrow y y} {Arrow x y}} (compose x y y h) _ _ (rightInverse y z f)}
     "=" h "by" {rightIdentity x y h}};
+\module Maps(B: \Set, target: @TopologyTypes.Topology[B]);
+\module Squares;
