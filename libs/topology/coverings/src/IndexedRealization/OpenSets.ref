@@ -1,0 +1,64 @@
+\import {
+  @Reachability[] \as Reach,
+  topology.ContinuityCore[] \as Continuous,
+};
+\structure Neighborhood[E: \Set, projection: E -> B, action: Action E projection, x: B, e: (Fiber E projection) x, W: \Pow E, U: \Pow B]: \Prop := {
+  good: @Neighborhoods.Good[U],
+  contains: @Base.Member U x,
+  subset: (totalSubset E) ((@Reach.Sheet E projection action) U x e) W,
+};
+\definition Open[E: \Set][projection: E -> B][action: Action E projection][W: \Pow E]: \Prop := \forall (x: B)(e: (Fiber E projection) x) -> (@TotalSets.Member E) W e ->
+  \exists ( U: \Pow B \where Neighborhood[E, projection, action, x, e, W, U] );
+\definition Raw[E: \Set][projection: E -> B][action: Action E projection]: @TopologyTypes.TopologyData[E] := @TopologyTypes.TopologyData[E] { openSets := { W: \Pow E \where (Open E projection action) W } };
+\definition laws[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]: @TopologyTypes.TopologyLaws[E, (Raw E projection action)] := @TopologyTypes.TopologyLaws[E, (Raw E projection action)] {
+  emptyOpen := \fun (x: B)(e: (Fiber E projection) x)(empty: @Logic.False) => @Logic.falseElim (\exists ( U: \Pow B \where Neighborhood[E, projection, action, x, e, (@TotalSets.Empty E), U] )) empty,
+  wholeOpen := \block {
+    \fun (x: B)(e: (Fiber E projection) x)(_: _) \then
+    \takefrom U: \Cast[\Pow B] ({ U: \Pow B \where @Neighborhoods.Refinement[x, @Base.Whole, U] })
+      \by basis @Base.Whole (@Base.topologyLaws base).wholeOpen x (\refl(x)) \then
+    \let data: @Neighborhoods.Refinement[x, @Base.Whole, U] := \bysub(\Pow B, { U: \Pow B \where @Neighborhoods.Refinement[x, @Base.Whole, U] }, U) \then
+    \return @Logic.existsIntro[\Pow B, { V: \Pow B \where Neighborhood[E, projection, action, x, e, (@TotalSets.Whole E), V] }] U
+      (Neighborhood[E, projection, action, x, e, (@TotalSets.Whole E), U] { good := data.good, contains := data.contains, subset := \fun (f: E)(_: _) => \refl(f) })
+  },
+  unionOpen := \fun (family: \Pow (\Pow E))(open: \forall (W: \Pow E) -> (@TotalSets.FamilyMember E) family W -> (Open E projection action) W)(x: B)(e: (Fiber E projection) x)(member: _) =>
+    (@TotalSets.unionMemberElim E) family e (\exists ( U: \Pow B \where Neighborhood[E, projection, action, x, e, (@TotalSets.Union E) family, U] ))
+      (\block {
+        \fun (W: \Pow E)(inFamily: _)(inW: _) \then
+        \takefrom U: \Cast[\Pow B] ({ U: \Pow B \where Neighborhood[E, projection, action, x, e, W, U] }) \by open W inFamily x e inW \then
+        \let data: Neighborhood[E, projection, action, x, e, W, U] := \bysub(\Pow B, { U: \Pow B \where Neighborhood[E, projection, action, x, e, W, U] }, U) \then
+        \return @Logic.existsIntro[\Pow B, { V: \Pow B \where Neighborhood[E, projection, action, x, e, (@TotalSets.Union E) family, V] }] U
+          (Neighborhood[E, projection, action, x, e, (@TotalSets.Union E) family, U] { good := data.good, contains := data.contains,
+            subset := \fun (f: E)(member: _) => (@TotalSets.unionMemberOf E) family W f inFamily (data.subset f member) })
+      }) member,
+  intersectionOpen := \block {
+    \fun (W, Z: \Pow E)(wo: (Open E projection action) W)(zo: (Open E projection action) Z)(x: B)(e: (Fiber E projection) x)(member: @Logic.And[(@TotalSets.Member E) W e, (@TotalSets.Member E) Z e]) \then
+    \takefrom U: \Cast[\Pow B] ({ U: \Pow B \where Neighborhood[E, projection, action, x, e, W, U] }) \by wo x e member.left \then
+    \takefrom V: \Cast[\Pow B] ({ V: \Pow B \where Neighborhood[E, projection, action, x, e, Z, V] }) \by zo x e member.right \then
+    \let u: Neighborhood[E, projection, action, x, e, W, U] := \bysub(\Pow B, { U: \Pow B \where Neighborhood[E, projection, action, x, e, W, U] }, U) \then
+    \let v: Neighborhood[E, projection, action, x, e, Z, V] := \bysub(\Pow B, { V: \Pow B \where Neighborhood[E, projection, action, x, e, Z, V] }, V) \then
+    \takefrom R: \Cast[\Pow B] ({ R: \Pow B \where @Neighborhoods.Refinement[x, @Base.Intersection U V, R] }) \by
+      basis (@Base.Intersection U V) ((@Base.topologyLaws base).intersectionOpen U V u.good.open v.good.open) x (@Logic.And[_, _]::# u.contains v.contains) \then
+    \let r: @Neighborhoods.Refinement[x, @Base.Intersection U V, R] := \bysub(\Pow B, { R: \Pow B \where @Neighborhoods.Refinement[x, @Base.Intersection U V, R] }, R) \then
+    \return @Logic.existsIntro[\Pow B, { R: \Pow B \where Neighborhood[E, projection, action, x, e, (@TotalSets.Intersection E) W Z, R] }] R
+      (Neighborhood[E, projection, action, x, e, (@TotalSets.Intersection E) W Z, R] { good := r.good, contains := r.contains,
+        subset := \fun (f: E)(member: _) => @Logic.And[_, _]::#
+          (u.subset f ((@Reach.sheetRefines E projection action) R U (\fun (y: B)(inside: _) => (r.subset y inside).left) x e f member))
+          (v.subset f ((@Reach.sheetRefines E projection action) R V (\fun (y: B)(inside: _) => (r.subset y inside).right) x e f member)) })
+  },
+};
+\definition topology[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]: @TopologyTypes.Topology[E] := \into[@TopologyTypes.TopologyData[E]]((Raw E projection action), @TopologyTypes.Topology[E]) \by { (laws E projection action) basis };
+\definition sheetOpen[E: \Set][projection: E -> B][action: Action E projection]: \forall (basis: @Neighborhoods.GoodBasis)(U: \Pow B) -> @Neighborhoods.Good[U] -> \forall (x: B)(e: (Fiber E projection) x) ->
+  (@TotalSets.IsOpenIn E) ((topology E projection action) basis) ((@Reach.Sheet E projection action) U x e) :=
+  \fun (basis: _)(U: _)(good: _)(x: _)(e: _)(y: B)(f: (Fiber E projection) y)(member: _) => @Logic.existsIntro[\Pow B, { V: \Pow B \where Neighborhood[E, projection, action, y, f, (@Reach.Sheet E projection action) U x e, V] }] U
+    (Neighborhood[E, projection, action, y, f, (@Reach.Sheet E projection action) U x e, U] { good := good,
+      contains := (@Reach.reachEnd E projection action) U x y e f ((@Reach.reachOfMember E projection action) U x y e f member),
+      subset := \fun (h: E)(reach: _) => (@Reach.reachTrans E projection action) U x y (projection h) e f h ((@Reach.reachOfMember E projection action) U x y e f member) reach });
+\definition projectionContinuous[E: \Set][projection: E -> B][action: Action E projection]: \forall (basis: @Neighborhoods.GoodBasis) -> (@Continuous.Continuous E B) ((topology E projection action) basis) base projection := \block {
+  \fun (basis: _)(V: \Pow B)(vo: _)(x: B)(e: (Fiber E projection) x)(inV: @Base.Member V (projection e)) \then
+  \let inX: @Base.Member V x := \idelim projection e = x \with y: B => @Base.Member V y \by { base: inV, equality: (projectsTo E projection) x e } \then
+  \takefrom U: \Cast[\Pow B] ({ U: \Pow B \where @Neighborhoods.Refinement[x, V, U] }) \by basis V vo x inX \then
+  \let data: @Neighborhoods.Refinement[x, V, U] := \bysub(\Pow B, { U: \Pow B \where @Neighborhoods.Refinement[x, V, U] }, U) \then
+  \return @Logic.existsIntro[\Pow B, { U: \Pow B \where Neighborhood[E, projection, action, x, e, (@Continuous.Preimage E B) projection V, U] }] U
+    (Neighborhood[E, projection, action, x, e, (@Continuous.Preimage E B) projection V, U] { good := data.good, contains := data.contains,
+      subset := \fun (f: E)(member: _) => data.subset (projection f) ((@Reach.reachEnd E projection action) U x (projection f) e f member) })
+};

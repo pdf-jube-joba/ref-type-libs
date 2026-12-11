@@ -1,0 +1,76 @@
+\import {
+  @BinaryClosed[] \as Closed,
+  @Source.Subspace[S := F] \as LeftSubspace,
+  @Source.Subspace[S := G] \as RightSubspace,
+};
+\definition Left: \Set := \Cast[A] F;
+\definition Right: \Set := \Cast[A] G;
+\definition Covered: \Prop := \forall (x: A) -> @Logic.Or[@Source.Member F x, @Source.Member G x];
+\definition Compatible[B: \Set][f: Left -> B] [g: Right -> B]: \Prop :=
+  \forall (a: Left) (b: Right) -> a = b -> f a = g b;
+\structure ValueLaws[B: \Set, f: Left -> B, g: Right -> B, x: A, y: B]: \Prop := {
+  left: \forall (a: Left) -> a = x -> y = f a,
+  right: \forall (b: Right) -> b = x -> y = g b,
+};
+\definition Value[B: \Set][f: Left -> B] [g: Right -> B] [x: A]: \Set :=
+  \Cast[B] ({ y: B \where ValueLaws[B, f, g, x, y] });
+\definition leftValue[B: \Set][f: Left -> B] [g: Right -> B] [compatible: Compatible B f g] [a: Left]: Value B f g a :=
+  \into[B](f a, Value B f g a) \by {
+    ValueLaws[B, f, g, a, f a] {
+      left := \fun (b: Left) (equal: b = a) => congr!{Left B} f _ _ (sym!{A} _ _ equal),
+      right := \fun (b: Right) (equal: b = a) => compatible a b (sym!{A} _ _ equal),
+    }
+  };
+\definition rightValue[B: \Set][f: Left -> B] [g: Right -> B] [compatible: Compatible B f g] [b: Right]: Value B f g b :=
+  \into[B](g b, Value B f g b) \by {
+    ValueLaws[B, f, g, b, g b] {
+      left := \fun (a: Left) (equal: a = b) => sym!{B} _ _ (compatible a b equal),
+      right := \fun (a: Right) (equal: a = b) => congr!{Right B} g _ _ (sym!{A} _ _ equal),
+    }
+  };
+\definition existsValue[B: \Set]: \forall (f: Left -> B) (g: Right -> B) -> Covered -> Compatible B f g ->
+  \forall (x: A) -> \exists Value B f g x :=
+  \fun (f: _) (g: _) (covered: _) (compatible: _) (x: A) =>
+    either!{{(covered x)} {\exists Value B f g x}
+      {\fun (member: _) => \exact(leftValue B f g compatible (\into[A](x, F) \by { member }), Value B f g x)}
+      {\fun (member: _) => \exact(rightValue B f g compatible (\into[A](x, G) \by { member }), Value B f g x)}
+    };
+\definition uniqueValue[B: \Set]: \forall (f: Left -> B) (g: Right -> B) -> Covered ->
+  \forall (x: A) (u, v: Value B f g x) -> u = v :=
+  \fun (f: _) (g: _) (covered: _) (x: A) (u, v: _) =>
+    either!{{(covered x)} {u = v}
+      {\fun (member: _) => trans!{B} _ _ _
+        ((\bysub(B, Value B f g x, u)).left (\into[A](x, F) \by { member }) (\refl(x)))
+        (sym!{B} _ _ ((\bysub(B, Value B f g x, v)).left (\into[A](x, F) \by { member }) (\refl(x))))}
+      {\fun (member: _) => trans!{B} _ _ _
+        ((\bysub(B, Value B f g x, u)).right (\into[A](x, G) \by { member }) (\refl(x)))
+        (sym!{B} _ _ ((\bysub(B, Value B f g x, v)).right (\into[A](x, G) \by { member }) (\refl(x))))}
+    };
+\definition apply[B: \Set][f: Left -> B] [g: Right -> B] [covered: Covered] [compatible: Compatible B f g] [x: A]: B :=
+  \choice Value B f g x \by { existence: existsValue B f g covered compatible x, uniqueness: uniqueValue B f g covered x };
+\definition onLeft[B: \Set]: \forall (f: Left -> B) (g: Right -> B) (covered: Covered) (compatible: Compatible B f g) (a: Left) ->
+  apply B f g covered compatible a = f a :=
+  \fun (f: _) (g: _) (covered: _) (compatible: _) (a: _) => sym!{B} _ _
+    (\choiceeq leftValue B f g compatible a \of Value B f g a
+      \by { existence: existsValue B f g covered compatible a, uniqueness: uniqueValue B f g covered a });
+\definition onRight[B: \Set]: \forall (f: Left -> B) (g: Right -> B) (covered: Covered) (compatible: Compatible B f g) (b: Right) ->
+  apply B f g covered compatible b = g b :=
+  \fun (f: _) (g: _) (covered: _) (compatible: _) (b: _) => sym!{B} _ _
+    (\choiceeq rightValue B f g compatible b \of Value B f g b
+      \by { existence: existsValue B f g covered compatible b, uniqueness: uniqueValue B f g covered b });
+\definition continuous[B: \Set]: \forall (source: @Source.Topology) (target: @TopologyTypes.Topology[B])
+  (f: Left -> B) (g: Right -> B) (covered: Covered) (compatible: Compatible B f g) ->
+  @Source.IsClosedIn source F -> @Source.IsClosedIn source G ->
+  (@Maps.Continuous Left B) (@LeftSubspace.topology source) target f ->
+  (@Maps.Continuous Right B) (@RightSubspace.topology source) target g ->
+  (@Maps.Continuous A B) source target (apply B f g covered compatible) :=
+  \fun (source: _) (target: _) (f: _) (g: _) (covered: _) (compatible: _) (fc: _) (gc: _) (left: _) (right: _) =>
+    @Closed.continuous B source target (apply B f g covered compatible) fc gc covered
+      (\idelim f = (\fun (x: Left) => apply B f g covered compatible x)
+        \with h: (Left -> B) => (@Maps.Continuous Left B) (@LeftSubspace.topology source) target h
+        \by { base: left, equality: \axiom:funext(f, (\fun (x: Left) => apply B f g covered compatible x),
+          \fun (x: Left) => sym!{B} _ _ (onLeft B f g covered compatible x)) })
+      (\idelim g = (\fun (x: Right) => apply B f g covered compatible x)
+        \with h: (Right -> B) => (@Maps.Continuous Right B) (@RightSubspace.topology source) target h
+        \by { base: right, equality: \axiom:funext(g, (\fun (x: Right) => apply B f g covered compatible x),
+          \fun (x: Right) => sym!{B} _ _ (onRight B f g covered compatible x)) });

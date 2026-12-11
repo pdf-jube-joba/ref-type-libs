@@ -1,0 +1,187 @@
+\import {
+  @OpenSets[] \as Top,
+  @Sections[] \as Sections,
+  @Reachability[] \as Reach,
+  @LocalTerms[] \as Local,
+  @PathJoin[] \as TotalJoin,
+  fundamental_groups.UnbasedPaths[A := B, source := base] \as Raw,
+  fundamental_groups.PathTerms[] \as PathType,
+  fundamental_groups.IndexedPathBasics[] \as PathBasics,
+  @Paths.ClassTerms[] \as Quotient,
+  @Paths.GroupoidOperations[] \as Operations,
+  @Paths.Concatenation[] \as Join,
+  @Join.Splitting[] \as Split,
+  algebraic_topology.Interval[] \as I,
+  @I.Halves[] \as Halves,
+  @I.Subdivision[] \as Subdivision,
+  topology.Maps[A := @I.Carrier, B := B] \as PathMaps,
+  topology.Continuity[A := @I.Carrier, B := B].Covers[] \as Covers,
+  topology.Continuity[A := @I.Carrier, B := @I.Carrier] \as Parameters,
+  topology.Maps[A := @I.Carrier, B := @I.Carrier].Identity[] \as Identity,
+  @ProjectionTopologyTerms[] \as Generic,
+  topology.SubspaceCore[] \as Subspaces,
+  topology.ContinuityCore[] \as Continuous,
+};
+\use { @Logic.either };
+\definition endpoint[E: \Set][projection: E -> B][action: Action E projection][x, y: B][p: @Paths.Path x y][e: Fiber E projection x]: Fiber E projection y :=
+  action.move x y (@G.class x y p) e;
+\definition Lift[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [x, y: B][p: @Paths.Path x y][e: Fiber E projection x]: \Set :=
+  \Cast[@PathType.Path E (@Top.topology E projection action basis) e (endpoint E projection action x y p e)]
+    ({ h: @PathType.Path E (@Top.topology E projection action basis) e (endpoint E projection action x y p e) \where
+      \forall (t: @I.Carrier) -> projection (h t) = p t });
+\definition projects[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [x, y: B][p: @Paths.Path x y][e: Fiber E projection x][h: Lift E projection action basis x y p e]:
+  \forall (t: @I.Carrier) -> projection (h t) = p t :=
+  \bysub(@PathType.Path E (@Top.topology E projection action basis) e (endpoint E projection action x y p e), Lift E projection action basis x y p e, h);
+\definition localLift[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [U: \Pow B][good: @Neighborhoods.Good[U]][x, y: B][p: @Paths.Path x y][contained: @Neighborhoods.Within U x y p][e: Fiber E projection x]:
+  Lift E projection action basis x y p e := \block {
+  \let total: @TopologyTypes.Topology[E] := @Top.topology E projection action basis \then
+  \let inX: @Base.Member U x := \idelim p @I.start = x \with b: B => @Base.Member U b \by { base: contained @I.start, equality: (@Paths.laws x y p).start } \then
+  \let inY: @Base.Member U y := \idelim p @I.end = y \with b: B => @Base.Member U b \by { base: contained @I.end, equality: (@Paths.laws x y p).end } \then
+  \let into: @I.Carrier -> @Subspaces.CarrierSet B U := \fun (t: @I.Carrier) => \into[B](p t, U) \by { contained t } \then
+  \let section: @Subspaces.CarrierSet B U -> E := @Sections.section E projection action U good x inX e \then
+  \let h: @I.Carrier -> E := \fun (t: @I.Carrier) => section (into t) \then
+  \let last: E := endpoint E projection action x y p e \then
+  \let path: @PathType.Path E total e last := \into[@I.Carrier -> E](h, @PathType.Path E total e last) \by {
+    @PathType.Laws[E, total, e, last, h] {
+      continuous := @Generic.compose @I.Carrier (@Subspaces.CarrierSet B U) E @I.topology (@Subspaces.topology B U base) total into section
+        (@Generic.corestrict @I.Carrier B @I.topology base U into (@Paths.laws x y p).continuous)
+        (@Sections.continuous E projection action U good x inX e basis),
+      start := trans!{E} _ _ _
+        (@Local.changeTarget E projection action U good x (p @I.start) x inX (contained @I.start) inX e (@Paths.laws x y p).start)
+        (@Local.identity E projection action U good x inX e),
+      end := trans!{E} _ _ _
+        (@Local.changeTarget E projection action U good x (p @I.end) y inX (contained @I.end) inY e (@Paths.laws x y p).end)
+        (@Local.onPath E projection action U good x y inX inY e (\into[@Paths.Path x y](p, @Neighborhoods.Path U x y) \by { contained })),
+    }
+  } \then
+  \return \into[@PathType.Path E total e last](path, Lift E projection action basis x y p e) \by {
+    \fun (t: @I.Carrier) => projectsTo E projection (p t) (@Local.move E projection action U good x (p t) inX (contained t) e)
+  }
+};
+\definition joinLift[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [x, m, y: B][first: @Paths.Path x m][second: @Paths.Path m y][e: Fiber E projection x]
+  [a: Lift E projection action basis x m first e]
+  [b: Lift E projection action basis m y second (endpoint E projection action x m first e)]:
+  Lift E projection action basis x y (@Join.concatenate x m y first second) e := \block {
+  \let total: @TopologyTypes.Topology[E] := @Top.topology E projection action basis \then
+  \let middle: E := endpoint E projection action x m first e \then
+  \let last: E := endpoint E projection action m y second (endpoint E projection action x m first e) \then
+  \let joined: @Paths.Path x y := @Join.concatenate x m y first second \then
+  \let firstLaws: @PathType.Laws[E, total, e, middle, a] := @PathBasics.laws E total e middle a \then
+  \let secondLaws: @PathType.Laws[E, total, middle, last, b] := @PathBasics.laws E total middle last b \then
+  \let joint: a @I.end = b @I.start := trans!{E} _ _ _ firstLaws.end (sym!{E} _ _ secondLaws.start) \then
+  \let h: @I.Carrier -> E := @TotalJoin.function E a b joint \then
+  \let endEquality: last = endpoint E projection action x y joined e := eq_reason_in!{E _
+    "=" _ "by" { sym!{E} _ _ (action.compose x m y (@G.class x m first) (@G.class m y second) e) }
+    "=" _ "by" { congr!{{@G.Arrow x y} E} (\fun (p: @G.Arrow x y) => action.move x y p e) _ _
+      (@Operations.onClassCompose x m y first second) }
+  } \then
+  \let path: @PathType.Path E total e (endpoint E projection action x y joined e) :=
+    \into[@I.Carrier -> E](h, @PathType.Path E total e (endpoint E projection action x y joined e)) \by {
+      @PathType.Laws[E, total, e, endpoint E projection action x y joined e, h] {
+        continuous := @TotalJoin.continuous E total a b joint firstLaws.continuous secondLaws.continuous,
+        start := trans!{E} _ _ _ (@TotalJoin.starts E a b joint) firstLaws.start,
+        end := trans!{E} _ _ _ (@TotalJoin.ends E a b joint) (trans!{E} _ _ _ secondLaws.end endEquality),
+      }
+    } \then
+  \return \into[@PathType.Path E total e (endpoint E projection action x y joined e)](path, Lift E projection action basis x y joined e) \by {
+    \fun (t: @I.Carrier) => either!{{(@Join.covered t)} {projection (path t) = joined t}
+      {\fun (member: @Join.Left t) => eq_reason_in!{B _
+        "=" _ "by" { congr!{E B} projection _ _ (@TotalJoin.onLeft E a b joint (@Join.leftPoint t member) t (\refl(@TotalJoin.at t))) }
+        "=" _ "by" { projects E projection action basis x m first e a (@Join.leftTime t member) }
+        "=" _ "by" { sym!{B} _ _ (@Join.onLeft x m y first second t member) }
+      }}
+      {\fun (member: @Join.Right t) => eq_reason_in!{B _
+        "=" _ "by" { congr!{E B} projection _ _ (@TotalJoin.onRight E a b joint (@Join.rightPoint t member) t (\refl(@TotalJoin.at t))) }
+        "=" _ "by" { projects E projection action basis m y second (endpoint E projection action x m first e) b (@Join.rightTime t member) }
+        "=" _ "by" { sym!{B} _ _ (@Join.onRight x m y first second t member) }
+      }}
+    }
+  }
+};
+\definition Agrees[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis][p: @Raw.Carrier]: \Prop :=
+  \forall (x, y: B)(q: @Paths.Path x y) -> p = q -> \forall (e: Fiber E projection x) -> \exists Lift E projection action basis x y q e;
+\definition combine[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]:
+  \forall (p: @Raw.Carrier) -> Agrees E projection action basis (@Raw.first p) -> Agrees E projection action basis (@Raw.second p) -> Agrees E projection action basis p := \block {
+  \fun (p: @Raw.Carrier)(left: _)(right: _)(x, y: B)(q: @Paths.Path x y)(same: p = q)(e: Fiber E projection x) \then
+  \let m: B := q @I.middle \then
+  \let a: @Paths.Path x m := @Split.first x y q \then
+  \let b: @Paths.Path m y := @Split.second x y q \then
+  \takefrom first: Lift E projection action basis x m a e \by left x m a
+    (\axiom:funext(@Raw.first p, @Raw.forget x m a, \fun (t: @I.Carrier) => congr!{{@I.Carrier -> B} B} (\fun (f: @I.Carrier -> B) => f (@Halves.lower t)) p q same)) e \then
+  \let middle: Fiber E projection m := endpoint E projection action x m a e \then
+  \takefrom second: Lift E projection action basis m y b middle \by right m y b
+    (\axiom:funext(@Raw.second p, @Raw.forget m y b, \fun (t: @I.Carrier) => congr!{{@I.Carrier -> B} B} (\fun (f: @I.Carrier -> B) => f (@Halves.upper t)) p q same)) middle \then
+  \return \idelim @Join.concatenate x m y a b = q \with r: @Paths.Path x y => \exists Lift E projection action basis x y r e \by {
+    base: \exact(joinLift E projection action basis x m y a b e first second, Lift E projection action basis x y (@Join.concatenate x m y a b) e),
+    equality: @Split.equality x y q
+  }
+};
+\definition localAgrees[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [U: \Pow B][good: @Neighborhoods.Good[U]]: \forall (p: @Raw.Carrier) -> (\forall (t: @I.Carrier) -> @Base.Member U (p t)) -> Agrees E projection action basis p := \block {
+  \fun (p: @Raw.Carrier)(within: \forall (t: @I.Carrier) -> @Base.Member U (p t))(x, y: B)(q: @Paths.Path x y)(same: p = q)(e: Fiber E projection x) \then
+  \let contained: @Neighborhoods.Within U x y q := \fun (t: @I.Carrier) => \idelim p t = q t \with b: B => @Base.Member U b
+    \by { base: within t, equality: congr!{{@I.Carrier -> B} B} (\fun (r: @I.Carrier -> B) => r t) p q same } \then
+  \return \exact(localLift E projection action basis U good x y q contained e, Lift E projection action basis x y q e)
+};
+\definition family: \Pow (\Pow B) := { U: \Pow B \where @Neighborhoods.Good[U] };
+\definition cover[basis: @Neighborhoods.GoodBasis]: @Base.IsOpenCover[base, family, @Base.Whole] := @Base.IsOpenCover[base, family, @Base.Whole] {
+  open := \fun (U: \Pow B)(good: @Neighborhoods.Good[U]) => good.open,
+  covers := \block {
+    \fun (x: B)(_: _) \then
+    \takefrom U: \Cast[\Pow B] ({ U: \Pow B \where @Neighborhoods.Refinement[x, @Base.Whole, U] }) \by basis @Base.Whole (@Base.topologyLaws base).wholeOpen x (\refl(x)) \then
+    \let data: @Neighborhoods.Refinement[x, @Base.Whole, U] := \bysub(\Pow B, { U: \Pow B \where @Neighborhoods.Refinement[x, @Base.Whole, U] }, U) \then
+    \return @Base.unionMemberOf family U x data.good data.contains
+  },
+};
+\definition Property[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [p: @Raw.Carrier][f: @I.Carrier -> @I.Carrier]: \Prop :=
+  \forall (fc: @Parameters.Continuous @I.topology @I.topology f) -> Agrees E projection action basis (@Raw.reparam p f fc);
+\definition combineParameter[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis][p: @Raw.Carrier]:
+  \forall (f: @I.Carrier -> @I.Carrier) -> Property E projection action basis p (@Subdivision.left f) ->
+  Property E projection action basis p (@Subdivision.right f) -> Property E projection action basis p f :=
+  \fun (f: _)(left: _)(right: _)(fc: _) => combine E projection action basis (@Raw.reparam p f fc)
+    (left (@Subdivision.leftContinuous f fc)) (right (@Subdivision.rightContinuous f fc));
+\definition local[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis][p: @Raw.Carrier]:
+  \forall (f: @I.Carrier -> @I.Carrier) -> @Parameters.Continuous @I.topology @I.topology f ->
+  \forall (V: \Pow @I.Carrier) -> \In[\Pow @I.Carrier] (@PathMaps.PullbackFamily p family) V -> @Subdivision.within f V -> Property E projection action basis p f :=
+  \fun (f: _)(fc: _)(V: _)(member: _)(within: _)(continuous: _) =>
+    @PathMaps.pullbackElim p family V (Agrees E projection action basis (@Raw.reparam p f continuous))
+      (\fun (U: \Pow B)(good: @Neighborhoods.Good[U])(same: _) => localAgrees E projection action basis U good (@Raw.reparam p f continuous)
+        (\fun (t: @I.Carrier) => \idelim V = @PathMaps.Preimage p U \with W: \Pow @I.Carrier => \In[@I.Carrier] W (f t)
+          \by { base: within t, equality: same })) member;
+\definition agreesRaw[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis][p: @Raw.Carrier]:
+  Agrees E projection action basis p := \idelim @Raw.reparam p (\fun (t: @I.Carrier) => t) (@Identity.continuous @I.topology) = p
+  \with q: @Raw.Carrier => Agrees E projection action basis q \by {
+    base: @Subdivision.coverLocalToGlobal (@PathMaps.PullbackFamily p family) (@Covers.pullback @I.topology base p (@Raw.continuous p) family (cover basis))
+      (Property E projection action basis p) (combineParameter E projection action basis p) (local E projection action basis p) (@Identity.continuous @I.topology),
+    equality: \axiom:funext(@Raw.reparam p (\fun (t: @I.Carrier) => t) (@Identity.continuous @I.topology), p, \fun (t: @I.Carrier) => \refl(p t))
+  };
+\definition existsLift[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [x, y: B][p: @Paths.Path x y][e: Fiber E projection x]: \exists Lift E projection action basis x y p e :=
+  agreesRaw E projection action basis (@Raw.forget x y p) x y p (\refl(p)) e;
+\definition pathFromArrow[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]
+  [x, y: B][e: Fiber E projection x][f: Fiber E projection y]:
+  \forall (p: @G.Arrow x y) -> action.move x y p e = f -> \exists @PathType.Path E (@Top.topology E projection action basis) e f :=
+  @Quotient.induction x y (\fun (p: @G.Arrow x y) => action.move x y p e = f -> \exists @PathType.Path E (@Top.topology E projection action basis) e f)
+    (\block {
+      \fun (p: @Paths.Path x y)(same: _) \then
+      \takefrom h: Lift E projection action basis x y p e \by existsLift E projection action basis x y p e \then
+      \return \idelim action.move x y (@G.class x y p) e = f \with z: E => \exists @PathType.Path E (@Top.topology E projection action basis) e z \by {
+        base: \exact(h, @PathType.Path E (@Top.topology E projection action basis) e (endpoint E projection action x y p e)), equality: same
+      }
+    });
+\definition connected[E: \Set][projection: E -> B][action: Action E projection][basis: @Neighborhoods.GoodBasis]:
+  (\forall (x, y: B)(e: Fiber E projection x)(f: Fiber E projection y) -> \exists (p: @G.Arrow x y \where action.move x y p e = f)) ->
+  \forall (e, f: E) -> \exists @PathType.Path E (@Top.topology E projection action basis) e f := \block {
+  \fun (transitive: _)(e, f: E) \then
+  \let x: B := projection e \then
+  \let y: B := projection f \then
+  \let start: Fiber E projection x := @Reach.point E projection action e \then
+  \let end: Fiber E projection y := @Reach.point E projection action f \then
+  \takefrom p: \Cast[@G.Arrow x y] ({ p: @G.Arrow x y \where action.move x y p start = end }) \by transitive x y start end \then
+  \return pathFromArrow E projection action basis x y start end p (\bysub(@G.Arrow x y, { p: @G.Arrow x y \where action.move x y p start = end }, p))
+};
