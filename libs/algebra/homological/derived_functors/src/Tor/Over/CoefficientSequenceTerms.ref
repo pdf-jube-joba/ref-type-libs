@@ -1,0 +1,116 @@
+\import {
+  @Algebra.TensorCoefficientDescent[] \as Coefficients,
+  @Algebra.TensorCoefficientExactness[] \as Exact,
+  @Modules.IndexedTensorMaps[] \as Tensor,
+  @Modules.IndexedTensorCore[] \as Core,
+  @Modules.SubmoduleTerms[] \as Submodules,
+  @Modules.ShortExactTerms[] \as Sequences,
+  std.Logic[].Proposition[] \as Logic,
+};
+\definition bundle[P, A: @Modules.Bundle]: @Modules.Bundle := @Tensor.tensorBundle P A;
+\definition map[P, A, B: @Modules.Bundle][f: @Modules.MapBetween A B]: @Modules.MapBetween (bundle P A) (bundle P B) :=
+  @Coefficients.coefficientMap P A B f;
+\definition image[P, B, C: @Modules.Bundle][f: @Modules.MapBetween B C]: @Modules.submoduleType (bundle P C).Carrier (bundle P C).space :=
+  @Submodules.image (bundle P B).Carrier (bundle P C).Carrier (bundle P B).space (bundle P C).space (map P B C f);
+\definition inImage[P, B, C: @Modules.Bundle][f: @Modules.MapBetween B C][c: (bundle P C).Carrier]: \Prop :=
+  \In[(bundle P C).Carrier] (image P B C f).carrier c;
+\definition pureImage[P, B, C: @Modules.Bundle][f: @Modules.MapBetween B C][onto: @Modules.Surjective B C f]
+  [p: P.Carrier][c: C.Carrier]: inImage P B C f (@Tensor.pureTensor P C p c) := \block {
+  \takefrom b: \Cast[B.Carrier] ({ b: B.Carrier \where f.apply b = c }) \by onto c \then
+  \return @Logic.existsIntro[(bundle P B).Carrier, { z: (bundle P B).Carrier \where (map P B C f).apply z = @Tensor.pureTensor P C p c }]
+    (@Tensor.pureTensor P B p b)
+    (trans!{{(bundle P C).Carrier}} _ _ _ (@Coefficients.onCoefficient P B C f p b)
+      (congr!{C.Carrier {(bundle P C).Carrier}} (@Tensor.pureTensor P C p) _ _ (\bysub(B.Carrier, { b: B.Carrier \where f.apply b = c }, b))))
+};
+\definition onto[P, B, C: @Modules.Bundle][f: @Modules.MapBetween B C][onto: @Modules.Surjective B C f]:
+  @Modules.Surjective (bundle P B) (bundle P C) (map P B C f) := \block {
+  \let Sub: @Modules.submoduleType (bundle P C).Carrier (bundle P C).space := image P B C f \then
+  \let E: \Set := @Modules.TensorExpression[P.Carrier, C.Carrier, P.space, C.space] \then
+  \let cl: E -> (bundle P C).Carrier := @Core.class P.Carrier C.Carrier P.space C.space \then
+  \let member: (bundle P C).Carrier -> \Prop := inImage P B C f \then
+  \return @Core.classInduction P.Carrier C.Carrier P.space C.space member
+    (\induction (e: E) \return member (cl e) \with {
+      | zero: Sub.zero
+      | tensor: \fun (p: P.Carrier)(c: C.Carrier) => pureImage P B C f onto p c
+      | sum: \fun (e: E)(left: member (cl e))(f: E)(right: member (cl f)) =>
+          \idelim (bundle P C).space.add (cl e) (cl f) = cl (@Modules.TensorExpression[P.Carrier, C.Carrier, P.space, C.space]::sum e f)
+            \with z: (bundle P C).Carrier => member z \by {
+              base: Sub.addition (cl e) (cl f) left right,
+              equality: @Core.plusClass P.Carrier C.Carrier P.space C.space e f
+            }
+      | negative: \fun (e: E)(present: member (cl e)) =>
+          \idelim (bundle P C).space.neg (cl e) = cl (@Modules.TensorExpression[P.Carrier, C.Carrier, P.space, C.space]::negative e)
+            \with z: (bundle P C).Carrier => member z \by {
+              base: @Submodules.negativeClosed (bundle P C).Carrier (bundle P C).space Sub (cl e) present,
+              equality: @Core.negativeClass P.Carrier C.Carrier P.space C.space e
+            }
+      | scale: \fun (r: R)(e: E)(present: member (cl e)) =>
+          \idelim (bundle P C).space.smul r (cl e) = cl (@Modules.TensorExpression[P.Carrier, C.Carrier, P.space, C.space]::scale r e)
+            \with z: (bundle P C).Carrier => member z \by {
+              base: Sub.scalar r (cl e) present,
+              equality: @Core.scaleClass P.Carrier C.Carrier P.space C.space r e
+            }
+    })
+};
+\definition zero[P, A, B, C: @Modules.Bundle][s: @Sequences.Sequence A B C]: \forall (x: (bundle P A).Carrier) ->
+  (map P B C s.projection).apply ((map P A B s.inclusion).apply x) = (bundle P C).space.zero := \block {
+  \let comp: @Modules.MapBetween (bundle P A) (bundle P C) :=
+    @Modules.composeMaps (bundle P A) (bundle P B) (bundle P C) (map P B C s.projection) (map P A B s.inclusion) \then
+  \let zeroMap: @Modules.MapBetween (bundle P A) (bundle P C) :=
+    @Modules.zeroLinear (bundle P A).Carrier (bundle P C).Carrier (bundle P A).space (bundle P C).space \then
+  \let agrees: comp = zeroMap := @Tensor.tensorExt P A (bundle P C) comp zeroMap
+    (\fun (p: P.Carrier)(x: A.Carrier) => trans!{{(bundle P C).Carrier}} _ _ _
+      (congr!{{(bundle P B).Carrier} {(bundle P C).Carrier}} (map P B C s.projection).apply _ _
+        (@Coefficients.onCoefficient P A B s.inclusion p x))
+      (trans!{{(bundle P C).Carrier}} _ _ _
+        (@Coefficients.onCoefficient P B C s.projection p (s.inclusion.apply x))
+        (trans!{{(bundle P C).Carrier}} _ _ _
+          (congr!{C.Carrier {(bundle P C).Carrier}} (@Tensor.pureTensor P C p) _ _ (s.zero x))
+          (@Tensor.zeroRight P C p)))) \then
+  \return \fun (x: (bundle P A).Carrier) =>
+    congr!{{@Modules.MapBetween (bundle P A) (bundle P C)} {(bundle P C).Carrier}}
+      (\fun (h: @Modules.MapBetween (bundle P A) (bundle P C)) => h.apply x) comp zeroMap agrees
+};
+\definition sequence[P, A, B, C: @Modules.Bundle][s: @Sequences.Sequence A B C]
+  [injective: @Modules.Injective (bundle P A) (bundle P B) (map P A B s.inclusion)]:
+  @Sequences.Sequence (bundle P A) (bundle P B) (bundle P C) := \block {
+  \let data: @Sequences.Data[(bundle P A), (bundle P B), (bundle P C)] := @Sequences.Data[(bundle P A), (bundle P B), (bundle P C)] {
+    inclusion := map P A B s.inclusion, projection := map P B C s.projection,
+  } \then
+  \return \into[@Sequences.Data[(bundle P A), (bundle P B), (bundle P C)]](data, @Sequences.Sequence (bundle P A) (bundle P B) (bundle P C)) \by {
+    @Sequences.Laws[(bundle P A), (bundle P B), (bundle P C), data] {
+      injective := injective, onto := onto P B C s.projection s.onto,
+      zero := zero P A B C s, kernelImage := @Exact.kernelImage P A B C s,
+    }
+  }
+};
+
+\definition composite[P, A, B, C: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B C]:
+  @Modules.MapBetween (bundle P A) (bundle P C) :=
+  @Modules.composeMaps (bundle P A) (bundle P B) (bundle P C) (map P B C g) (map P A B f);
+\definition compositeOnPure[P, A, B, C: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B C]
+  [p: P.Carrier][x: A.Carrier]:
+  (composite P A B C f g).apply (@Tensor.pureTensor P A p x) = @Tensor.pureTensor P C p (g.apply (f.apply x)) :=
+  trans!{{(bundle P C).Carrier}}
+    ((composite P A B C f g).apply (@Tensor.pureTensor P A p x))
+    ((map P B C g).apply (@Tensor.pureTensor P B p (f.apply x)))
+    (@Tensor.pureTensor P C p (g.apply (f.apply x)))
+    (congr!{{(bundle P B).Carrier} {(bundle P C).Carrier}} (map P B C g).apply _ _ (@Coefficients.onCoefficient P A B f p x))
+    (@Coefficients.onCoefficient P B C g p (f.apply x));
+\definition square[P, A, B, C, D: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B D]
+  [h: @Modules.MapBetween A C][i: @Modules.MapBetween C D]
+  [commutes: \forall (x: A.Carrier) -> g.apply (f.apply x) = i.apply (h.apply x)]:
+  composite P A B D f g = composite P A C D h i :=
+  @Tensor.tensorExt P A (bundle P D) (composite P A B D f g) (composite P A C D h i)
+    (\fun (p: P.Carrier)(x: A.Carrier) => trans!{{(bundle P D).Carrier}} _ _ _
+      (compositeOnPure P A B D f g p x)
+      (trans!{{(bundle P D).Carrier}} _ _ _
+        (congr!{D.Carrier {(bundle P D).Carrier}} (@Tensor.pureTensor P D p) _ _ (commutes x))
+        (sym!{{(bundle P D).Carrier}} _ _ (compositeOnPure P A C D h i p x))));
+\definition squareOnPoint[P, A, B, C, D: @Modules.Bundle][f: @Modules.MapBetween A B][g: @Modules.MapBetween B D]
+  [h: @Modules.MapBetween A C][i: @Modules.MapBetween C D]
+  [commutes: \forall (x: A.Carrier) -> g.apply (f.apply x) = i.apply (h.apply x)]:
+  \forall (z: (bundle P A).Carrier) -> (composite P A B D f g).apply z = (composite P A C D h i).apply z :=
+  \fun (z: (bundle P A).Carrier) => congr!{{@Modules.MapBetween (bundle P A) (bundle P D)} {(bundle P D).Carrier}}
+    (\fun (m: @Modules.MapBetween (bundle P A) (bundle P D)) => m.apply z)
+    (composite P A B D f g) (composite P A C D h i) (square P A B C D f g h i commutes);
