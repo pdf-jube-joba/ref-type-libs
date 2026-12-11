@@ -1,0 +1,54 @@
+\import {
+  std.Data[].Nat[] \as N,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  functional_analysis.Measure[A := A] \as Source,
+  @Source.Sigma[] \as SourceSigma,
+  functional_analysis.Measure[A := B] \as Target,
+  topology.Topology[Carrier := A] \as SourceSets,
+  topology.Topology[Carrier := B] \as TargetSets,
+};
+\use { @Equality.sym, @Equality.congr, @Equality.eq_reason_in };
+\definition preimage[map: A -> B][S: \Pow B]: \Pow A := { x: A \where @TargetSets.Member S (map x) };
+\definition preimageUnion[map: A -> B]: \forall (f: @N.Nat^ -> \Pow B) -> (preimage map) (@Target.union f) = @Source.union (\fun (i: @N.Nat^) => (preimage map) (f i)) :=
+  \fun (f: @N.Nat^ -> \Pow B) => \axiom:setext((preimage map) (@Target.union f), @Source.union (\fun (i: @N.Nat^) => (preimage map) (f i)),
+    \fun (x: A) (inside: @TargetSets.Member (@Target.union f) (map x)) => \block {
+      \takefrom i: \Cast[@N.Nat^] ({ i: @N.Nat^ \where @TargetSets.Member (f i) (map x) }) \by inside \then
+      \return @Logic.existsIntro[@N.Nat^, { i: @N.Nat^ \where @SourceSets.Member ((preimage map) (f i)) x }] i
+        (\bysub(@N.Nat^, { i: @N.Nat^ \where @TargetSets.Member (f i) (map x) }, i))
+    },
+    \fun (x: A) (inside: @SourceSets.Member (@Source.union (\fun (i: @N.Nat^) => (preimage map) (f i))) x) => \block {
+      \takefrom i: \Cast[@N.Nat^] ({ i: @N.Nat^ \where @SourceSets.Member ((preimage map) (f i)) x }) \by inside \then
+      \return @Logic.existsIntro[@N.Nat^, { i: @N.Nat^ \where @TargetSets.Member (f i) (map x) }] i
+        (\bysub(@N.Nat^, { i: @N.Nat^ \where @SourceSets.Member ((preimage map) (f i)) x }, i))
+    });
+\definition sourceLaws[source: @Source.Measure]: @Source.MeasureLaws[source] := \bysub(@Source.MeasureData, @Source.Measure, source);
+\definition sigmaData[source: @Source.Measure][map: A -> B]: @Target.SigmaAlgebraData := @Target.SigmaAlgebraData { measurable := { S: \Pow B \where @Source.Measurable source.sigma ((preimage map) S) } };
+\definition sigma[source: @Source.Measure][map: A -> B]: @Target.SigmaAlgebra := \into[@Target.SigmaAlgebraData]((sigmaData source map), @Target.SigmaAlgebra) \by {
+  @Target.SigmaAlgebraLaws[(sigmaData source map)] {
+    empty := (@SourceSigma.laws source.sigma).empty,
+    complement := \fun (S: \Pow B) (measurable: @Source.Measurable source.sigma ((preimage map) S)) => (@SourceSigma.laws source.sigma).complement ((preimage map) S) measurable,
+    countableUnion := \fun (f: @N.Nat^ -> \Pow B) (valid: \forall (i: @N.Nat^) -> @Source.Measurable source.sigma ((preimage map) (f i))) =>
+      \idelim @Source.union (\fun (i: @N.Nat^) => (preimage map) (f i)) = (preimage map) (@Target.union f) \with U: \Pow A => @Source.Measurable source.sigma U \by {
+        base: (@SourceSigma.laws source.sigma).countableUnion (\fun (i: @N.Nat^) => (preimage map) (f i)) valid,
+        equality: sym!{\Pow A} _ _ ((preimageUnion map) f) },
+  }
+};
+\definition data[source: @Source.Measure][map: A -> B]: @Target.MeasureData := @Target.MeasureData { sigma := (sigma source map), value := \fun (S: \Pow B) => source.value ((preimage map) S) };
+\definition measure[source: @Source.Measure][map: A -> B]: @Target.Measure := \into[@Target.MeasureData]((data source map), @Target.Measure) \by {
+  @Target.MeasureLaws[(data source map)] {
+    nonnegative := \fun (S: \Pow B) (valid: @Source.Measurable source.sigma ((preimage map) S)) => @Target.NonnegativeValue[(data source map).value S] {
+      negative := ((sourceLaws source).nonnegative ((preimage map) S) valid).negative,
+      downward := ((sourceLaws source).nonnegative ((preimage map) S) valid).downward,
+      rounded := ((sourceLaws source).nonnegative ((preimage map) S) valid).rounded,
+    },
+    empty := (sourceLaws source).empty,
+    countableAdditivity := \fun (f: @N.Nat^ -> \Pow B) (valid: \forall (i: @N.Nat^) -> @Source.Measurable source.sigma ((preimage map) (f i))) (disjoint: @Target.Disjoint f) =>
+      eq_reason_in!{@Target.Value _
+        "=" _ "by" { congr!{\Pow A @Source.Value} source.value _ _ ((preimageUnion map) f) }
+        "=" _ "by" { (sourceLaws source).countableAdditivity (\fun (i: @N.Nat^) => (preimage map) (f i)) valid
+          (\fun (i, j: @N.Nat^) (different: @Logic.Not (i = j)) (x: A) (left: @SourceSets.Member ((preimage map) (f i)) x) (right: @SourceSets.Member ((preimage map) (f j)) x) =>
+            disjoint i j different (map x) left right) }
+      },
+  }
+};
