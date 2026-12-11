@@ -1,0 +1,84 @@
+\import {
+  @RelativeCoefficients[] \as Coefficients,
+  @Polynomial[] \as Polynomial,
+  @Polynomial.Raw[] \as Raw,
+  @Raw.Operations[] \as Operations,
+  @Polynomial.Equality[] \as PolynomialEquality,
+  @PolynomialRepresentation[] \as Monic,
+  algebra.Polynomial[].Over[R := K, coefficients := @Fields.fieldAsCommutativeRing K field] \as Abstract,
+  @Abstract.Finite[].Padding[] \as Padding,
+  std.Alg[].Ring[] \as Rings,
+  algebra.Group[].Of[Carrier := @Abstract.Carrier, group := @Rings.additiveGroup @Abstract.Carrier @Raw.ring] \as Sum,
+  algebra.Monoid[].Of[Carrier := @Abstract.Carrier, monoid := @Raw.multiplicative] \as Product,
+  std.Data[].Nat[].Basic[].Def[] \as Arithmetic,
+  std.Data[].Nat[].Basic[].Prop[] \as Order,
+};
+\use { @Equality.eq_reason_in };
+\definition raw: @Coefficients.Coefficients -> @Abstract.Carrier := @Raw.asPolynomial;
+\definition monicTail: \forall (p: @Coefficients.Coefficients) ->
+  @Monic.asPolynomial p = @Abstract.add (raw p) (@Operations.variablePower (@Polynomial.degree p)) :=
+  \induction (p: @Coefficients.Coefficients) \return @Monic.asPolynomial p = @Abstract.add (raw p) (@Operations.variablePower (@Polynomial.degree p)) \with {
+    | nil: sym!{@Abstract.Carrier} _ _ (@Sum.zeroLeft @Abstract.one)
+    | cons: \fun (a: K)(tail: @Coefficients.Coefficients)
+        (previous: @Monic.asPolynomial tail = @Abstract.add (raw tail) (@Operations.variablePower (@Polynomial.degree tail))) =>
+      eq_reason_in!{@Abstract.Carrier _
+        "=" _ "by" { congr!{@Abstract.Carrier @Abstract.Carrier}
+          (\fun (z: @Abstract.Carrier) => @Abstract.add (@Abstract.constant a) (@Abstract.mul @Abstract.X z)) _ _ previous }
+        "=" _ "by" { congr!{@Abstract.Carrier @Abstract.Carrier} (@Abstract.add (@Abstract.constant a)) _ _
+          (@Raw.ring.semiring.leftDistributive @Abstract.X (raw tail) (@Operations.variablePower (@Polynomial.degree tail))) }
+        "=" _ "by" { sym!{@Abstract.Carrier} _ _ (@Sum.assoc (@Abstract.constant a) (@Abstract.mul @Abstract.X (raw tail))
+          (@Abstract.mul @Abstract.X (@Operations.variablePower (@Polynomial.degree tail)))) }
+      }
+  };
+\definition paddedEqual[n: @N.Nat^][a, b: @Coefficients.Coefficients]
+  [aBound: @Order.Le (@Polynomial.degree a) n][bBound: @Order.Le (@Polynomial.degree b) n]
+  [closed: @Polynomial.AlgebraicallyClosed (\fun (x: K) => @Logic.True)][same: raw a = raw b]:
+  @Padding.pad n a = @Padding.pad n b := \block {
+  \let degree: @Polynomial.degree (@Padding.pad n a) = @Polynomial.degree (@Padding.pad n b) :=
+    trans!{@N.Nat^} _ _ _ (@Padding.length n a) (sym!{@N.Nat^} _ _ (@Padding.length n b)) \then
+  \let rawEquality: raw (@Padding.pad n a) = raw (@Padding.pad n b) :=
+    trans!{@Abstract.Carrier} _ _ _ (@Padding.preserves n a aBound)
+      (trans!{@Abstract.Carrier} _ _ _ same (sym!{@Abstract.Carrier} _ _ (@Padding.preserves n b bBound))) \then
+  \return @PolynomialEquality.coefficientsEqual closed (@Padding.pad n a) (@Padding.pad n b) degree
+    (eq_reason_in!{@Abstract.Carrier _
+      "=" _ "by" { monicTail (@Padding.pad n a) }
+      "=" _ "by" { congr!{@Abstract.Carrier @Abstract.Carrier @Abstract.Carrier} @Abstract.add _ _ _ _ rawEquality
+        (congr!{@N.Nat^ @Abstract.Carrier} @Operations.variablePower _ _ degree) }
+      "=" _ "by" { sym!{@Abstract.Carrier} _ _ (monicTail (@Padding.pad n b)) }
+    })
+};
+\definition mappedPad[p: Isomorphism]: \forall (n: @N.Nat^)(a: @Coefficients.Coefficients) ->
+  @Coefficients.mapped p (@Padding.pad n a) = @Padding.pad n (@Coefficients.mapped p a) :=
+  \induction (n: @N.Nat^) \return \forall (a: @Coefficients.Coefficients) ->
+    @Coefficients.mapped p (@Padding.pad n a) = @Padding.pad n (@Coefficients.mapped p a) \with {
+      | zero: \fun (a: @Coefficients.Coefficients) => \refl(@Lists.List[K]::nil)
+      | succ: \fun (n: @N.Nat^)(previous: \forall (a: @Coefficients.Coefficients) ->
+          @Coefficients.mapped p (@Padding.pad n a) = @Padding.pad n (@Coefficients.mapped p a)) =>
+        \induction (a: @Coefficients.Coefficients) \return
+          @Coefficients.mapped p (@Padding.pad (@N.Nat^::succ n) a) = @Padding.pad (@N.Nat^::succ n) (@Coefficients.mapped p a) \with {
+            | nil: congr!{K @Coefficients.Coefficients @Coefficients.Coefficients} @Lists.List[K]::cons _ _ _ _
+                p.hom.zero (previous @Lists.List[K]::nil)
+            | cons: \fun (x: K)(a: @Coefficients.Coefficients)
+                (unused: @Coefficients.mapped p (@Padding.pad (@N.Nat^::succ n) a) = @Padding.pad (@N.Nat^::succ n) (@Coefficients.mapped p a)) =>
+              congr!{@Coefficients.Coefficients @Coefficients.Coefficients} (@Lists.List[K]::cons (p.forward x)) _ _ (previous a)
+          }
+    };
+\definition mappedBound[p: Isomorphism][a: @Coefficients.Coefficients][n: @N.Nat^]:
+  @Order.Le (@Polynomial.degree a) n -> @Order.Le (@Polynomial.degree (@Coefficients.mapped p a)) n :=
+  \fun (bound: _) => \idelim @Polynomial.degree a = @Polynomial.degree (@Coefficients.mapped p a)
+    \with degree: @N.Nat^ => @Order.Le degree n \by { base: bound, equality: sym!{@N.Nat^} _ _ (@Coefficients.mappedDegree p a) };
+\definition preservesEquality[p: Isomorphism][a, b: @Coefficients.Coefficients]
+  [closed: @Polynomial.AlgebraicallyClosed (\fun (x: K) => @Logic.True)][same: raw a = raw b]:
+  raw (@Coefficients.mapped p a) = raw (@Coefficients.mapped p b) := \block {
+  \let n: @N.Nat^ := @Arithmetic.add (@Polynomial.degree a) (@Polynomial.degree b) \then
+  \let aBound: @Order.Le (@Polynomial.degree a) n := @Order.leAddRight (@Polynomial.degree a) (@Polynomial.degree b) \then
+  \let bBound: @Order.Le (@Polynomial.degree b) n := @Order.leAddLeft (@Polynomial.degree a) (@Polynomial.degree b) \then
+  \let equal: @Padding.pad n a = @Padding.pad n b := paddedEqual n a b aBound bBound closed same \then
+  \return eq_reason_in!{@Abstract.Carrier _
+    "=" _ "by" { sym!{@Abstract.Carrier} _ _ (@Padding.preserves n (@Coefficients.mapped p a) (mappedBound p a n aBound)) }
+    "=" _ "by" { congr!{@Coefficients.Coefficients @Abstract.Carrier} raw _ _ (sym!{@Coefficients.Coefficients} _ _ (mappedPad p n a)) }
+    "=" _ "by" { congr!{@Coefficients.Coefficients @Abstract.Carrier} (\fun (z: @Coefficients.Coefficients) => raw (@Coefficients.mapped p z)) _ _ equal }
+    "=" _ "by" { congr!{@Coefficients.Coefficients @Abstract.Carrier} raw _ _ (mappedPad p n b) }
+    "=" _ "by" { @Padding.preserves n (@Coefficients.mapped p b) (mappedBound p b n bBound) }
+  }
+};
