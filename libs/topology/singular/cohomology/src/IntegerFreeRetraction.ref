@@ -1,0 +1,88 @@
+\import {
+  std.Arithmetic[].Int[] \as I,
+  std.Arithmetic[].IntAlgebra[].Ring[] \as Integers,
+  module_theory.Module[].Over[R := @I.Int^, ring := @Integers.ring] \as Modules,
+  @Modules.FreeTerms[] \as Free,
+  std.Logic[].Equality[] \as Equality,
+  std.Logic[].Proposition[] \as Logic,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @Equality.trans, @Equality.sym, @Equality.congr };
+\definition Injective[A, B: \Set][f: A -> B]: \Prop :=
+  \forall (x, y: A) -> f x = f y -> x = y;
+\definition Fiber[A, B: \Set][f: A -> B][y: B]: \Set :=
+  \Cast[A] ({ x: A \where f x = y });
+\structure ValueLaws[A, B: \Set, f: A -> B, y: B, v: @Free.Carrier A]: \Prop := {
+  onImage: \forall (x: A) -> f x = y -> v = @Free.generator A x,
+  outside: @Logic.Not (\exists Fiber A B f y) -> v = (@Free.space A).zero,
+};
+\definition Value[A, B: \Set][f: A -> B][y: B]: \Set :=
+  \Cast[@Free.Carrier A] ({ v: @Free.Carrier A \where ValueLaws[A, B, f, y, v] });
+\definition valueExists[A, B: \Set][f: A -> B][injective: Injective A B f][y: B]: \exists Value A B f y :=
+  @Logic.orElim _ _ _ (@Classical.excludedMiddle (\exists Fiber A B f y))
+    (\block {
+      \fun (some: \exists Fiber A B f y) \then
+      \takefrom x: Fiber A B f y \by some \then
+      \let member: f x = y := \bysub(A, { t: A \where f t = y }, x) \then
+      \return @Logic.existsIntro[@Free.Carrier A, { v: @Free.Carrier A \where ValueLaws[A, B, f, y, v] }]
+        (@Free.generator A x) (ValueLaws[A, B, f, y, @Free.generator A x] {
+          onImage := \fun (t: A)(equal: f t = y) => congr!{A {@Free.Carrier A}} (@Free.generator A) x t
+            (injective x t (trans!{B} _ _ _ member (sym!{B} _ _ equal))),
+          outside := \fun (none: _) => @Logic.falseElim _ (none some),
+        })
+    })
+    (\fun (none: @Logic.Not (\exists Fiber A B f y)) =>
+      @Logic.existsIntro[@Free.Carrier A, { v: @Free.Carrier A \where ValueLaws[A, B, f, y, v] }]
+        (@Free.space A).zero (ValueLaws[A, B, f, y, (@Free.space A).zero] {
+          onImage := \fun (x: A)(member: f x = y) => @Logic.falseElim _
+            (none (@Logic.existsIntro[A, { t: A \where f t = y }] x member)),
+          outside := \fun (empty: _) => \refl((@Free.space A).zero),
+        }));
+\definition laws[A, B: \Set][f: A -> B][y: B][v: Value A B f y]: ValueLaws[A, B, f, y, v] :=
+  \bysub(@Free.Carrier A, { u: @Free.Carrier A \where ValueLaws[A, B, f, y, u] }, v);
+\definition valueUnique[A, B: \Set][f: A -> B][y: B]: \forall (u, v: Value A B f y) -> u = v :=
+  \fun (u, v: Value A B f y) => @Logic.orElim _ _ _ (@Classical.excludedMiddle (\exists Fiber A B f y))
+    (\block {
+      \fun (some: \exists Fiber A B f y) \then
+      \takefrom x: Fiber A B f y \by some \then
+      \let member: f x = y := \bysub(A, { t: A \where f t = y }, x) \then
+      \return trans!{{@Free.Carrier A}} u _ v ((laws A B f y u).onImage x member)
+        (sym!{{@Free.Carrier A}} v _ ((laws A B f y v).onImage x member))
+    })
+    (\fun (none: @Logic.Not (\exists Fiber A B f y)) =>
+      trans!{{@Free.Carrier A}} u _ v ((laws A B f y u).outside none)
+        (sym!{{@Free.Carrier A}} v _ ((laws A B f y v).outside none)));
+\definition value[A, B: \Set][f: A -> B][injective: Injective A B f][y: B]: Value A B f y :=
+  \choice Value A B f y \by { existence: valueExists A B f injective y, uniqueness: valueUnique A B f y };
+\definition values[A, B: \Set][f: A -> B][injective: Injective A B f][y: B]: @Free.Carrier A :=
+  value A B f injective y;
+\definition onImage[A, B: \Set][f: A -> B][injective: Injective A B f][x: A]:
+  values A B f injective (f x) = @Free.generator A x :=
+  (laws A B f (f x) (value A B f injective (f x))).onImage x (\refl(f x));
+\definition retraction[A, B: \Set][f: A -> B][injective: Injective A B f]:
+  @Modules.MapBetween (@Free.bundle B) (@Free.bundle A) :=
+  @Free.extension B (@Free.Carrier A) (@Free.space A) (values A B f injective);
+\definition retracts[A, B: \Set][f: A -> B][injective: Injective A B f]:
+  \forall (x: @Free.Carrier A) -> (retraction A B f injective).apply ((@Free.push A B f).apply x) = x := \block {
+  \let composite: @Modules.MapBetween (@Free.bundle A) (@Free.bundle A) :=
+    @Modules.composeMaps (@Free.bundle A) (@Free.bundle B) (@Free.bundle A) (retraction A B f injective) (@Free.push A B f) \then
+  \let identity: @Modules.MapBetween (@Free.bundle A) (@Free.bundle A) :=
+    @Modules.identityLinear (@Free.Carrier A) (@Free.space A) \then
+  \let generators: \forall (x: A) -> composite.apply (@Free.generator A x) = @Free.generator A x :=
+    \fun (x: A) => trans!{{@Free.Carrier A}} _ _ _
+      (congr!{{@Free.Carrier B} {@Free.Carrier A}} (retraction A B f injective).apply _ _ (@Free.onPushGenerator A B f x))
+      (trans!{{@Free.Carrier A}} _ _ _ (@Free.onGenerator B (@Free.Carrier A) (@Free.space A) (values A B f injective) (f x))
+        (onImage A B f injective x)) \then
+  \let agrees: composite.apply = identity.apply :=
+    trans!{{@Free.Carrier A -> @Free.Carrier A}} _ _ _
+      (@Free.unique A (@Free.Carrier A) (@Free.space A) (@Free.generator A) composite generators)
+      (sym!{{@Free.Carrier A -> @Free.Carrier A}} _ _
+        (@Free.unique A (@Free.Carrier A) (@Free.space A) (@Free.generator A) identity (\fun (x: A) => \refl(@Free.generator A x)))) \then
+  \return \fun (x: @Free.Carrier A) =>
+    congr!{{@Free.Carrier A -> @Free.Carrier A} {@Free.Carrier A}} (\fun (g: @Free.Carrier A -> @Free.Carrier A) => g x) _ _ agrees
+};
+\definition pushInjective[A, B: \Set][f: A -> B][injective: Injective A B f]:
+  \forall (x, y: @Free.Carrier A) -> (@Free.push A B f).apply x = (@Free.push A B f).apply y -> x = y :=
+  \fun (x, y: @Free.Carrier A)(same: _) => trans!{{@Free.Carrier A}} _ _ _ (sym!{{@Free.Carrier A}} _ _ (retracts A B f injective x))
+    (trans!{{@Free.Carrier A}} _ _ _ (congr!{{@Free.Carrier B} {@Free.Carrier A}} (retraction A B f injective).apply _ _ same)
+      (retracts A B f injective y));
