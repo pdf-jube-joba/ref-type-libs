@@ -1,18 +1,63 @@
-\import topology.Continuity[A := A, B := B] \as Continuous;
-\import Paths.Maps[B := B, target := target] \as PathMaps;
-\import \root.Groupoid[A := B, source := target] \as Target;
-\definition map[f: A -> B][continuous: Continuous.Continuous source target f][x, y: A]: Arrow x y -> Target.Arrow (f x) (f y) :=
-  PathMaps.Between[f := f, continuous := continuous, x := x, y := y].map;
-\definition onClass: \forall (f: A -> B)(continuous: Continuous.Continuous source target f)(x, y: A)(p: Paths.Path x y) ->
-  map f continuous x y (class x y p) = Target.class (f x) (f y) (PathMaps.apply f continuous x y p) :=
-  \fun (f: _)(continuous: _)(x, y: A) => PathMaps.Between[f := f, continuous := continuous, x := x, y := y].onClass;
-\module Along(f: A -> B, continuous: Continuous.Continuous source target f);
-\definition preservesIdentity: \forall (f: A -> B)(continuous: Continuous.Continuous source target f)(x: A) ->
-  map f continuous x x (identity x) = Target.identity (f x) :=
-  \fun (f: _)(continuous: _)(x: A) => Along[f := f, continuous := continuous].At[x := x, y := x, z := x].identityLaw;
-\definition preservesComposition: \forall (f: A -> B)(continuous: Continuous.Continuous source target f)(x, y, z: A)(p: Arrow x y)(q: Arrow y z) ->
-  map f continuous x z (compose x y z p q) = Target.compose (f x) (f y) (f z) (map f continuous x y p) (map f continuous y z q) :=
-  \fun (f: _)(continuous: _)(x, y, z: A) => Along[f := f, continuous := continuous].At[x := x, y := y, z := z].composition;
-\definition preservesInverse: \forall (f: A -> B)(continuous: Continuous.Continuous source target f)(x, y: A)(p: Arrow x y) ->
-  map f continuous y x (inverse x y p) = Target.inverse (f x) (f y) (map f continuous x y p) :=
-  \fun (f: _)(continuous: _)(x, y: A) => Along[f := f, continuous := continuous].At[x := x, y := y, z := y].inverseLaw;
+\import {
+  topology.Continuity[A := A, B := B] \as Continuous,
+  @PathMapCore[A := A, B := B, source := source, target := target] \as PathMaps,
+  @PathGroupoidCore[A := B, source := target] \as Target,
+  @PathMaps.ClassMap[] \as ClassMap,
+  @PathClassCore[A := A, source := source] \as SourceClasses,
+  @PathClassCore[A := B, source := target] \as TargetClasses,
+  @PathCore[A := B, source := target] \as TargetPaths,
+  @PathGroupoidCore[A := A, source := source] \as SourceOperations,
+  @PathJoinCore[A := A, source := source] \as Join,
+  @PathJoinCore[A := B, source := target] \as TargetJoin,
+};
+\definition map[f: A -> B][continuous: @Continuous.Continuous source target f][x, y: A]: Arrow x y -> @TargetClasses.Carrier (f x) (f y) :=
+  @ClassMap.map f continuous x y;
+\definition onClass: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x, y: A)(p: @Paths.Path x y) ->
+  map f continuous x y (class x y p) = @TargetClasses.class (f x) (f y) (@PathMaps.apply f continuous x y p) :=
+  \fun (f: _)(continuous: _)(x, y: A) => @ClassMap.onClass f continuous x y;
+\definition identityLawAt[f: A -> B][continuous: @Continuous.Continuous source target f][x: A]: map f continuous x x (identity x) = @Target.identity (f x) :=
+  trans!{{@TargetClasses.Carrier (f x) (f x)}} _ _ _ (onClass f continuous x x (@Paths.constant x))
+    (congr!{{@TargetPaths.Path (f x) (f x)} {@TargetClasses.Carrier (f x) (f x)}} (@TargetClasses.class (f x) (f x)) _ _ (@PathMaps.mapConstant f continuous x));
+\definition compositionAt[f: A -> B][continuous: @Continuous.Continuous source target f][x, y, z: A]: \forall (p: Arrow x y)(q: Arrow y z) ->
+  map f continuous x z (compose x y z p q) = @Target.compose (f x) (f y) (f z) (map f continuous x y p) (map f continuous y z q) :=
+  @SourceClasses.induction x y (\fun (p: Arrow x y) => \forall (q: Arrow y z) ->
+    map f continuous x z (compose x y z p q) = @Target.compose (f x) (f y) (f z) (map f continuous x y p) (map f continuous y z q))
+    (\fun (p: @Paths.Path x y) => @SourceClasses.induction y z (\fun (q: Arrow y z) =>
+      map f continuous x z (compose x y z (class x y p) q) = @Target.compose (f x) (f y) (f z) (map f continuous x y (class x y p)) (map f continuous y z q))
+      (\fun (q: @Paths.Path y z) => eq_reason!{
+        {map f continuous x z (compose x y z (class x y p) (class y z q))}
+        "=" {map f continuous x z (class x z (@Join.concatenate x y z p q))} "by" {
+          congr!{{Arrow x z} {@TargetClasses.Carrier (f x) (f z)}} (map f continuous x z) _ _ (@SourceOperations.onClassCompose x y z p q)}
+        "=" {@TargetClasses.class (f x) (f z) (@PathMaps.apply f continuous x z (@Join.concatenate x y z p q))} "by" {onClass f continuous x z (@Join.concatenate x y z p q)}
+        "=" {@TargetClasses.class (f x) (f z) (@TargetJoin.concatenate (f x) (f y) (f z) (@PathMaps.apply f continuous x y p) (@PathMaps.apply f continuous y z q))} "by" {
+          congr!{{@TargetPaths.Path (f x) (f z)} {@TargetClasses.Carrier (f x) (f z)}} (@TargetClasses.class (f x) (f z)) _ _ (@PathMaps.mapConcatenate f continuous x y z p q)}
+        "=" {@Target.compose (f x) (f y) (f z) (@TargetClasses.class (f x) (f y) (@PathMaps.apply f continuous x y p)) (@TargetClasses.class (f y) (f z) (@PathMaps.apply f continuous y z q))} "by" {
+          sym!{{@TargetClasses.Carrier (f x) (f z)}} _ _ (@Target.onClassCompose (f x) (f y) (f z) (@PathMaps.apply f continuous x y p) (@PathMaps.apply f continuous y z q))}
+        "=" {@Target.compose (f x) (f y) (f z) (map f continuous x y (class x y p)) (map f continuous y z (class y z q))} "by" {
+          congr!{{@TargetClasses.Carrier (f x) (f y)} {@TargetClasses.Carrier (f y) (f z)} {@TargetClasses.Carrier (f x) (f z)}} (@Target.compose (f x) (f y) (f z)) _ _ _ _
+            (sym!{{@TargetClasses.Carrier (f x) (f y)}} _ _ (onClass f continuous x y p))
+            (sym!{{@TargetClasses.Carrier (f y) (f z)}} _ _ (onClass f continuous y z q))}}));
+\definition inverseLawAt[f: A -> B][continuous: @Continuous.Continuous source target f][x, y: A]: \forall (p: Arrow x y) ->
+  map f continuous y x (inverse x y p) = @Target.inverse (f x) (f y) (map f continuous x y p) :=
+  @SourceClasses.induction x y (\fun (p: Arrow x y) => map f continuous y x (inverse x y p) = @Target.inverse (f x) (f y) (map f continuous x y p))
+    (\fun (p: @Paths.Path x y) => eq_reason!{
+      {map f continuous y x (inverse x y (class x y p))}
+      "=" {map f continuous y x (class y x (@Paths.reverse x y p))} "by" {
+        congr!{{Arrow y x} {@TargetClasses.Carrier (f y) (f x)}} (map f continuous y x) _ _ (@SourceOperations.onClassInverse x y p)}
+      "=" {@TargetClasses.class (f y) (f x) (@PathMaps.apply f continuous y x (@Paths.reverse x y p))} "by" {onClass f continuous y x (@Paths.reverse x y p)}
+      "=" {@TargetClasses.class (f y) (f x) (@TargetPaths.reverse (f x) (f y) (@PathMaps.apply f continuous x y p))} "by" {
+        congr!{{@TargetPaths.Path (f y) (f x)} {@TargetClasses.Carrier (f y) (f x)}} (@TargetClasses.class (f y) (f x)) _ _ (@PathMaps.mapReverse f continuous x y p)}
+      "=" {@Target.inverse (f x) (f y) (@TargetClasses.class (f x) (f y) (@PathMaps.apply f continuous x y p))} "by" {
+        sym!{{@TargetClasses.Carrier (f y) (f x)}} _ _ (@Target.onClassInverse (f x) (f y) (@PathMaps.apply f continuous x y p))}
+      "=" {@Target.inverse (f x) (f y) (map f continuous x y (class x y p))} "by" {
+        congr!{{@TargetClasses.Carrier (f x) (f y)} {@TargetClasses.Carrier (f y) (f x)}} (@Target.inverse (f x) (f y)) _ _ (sym!{{@TargetClasses.Carrier (f x) (f y)}} _ _ (onClass f continuous x y p))}});
+\definition preservesIdentity: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x: A) ->
+  map f continuous x x (identity x) = @Target.identity (f x) :=
+  \fun (f: _)(continuous: _)(x: A) => identityLawAt f continuous x;
+\definition preservesComposition: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x, y, z: A)(p: Arrow x y)(q: Arrow y z) ->
+  map f continuous x z (compose x y z p q) = @Target.compose (f x) (f y) (f z) (map f continuous x y p) (map f continuous y z q) :=
+  \fun (f: _)(continuous: _)(x, y, z: A) => compositionAt f continuous x y z;
+\definition preservesInverse: \forall (f: A -> B)(continuous: @Continuous.Continuous source target f)(x, y: A)(p: Arrow x y) ->
+  map f continuous y x (inverse x y p) = @Target.inverse (f x) (f y) (map f continuous x y p) :=
+  \fun (f: _)(continuous: _)(x, y: A) => inverseLawAt f continuous x y;
+\module Along(f: A -> B, continuous: @Continuous.Continuous source target f);

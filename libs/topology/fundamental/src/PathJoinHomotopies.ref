@@ -1,0 +1,145 @@
+\import {
+  algebraic_topology.Interval[] \as Interval,
+  algebraic_topology.Cylinder[A := @Interval.Carrier] \as Square,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  @PathCore[A := A, source := source] \as Core,
+  @PathJoinCore[A := A, source := source] \as Join,
+
+  std.Logic[].Equality[] \as ImportedEquality,
+  algebraic_topology.Homotopy[A := @Interval.Carrier, B := A] \as H,
+  algebraic_topology.Homotopy[A := @Interval.Carrier, B := A].Concatenation[] \as FamilyJoin,
+  algebraic_topology.TimeSubdivision[A := @Interval.Carrier] \as SquareSubdivision,
+  topological_constructions.Product[A := @Interval.Carrier, B := @Interval.Carrier].Universal[X := @Square.Carrier] \as Pair,
+  topology.Composition[A := @Square.Carrier, B := @Square.Carrier, C := A] \as Compose,
+  topological_constructions.Gluing[A := @Square.Carrier, B := A].Pasting[F := @SquareSubdivision.LeftSet, G := @SquareSubdivision.RightSet] \as SquarePasting,
+  topology.Continuity[A := @Square.Carrier, B := @Square.Carrier] \as ImportedContinuity,
+};
+\use { @ImportedEquality.eq_reason_in, @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason, @Logic.either };
+\definition swap[p: @Square.Carrier]: @Square.Carrier := @Square.at (@Square.point p) (@Square.time p);
+\definition swapContinuous: @ImportedContinuity.Continuous
+  (@Square.topology @Interval.topology) (@Square.topology @Interval.topology) swap :=
+  @Pair.pairContinuous (@Square.topology @Interval.topology) @Interval.topology @Interval.topology @Square.point @Square.time
+    (@Square.pointContinuous @Interval.topology) (@Square.timeContinuous @Interval.topology);
+\definition constantFunction[x: A]: @Core.Function := \fun (_: @Interval.Carrier) => x;
+\definition sideways[x, y: A][p, q: @Core.Path x y]
+  [h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, q]]:
+  @H.Homotopy[@Interval.topology, source, constantFunction x, constantFunction y] :=
+  \into[@H.Family](\fun (r: @Square.Carrier) => h (swap r),
+    @H.Homotopy[@Interval.topology, source, constantFunction x, constantFunction y]) \by {
+    @H.Laws[@Interval.topology, source, constantFunction x, constantFunction y, \fun (r: @Square.Carrier) => h (swap r)] {
+      continuous := @Compose.composeContinuous (@Square.topology @Interval.topology) (@Square.topology @Interval.topology) source swap h
+        swapContinuous ((@H.relativeLaws @Interval.topology source @Core.Boundary p q h).homotopy).continuous,
+      start := \fun (s: @Interval.Carrier) => trans!{A} _ _ _
+        ((@H.relativeLaws @Interval.topology source @Core.Boundary p q h).fixed s @Interval.start (@Logic.Or[_, _]::left (\refl(@Interval.start))))
+        (@Core.laws x y p).start,
+      end := \fun (s: @Interval.Carrier) => trans!{A} _ _ _
+        ((@H.relativeLaws @Interval.topology source @Core.Boundary p q h).fixed s @Interval.end (@Logic.Or[_, _]::right (\refl(@Interval.end))))
+        (@Core.laws x y p).end,
+    }
+  };
+\definition joined[x, y, z: A][p, p2: @Core.Path x y][q, q2: @Core.Path y z]
+  [h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2]]
+  [j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2]]:
+  @H.Homotopy[@Interval.topology, source, constantFunction x, constantFunction z] :=
+  @FamilyJoin.concatenate @Interval.topology source (constantFunction x) (constantFunction y) (constantFunction z)
+    (sideways x y p p2 h) (sideways y z q q2 j);
+\definition combined[x, y, z: A][p, p2: @Core.Path x y][q, q2: @Core.Path y z]
+  [h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2]]
+  [j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2]]: @H.Family :=
+  \fun (r: @Square.Carrier) => joined x y z p p2 q q2 h j (swap r);
+\definition left: \forall (x, y, z: A)(p, p2: @Core.Path x y)(q, q2: @Core.Path y z)
+  (h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2])
+  (j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2])
+  (s, t: @Interval.Carrier)(member: @Join.Left t) ->
+  combined x y z p p2 q q2 h j (@Square.at s t) = h (@Square.at s (@Join.leftTime t member)) :=
+  \fun (x, y, z: A)(p, p2: _)(q, q2: _)(h: _)(j: _)(s, t: _)(member: _) => @SquarePasting.onLeft
+    (\fun (r: @SquareSubdivision.Left) => sideways x y p p2 h (@SquareSubdivision.leftMap r))
+    (\fun (r: @SquareSubdivision.Right) => sideways y z q q2 j (@SquareSubdivision.rightMap r)) @SquareSubdivision.covered
+    (@FamilyJoin.compatible @Interval.topology source (constantFunction x) (constantFunction y) (constantFunction z)
+      (sideways x y p p2 h) (sideways y z q q2 j))
+    (\into[@Square.Carrier](@Square.at t s, @SquareSubdivision.LeftSet) \by { member });
+\definition right: \forall (x, y, z: A)(p, p2: @Core.Path x y)(q, q2: @Core.Path y z)
+  (h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2])
+  (j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2])
+  (s, t: @Interval.Carrier)(member: @Join.Right t) ->
+  combined x y z p p2 q q2 h j (@Square.at s t) = j (@Square.at s (@Join.rightTime t member)) :=
+  \fun (x, y, z: A)(p, p2: _)(q, q2: _)(h: _)(j: _)(s, t: _)(member: _) => @SquarePasting.onRight
+    (\fun (r: @SquareSubdivision.Left) => sideways x y p p2 h (@SquareSubdivision.leftMap r))
+    (\fun (r: @SquareSubdivision.Right) => sideways y z q q2 j (@SquareSubdivision.rightMap r)) @SquareSubdivision.covered
+    (@FamilyJoin.compatible @Interval.topology source (constantFunction x) (constantFunction y) (constantFunction z)
+      (sideways x y p p2 h) (sideways y z q q2 j))
+    (\into[@Square.Carrier](@Square.at t s, @SquareSubdivision.RightSet) \by { member });
+\definition initial: \forall (x, y, z: A)(p, p2: @Core.Path x y)(q, q2: @Core.Path y z)
+  (h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2])
+  (j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2])(t: @Interval.Carrier) ->
+  combined x y z p p2 q q2 h j (@Square.at @Interval.start t) = @Join.concatenate x y z p q t :=
+  \fun (x, y, z: A)(p, p2: _)(q, q2: _)(h: _)(j: _)(t: _) => either!{{(@Join.covered t)} {_}
+    {\fun (member: _) => eq_reason_in!{A _
+      "=" _ "by" { left x y z p p2 q q2 h j @Interval.start t member }
+      "=" _ "by" { ((@H.relativeLaws @Interval.topology source @Core.Boundary p p2 h).homotopy).start (@Join.leftTime t member) }
+      "=" _ "by" { sym!{A} _ _ (@Join.onLeft x y z p q t member) }
+    }}
+    {\fun (member: _) => eq_reason_in!{A _
+      "=" _ "by" { right x y z p p2 q q2 h j @Interval.start t member }
+      "=" _ "by" { ((@H.relativeLaws @Interval.topology source @Core.Boundary q q2 j).homotopy).start (@Join.rightTime t member) }
+      "=" _ "by" { sym!{A} _ _ (@Join.onRight x y z p q t member) }
+    }}};
+\definition final: \forall (x, y, z: A)(p, p2: @Core.Path x y)(q, q2: @Core.Path y z)
+  (h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2])
+  (j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2])(t: @Interval.Carrier) ->
+  combined x y z p p2 q q2 h j (@Square.at @Interval.end t) = @Join.concatenate x y z p2 q2 t :=
+  \fun (x, y, z: A)(p, p2: _)(q, q2: _)(h: _)(j: _)(t: _) => either!{{(@Join.covered t)} {_}
+    {\fun (member: _) => eq_reason_in!{A _
+      "=" _ "by" { left x y z p p2 q q2 h j @Interval.end t member }
+      "=" _ "by" { ((@H.relativeLaws @Interval.topology source @Core.Boundary p p2 h).homotopy).end (@Join.leftTime t member) }
+      "=" _ "by" { sym!{A} _ _ (@Join.onLeft x y z p2 q2 t member) }
+    }}
+    {\fun (member: _) => eq_reason_in!{A _
+      "=" _ "by" { right x y z p p2 q q2 h j @Interval.end t member }
+      "=" _ "by" { ((@H.relativeLaws @Interval.topology source @Core.Boundary q q2 j).homotopy).end (@Join.rightTime t member) }
+      "=" _ "by" { sym!{A} _ _ (@Join.onRight x y z p2 q2 t member) }
+    }}};
+\definition fixed: \forall (x, y, z: A)(p, p2: @Core.Path x y)(q, q2: @Core.Path y z)
+  (h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2])
+  (j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2])(s, t: @Interval.Carrier) ->
+  \In[@Interval.Carrier] @Core.Boundary t -> combined x y z p p2 q q2 h j (@Square.at s t) = @Join.concatenate x y z p q t :=
+  \fun (x, y, z: A)(p, p2: _)(q, q2: _)(h: _)(j: _)(s, t: _)(boundary: _) => either!{{boundary} {_}
+    {\fun (atStart: _) => eq_reason!{{combined x y z p p2 q q2 h j (@Square.at s t)}
+      "=" {combined x y z p p2 q q2 h j (@Square.at s @Interval.start)} "by" {
+        congr!{@Interval.Carrier A} (\fun (u: @Interval.Carrier) => combined x y z p p2 q q2 h j (@Square.at s u)) _ _ atStart}
+      "=" x "by" {(@H.laws @Interval.topology source (constantFunction x) (constantFunction z) (joined x y z p p2 q q2 h j)).start s}
+      "=" {@Join.concatenate x y z p q @Interval.start} "by" {sym!{A} _ _ (@Core.laws x z (@Join.concatenate x y z p q)).start}
+      "=" {@Join.concatenate x y z p q t} "by" {congr!{@Interval.Carrier A} (@Join.concatenate x y z p q) _ _ (sym!{@Interval.Carrier} _ _ atStart)}}}
+    {\fun (atEnd: _) => eq_reason!{{combined x y z p p2 q q2 h j (@Square.at s t)}
+      "=" {combined x y z p p2 q q2 h j (@Square.at s @Interval.end)} "by" {
+        congr!{@Interval.Carrier A} (\fun (u: @Interval.Carrier) => combined x y z p p2 q q2 h j (@Square.at s u)) _ _ atEnd}
+      "=" z "by" {(@H.laws @Interval.topology source (constantFunction x) (constantFunction z) (joined x y z p p2 q q2 h j)).end s}
+      "=" {@Join.concatenate x y z p q @Interval.end} "by" {sym!{A} _ _ (@Core.laws x z (@Join.concatenate x y z p q)).end}
+      "=" {@Join.concatenate x y z p q t} "by" {congr!{@Interval.Carrier A} (@Join.concatenate x y z p q) _ _ (sym!{@Interval.Carrier} _ _ atEnd)}}}};
+\definition homotopy[x, y, z: A][p, p2: @Core.Path x y][q, q2: @Core.Path y z]
+  [h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2]]
+  [j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2]]:
+  @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, @Join.concatenate x y z p q, @Join.concatenate x y z p2 q2] :=
+  \into[@H.Family](combined x y z p p2 q q2 h j,
+    @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, @Join.concatenate x y z p q, @Join.concatenate x y z p2 q2]) \by {
+    @H.RelativeLaws[@Interval.topology, source, @Core.Boundary, @Join.concatenate x y z p q, @Join.concatenate x y z p2 q2, combined x y z p p2 q q2 h j] {
+      homotopy := @H.Laws[@Interval.topology, source, @Join.concatenate x y z p q, @Join.concatenate x y z p2 q2, combined x y z p p2 q q2 h j] {
+        continuous := @Compose.composeContinuous (@Square.topology @Interval.topology) (@Square.topology @Interval.topology) source swap
+          (joined x y z p p2 q q2 h j) swapContinuous
+          (@H.laws @Interval.topology source (constantFunction x) (constantFunction z) (joined x y z p p2 q q2 h j)).continuous,
+        start := initial x y z p p2 q q2 h j,
+        end := final x y z p p2 q q2 h j,
+      },
+      fixed := fixed x y z p p2 q q2 h j,
+    }
+  };
+\definition respects: \forall (x, y, z: A)(p, p2: @Core.Path x y)(q, q2: @Core.Path y z) ->
+  @Core.Homotopic x y p p2 -> @Core.Homotopic y z q q2 ->
+  @Core.Homotopic x z (@Join.concatenate x y z p q) (@Join.concatenate x y z p2 q2) := \block {
+  \fun (x, y, z: A)(p, p2: _)(q, q2: _)(first: _)(second: _) \then
+  \takefrom h: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, p, p2] \by first \then
+  \takefrom j: @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, q, q2] \by second \then
+  \return \exact(homotopy x y z p p2 q q2 h j,
+    @H.RelativeHomotopy[@Interval.topology, source, @Core.Boundary, @Join.concatenate x y z p q, @Join.concatenate x y z p2 q2])
+};
