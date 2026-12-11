@@ -1,0 +1,91 @@
+\import {
+  @Algebra.HomSpaceTerms[] \as HomSpaces,
+  @Modules.ShortExactTerms[] \as Sequences,
+  @Modules.SubmoduleTerms[] \as Submodules,
+  @Modules.IsomorphismTerms[] \as Isomorphisms,
+  std.Logic[].Proposition[] \as Logic,
+};
+\definition hom[P, A: @Modules.Bundle]: @Modules.Bundle :=
+  @Modules.bundle (@Modules.MapBetween P A) (@HomSpaces.space P.Carrier A.Carrier P.space A.space);
+\definition postcompose[P, A, B: @Modules.Bundle][map: @Modules.MapBetween A B]: @Modules.MapBetween (hom P A) (hom P B) :=
+  \block {
+    \let compose: @Modules.MapBetween P A -> @Modules.MapBetween P B := @Modules.composeMaps P A B map \then
+    \let aspace: @Modules.Space (@Modules.MapBetween P A) := (hom P A).space \then
+    \let bspace: @Modules.Space (@Modules.MapBetween P B) := (hom P B).space \then
+    \return @Modules.mapBetween (hom P A) (hom P B) compose
+      (\fun (f, g: @Modules.MapBetween P A) => @Modules.linearExt P.Carrier B.Carrier P.space B.space
+        (compose (aspace.add f g)) (bspace.add (compose f) (compose g))
+        (\fun (x: P.Carrier) => map.addition (f.apply x) (g.apply x)))
+      (\fun (r: R)(f: @Modules.MapBetween P A) => @Modules.linearExt P.Carrier B.Carrier P.space B.space
+        (compose (aspace.smul r f)) (bspace.smul r (compose f))
+        (\fun (x: P.Carrier) => map.scalar r (f.apply x)))
+  };
+\definition kernel[B, C: @Modules.Bundle][projection: @Modules.MapBetween B C]: @Modules.submoduleType B.Carrier B.space :=
+  @Submodules.kernel B.Carrier C.Carrier B.space C.space projection;
+\definition kernelBundle[B, C: @Modules.Bundle][projection: @Modules.MapBetween B C]: @Modules.Bundle :=
+  @Submodules.inducedBundle B.Carrier B.space (kernel B C projection);
+\definition intoKernel[A, B, C: @Modules.Bundle][sequence: @Sequences.Sequence A B C]:
+  @Modules.MapBetween A (kernelBundle B C sequence.projection) :=
+  @Modules.mapBetween A (kernelBundle B C sequence.projection)
+    (\fun (a: A.Carrier) => \into[B.Carrier](sequence.inclusion.apply a, (kernel B C sequence.projection).carrier) \by { sequence.zero a })
+    sequence.inclusion.addition sequence.inclusion.scalar;
+\definition kernelIsomorphism[A, B, C: @Modules.Bundle][sequence: @Sequences.Sequence A B C]: @Modules.IsoBetween A (kernelBundle B C sequence.projection) :=
+  @Isomorphisms.isomorphism A (kernelBundle B C sequence.projection) (intoKernel A B C sequence) sequence.injective
+    (\fun (x: (kernelBundle B C sequence.projection).Carrier) =>
+      sequence.kernelImage x (\bysub(B.Carrier, (kernel B C sequence.projection).carrier, x)));
+\definition factor[P, B, C: @Modules.Bundle][projection: @Modules.MapBetween B C][f: @Modules.MapBetween P B]
+  [closed: \forall (x: P.Carrier) -> projection.apply (f.apply x) = C.space.zero]:
+  @Modules.MapBetween P (kernelBundle B C projection) :=
+  @Modules.mapBetween P (kernelBundle B C projection)
+    (\fun (x: P.Carrier) => \into[B.Carrier](f.apply x, (kernel B C projection).carrier) \by { closed x }) f.addition f.scalar;
+\definition pointwiseClosed[P, B, C: @Modules.Bundle][projection: @Modules.MapBetween B C][f: @Modules.MapBetween P B]:
+  (postcompose P B C projection).apply f = (hom P C).space.zero ->
+  \forall (x: P.Carrier) -> projection.apply (f.apply x) = C.space.zero :=
+  \fun (closed: _)(x: P.Carrier) => congr!{{@Modules.MapBetween P C} {C.Carrier}}
+    (\fun (g: @Modules.MapBetween P C) => g.apply x) ((postcompose P B C projection).apply f) (hom P C).space.zero closed;
+\definition kernelFactor[P, A, B, C: @Modules.Bundle][sequence: @Sequences.Sequence A B C][f: @Modules.MapBetween P B]
+  [closed: (postcompose P B C sequence.projection).apply f = (hom P C).space.zero]: @Modules.MapBetween P A :=
+  @Modules.composeMaps P (kernelBundle B C sequence.projection) A (kernelIsomorphism A B C sequence).backward
+    (factor P B C sequence.projection f (pointwiseClosed P B C sequence.projection f closed));
+\definition kernelFactorOnPoint[P, A, B, C: @Modules.Bundle][sequence: @Sequences.Sequence A B C][f: @Modules.MapBetween P B]
+  [closed: (postcompose P B C sequence.projection).apply f = (hom P C).space.zero][x: P.Carrier]:
+  sequence.inclusion.apply ((kernelFactor P A B C sequence f closed).apply x) = f.apply x :=
+  congr!{{(kernelBundle B C sequence.projection).Carrier} {B.Carrier}}
+    (\fun (y: (kernelBundle B C sequence.projection).Carrier) => y)
+    ((kernelIsomorphism A B C sequence).forward.apply ((kernelFactor P A B C sequence f closed).apply x))
+    ((factor P B C sequence.projection f (pointwiseClosed P B C sequence.projection f closed)).apply x)
+    ((kernelIsomorphism A B C sequence).rightInverse ((factor P B C sequence.projection f (pointwiseClosed P B C sequence.projection f closed)).apply x));
+\definition kernelImage[P, A, B, C: @Modules.Bundle][sequence: @Sequences.Sequence A B C][f: @Modules.MapBetween P B]:
+  (postcompose P B C sequence.projection).apply f = (hom P C).space.zero ->
+  \exists ( g: @Modules.MapBetween P A \where (postcompose P A B sequence.inclusion).apply g = f ) :=
+  \fun (closed: _) => @Logic.existsIntro[@Modules.MapBetween P A, { g: @Modules.MapBetween P A \where (postcompose P A B sequence.inclusion).apply g = f }]
+    (kernelFactor P A B C sequence f closed)
+    (@Modules.linearExt P.Carrier B.Carrier P.space B.space
+      ((postcompose P A B sequence.inclusion).apply (kernelFactor P A B C sequence f closed)) f
+      (kernelFactorOnPoint P A B C sequence f closed));
+\definition shortExact[P, A, B, C: @Modules.Bundle][sequence: @Sequences.Sequence A B C][projective: @Modules.Projective P]:
+  @Sequences.Sequence (hom P A) (hom P B) (hom P C) := \block {
+  \let data: @Sequences.Data[(hom P A), (hom P B), (hom P C)] := @Sequences.Data[(hom P A), (hom P B), (hom P C)] {
+    inclusion := postcompose P A B sequence.inclusion, projection := postcompose P B C sequence.projection,
+  } \then
+  \return \into[@Sequences.Data[(hom P A), (hom P B), (hom P C)]](data, @Sequences.Sequence (hom P A) (hom P B) (hom P C)) \by {
+    @Sequences.Laws[(hom P A), (hom P B), (hom P C), data] {
+      injective := \fun (f, g: @Modules.MapBetween P A)(same: _) => @Modules.linearExt P.Carrier A.Carrier P.space A.space f g
+        (\fun (x: P.Carrier) => sequence.injective (f.apply x) (g.apply x)
+          (congr!{{@Modules.MapBetween P B} {B.Carrier}} (\fun (h: @Modules.MapBetween P B) => h.apply x)
+            (data.inclusion.apply f) (data.inclusion.apply g) same)),
+      onto := \fun (f: @Modules.MapBetween P C) => \block {
+        \takefrom g: \Cast[@Modules.MapBetween P B] ({ g: @Modules.MapBetween P B \where
+          \forall (x: P.Carrier) -> sequence.projection.apply (g.apply x) = f.apply x }) \by
+            projective B.Carrier B.space C.Carrier C.space sequence.projection sequence.onto f \then
+        \return @Logic.existsIntro[@Modules.MapBetween P B, { g: @Modules.MapBetween P B \where data.projection.apply g = f }] g
+          (@Modules.linearExt P.Carrier C.Carrier P.space C.space (data.projection.apply g) f
+            (\bysub(@Modules.MapBetween P B, { g: @Modules.MapBetween P B \where \forall (x: P.Carrier) -> sequence.projection.apply (g.apply x) = f.apply x }, g)))
+      },
+      zero := \fun (f: @Modules.MapBetween P A) => @Modules.linearExt P.Carrier C.Carrier P.space C.space
+        (data.projection.apply (data.inclusion.apply f)) (hom P C).space.zero
+        (\fun (x: P.Carrier) => sequence.zero (f.apply x)),
+      kernelImage := kernelImage P A B C sequence,
+    }
+  }
+};
