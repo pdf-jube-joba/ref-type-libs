@@ -1,0 +1,120 @@
+\import {
+  std.Alg[].Ring[] \as Rings,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  algebra.Polynomial[].Over[R := K, coefficients := coefficients] \as P,
+  algebra.FreeCommutativeRing[].Over[R := K, coefficients := coefficients, Variables := @P.Variable] \as Free,
+  @Free.Presentation[relations := (\fun (x, y: @Free.Expression) => @Logic.False)] \as Presented,
+  algebra.Group[].Of[Carrier := A, group := @Rings.additiveGroup A target] \as Sum,
+  algebra.Hom[A := K, B := A] \as Coefficients,
+  algebra.Hom[A := @P.Carrier, B := A] \as Output,
+  std.Logic[].Relation[] \as ImportedRelation,
+  algebra.Quotient[A := @Free.Expression, relation := @Presented.Equivalent] \as Quotient,
+  @Quotient.Lift[B := A] \as Lift,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason_in };
+\definition coefficientLaws: @Coefficients.SemiringLaws[@Rings.ringAsSemiring K (@Rings.commutativeRingAsRing K coefficients), @Rings.ringAsSemiring A target, f] :=
+  @Coefficients.semiringLaws _ _ f;
+\definition Commutes[x, y: A]: \Prop := target.mul x y = target.mul y x;
+\definition commutesAdd: \forall (x, y, z: A) -> Commutes x z -> Commutes y z -> Commutes (target.add x y) z :=
+  \fun (x, y, z: A)(hx: _)(hy: _) => eq_reason_in!{A _
+    "=" _ "by" { target.semiring.rightDistributive x y z }
+    "=" _ "by" { congr!{A A A} target.add _ _ _ _ hx hy }
+    "=" _ "by" { sym!{A} _ _ (target.semiring.leftDistributive z x y) }
+  };
+\definition commutesMul: \forall (x, y, z: A) -> Commutes x z -> Commutes y z -> Commutes (target.mul x y) z :=
+  \fun (x, y, z: A)(hx: _)(hy: _) => eq_reason_in!{A _
+    "=" _ "by" { target.semiring.multiplicative.associative x y z }
+    "=" _ "by" { congr!{A A} (target.mul x) _ _ hy }
+    "=" _ "by" { sym!{A} _ _ (target.semiring.multiplicative.associative x z y) }
+    "=" _ "by" { congr!{A A} (\fun (v: A) => target.mul v y) _ _ hx }
+    "=" _ "by" { target.semiring.multiplicative.associative z x y }
+  };
+\definition negMul: \forall (x, y: A) -> target.mul (target.neg x) y = target.neg (target.mul x y) :=
+  \fun (x, y: A) => @Sum.inverseUnique (target.mul x y) (target.mul (target.neg x) y)
+    (trans!{A} _ _ _ (sym!{A} _ _ (target.semiring.rightDistributive (target.neg x) x y))
+      (trans!{A} _ _ _ (congr!{A A} (\fun (v: A) => target.mul v y) _ _ (target.additiveInverse x)) (target.semiring.zeroAbsorbsLeft y)));
+\definition mulNeg: \forall (x, y: A) -> target.mul x (target.neg y) = target.neg (target.mul x y) :=
+  \fun (x, y: A) => @Sum.inverseUnique (target.mul x y) (target.mul x (target.neg y))
+    (trans!{A} _ _ _ (sym!{A} _ _ (target.semiring.leftDistributive x (target.neg y) y))
+      (trans!{A} _ _ _ (congr!{A A} (target.mul x) _ _ (target.additiveInverse y)) (target.semiring.zeroAbsorbsRight x)));
+\definition commutesNeg: \forall (x, z: A) -> Commutes x z -> Commutes (target.neg x) z :=
+  \fun (x, z: A)(h: _) => trans!{A} _ _ _ (negMul x z)
+    (trans!{A} _ _ _ (congr!{A A} target.neg _ _ h) (sym!{A} _ _ (mulNeg z x)));
+\definition value[T: A]: @Free.Expression -> A :=
+  \induction (e: @Free.Expression) \return A \with {
+    | constant: \fun (a: K) => f a
+    | variable: \fun (x: @P.Variable) => T
+    | sum: \fun (x: @Free.Expression)(vx: A)(y: @Free.Expression)(vy: A) => target.add vx vy
+    | negative: \fun (x: @Free.Expression)(vx: A) => target.neg vx
+    | product: \fun (x: @Free.Expression)(vx: A)(y: @Free.Expression)(vy: A) => target.mul vx vy
+  };
+\definition withVariable[T: A]: \forall (e: @Free.Expression) -> Commutes ((value T) e) T :=
+  \induction (e: @Free.Expression) \return Commutes ((value T) e) T \with {
+    | constant: \fun (a: K) => central a T
+    | variable: \fun (x: @P.Variable) => \refl(target.mul T T)
+    | sum: \fun (x: @Free.Expression)(hx: _)(y: @Free.Expression)(hy: _) => commutesAdd ((value T) x) ((value T) y) T hx hy
+    | negative: \fun (x: @Free.Expression)(hx: _) => commutesNeg ((value T) x) T hx
+    | product: \fun (x: @Free.Expression)(hx: _)(y: @Free.Expression)(hy: _) => commutesMul ((value T) x) ((value T) y) T hx hy
+  };
+\definition pairCommutes[T: A]: \forall (x, y: @Free.Expression) -> Commutes ((value T) x) ((value T) y) :=
+  \induction (x: @Free.Expression) \return \forall (y: @Free.Expression) -> Commutes ((value T) x) ((value T) y) \with {
+    | constant: \fun (a: K)(y: @Free.Expression) => central a ((value T) y)
+    | variable: \fun (x: @P.Variable)(y: @Free.Expression) => sym!{A} _ _ ((withVariable T) y)
+    | sum: \fun (x: @Free.Expression)(hx: _)(z: @Free.Expression)(hz: _)(y: @Free.Expression) => commutesAdd ((value T) x) ((value T) z) ((value T) y) (hx y) (hz y)
+    | negative: \fun (x: @Free.Expression)(hx: _)(y: @Free.Expression) => commutesNeg ((value T) x) ((value T) y) (hx y)
+    | product: \fun (x: @Free.Expression)(hx: _)(z: @Free.Expression)(hz: _)(y: @Free.Expression) => commutesMul ((value T) x) ((value T) z) ((value T) y) (hx y) (hz y)
+  };
+\definition coefficientNeg: \forall (a: K) -> f (coefficients.base.neg a) = target.neg (f a) :=
+  \fun (a: K) => @Sum.inverseUnique (f a) (f (coefficients.base.neg a))
+    (trans!{A} _ _ _ (sym!{A} _ _ (coefficientLaws.add (coefficients.base.neg a) a))
+      (trans!{A} _ _ _ (congr!{K A} f _ _ (coefficients.ring.additiveInverse a)) coefficientLaws.zero));
+\definition Related[T: A][x, y: @Free.Expression]: \Prop := (value T) x = (value T) y;
+\definition rules[T: A]: @Free.Rules[(Related T)] := @Free.Rules[(Related T)] {
+  equivalence := @ImportedRelation.Equivalence[@Free.Expression, (Related T)] {
+    refl := \fun (x: @Free.Expression) => \refl((value T) x),
+    sym := \fun (x, y: @Free.Expression) => sym!{A} _ _,
+    trans := \fun (x, y, z: @Free.Expression) => trans!{A} _ _ _,
+  },
+  addCong := \fun (x, y, u, v: @Free.Expression) => congr!{A A A} target.add _ _ _ _,
+  negCong := \fun (x, y: @Free.Expression) => congr!{A A} target.neg _ _,
+  mulCong := \fun (x, y, u, v: @Free.Expression) => congr!{A A A} target.mul _ _ _ _,
+  zeroLeft := \fun (x: @Free.Expression) => trans!{A} _ _ _
+    (congr!{A A} (\fun (v: A) => target.add v ((value T) x)) _ _ coefficientLaws.zero) (@Sum.zeroLeft ((value T) x)),
+  addAssoc := \fun (x, y, z: @Free.Expression) => @Sum.assoc ((value T) x) ((value T) y) ((value T) z),
+  addComm := \fun (x, y: @Free.Expression) => @Sum.comm ((value T) x) ((value T) y),
+  inverse := \fun (x: @Free.Expression) => trans!{A} _ _ _ (@Sum.inverseLeft ((value T) x)) (sym!{A} _ _ coefficientLaws.zero),
+  oneLeft := \fun (x: @Free.Expression) => trans!{A} _ _ _
+    (congr!{A A} (\fun (v: A) => target.mul v ((value T) x)) _ _ coefficientLaws.one) (target.semiring.multiplicative.leftIdentity ((value T) x)),
+  mulAssoc := \fun (x, y, z: @Free.Expression) => target.semiring.multiplicative.associative ((value T) x) ((value T) y) ((value T) z),
+  mulComm := (pairCommutes T),
+  distributive := \fun (x, y, z: @Free.Expression) => target.semiring.leftDistributive ((value T) x) ((value T) y) ((value T) z),
+  absorbs := \fun (x: @Free.Expression) => trans!{A} _ _ _
+    (congr!{A A} (\fun (v: A) => target.mul v ((value T) x)) _ _ coefficientLaws.zero)
+    (trans!{A} _ _ _ (target.semiring.zeroAbsorbsLeft ((value T) x)) (sym!{A} _ _ coefficientLaws.zero)),
+  constantAdd := coefficientLaws.add, constantMul := coefficientLaws.mul, constantNeg := coefficientNeg,
+};
+\definition respects[T: A]: @Lift.Respects (value T) := \fun (x, y: @Free.Expression)(h: @Presented.Equivalent x y) => h (Related T) (rules T)
+  (\fun (x, y: @Free.Expression)(impossible: @Logic.False) => @Logic.falseElim ((Related T) x y) impossible);
+\definition apply[T: A]: @P.Carrier -> A := @Lift.apply @Presented.equivalence (value T) (respects T);
+\definition onClass[T: A]: \forall (x: @Free.Expression) -> (apply T) (@Presented.class x) = (value T) x :=
+  @Lift.onClass @Presented.equivalence (value T) (respects T);
+\definition extension[T: A]: @Output.RingMap (@Rings.commutativeRingAsRing @P.Carrier @P.ring) target :=
+  \into[@P.Carrier -> A]((apply T), @Output.RingMap (@Rings.commutativeRingAsRing @P.Carrier @P.ring) target) \by {
+    @Output.SemiringLaws[@Rings.ringAsSemiring @P.Carrier (@Rings.commutativeRingAsRing @P.Carrier @P.ring), @Rings.ringAsSemiring A target, (apply T)] {
+      zero := trans!{A} _ _ _ ((onClass T) @Free.zeroExpr) coefficientLaws.zero,
+      one := trans!{A} _ _ _ ((onClass T) @Free.oneExpr) coefficientLaws.one,
+      add := @Lift.preservesBinary @Presented.equivalence (value T) (respects T) @Free.Expression::sum @Presented.rules.addCong target.add
+        (\fun (x, y: @Free.Expression) => \refl(target.add ((value T) x) ((value T) y))),
+      mul := @Lift.preservesBinary @Presented.equivalence (value T) (respects T) @Free.Expression::product @Presented.rules.mulCong target.mul
+        (\fun (x, y: @Free.Expression) => \refl(target.mul ((value T) x) ((value T) y))),
+    }
+  };
+\definition laws[T: A]: @Output.SemiringLaws[@Rings.ringAsSemiring @P.Carrier (@Rings.commutativeRingAsRing @P.Carrier @P.ring), @Rings.ringAsSemiring A target, (apply T)] :=
+  @Output.semiringLaws _ _ (extension T);
+\definition constants[T: A]: \forall (a: K) -> (apply T) (@P.constant a) = f a := \fun (a: K) => (onClass T) (@Free.Expression::constant a);
+\definition variable[T: A]: (apply T) @P.X = T := (onClass T) (@Free.Expression::variable @P.Variable::x);
+\definition negative[T: A]: \forall (p: @P.Carrier) -> (apply T) (@P.neg p) = target.neg ((apply T) p) :=
+  \fun (p: @P.Carrier) => @Sum.inverseUnique ((apply T) p) ((apply T) (@P.neg p))
+    (trans!{A} _ _ _ (sym!{A} _ _ ((laws T).add (@P.neg p) p))
+      (trans!{A} _ _ _ (congr!{@P.Carrier A} (apply T) _ _ (@P.ring.ring.additiveInverse p)) (laws T).zero));

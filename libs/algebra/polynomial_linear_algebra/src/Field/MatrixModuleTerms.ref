@@ -1,0 +1,128 @@
+\import {
+  std.Data[].FinSet[] \as Fin,
+  matrix_invariants.Ring[K := (@P.Carrier), scalars := @P.ring].At[n := n] \as Mat,
+  @Mat.Cofactors[] \as Cofactors,
+  module_theory.Module[].Over[R := (@P.Carrier), ring := @Raw.ring] \as Modules,
+  @Modules.Sums[I := @Fin.Fin n] \as Sums,
+  @PolynomialAlgebra.Coordinates[I := @Fin.Fin n].Kronecker[] \as Delta,
+  std.Data[].FinSet[].Enumeration[] \as Enumeration,
+  @PolynomialAlgebra.FiniteCoordinateEnumeration[].At[n := n] \as Indices,
+  @Sums.VectorSelection[] \as Selection,
+  @Modules.SubmoduleTerms[] \as ScalarsOnModule,
+};
+\definition Index: \Set := @Fin.Fin n;
+\definition Matrix: \Set := @Mat.Matrix;
+
+\definition scaleZero[V: \Set][space: @Modules.Space V][a: @P.Carrier]: space.smul a space.zero = space.zero :=
+  @Modules.cancelModuleLeft (@Modules.bundle V space) (space.smul a space.zero) (space.smul a space.zero) space.zero
+    (trans!{V} _ _ _
+      (sym!{V} _ _ (space.vectorAdd a space.zero space.zero))
+      (trans!{V} _ _ _ (congr!{V V} (space.smul a) _ _ (space.additive.group.monoid.leftIdentity space.zero))
+        (sym!{V} _ _ (space.additive.group.monoid.rightIdentity (space.smul a space.zero)))));
+\definition shuffle[V: \Set][space: @Modules.Space V]: \forall (a, b, c, d: V) ->
+  space.add (space.add a b) (space.add c d) = space.add (space.add a c) (space.add b d) :=
+  \fun (a, b, c, d: V) => eq_reason_in!{V _
+    "=" _ "by" { space.additive.group.monoid.associative a b (space.add c d) }
+    "=" _ "by" { congr!{V V} (space.add a) _ _ (sym!{V} _ _ (space.additive.group.monoid.associative b c d)) }
+    "=" _ "by" { congr!{V V} (\fun (v: V) => space.add a (space.add v d)) _ _ (space.additive.commutative b c) }
+    "=" _ "by" { congr!{V V} (space.add a) _ _ (space.additive.group.monoid.associative c b d) }
+    "=" _ "by" { sym!{V} _ _ (space.additive.group.monoid.associative a c (space.add b d)) }
+  };
+\definition sumZero[V: \Set][space: @Modules.Space V]: \forall (xs: @Lists.List[Index]) -> (@Sums.vectorSum V space) xs (\fun (i: Index) => space.zero) = space.zero :=
+  \induction (xs: @Lists.List[Index]) \return (@Sums.vectorSum V space) xs (\fun (i: Index) => space.zero) = space.zero \with {
+    | nil: \refl(space.zero)
+    | cons: \fun (head: Index)(tail: @Lists.List[Index])(previous: (@Sums.vectorSum V space) tail (\fun (i: Index) => space.zero) = space.zero) => trans!{V} _ _ _
+      (space.additive.group.monoid.leftIdentity ((@Sums.vectorSum V space) tail (\fun (i: Index) => space.zero))) previous
+  };
+\definition sumAddition[V: \Set][space: @Modules.Space V]: \forall (xs: @Lists.List[Index])(f, g: Index -> V) ->
+  (@Sums.vectorSum V space) xs (\fun (i: Index) => space.add (f i) (g i)) = space.add ((@Sums.vectorSum V space) xs f) ((@Sums.vectorSum V space) xs g) :=
+  \induction (xs: @Lists.List[Index]) \return \forall (f, g: Index -> V) ->
+    (@Sums.vectorSum V space) xs (\fun (i: Index) => space.add (f i) (g i)) = space.add ((@Sums.vectorSum V space) xs f) ((@Sums.vectorSum V space) xs g) \with {
+      | nil: \fun (f, g: Index -> V) => sym!{V} _ _ (space.additive.group.monoid.leftIdentity space.zero)
+      | cons: \fun (head: Index)(tail: @Lists.List[Index])(previous: \forall (f, g: Index -> V) -> (@Sums.vectorSum V space) tail (\fun (i: Index) => space.add (f i) (g i)) = space.add ((@Sums.vectorSum V space) tail f) ((@Sums.vectorSum V space) tail g))
+        (f, g: Index -> V) => trans!{V} _ _ _
+          (congr!{V V} (space.add (space.add (f head) (g head))) _ _ (previous f g))
+          ((shuffle V space) (f head) (g head) ((@Sums.vectorSum V space) tail f) ((@Sums.vectorSum V space) tail g))
+    };
+\definition sumVectorScale[V: \Set][space: @Modules.Space V]: \forall (xs: @Lists.List[Index])(a: Polynomial)(f: Index -> V) -> (@Sums.vectorSum V space) xs (\fun (i: Index) => space.smul a (f i)) = space.smul a ((@Sums.vectorSum V space) xs f) :=
+  \induction (xs: @Lists.List[Index]) \return \forall (a: Polynomial)(f: Index -> V) -> (@Sums.vectorSum V space) xs (\fun (i: Index) => space.smul a (f i)) = space.smul a ((@Sums.vectorSum V space) xs f) \with {
+    | nil: \fun (a: Polynomial)(f: Index -> V) => sym!{V} _ _ ((scaleZero V space) a)
+    | cons: \fun (head: Index)(tail: @Lists.List[Index])(previous: \forall (a: Polynomial)(f: Index -> V) -> (@Sums.vectorSum V space) tail (\fun (i: Index) => space.smul a (f i)) = space.smul a ((@Sums.vectorSum V space) tail f))
+      (a: Polynomial)(f: Index -> V) => trans!{V} _ _ _ (congr!{V V} (space.add (space.smul a (f head))) _ _ (previous a f))
+        (sym!{V} _ _ (space.vectorAdd a (f head) ((@Sums.vectorSum V space) tail f)))
+  };
+\definition sumExchange[V: \Set][space: @Modules.Space V]: \forall (xs, ys: @Lists.List[Index])(f: Index -> Index -> V) ->
+  (@Sums.vectorSum V space) xs (\fun (i: Index) => (@Sums.vectorSum V space) ys (f i)) = (@Sums.vectorSum V space) ys (\fun (j: Index) => (@Sums.vectorSum V space) xs (\fun (i: Index) => f i j)) :=
+  \induction (xs: @Lists.List[Index]) \return \forall (ys: @Lists.List[Index])(f: Index -> Index -> V) ->
+    (@Sums.vectorSum V space) xs (\fun (i: Index) => (@Sums.vectorSum V space) ys (f i)) = (@Sums.vectorSum V space) ys (\fun (j: Index) => (@Sums.vectorSum V space) xs (\fun (i: Index) => f i j)) \with {
+      | nil: \fun (ys: @Lists.List[Index])(f: Index -> Index -> V) => sym!{V} _ _ ((sumZero V space) ys)
+      | cons: \fun (head: Index)(tail: @Lists.List[Index])(previous: \forall (ys: @Lists.List[Index])(f: Index -> Index -> V) -> (@Sums.vectorSum V space) tail (\fun (i: Index) => (@Sums.vectorSum V space) ys (f i)) = (@Sums.vectorSum V space) ys (\fun (j: Index) => (@Sums.vectorSum V space) tail (\fun (i: Index) => f i j)))
+        (ys: @Lists.List[Index])(f: Index -> Index -> V) => trans!{V} _ _ _
+          (congr!{V V} (space.add ((@Sums.vectorSum V space) ys (f head))) _ _ (previous ys f))
+          (sym!{V} _ _ ((sumAddition V space) ys (f head) (\fun (j: Index) => (@Sums.vectorSum V space) tail (\fun (i: Index) => f i j))))
+    };
+\definition action[V: \Set][space: @Modules.Space V][A: Matrix][v: Index -> V][i: Index]: V := (@Sums.vectorSum V space) (@Fin.elements n) (\fun (j: Index) => space.smul (A i j) (v j));
+\definition sumScalar[V: \Set][space: @Modules.Space V]: \forall (xs: @Lists.List[Index])(a: Index -> Polynomial)(v: V) ->
+  space.smul (@Sums.sum xs a) v = (@Sums.vectorSum V space) xs (\fun (i: Index) => space.smul (a i) v) :=
+  \induction (xs: @Lists.List[Index]) \return \forall (a: Index -> Polynomial)(v: V) ->
+    space.smul (@Sums.sum xs a) v = (@Sums.vectorSum V space) xs (\fun (i: Index) => space.smul (a i) v) \with {
+      | nil: \fun (a: Index -> Polynomial)(v: V) => (@Selection.zeroScalar V space) v
+      | cons: \fun (head: Index)(tail: @Lists.List[Index])(previous: _)(a: Index -> Polynomial)(v: V) =>
+        trans!{V} _ _ _ (space.scalarAdd (a head) (@Sums.sum tail a) v)
+          (congr!{V V} (space.add (space.smul (a head) v)) _ _ (previous a v))
+    };
+\definition composition[V: \Set][space: @Modules.Space V]: \forall (A, B: Matrix)(v: Index -> V)(i: Index) -> (action V space) (@Mat.product A B) v i = (action V space) A ((action V space) B v) i :=
+  \fun (A, B: Matrix)(v: Index -> V)(i: Index) => eq_reason_in!{V _
+    "=" { (@Sums.vectorSum V space) (@Fin.elements n) (\fun (j: Index) => (@Sums.vectorSum V space) (@Fin.elements n) (\fun (k: Index) => space.smul (A i k) (space.smul (B k j) (v j)))) } "by" {
+      (@Sums.vectorCongruent V space) (@Fin.elements n)
+        (\fun (j: Index) => space.smul (@Mat.product A B i j) (v j))
+        (\fun (j: Index) => (@Sums.vectorSum V space) (@Fin.elements n) (\fun (k: Index) => space.smul (A i k) (space.smul (B k j) (v j))))
+        (\fun (j: Index) => trans!{V} _ _ _ ((sumScalar V space) (@Fin.elements n) (\fun (k: Index) => @P.mul (A i k) (B k j)) (v j))
+        ((@Sums.vectorCongruent V space) (@Fin.elements n)
+          (\fun (k: Index) => space.smul (@P.mul (A i k) (B k j)) (v j))
+          (\fun (k: Index) => space.smul (A i k) (space.smul (B k j) (v j)))
+          (\fun (k: Index) => space.scalarAssoc (A i k) (B k j) (v j)))) }
+    "=" { (@Sums.vectorSum V space) (@Fin.elements n) (\fun (k: Index) => (@Sums.vectorSum V space) (@Fin.elements n) (\fun (j: Index) => space.smul (A i k) (space.smul (B k j) (v j)))) } "by" { (sumExchange V space) (@Fin.elements n) (@Fin.elements n) (\fun (j, k: Index) => space.smul (A i k) (space.smul (B k j) (v j))) }
+    "=" _ "by" { (@Sums.vectorCongruent V space) (@Fin.elements n)
+      (\fun (k: Index) => (@Sums.vectorSum V space) (@Fin.elements n) (\fun (j: Index) => space.smul (A i k) (space.smul (B k j) (v j))))
+      (\fun (k: Index) => space.smul (A i k) ((action V space) B v k))
+      (\fun (k: Index) => (sumVectorScale V space) (@Fin.elements n) (A i k) (\fun (j: Index) => space.smul (B k j) (v j))) }
+  };
+\definition identityAction[V: \Set][space: @Modules.Space V]: \forall (v: Index -> V)(i: Index) -> (action V space) @Mat.identity v i = v i :=
+  \fun (v: Index -> V)(i: Index) => trans!{V} _ _ _
+    ((@Selection.selectAt V space) (@Fin.elements n) (@Enumeration.distinct n) i (@Indices.exhaustive i)
+      (\fun (j: Index) => space.smul (@Mat.identity i j) (v j))
+      (\fun (j: Index)(different: @Logic.Not (i = j)) => trans!{V} _ _ _
+        (congr!{Polynomial V} (\fun (a: Polynomial) => space.smul a (v j)) _ _ (@Delta.different j i (\fun (same: j = i) => different (sym!{Index} _ _ same))))
+        ((@Selection.zeroScalar V space) (v j))))
+    (trans!{V} _ _ _ (congr!{Polynomial V} (\fun (a: Polynomial) => space.smul a (v i)) _ _ (@Delta.self i)) (space.scalarOne (v i)));
+\definition scaledIdentity[V: \Set][space: @Modules.Space V]: \forall (a: Polynomial)(v: Index -> V)(i: Index) ->
+  (action V space) (\fun (j, k: Index) => @P.mul a (@Mat.identity j k)) v i = space.smul a (v i) :=
+  \fun (a: Polynomial)(v: Index -> V)(i: Index) => trans!{V} _ _ _
+    ((@Sums.vectorCongruent V space) (@Fin.elements n)
+      (\fun (j: Index) => space.smul (@P.mul a (@Mat.identity i j)) (v j))
+      (\fun (j: Index) => space.smul a (space.smul (@Mat.identity i j) (v j)))
+      (\fun (j: Index) => space.scalarAssoc a (@Mat.identity i j) (v j)))
+    (trans!{V} _ _ _ ((sumVectorScale V space) (@Fin.elements n) a (\fun (j: Index) => space.smul (@Mat.identity i j) (v j)))
+      (congr!{V V} (space.smul a) _ _ ((identityAction V space) v i)));
+\definition determinantTrick[V: \Set][space: @Modules.Space V]: \forall (A: Matrix)(v: Index -> V) -> (\forall (i: Index) -> (action V space) A v i = space.zero) ->
+  \forall (i: Index) -> space.smul (@Mat.determinant A) (v i) = space.zero :=
+  \fun (A: Matrix)(v: Index -> V)(vanishes: _)(i: Index) => eq_reason_in!{V _
+    "=" { (action V space) (\fun (j, k: Index) => @P.mul (@Mat.determinant A) (@Mat.identity j k)) v i } "by" { sym!{V} _ _ ((scaledIdentity V space) (@Mat.determinant A) v i) }
+    "=" { (action V space) (@Mat.product (@Mat.adjugate A) A) v i } "by" {
+      congr!{Matrix V} (\fun (B: Matrix) => (action V space) B v i) _ _ (sym!{Matrix} _ _ (@Cofactors.adjugateProduct A)) }
+    "=" { (action V space) (@Mat.adjugate A) ((action V space) A v) i } "by" { (composition V space) (@Mat.adjugate A) A v i }
+    "=" { (@Sums.vectorSum V space) (@Fin.elements n) (\fun (j: Index) => space.zero) } "by" {
+      (@Sums.vectorCongruent V space) (@Fin.elements n)
+        (\fun (j: Index) => space.smul (@Mat.adjugate A i j) ((action V space) A v j))
+        (\fun (j: Index) => space.zero)
+        (\fun (j: Index) => trans!{V} _ _ _ (congr!{V V} (space.smul (@Mat.adjugate A i j)) _ _ (vanishes j)) ((scaleZero V space) (@Mat.adjugate A i j))) }
+    "=" _ "by" { (sumZero V space) (@Fin.elements n) }
+  };
+\definition negativeScalar[V: \Set][space: @Modules.Space V]: \forall (p: Polynomial)(v: V) -> space.smul (@P.neg p) v = space.neg (space.smul p v) :=
+  \fun (p: Polynomial)(v: V) => eq_reason_in!{V _
+    "=" { space.smul (@P.mul (@P.neg @P.one) p) v } "by" {
+      congr!{Polynomial V} (\fun (a: Polynomial) => space.smul a v) _ _ (sym!{Polynomial} _ _ (@PolynomialLaws.minusOneScale p)) }
+    "=" _ "by" { space.scalarAssoc (@P.neg @P.one) p v }
+    "=" _ "by" { (@ScalarsOnModule.negativeOne V space) (space.smul p v) }
+  };
