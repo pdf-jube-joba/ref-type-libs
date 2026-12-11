@@ -3,7 +3,11 @@
   std.Data[].Nat[] \as N,
   std.Data[].List[] \as Lists,
   std.Logic[].Proposition[] \as Logic,
+  std.Data[].Nat[].Basic[].Prop[] \as Nat,
+  std.Data[].Nat[].Induction[] \as Induction,
+  std.Logic[].Equality[] \as Equality,
 };
+\use { @Equality.trans, @Equality.sym, @Equality.congr };
 \definition Coefficients[K: \Set]: \Set := @Lists.List[K];
 \definition evaluate[K: \Set][field: @Fields.FieldData[K]][p: Coefficients K][x: K]: K :=
   @Lists.foldr K K (\fun (a, tail: K) => field.add a (field.mul x tail)) field.zero p;
@@ -36,4 +40,57 @@
   coefficients: Coefficients K,
   positive: Positive K coefficients,
   root: monicValue K L target embedding.apply x coefficients = target.zero,
+};
+\structure Minimal[K, L: \Set, field: @Fields.Field[K], target: @Fields.Field[L], inv: K -> K, targetInv: L -> L,
+  embedding: @Morphisms.Map[K, L, field, target, inv, targetInv], x: L]: \Set := {
+  polynomial: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x],
+  least: \forall (q: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x]) -> @Nat.Le (degree K polynomial.coefficients) (degree K q.coefficients),
+};
+\definition minimalExists[K, L: \Set][field: @Fields.Field[K]][target: @Fields.Field[L]][inv: K -> K][targetInv: L -> L]
+  [embedding: @Morphisms.Map[K, L, field, target, inv, targetInv]][x: L]: (\exists EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x]) -> \exists Minimal[K, L, field, target, inv, targetInv, embedding, x] := \block {
+  \fun (algebraic: (\exists EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x])) \then
+  \let HasDegree: @N.Nat^ -> \Prop := \fun (n: @N.Nat^) => \exists \Cast[EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x]] ({ q: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x] \where degree K q.coefficients = n }) \then
+  \takefrom initial: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x] \by algebraic \then
+  \let someDegree: \exists ( n: @N.Nat^ \where HasDegree n ) :=
+    @Logic.existsIntro[@N.Nat^, { n: @N.Nat^ \where HasDegree n }] (degree K initial.coefficients)
+      (@Logic.existsIntro[EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x], { q: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x] \where degree K q.coefficients = degree K initial.coefficients }] initial (\refl(degree K initial.coefficients))) \then
+  \takefrom least: @Induction.LeastValue HasDegree \by @Induction.leastExists HasDegree someDegree \then
+  \let laws: @Induction.LeastLaws[HasDegree, least] := \bysub(@N.Nat^, @Induction.LeastValue HasDegree, least) \then
+  \takefrom q: \Cast[EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x]] ({ q: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x] \where degree K q.coefficients = least }) \by laws.member \then
+  \return \exact(Minimal[K, L, field, target, inv, targetInv, embedding, x] {
+    polynomial := q,
+    least := \fun (r: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x]) => \idelim least = degree K q.coefficients \with n: @N.Nat^ => @Nat.Le n (degree K r.coefficients) \by {
+      base: laws.least (degree K r.coefficients)
+        (@Logic.existsIntro[EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x], { q: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x] \where degree K q.coefficients = degree K r.coefficients }] r (\refl(degree K r.coefficients))),
+      equality: sym!{@N.Nat^} _ _ (\bysub(EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x], { q: EmbeddedRoot[K, L, field, target, inv, targetInv, embedding, x] \where degree K q.coefficients = least }, q))
+    },
+  }, Minimal[K, L, field, target, inv, targetInv, embedding, x])
+};
+
+\definition mappedCoefficients[K, M: \Set][apply: K -> M][p: Coefficients K]: Coefficients M := @Lists.map K M apply p;
+\definition mappedDegree[K, M: \Set][apply: K -> M][p: Coefficients K]: degree M (mappedCoefficients K M apply p) = degree K p :=
+  @Lists.mappedLength K M apply p;
+\definition allCoefficients[M: \Set]: \forall (p: Coefficients M) -> Over M (\fun (a: M) => @Logic.True) p :=
+  \induction (p: Coefficients M) \return Over M (\fun (a: M) => @Logic.True) p \with {
+    | nil: @Logic.True::intro
+    | cons: \fun (a: M)(tail: Coefficients M)(previous: _) => @Logic.And[_, _]::# @Logic.True::intro previous
+  };
+\definition mappedValueAgrees[K, M: \Set][output: @Fields.FieldData[M]][apply: K -> M]:
+  \forall (p: Coefficients K)(y: M) -> monicValue K M output apply y p = monicEvaluate M output (mappedCoefficients K M apply p) y :=
+  \induction (p: Coefficients K) \return \forall (y: M) -> monicValue K M output apply y p = monicEvaluate M output (mappedCoefficients K M apply p) y \with {
+    | nil: \fun (y: M) => \refl(output.one)
+    | cons: \fun (a: K)(tail: Coefficients K)(previous: _)(y: M) => congr!{M M}
+      (\fun (z: M) => output.add (apply a) (output.mul y z)) _ _ (previous y)
+  };
+\definition rootOfMapped[K, M: \Set][output: @Fields.FieldData[M]][apply: K -> M][p: Coefficients K]:
+  Positive K p -> AlgebraicallyClosed M output (\fun (a: M) => @Logic.True) ->
+  \exists ( y: M \where monicValue K M output apply y p = output.zero ) := \block {
+  \fun (positive: Positive K p)(closed: AlgebraicallyClosed M output (\fun (a: M) => @Logic.True)) \then
+  \let mapped: Coefficients M := mappedCoefficients K M apply p \then
+  \let positiveMapped: Positive M mapped := \fun (same: _) => positive (trans!{@N.Nat^} _ _ _ (sym!{@N.Nat^} _ _ (mappedDegree K M apply p)) same) \then
+  \takefrom y: \Cast[M] ({ y: M \where @Logic.And[@Logic.True, monicEvaluate M output mapped y = output.zero] })
+    \by closed mapped (allCoefficients M mapped) positiveMapped \then
+  \return @Logic.existsIntro[M, { z: M \where monicValue K M output apply z p = output.zero }] y
+    (trans!{M} _ _ _ (mappedValueAgrees K M output apply p y)
+      ((\bysub(M, { y: M \where @Logic.And[@Logic.True, monicEvaluate M output mapped y = output.zero] }, y)).right))
 };
