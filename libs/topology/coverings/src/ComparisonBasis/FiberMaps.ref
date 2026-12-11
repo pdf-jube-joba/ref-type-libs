@@ -1,0 +1,89 @@
+\import {
+  std.Logic[].Proposition[] \as Logic,
+};
+\definition Compatible[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]: \Prop :=
+  \forall (g: @G.Arrow b b) -> @SourceMoves.move c b b g start = start -> @TargetMoves.move d b b g end = end;
+\definition SameSubgroup[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]: \Prop :=
+  \forall (g: @G.Arrow b b) -> @Logic.PropEquiv[@SourceMoves.move c b b g start = start, @TargetMoves.move d b b g end = end];
+\definition cancelRight[b: B][g, h: @G.Arrow b b]:
+  @G.compose b b b (@G.compose b b b g (@G.inverse b b h)) h = g :=
+  trans!{{@G.Arrow b b}} _ _ _
+    (@G.associative b b b b g (@G.inverse b b h) h)
+    (trans!{{@G.Arrow b b}} _ _ _
+      (congr!{{@G.Arrow b b} {@G.Arrow b b}} (@G.compose b b b g) _ _ (@G.leftInverse b b h))
+      (@G.rightIdentity b b g));
+\definition wellDefined[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]
+  [compatible: Compatible c d b start end][g, h: @G.Arrow b b]:
+  @SourceMoves.move c b b g start = @SourceMoves.move c b b h start -> @TargetMoves.move d b b g end = @TargetMoves.move d b b h end := \block {
+  \fun (same: _) \then
+  \let inverse: @G.Arrow b b := @G.inverse b b h \then
+  \let fixes: @SourceMoves.move c b b (@G.compose b b b g inverse) start = start :=
+    eq_reason_in!{E _
+      "=" _ "by" { @SourceMoves.compositionLaw c b b b g inverse start }
+      "=" _ "by" { congr!{{@Source.Fiber b} E} (@SourceMoves.move c b b inverse) _ _ same }
+      "=" _ "by" { sym!{E} _ _ (@SourceMoves.compositionLaw c b b b h inverse start) }
+      "=" _ "by" { congr!{{@G.Arrow b b} E} (\fun (p: @G.Arrow b b) => @SourceMoves.move c b b p start) _ _ (@G.rightInverse b b h) }
+      "=" _ "by" { @SourceMoves.identityLaw c b start }} \then
+  \return eq_reason_in!{F _
+    "=" _ "by" { congr!{{@G.Arrow b b} F} (\fun (p: @G.Arrow b b) => @TargetMoves.move d b b p end) _ _ (sym!{{@G.Arrow b b}} _ _ (cancelRight b g h)) }
+    "=" _ "by" { @TargetMoves.compositionLaw d b b b (@G.compose b b b g inverse) h end }
+    "=" _ "by" { congr!{{@Target.Fiber b} F} (@TargetMoves.move d b b h) _ _ (compatible (@G.compose b b b g inverse) fixes) }}
+};
+\definition SendsOrbit[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]
+  [apply: @Source.Fiber b -> @Target.Fiber b]: \Prop :=
+  \forall (g: @G.Arrow b b) -> apply (@SourceMoves.move c b b g start) = @TargetMoves.move d b b g end;
+\definition OrbitMap[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]: \Set :=
+  \Cast[@Source.Fiber b -> @Target.Fiber b] ({ apply: @Source.Fiber b -> @Target.Fiber b \where SendsOrbit c d b start end apply });
+\definition sendsOrbit[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]
+  [apply: OrbitMap c d b start end]: SendsOrbit c d b start end apply :=
+  \bysub(@Source.Fiber b -> @Target.Fiber b, OrbitMap c d b start end, apply);
+\definition orbitMapExists[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]:
+  @TotalPaths.PathConnected -> Compatible c d b start end -> \exists OrbitMap c d b start end := \block {
+  \fun (connected: _)(compatible: _) \then
+  \takefrom choose: (\forall (e: @Source.Fiber b) -> \Cast[@G.Arrow b b] ({ g: @G.Arrow b b \where @SourceMoves.move c b b g start = e }))
+    \by \axiom:classicalIndefiniteChoice(@Source.Fiber b,
+      (\fun (e: @Source.Fiber b) => \Cast[@G.Arrow b b] ({g: @G.Arrow b b \where @SourceMoves.move c b b g start = e})),
+      @SourceMoves.connectedTransitive c b connected start) \then
+  \let apply: @Source.Fiber b -> @Target.Fiber b := \fun (e: @Source.Fiber b) => @TargetMoves.move d b b (choose e) end \then
+  \return \exact(\into[@Source.Fiber b -> @Target.Fiber b](apply, OrbitMap c d b start end) \by {
+    \fun (g: @G.Arrow b b) => wellDefined c d b start end compatible (choose (@SourceMoves.move c b b g start)) g
+      (\bysub(@G.Arrow b b, {h: @G.Arrow b b \where @SourceMoves.move c b b h start = @SourceMoves.move c b b g start}, choose (@SourceMoves.move c b b g start)))
+  }, OrbitMap c d b start end)
+};
+\definition uniqueOrbitMap[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]:
+  @TotalPaths.PathConnected -> \forall (left, right: OrbitMap c d b start end) -> left = right :=
+  \fun (connected: _)(left, right: OrbitMap c d b start end) => \axiom:funext(left, right,
+    \fun (e: @Source.Fiber b) => \block {
+      \takefrom g: \Cast[@G.Arrow b b] ({ g: @G.Arrow b b \where @SourceMoves.move c b b g start = e })
+        \by @SourceMoves.connectedTransitive c b connected start e \then
+      \let same: @SourceMoves.move c b b g start = e := \bysub(@G.Arrow b b, {h: @G.Arrow b b \where @SourceMoves.move c b b h start = e}, g) \then
+      \return eq_reason_in!{F _
+        "=" _ "by" { congr!{{@Source.Fiber b} F} left _ _ (sym!{E} _ _ same) }
+        "=" _ "by" { sendsOrbit c d b start end left g }
+        "=" _ "by" { sym!{F} _ _ (sendsOrbit c d b start end right g) }
+        "=" _ "by" { congr!{{@Source.Fiber b} F} right _ _ same }}
+    });
+\definition orbitMap[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]
+  [connected: @TotalPaths.PathConnected][compatible: Compatible c d b start end]: OrbitMap c d b start end :=
+  \choice OrbitMap c d b start end \by { existence: orbitMapExists c d b start end connected compatible, uniqueness: uniqueOrbitMap c d b start end connected };
+\definition commutes[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]
+  [connected: @TotalPaths.PathConnected][apply: OrbitMap c d b start end]:
+  \forall (g: @G.Arrow b b)(e: @Source.Fiber b) -> apply (@SourceMoves.move c b b g e) = @TargetMoves.move d b b g (apply e) := \block {
+  \fun (g: @G.Arrow b b)(e: @Source.Fiber b) \then
+  \takefrom h: \Cast[@G.Arrow b b] ({ h: @G.Arrow b b \where @SourceMoves.move c b b h start = e })
+    \by @SourceMoves.connectedTransitive c b connected start e \then
+  \let same: @SourceMoves.move c b b h start = e := \bysub(@G.Arrow b b, { a: @G.Arrow b b \where @SourceMoves.move c b b a start = e }, h) \then
+  \return eq_reason_in!{F _
+    "=" _ "by" { congr!{{@Source.Fiber b} F} (\fun (x: @Source.Fiber b) => apply (@SourceMoves.move c b b g x)) _ _ (sym!{E} _ _ same) }
+    "=" _ "by" { congr!{{@Source.Fiber b} F} apply _ _ (sym!{E} _ _ (@SourceMoves.compositionLaw c b b b h g start)) }
+    "=" _ "by" { sendsOrbit c d b start end apply (@G.compose b b b h g) }
+    "=" _ "by" { @TargetMoves.compositionLaw d b b b h g end }
+    "=" _ "by" { congr!{{@Target.Fiber b} F} (@TargetMoves.move d b b g) _ _ (sym!{F} _ _ (sendsOrbit c d b start end apply h)) }
+    "=" _ "by" { congr!{{@Source.Fiber b} F} (\fun (x: @Source.Fiber b) => @TargetMoves.move d b b g (apply x)) _ _ same }}
+};
+\definition pointed[c: @Source.Covering][d: @Target.Covering][b: B][start: @Source.Fiber b][end: @Target.Fiber b]
+  [apply: OrbitMap c d b start end]: apply start = end :=
+  eq_reason_in!{F _
+    "=" _ "by" { congr!{{@Source.Fiber b} F} apply _ _ (sym!{E} _ _ (@SourceMoves.identityLaw c b start)) }
+    "=" _ "by" { sendsOrbit c d b start end apply (@G.identity b) }
+    "=" _ "by" { @TargetMoves.identityLaw d b end }};

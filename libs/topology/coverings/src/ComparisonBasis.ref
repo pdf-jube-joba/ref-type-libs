@@ -1,0 +1,186 @@
+\import {
+  @ComparisonNominal[E := E, F := F, B := B, total := total, other := other, base := base,
+    projection := projection, otherProjection := otherProjection] \as Nominal,
+  @Projection[E := E, B := B, total := total, base := base, projection := projection] \as Source,
+  @Projection[E := F, B := B, total := other, base := base, projection := otherProjection] \as Target,
+  @Source.Transport[] \as SourceTransport,
+  @Target.Transport[] \as TargetTransport,
+  @Source.TransportTerms[].GroupoidTerms[] \as SourceMoves,
+  @Target.TransportTerms[].GroupoidTerms[] \as TargetMoves,
+  fundamental_groups.Groupoid[A := B, source := base] \as G,
+  fundamental_groups.Paths[A := B, source := base] \as Paths,
+  fundamental_groups.Neighborhoods[A := B, source := base] \as Neighborhoods,
+  topology.Topology[Carrier := E] \as Total,
+  topology.Topology[Carrier := F] \as Other,
+  topology.Topology[Carrier := B] \as Base,
+  topology.Continuity[A := E, B := F] \as Maps,
+  topology.Homeomorphism[A := E, B := F] \as Homeomorphism,
+  @ProjectionChartTerms[E := E, B := B, total := total, base := base, projection := projection] \as SourceChart,
+  @ProjectionChartTerms[E := F, B := B, total := other, base := base, projection := otherProjection] \as TargetChart,
+  @Source.SheetTerms[] \as SourceSheets,
+  @Target.SheetTerms[] \as TargetSheets,
+  @Source.Lifting[] \as SourceLifts,
+  @Target.Lifting[] \as TargetLifts,
+  @TargetLifts.Uniqueness[] \as TargetUnique,
+  @SourceLifts.Uniqueness[] \as SourceUnique,
+  algebraic_topology.Interval[] \as Interval,
+  topology.Composition[A := @Interval.Carrier, B := E, C := F] \as LiftMaps,
+  fundamental_groups.Paths[A := E, source := total] \as TotalPaths,
+  @TotalPaths.Maps[B := B, target := base] \as ProjectPaths,
+  @Paths.ClassTerms[] \as Quotient,
+  topology.SubspaceTerms[Carrier := B] \as BaseSubspace,
+  topology.ContinuityCore[] \as Continuity,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason, @Equality.eq_reason_in };
+\definition OverMap: \Set := @Nominal.OverMap;
+\definition fiber[m: OverMap][x: B][e: @Source.Fiber x]: @Target.Fiber x :=
+  \into[F](m.apply e, @Target.Fiber x) \by { trans!{B} _ _ _ (m.over e) (@Source.projectsTo x e) };
+\structure Equivariant[c: @Source.Covering, d: @Target.Covering, m: OverMap]: \Prop := {
+  commutes: \forall (x, y: B)(p: @G.Arrow x y)(e: @Source.Fiber x) ->
+    m.apply (@SourceMoves.move c x y p e) = @TargetMoves.move d x y p (fiber m x e),
+};
+\definition Isomorphism: \Set := @Nominal.Isomorphism;
+\definition alongCommutes[c: @Source.Covering][d: @Target.Covering]: \forall (m: OverMap) -> Equivariant[c, d, m] -> \forall (x, y: B)(p: @Paths.Path x y)(e: @Source.Fiber x) ->
+  m.apply (@SourceTransport.along c x y p e) = @TargetTransport.along d x y p (fiber m x e) :=
+  \fun (m: _)(equivariant: _)(x, y: _)(p: _)(e: _) => eq_reason_in!{F _
+    "=" _ "by" { congr!{E F} m.apply _ _ (sym!{E} _ _ (@SourceMoves.onClass c x y p e)) }
+    "=" _ "by" { equivariant.commutes x y (@G.class x y p) e }
+    "=" _ "by" { @TargetMoves.onClass d x y p (fiber m x e) }
+  };
+\definition alongOfContinuous[c: @Source.Covering][d: @Target.Covering]: \forall (m: OverMap) -> @Maps.Continuous total other m.apply ->
+  \forall (x, y: B)(p: @Paths.Path x y)(e: @Source.Fiber x) ->
+  m.apply (@SourceTransport.along c x y p e) = @TargetTransport.along d x y p (fiber m x e) := \block {
+  \fun (m: _)(mc: _)(x, y: B)(p: @Paths.Path x y)(e: @Source.Fiber x) \then
+  \let source: @SourceLifts.PathLift x y p e := @SourceTransport.lift c x y p e \then
+  \let image: @TargetLifts.PathLift x y p (fiber m x e) :=
+    \into[@Interval.Carrier -> F](\fun (t: @Interval.Carrier) => m.apply (source t), @TargetLifts.PathLift x y p (fiber m x e)) \by {
+      @TargetLifts.PathLiftLaws[x, y, p, fiber m x e, \fun (t: @Interval.Carrier) => m.apply (source t)] {
+        continuous := @LiftMaps.composeContinuous @Interval.topology total other source m.apply (@SourceLifts.pathLaws x y p e source).continuous mc,
+        projects := \fun (t: @Interval.Carrier) => trans!{B} _ _ _ (m.over (source t)) ((@SourceLifts.pathLaws x y p e source).projects t),
+        starts := congr!{E F} m.apply _ _ (@SourceLifts.pathLaws x y p e source).starts,
+      }
+    } \then
+  \return congr!{{@Interval.Carrier -> F} F} (\fun (q: @Interval.Carrier -> F) => q @Interval.end) _ _
+    (@TargetUnique.pathLiftUnique d x y p (fiber m x e) image (@TargetTransport.lift d x y p (fiber m x e)))
+};
+\definition equivariantOfContinuous[c: @Source.Covering][d: @Target.Covering]: \forall (m: OverMap) -> @Maps.Continuous total other m.apply -> Equivariant[c, d, m] :=
+  \fun (m: _)(continuous: _) => Equivariant[c, d, m] {
+    commutes := \fun (x, y: B) => @Quotient.induction x y
+      (\fun (p: @G.Arrow x y) => \forall (e: @Source.Fiber x) -> m.apply (@SourceMoves.move c x y p e) = @TargetMoves.move d x y p (fiber m x e))
+      (\fun (p: @Paths.Path x y)(e: _) => eq_reason_in!{F _
+        "=" _ "by" { congr!{E F} m.apply _ _ (@SourceMoves.onClass c x y p e) }
+        "=" _ "by" { alongOfContinuous c d m continuous x y p e }
+        "=" _ "by" { sym!{F} _ _ (@TargetMoves.onClass d x y p (fiber m x e)) }
+      }),
+  };
+\definition unique[c: @Source.Covering][d: @Target.Covering]: @TotalPaths.PathConnected -> \forall (m, n: OverMap) -> @Maps.Continuous total other m.apply -> @Maps.Continuous total other n.apply ->
+  \forall (point: E) -> m.apply point = n.apply point -> \forall (e: E) -> m.apply e = n.apply e := \block {
+  \fun (connected: _)(m, n: OverMap)(mc: _)(nc: _)(point: E)(same: _)(e: E) \then
+  \takefrom f: @TotalPaths.Path point e \by connected point e \then
+  \let x: B := projection point \then
+  \let y: B := projection e \then
+  \let start: @Source.Fiber x := \into[E](point, @Source.Fiber x) \by { \refl(x) } \then
+  \let p: @Paths.Path x y := @ProjectPaths.apply projection c.continuous point e f \then
+  \let lift: @SourceLifts.PathLift x y p start := \into[@Interval.Carrier -> E](f, @SourceLifts.PathLift x y p start) \by {
+    @SourceLifts.PathLiftLaws[x, y, p, start, f] { continuous := (@TotalPaths.laws point e f).continuous,
+      projects := \fun (t: @Interval.Carrier) => \refl(projection (f t)), starts := (@TotalPaths.laws point e f).start }
+  } \then
+  \let ends: @SourceTransport.along c x y p start = e := trans!{E} _ _ _
+    (congr!{{@Interval.Carrier -> E} E} (\fun (q: @Interval.Carrier -> E) => q @Interval.end) _ _
+      (@SourceUnique.pathLiftUnique c x y p start (@SourceTransport.lift c x y p start) lift)) (@TotalPaths.laws point e f).end \then
+  \return eq_reason_in!{F {m.apply e}
+    "=" {m.apply (@SourceTransport.along c x y p start)} "by" {congr!{E F} m.apply _ _ (sym!{E} _ _ ends)}
+    "=" {@TargetTransport.along d x y p (fiber m x start)} "by" {alongOfContinuous c d m mc x y p start}
+    "=" {@TargetTransport.along d x y p (fiber n x start)} "by" {congr!{{@Target.Fiber x} F} (@TargetTransport.along d x y p) (fiber m x start) (fiber n x start) same}
+    "=" {n.apply (@SourceTransport.along c x y p start)} "by" {sym!{F} _ _ (alongOfContinuous c d n nc x y p start)}
+    "=" {n.apply e} "by" {congr!{E F} n.apply _ _ ends}}
+};
+
+\definition localNeighborhood[c: @Source.Covering][d: @Target.Covering][m: OverMap][equivariant: Equivariant[c, d, m]]
+  [basis: @Neighborhoods.GoodBasis][e: E][left: @Source.LocalChart[projection e]][right: @Target.LocalChart[projection e]]
+  [W: \Pow F][wo: @Other.IsOpenIn other W][contains: @Other.Member W (m.apply e)]:
+  \exists ( V: \Pow E \where @Total.OpenNeighborhood[total, e, @Maps.Preimage m.apply W, V] ) := \block {
+  \let start: @Source.Fiber (projection e) := @SourceChart.point e \then
+  \let image: @Target.Fiber (projection e) := fiber m (projection e) start \then
+  \let sourcePoint: @SourceChart.over left.neighborhood := \into[E](e, @SourceChart.preimage left.neighborhood) \by { left.contains } \then
+  \let targetPoint: @TargetChart.over right.neighborhood := \into[F](image, @TargetChart.preimage right.neighborhood) \by {
+    \idelim projection e = otherProjection image \with x: B => @Base.Member right.neighborhood x
+      \by { base: right.contains, equality: sym!{B} _ _ (@Target.projectsTo (projection e) image) }
+  } \then
+  \let targetBase: @TargetChart.under right.neighborhood := \into[B](projection e, right.neighborhood) \by { right.contains } \then
+  \let sheet: @Target.Fiber (projection e) := @TargetChart.index (projection e) right.neighborhood right.chart targetPoint \then
+  \let section: @TargetChart.under right.neighborhood -> F := @TargetChart.section (projection e) right.neighborhood right.chart sheet \then
+  \let atStart: section targetBase = m.apply e :=
+    @TargetChart.reconstruct (projection e) right.neighborhood right.chart targetPoint targetBase (@Target.projectsTo (projection e) image) \then
+  \let sectionPreimage: \Pow (@TargetChart.under right.neighborhood) :=
+    @Continuity.Preimage (@TargetChart.under right.neighborhood) F section W \then
+  \let sectionOpen: \In[\Pow (@TargetChart.under right.neighborhood)] (@BaseSubspace.openSets right.neighborhood base) sectionPreimage :=
+    @TargetChart.sectionContinuous (projection e) right.neighborhood right.chart sheet W wo \then
+  \let sectionContains: \In[@TargetChart.under right.neighborhood] sectionPreimage targetBase :=
+    \idelim m.apply e = section targetBase \with f: F => @Other.Member W f \by { base: contains, equality: sym!{F} _ _ atStart } \then
+  \takefrom V: \Cast[\Pow B] ({ V: \Pow B \where @Logic.And[@Base.IsOpenIn base V, sectionPreimage = @BaseSubspace.Trace right.neighborhood V] })
+    \by @BaseSubspace.openRepresentation right.neighborhood base (sectionPreimage) sectionOpen \then
+  \let v: @Logic.And[@Base.IsOpenIn base V, sectionPreimage = @BaseSubspace.Trace right.neighborhood V] :=
+    \bysub(\Pow B, { V: \Pow B \where @Logic.And[@Base.IsOpenIn base V, sectionPreimage = @BaseSubspace.Trace right.neighborhood V] }, V) \then
+  \let inV: @Base.Member V (projection e) := \idelim sectionPreimage = @BaseSubspace.Trace right.neighborhood V
+    \with S: \Pow (@TargetChart.under right.neighborhood) => \In[(@TargetChart.under right.neighborhood)] S targetBase \by { base: sectionContains, equality: v.right } \then
+  \let ambient: \Pow B := @Base.Intersection V (@Base.Intersection left.neighborhood right.neighborhood) \then
+  \let ambientOpen: @Base.IsOpenIn base ambient := (@Base.topologyLaws base).intersectionOpen V (@Base.Intersection left.neighborhood right.neighborhood)
+    v.left ((@Base.topologyLaws base).intersectionOpen left.neighborhood right.neighborhood left.open right.open) \then
+  \takefrom U: \Cast[\Pow B] ({ U: \Pow B \where @Neighborhoods.Refinement[projection e, ambient, U] }) \by
+    basis ambient ambientOpen (projection e) (@Logic.And[_, _]::# inV (@Logic.And[_, _]::# left.contains right.contains)) \then
+  \let u: @Neighborhoods.Refinement[projection e, ambient, U] := \bysub(\Pow B, { U: \Pow B \where @Neighborhoods.Refinement[projection e, ambient, U] }, U) \then
+  \let patch: \Pow E := @Total.Intersection (@SourceChart.preimage U) (@SourceSheets.Sheet (projection e) left.neighborhood left.chart (@SourceChart.index (projection e) left.neighborhood left.chart sourcePoint)) \then
+  \return @Logic.existsIntro[\Pow E, { R: \Pow E \where @Total.OpenNeighborhood[total, e, @Maps.Preimage m.apply W, R] }] patch
+    (@Total.OpenNeighborhood[total, e, @Maps.Preimage m.apply W, patch] {
+      open := (@Total.topologyLaws total).intersectionOpen (@SourceChart.preimage U) (@SourceSheets.Sheet (projection e) left.neighborhood left.chart (@SourceChart.index (projection e) left.neighborhood left.chart sourcePoint))
+        (c.continuous U u.good.open) (@SourceSheets.open (projection e) left.neighborhood left.chart c left.open (@SourceChart.index (projection e) left.neighborhood left.chart sourcePoint)),
+      contains := @Logic.And[_, _]::# u.contains (@SourceSheets.member (projection e) left.neighborhood left.chart (@SourceChart.index (projection e) left.neighborhood left.chart sourcePoint) sourcePoint (\refl(@SourceChart.index (projection e) left.neighborhood left.chart sourcePoint))),
+      within := \block {
+        \fun (h: E)(inside: @Logic.And[@Base.Member U (projection h), @Total.Member (@SourceSheets.Sheet (projection e) left.neighborhood left.chart (@SourceChart.index (projection e) left.neighborhood left.chart sourcePoint)) h]) \then
+        \let inU: @Base.Member U (projection h) := inside.left \then
+        \let inLeft: @Base.Member left.neighborhood (projection h) := ((u.subset (projection h) inU).right).left \then
+        \let inRight: @Base.Member right.neighborhood (projection h) := ((u.subset (projection h) inU).right).right \then
+        \let target: (@TargetChart.under right.neighborhood) := \into[B](projection h, right.neighborhood) \by { inRight } \then
+        \let overH: (@SourceChart.over left.neighborhood) := \into[E](h, @SourceChart.preimage left.neighborhood) \by { inLeft } \then
+        \let member: @Other.Member W (section target) := \idelim @BaseSubspace.Trace right.neighborhood V = sectionPreimage
+          \with S: \Pow (@TargetChart.under right.neighborhood) => \In[(@TargetChart.under right.neighborhood)] S target
+          \by { base: (u.subset (projection h) inU).left, equality: sym!{\Pow (@TargetChart.under right.neighborhood)} _ _ v.right } \then
+        \takefrom p: @Neighborhoods.Path U (projection e) (projection h) \by u.good.connected (projection e) (projection h) u.contains inU \then
+        \let inSource: \forall (t: @Interval.Carrier) -> @Base.Member left.neighborhood (p t) :=
+          \fun (t: _) => ((u.subset (p t) (@Neighborhoods.within U (projection e) (projection h) p t)).right).left \then
+        \let inTarget: \forall (t: @Interval.Carrier) -> @Base.Member right.neighborhood (p t) :=
+          \fun (t: _) => ((u.subset (p t) (@Neighborhoods.within U (projection e) (projection h) p t)).right).right \then
+        \let sourceEnd: @SourceTransport.along c (projection e) (projection h) p start = h := eq_reason_in!{E _
+          "=" _ "by" { @SourceSheets.along (projection e) left.neighborhood left.chart c (projection e) (projection h) p inSource start
+            (\into[B](projection h, left.neighborhood) \by { inLeft }) (\refl(projection h)) }
+          "=" _ "by" { congr!{{@Source.Fiber (projection e)} E}
+              (\fun (s: @Source.Fiber (projection e)) => @SourceChart.section (projection e) left.neighborhood left.chart s (\into[B](projection h, left.neighborhood) \by { inLeft })) _ _
+              (sym!{E} _ _ (@SourceSheets.sheetIndex (projection e) left.neighborhood left.chart (@SourceChart.index (projection e) left.neighborhood left.chart sourcePoint) overH inside.right)) }
+          "=" _ "by" { @SourceChart.reconstruct (projection e) left.neighborhood left.chart overH (\into[B](projection h, left.neighborhood) \by { inLeft }) (\refl(projection h)) }
+        } \then
+        \let targetEnd: @TargetTransport.along d (projection e) (projection h) p image = section target :=
+          @TargetSheets.along (projection e) right.neighborhood right.chart d (projection e) (projection h) p inTarget image target (\refl(projection h)) \then
+        \let same: m.apply h = section target := eq_reason_in!{F _
+          "=" _ "by" { congr!{E F} m.apply _ _ (sym!{E} _ _ sourceEnd) }
+          "=" _ "by" { alongCommutes c d m equivariant (projection e) (projection h) p start }
+          "=" _ "by" targetEnd
+        } \then
+        \return \idelim section target = m.apply h \with f: F => @Other.Member W f \by { base: member, equality: sym!{F} _ _ same }
+      },
+    })
+};
+
+\definition continuousOfEquivariant[c: @Source.Covering][d: @Target.Covering][basis: @Neighborhoods.GoodBasis][m: OverMap]:
+  Equivariant[c, d, m] -> @Maps.Continuous total other m.apply :=
+  \fun (equivariant: Equivariant[c, d, m])(W: \Pow F)(wo: @Other.IsOpenIn other W) =>
+    @Total.openOfNeighborhoods total (@Maps.Preimage m.apply W) (\block {
+      \fun (e: E)(inW: @Other.Member W (m.apply e)) \then
+      \takefrom left: @Source.LocalChart[projection e] \by c.local (projection e) \then
+      \takefrom right: @Target.LocalChart[projection e] \by d.local (projection e) \then
+      \return localNeighborhood c d m equivariant basis e left right W wo inW
+    });
+
+\module FiberMaps;
