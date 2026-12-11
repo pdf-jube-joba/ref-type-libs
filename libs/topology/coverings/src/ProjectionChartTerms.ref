@@ -1,20 +1,23 @@
 \import {
   topology.ContinuityCore[] \as Continuous,
   topology.SubspaceCore[] \as Subspaces,
-  topology.TopologyGeneration[] \as Generated,
+  @ProjectionTopologyTerms[] \as Topology,
+  std.Logic[].Equality[] \as Equality,
   topology.HomeomorphismCore[] \as Homeomorphisms,
   topological_constructions.ProductTerms[] \as Products,
   std.Data[].Pair[] \as Pair,
 };
+\use { @Equality.eq_reason_in, @Equality.congr, @Equality.sym, @Equality.trans };
 \definition Fiber[b: B]: \Set := \Cast[E] ({ e: E \where projection e = b });
 \definition under[U: \Pow B]: \Set := @Subspaces.CarrierSet B U;
 \definition preimage[U: \Pow B]: \Pow E := @Continuous.Preimage E B projection U;
 \definition over[U: \Pow B]: \Set := @Subspaces.CarrierSet E (preimage U);
 \definition product[b: B][U: \Pow B]: \Set := @Products.CarrierSet (under U) (Fiber b);
-\definition discrete[b: B]: @TopologyTypes.Topology[(Fiber b)] := @Generated.generated (Fiber b) ({ S: \Pow (Fiber b) \where S = S });
+\definition discrete[b: B]: @TopologyTypes.Topology[(Fiber b)] := @Topology.discrete (Fiber b);
+\definition underTopology[U: \Pow B]: @TopologyTypes.Topology[(under U)] := @Subspaces.topology B U base;
 \definition overTopology[U: \Pow B]: @TopologyTypes.Topology[(over U)] := @Subspaces.topology E (preimage U) total;
 \definition productTopology[b: B][U: \Pow B]: @TopologyTypes.Topology[(product b U)] :=
-  @Products.topology (under U) (Fiber b) (@Subspaces.topology B U base) (discrete b);
+  @Products.topology (under U) (Fiber b) (underTopology U) (discrete b);
 \structure ChartLaws[b: B, U: \Pow B, data: @Homeomorphisms.Data[(over U), (product b U)]]: \Prop := {
   homeomorphism: @Homeomorphisms.Laws[(over U), (product b U), (overTopology U), (productTopology b U), data],
   overBase: \forall (e: over U) -> @Pair.first (under U) (Fiber b) (data.forward e) = projection e,
@@ -25,3 +28,44 @@
   \bysub(@Homeomorphisms.Data[(over U), (product b U)], (Chart b U), chart);
 \definition asHomeomorphism[b: B][U: \Pow B][chart: Chart b U]: @Homeomorphisms.Homeomorphism[(over U), (product b U), (overTopology U), (productTopology b U)] :=
   \into[@Homeomorphisms.Data[(over U), (product b U)]](chart, @Homeomorphisms.Homeomorphism[(over U), (product b U), (overTopology U), (productTopology b U)]) \by { (laws b U chart).homeomorphism };
+\definition paired[b: B][U: \Pow B][sheet: Fiber b]: under U -> product b U := @Topology.inserted (under U) (Fiber b) sheet;
+\definition section[b: B][U: \Pow B][chart: Chart b U][sheet: Fiber b][u: under U]: E := chart.backward (paired b U sheet u);
+\definition index[b: B][U: \Pow B][chart: Chart b U][e: over U]: Fiber b := @Pair.second (under U) (Fiber b) (chart.forward e);
+\definition sectionProjects[b: B][U: \Pow B][chart: Chart b U][sheet: Fiber b][u: under U]: projection (section b U chart sheet u) = u :=
+  trans!{B} _ _ _ (sym!{B} _ _ ((laws b U chart).overBase (chart.backward (paired b U sheet u))))
+    (congr!{{product b U} {under U}} (@Pair.first (under U) (Fiber b)) _ _
+      ((laws b U chart).homeomorphism.rightInverse (paired b U sheet u)));
+\definition sectionContinuous[b: B][U: \Pow B][chart: Chart b U][sheet: Fiber b]:
+  @Continuous.Continuous (under U) E (underTopology U) total (section b U chart sheet) :=
+  @Topology.compose (under U) (over U) E (underTopology U) (overTopology U) total
+    (\fun (u: under U) => chart.backward (paired b U sheet u)) (\fun (e: over U) => e)
+    (@Topology.compose (under U) (product b U) (over U) (underTopology U) (productTopology b U) (overTopology U)
+      (paired b U sheet) chart.backward (@Topology.sectionContinuous (under U) (Fiber b) (underTopology U) (discrete b) sheet)
+      (laws b U chart).homeomorphism.backwardContinuous)
+    (@Topology.inclusion E total (preimage U));
+\definition reconstruct[b: B][U: \Pow B][chart: Chart b U][e: over U][u: under U]: projection e = u -> section b U chart (index b U chart e) u = e :=
+  \fun (same: projection e = u) => trans!{E} _ _ _
+    (congr!{{product b U} {over U}} chart.backward _ _
+      (trans!{{product b U}} _ _ _
+        (congr!{{under U} {product b U}} (\fun (v: under U) => paired b U (index b U chart e) v) _ _
+          (sym!{B} _ _ (trans!{B} _ _ _ ((laws b U chart).overBase e) same)))
+        (@Topology.pairEta (under U) (Fiber b) (chart.forward e))))
+    ((laws b U chart).homeomorphism.leftInverse e);
+\definition indexContinuous[b: B][U: \Pow B][chart: Chart b U]:
+  @Continuous.Continuous (over U) (Fiber b) (overTopology U) (discrete b) (index b U chart) :=
+  @Topology.compose (over U) (product b U) (Fiber b) (overTopology U) (productTopology b U) (discrete b)
+    chart.forward (@Pair.second (under U) (Fiber b)) (laws b U chart).homeomorphism.forwardContinuous
+    (@Topology.secondContinuous (under U) (Fiber b) (underTopology U) (discrete b));
+\definition separate[b: B][U: \Pow B][chart: Chart b U][e, f: over U]: projection e = projection f -> index b U chart e = index b U chart f -> e = f :=
+  \fun (sameBase: _)(sameSheet: _) => eq_reason_in!{E _
+    "=" _ "by" { sym!{E} _ _ ((laws b U chart).homeomorphism.leftInverse e) }
+    "=" _ "by" { congr!{{product b U} {over U}} chart.backward _ _
+      (@Topology.pairExt (under U) (Fiber b) (chart.forward e) (chart.forward f)
+        (eq_reason_in!{B _
+          "=" _ "by" { (laws b U chart).overBase e }
+          "=" _ "by" sameBase
+          "=" _ "by" { sym!{B} _ _ ((laws b U chart).overBase f) }
+        }) sameSheet) }
+    "=" _ "by" { (laws b U chart).homeomorphism.leftInverse f }
+  };
+\module Paths;
