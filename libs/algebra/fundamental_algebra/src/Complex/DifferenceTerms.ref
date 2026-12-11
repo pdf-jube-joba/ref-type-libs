@@ -1,0 +1,53 @@
+\import {
+  @ShiftTerms[] \as Shift,
+  @EvaluationLaws[] \as Values,
+  @Bounds[] \as Bounds,
+  @FirstTerm[] \as First,
+  @Raw.Operations[] \as Operations,
+};
+\definition value[p: Coefficients][a: @C.Complex]: @C.Complex := @Monic.monicEvaluate p a;
+\definition polynomial[p: Coefficients][a: @C.Complex]: @Polynomial.Carrier := @Polynomial.add ((@Shift.map a) (@Monic.asPolynomial p)) (@Polynomial.neg (@Polynomial.constant (value p a)));
+\definition evaluates[p: Coefficients][a: @C.Complex]: \forall (z: @C.Complex) -> @Evaluation.apply z (polynomial p a) = @Op.add (@Monic.monicEvaluate p (@Op.add z a)) (@Op.neg (value p a)) :=
+  \fun (z: @C.Complex) => trans!{@C.Complex} _ _ _ ((@Evaluation.homomorphism z).add ((@Shift.map a) (@Monic.asPolynomial p)) (@Polynomial.neg (@Polynomial.constant (value p a))))
+    (congr!{@C.Complex @C.Complex @C.Complex} @Op.add _ _ _ _
+      (trans!{@C.Complex} _ _ _ ((@Shift.evaluates a) z (@Monic.asPolynomial p)) (@Evaluation.agrees p (@Op.add z a)))
+      (trans!{@C.Complex} _ _ _ (@Values.negative z (@Polynomial.constant (value p a))) (congr!{@C.Complex @C.Complex} @Op.neg _ _ (@Values.constants z (value p a)))));
+\definition atZero[p: Coefficients][a: @C.Complex]: @Evaluation.apply @Op.zero (polynomial p a) = @Op.zero :=
+  trans!{@C.Complex} _ _ _ ((evaluates p a) @Op.zero) (trans!{@C.Complex} _ _ _
+    (congr!{@C.Complex @C.Complex} (\fun (z: @C.Complex) => @Op.add (@Monic.monicEvaluate p z) (@Op.neg (value p a))) _ _ (@Complex.addZeroLeft a)) (@Complex.addNegRight (value p a)));
+\definition recover[p: Coefficients][a: @C.Complex]: \forall (z: @C.Complex) -> @Monic.monicEvaluate p (@Op.add z a) = @Op.add (value p a) (@Evaluation.apply z (polynomial p a)) :=
+  \fun (z: @C.Complex) => sym!{@C.Complex} _ _ (trans!{@C.Complex} _ _ _ (congr!{@C.Complex @C.Complex} (@Op.add (value p a)) _ _ ((evaluates p a) z))
+    (trans!{@C.Complex} _ _ _ (@Complex.addComm (value p a) (@Op.add (@Monic.monicEvaluate p (@Op.add z a)) (@Op.neg (value p a)))) (@Sum.addDifference (@Monic.monicEvaluate p (@Op.add z a)) (value p a))));
+\definition nonzero[p: Coefficients][a: @C.Complex]: @Monic.Positive p -> @Logic.Not ((polynomial p a) = @Polynomial.zero) := \block {
+  \fun (positive: _)(zero: (polynomial p a) = @Polynomial.zero) \then
+  \let r: @Real.Real := @Bounds.radius p (@Absolute.abs (value p a)) \then
+  \let b: @C.Complex := @Op.ofReal r \then
+  \let escaped: @R.Lt (@Absolute.abs (value p a)) (@Absolute.abs (@Monic.monicEvaluate p b)) := @Bounds.escapes p positive (@Absolute.abs (value p a)) b (@Absolute.realPartBound b) \then
+  \let z: @C.Complex := @Op.add b (@Op.neg a) \then
+  \let translate: @Op.add z a = b := @Sum.addDifference b a \then
+  \let constant: @Monic.monicEvaluate p b = (value p a) := eq_reason_in!{@C.Complex { @Monic.monicEvaluate p b }
+    "=" { @Monic.monicEvaluate p (@Op.add z a) } "by" { congr!{@C.Complex @C.Complex} (@Monic.monicEvaluate p) _ _ (sym!{@C.Complex} _ _ translate) }
+    "=" _ "by" { (recover p a) z }
+    "=" { @Op.add (value p a) @Op.zero } "by" { congr!{@C.Complex @C.Complex} (@Op.add (value p a)) _ _ (trans!{@C.Complex} _ _ _ (congr!{@Polynomial.Carrier @C.Complex} (@Evaluation.apply z) _ _ zero) (@Evaluation.homomorphism z).zero) }
+    "=" _ "by" { @Complex.addZeroRight (value p a) }
+  } \then
+  \return @R.ltIrrefl (@Absolute.abs (value p a)) (@R.ltReplaceRight _ _ _ (congr!{@C.Complex @Real.Real} @Absolute.abs _ _ constant) escaped)
+};
+\definition powerEvaluation[p: Coefficients][a: @C.Complex]: \forall (z: @C.Complex)(k: @N.Nat^) -> @Evaluation.apply z (@Operations.variablePower k) = @Field.power z k :=
+  \fun (z: @C.Complex) => \induction (k: @N.Nat^) \return @Evaluation.apply z (@Operations.variablePower k) = @Field.power z k \with {
+    | zero: (@Evaluation.homomorphism z).one
+    | succ: \fun (k: @N.Nat^)(previous: _) => trans!{@C.Complex} _ _ _ ((@Evaluation.homomorphism z).mul @Polynomial.X (@Operations.variablePower k))
+      (congr!{@C.Complex @C.Complex @C.Complex} @Op.mul _ _ _ _ (@Values.variable z) previous)
+  };
+\definition termEvaluation[p: Coefficients][a: @C.Complex]: \forall (term: @First.Term (polynomial p a))(z: @C.Complex) -> @Evaluation.apply z (polynomial p a) = @Op.mul (@Field.power z term.order) (@Monic.evaluate term.coefficients z) :=
+  \fun (term: @First.Term (polynomial p a))(z: @C.Complex) => trans!{@C.Complex} _ _ _ (congr!{@Polynomial.Carrier @C.Complex} (@Evaluation.apply z) _ _ term.equation)
+    (trans!{@C.Complex} _ _ _ ((@Evaluation.homomorphism z).mul (@Operations.variablePower term.order) (@Raw.asPolynomial term.coefficients))
+      (congr!{@C.Complex @C.Complex @C.Complex} @Op.mul _ _ _ _ ((powerEvaluation p a) z term.order) (@Values.rawAgrees term.coefficients z)));
+\definition orderPositive[p: Coefficients][a: @C.Complex]: \forall (term: @First.Term (polynomial p a)) -> @Logic.Not (term.order = @N.Nat^::zero) :=
+  \fun (term: @First.Term (polynomial p a))(zero: term.order = @N.Nat^::zero) => term.nonzero (eq_reason_in!{@C.Complex { @Monic.evaluate term.coefficients @Op.zero }
+    "=" { @Op.mul @Op.one (@Monic.evaluate term.coefficients @Op.zero) } "by" { sym!{@C.Complex} _ _ (@Complex.mulOneLeft _) }
+    "=" { @Op.mul (@Field.power @Op.zero term.order) (@Monic.evaluate term.coefficients @Op.zero) } "by" { congr!{@C.Complex @C.Complex} (\fun (b: @C.Complex) => @Op.mul b (@Monic.evaluate term.coefficients @Op.zero)) _ _
+      (sym!{@C.Complex} _ _ (congr!{@N.Nat^ @C.Complex} (@Field.power @Op.zero) _ _ zero)) }
+    "=" _ "by" { sym!{@C.Complex} _ _ ((termEvaluation p a) term @Op.zero) }
+    "=" _ "by" { (atZero p a) }
+  });
