@@ -1,0 +1,185 @@
+\import {
+  @RenamingTerms[] \as Rename,
+  std.Logic[].Equality[] \as ImportedEquality,
+  @F.Arithmetic[] \as Arithmetic,
+  algebra.Monoid[].Of[Carrier := K, monoid := @Arithmetic.multiplicative] \as Product,
+  algebra.Group[].Of[Carrier := K, group := @Rings.additiveGroup K @Arithmetic.underlyingRing] \as Sum,
+  std.Data[].Bool[].Classical[] \as Classical,
+};
+\use { @ImportedEquality.eq_reason_in };
+\definition value[p: @Permutations.Permutation]: @Free.Expression -> K := evaluate roots;
+\definition otherValue[p: @Permutations.Permutation]: @Free.Expression -> K := evaluate (@Rename.permuted p);
+\definition plusValue[p: @Permutations.Permutation]: \forall (a, b: @Free.Expression) -> (value p) (@Free.Expression::sum a b) = @F.add ((value p) a) ((value p) b) := \fun (a, b: @Free.Expression) => \refl(@F.add ((value p) a) ((value p) b));
+\definition timesValue[p: @Permutations.Permutation]: \forall (a, b: @Free.Expression) -> (value p) (@Free.Expression::product a b) = @F.mul ((value p) a) ((value p) b) := \fun (a, b: @Free.Expression) => \refl(@F.mul ((value p) a) ((value p) b));
+\definition negativeValue[p: @Permutations.Permutation]: \forall (a: @Free.Expression) -> (value p) (@Free.Expression::negative a) = @F.neg ((value p) a) := \fun (a: @Free.Expression) => \refl(@F.neg ((value p) a));
+\definition otherPlusValue[p: @Permutations.Permutation]: \forall (a, b: @Free.Expression) -> (otherValue p) (@Free.Expression::sum a b) = @F.add ((otherValue p) a) ((otherValue p) b) := \fun (a, b: @Free.Expression) => \refl(@F.add ((otherValue p) a) ((otherValue p) b));
+\definition otherTimesValue[p: @Permutations.Permutation]: \forall (a, b: @Free.Expression) -> (otherValue p) (@Free.Expression::product a b) = @F.mul ((otherValue p) a) ((otherValue p) b) := \fun (a, b: @Free.Expression) => \refl(@F.mul ((otherValue p) a) ((otherValue p) b));
+\definition otherNegativeValue[p: @Permutations.Permutation]: \forall (a: @Free.Expression) -> (otherValue p) (@Free.Expression::negative a) = @F.neg ((otherValue p) a) := \fun (a: @Free.Expression) => \refl(@F.neg ((otherValue p) a));
+\structure Witness[p: @Permutations.Permutation, z: K, w: K]: \Set := {
+  numerator: @Free.Expression,
+  denominator: @Free.Expression,
+  nonzero: @Logic.Not ((value p) denominator = @F.zero),
+  source: @F.mul z ((value p) denominator) = (value p) numerator,
+  target: @F.mul w ((otherValue p) denominator) = (otherValue p) numerator,
+};
+\definition Related[p: @Permutations.Permutation][z: K][w: K]: \Prop := \exists Witness[p, z, w];
+\definition denominatorNonzero[p: @Permutations.Permutation]: (@Rename.EquivalentKernels p) -> \forall (z: K)(w: K)(witness: Witness[p, z, w]) -> @Logic.Not ((otherValue p) witness.denominator = @F.zero) :=
+  \fun (sameKernels: (@Rename.EquivalentKernels p))(z: K)(w: K)(witness: Witness[p, z, w])(impossible: _) =>
+    witness.nonzero ((sameKernels witness.denominator).rtl impossible);
+\definition crossCoefficients[p: @Permutations.Permutation][a, b, c, d: @Free.Expression]: @Free.Expression :=
+  @Free.Expression::sum (@Free.Expression::product a d) (@Free.Expression::negative (@Free.Expression::product c b));
+\definition crossValue[p: @Permutations.Permutation]: \forall (a, b, c, d: @Free.Expression) -> (value p) ((crossCoefficients p) a b c d) =
+  @F.add (@F.mul ((value p) a) ((value p) d)) (@F.neg (@F.mul ((value p) c) ((value p) b))) :=
+  \fun (a, b, c, d: @Free.Expression) => trans!{K} _ _ _ ((plusValue p) (@Free.Expression::product a d) (@Free.Expression::negative (@Free.Expression::product c b)))
+    (congr!{K K K} @F.add _ _ _ _ ((timesValue p) a d)
+      (trans!{K} _ _ _ ((negativeValue p) (@Free.Expression::product c b)) (congr!{K K} @F.neg _ _ ((timesValue p) c b))));
+\definition otherCrossValue[p: @Permutations.Permutation]: \forall (a, b, c, d: @Free.Expression) -> (otherValue p) ((crossCoefficients p) a b c d) =
+  @F.add (@F.mul ((otherValue p) a) ((otherValue p) d)) (@F.neg (@F.mul ((otherValue p) c) ((otherValue p) b))) :=
+  \fun (a, b, c, d: @Free.Expression) => trans!{K} _ _ _ ((otherPlusValue p) (@Free.Expression::product a d) (@Free.Expression::negative (@Free.Expression::product c b)))
+    (congr!{K K K} @F.add _ _ _ _ ((otherTimesValue p) a d)
+      (trans!{K} _ _ _ ((otherNegativeValue p) (@Free.Expression::product c b)) (congr!{K K} @F.neg _ _ ((otherTimesValue p) c b))));
+\definition targetUnique[p: @Permutations.Permutation]: (@Rename.EquivalentKernels p) -> \forall (z: K)(w, v: K) -> (Related p) z w -> (Related p) z v -> w = v := \block {
+  \fun (sameKernels: (@Rename.EquivalentKernels p))(z: K)(w, v: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, z, w] \by left \then
+  \takefrom second: Witness[p, z, v] \by right \then
+  \let cross: @F.mul ((value p) first.numerator) ((value p) second.denominator) = @F.mul ((value p) second.numerator) ((value p) first.denominator) :=
+    @Arithmetic.crossProducts z _ _ _ _ first.source second.source \then
+  \let polynomial: @Free.Expression := (crossCoefficients p) first.numerator first.denominator second.numerator second.denominator \then
+  \let vanished: (value p) polynomial = @F.zero := eq_reason_in!{K _
+    "=" _ "by" { (crossValue p) first.numerator first.denominator second.numerator second.denominator }
+    "=" _ "by" { congr!{K K} (\fun (a: K) => @F.add a (@F.neg (@F.mul ((value p) second.numerator) ((value p) first.denominator)))) _ _ cross }
+    "=" _ "by" { @Sum.inverseRight _ }
+  } \then
+  \let transferred: @F.add (@F.mul ((otherValue p) first.numerator) ((otherValue p) second.denominator))
+    (@F.neg (@F.mul ((otherValue p) second.numerator) ((otherValue p) first.denominator))) = @F.zero :=
+    trans!{K} _ _ _ (sym!{K} _ _ ((otherCrossValue p) first.numerator first.denominator second.numerator second.denominator)) ((sameKernels polynomial).ltr vanished) \then
+  \return @Arithmetic.crossCancel w v _ _ _ _ ((denominatorNonzero p) sameKernels z w first) ((denominatorNonzero p) sameKernels z v second) first.target second.target
+    (@Arithmetic.differenceZero _ _ transferred)
+};
+\definition sourceUnique[p: @Permutations.Permutation]: (@Rename.EquivalentKernels p) -> \forall (z, v: K)(w: K) -> (Related p) z w -> (Related p) v w -> z = v := \block {
+  \fun (sameKernels: (@Rename.EquivalentKernels p))(z, v: K)(w: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, z, w] \by left \then
+  \takefrom second: Witness[p, v, w] \by right \then
+  \let cross: @F.mul ((otherValue p) first.numerator) ((otherValue p) second.denominator) = @F.mul ((otherValue p) second.numerator) ((otherValue p) first.denominator) :=
+    @Arithmetic.crossProducts w _ _ _ _ first.target second.target \then
+  \let polynomial: @Free.Expression := (crossCoefficients p) first.numerator first.denominator second.numerator second.denominator \then
+  \let vanished: (otherValue p) polynomial = @F.zero := eq_reason_in!{K _
+    "=" _ "by" { (otherCrossValue p) first.numerator first.denominator second.numerator second.denominator }
+    "=" _ "by" { congr!{K K} (\fun (a: K) => @F.add a (@F.neg (@F.mul ((otherValue p) second.numerator) ((otherValue p) first.denominator)))) _ _ cross }
+    "=" _ "by" { @Sum.inverseRight _ }
+  } \then
+  \let transferred: @F.add (@F.mul ((value p) first.numerator) ((value p) second.denominator))
+    (@F.neg (@F.mul ((value p) second.numerator) ((value p) first.denominator))) = @F.zero :=
+    trans!{K} _ _ _ (sym!{K} _ _ ((crossValue p) first.numerator first.denominator second.numerator second.denominator)) ((sameKernels polynomial).rtl vanished) \then
+  \return @Arithmetic.crossCancel z v _ _ _ _ (first.nonzero) (second.nonzero) first.source second.source
+    (@Arithmetic.differenceZero _ _ transferred)
+};
+\definition expressionRelated[p: @Permutations.Permutation]: \forall (e: @Free.Expression) -> (Related p) ((value p) e) ((otherValue p) e) :=
+  \fun (e: @Free.Expression) => \exact(Witness[p, (value p) e, (otherValue p) e] {
+    numerator := e, denominator := @Free.oneExpr,
+    nonzero := \fun (same: _) => @Arithmetic.oneNonzero (trans!{K} _ _ _ (sym!{K} _ _ (oneValue roots)) same),
+    source := trans!{K} _ _ _ (congr!{K K} (@F.mul ((value p) e)) _ _ (oneValue roots)) (@Product.zeroRight ((value p) e)),
+    target := trans!{K} _ _ _ (congr!{K K} (@F.mul ((otherValue p) e)) _ _ (oneValue (@Rename.permuted p))) (@Product.zeroRight ((otherValue p) e)),
+  }, Witness[p, (value p) e, (otherValue p) e]);
+\definition zeroRelated[p: @Permutations.Permutation]: (Related p) @F.zero @F.zero :=
+  \idelim (value p) @Free.zeroExpr = @F.zero \with x: K => (Related p) x @F.zero \by {
+    base: \idelim (otherValue p) @Free.zeroExpr = @F.zero \with y: K => (Related p) ((value p) @Free.zeroExpr) y
+      \by { base: (expressionRelated p) @Free.zeroExpr, equality: zeroValue (@Rename.permuted p) },
+    equality: zeroValue roots
+  };
+\definition oneRelated[p: @Permutations.Permutation]: (Related p) @F.one @F.one :=
+  \idelim (value p) @Free.oneExpr = @F.one \with x: K => (Related p) x @F.one \by {
+    base: \idelim (otherValue p) @Free.oneExpr = @F.one \with y: K => (Related p) ((value p) @Free.oneExpr) y
+      \by { base: (expressionRelated p) @Free.oneExpr, equality: oneValue (@Rename.permuted p) },
+    equality: oneValue roots
+  };
+\definition addRelated[p: @Permutations.Permutation]: \forall (z, v: K)(w, t: K) -> (Related p) z w -> (Related p) v t -> (Related p) (@F.add z v) (@F.add w t) := \block {
+  \fun (z, v: K)(w, t: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, z, w] \by left \then
+  \takefrom second: Witness[p, v, t] \by right \then
+  \return \exact(Witness[p, @F.add z v, @F.add w t] {
+    numerator := @Free.Expression::sum (@Free.Expression::product first.numerator second.denominator) (@Free.Expression::product second.numerator first.denominator),
+    denominator := @Free.Expression::product first.denominator second.denominator,
+    nonzero := \fun (same: _) => @Arithmetic.nonzeroProduct _ _ first.nonzero second.nonzero
+      (trans!{K} _ _ _ (sym!{K} _ _ ((timesValue p) first.denominator second.denominator)) same),
+    source := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (@F.mul (@F.add z v)) _ _ ((timesValue p) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.sumCross z v _ _ _ _ first.source second.source }
+      "=" _ "by" { sym!{K} _ _ (trans!{K} _ _ _ ((plusValue p) (@Free.Expression::product first.numerator second.denominator) (@Free.Expression::product second.numerator first.denominator))
+          (congr!{K K K} @F.add _ _ _ _ ((timesValue p) first.numerator second.denominator) ((timesValue p) second.numerator first.denominator))) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (@F.mul (@F.add w t)) _ _ ((otherTimesValue p) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.sumCross w t _ _ _ _ first.target second.target }
+      "=" _ "by" { sym!{K} _ _ (trans!{K} _ _ _ ((otherPlusValue p) (@Free.Expression::product first.numerator second.denominator) (@Free.Expression::product second.numerator first.denominator))
+          (congr!{K K K} @F.add _ _ _ _ ((otherTimesValue p) first.numerator second.denominator) ((otherTimesValue p) second.numerator first.denominator))) }
+    },
+  }, Witness[p, @F.add z v, @F.add w t])
+};
+\definition mulRelated[p: @Permutations.Permutation]: \forall (z, v: K)(w, t: K) -> (Related p) z w -> (Related p) v t -> (Related p) (@F.mul z v) (@F.mul w t) := \block {
+  \fun (z, v: K)(w, t: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, z, w] \by left \then
+  \takefrom second: Witness[p, v, t] \by right \then
+  \return \exact(Witness[p, @F.mul z v, @F.mul w t] {
+    numerator := @Free.Expression::product first.numerator second.numerator,
+    denominator := @Free.Expression::product first.denominator second.denominator,
+    nonzero := \fun (same: _) => @Arithmetic.nonzeroProduct _ _ first.nonzero second.nonzero
+      (trans!{K} _ _ _ (sym!{K} _ _ ((timesValue p) first.denominator second.denominator)) same),
+    source := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (@F.mul (@F.mul z v)) _ _ ((timesValue p) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.productCross z v _ _ _ _ first.source second.source }
+      "=" _ "by" { sym!{K} _ _ ((timesValue p) first.numerator second.numerator) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (@F.mul (@F.mul w t)) _ _ ((otherTimesValue p) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.productCross w t _ _ _ _ first.target second.target }
+      "=" _ "by" { sym!{K} _ _ ((otherTimesValue p) first.numerator second.numerator) }
+    },
+  }, Witness[p, @F.mul z v, @F.mul w t])
+};
+\definition negRelated[p: @Permutations.Permutation]: \forall (z: K)(w: K) -> (Related p) z w -> (Related p) (@F.neg z) (@F.neg w) := \block {
+  \fun (z: K)(w: K)(related: _) \then
+  \takefrom first: Witness[p, z, w] \by related \then
+  \return \exact(Witness[p, @F.neg z, @F.neg w] {
+    numerator := @Free.Expression::negative first.numerator, denominator := first.denominator, nonzero := first.nonzero,
+    source := eq_reason_in!{K _
+      "=" _ "by" { @Arithmetic.mulNegLeft z ((value p) first.denominator) }
+      "=" _ "by" { congr!{K K} @F.neg _ _ first.source }
+      "=" _ "by" { sym!{K} _ _ ((negativeValue p) first.numerator) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { @Arithmetic.mulNegLeft w ((otherValue p) first.denominator) }
+      "=" _ "by" { congr!{K K} @F.neg _ _ first.target }
+      "=" _ "by" { sym!{K} _ _ ((otherNegativeValue p) first.numerator) }
+    },
+  }, Witness[p, @F.neg z, @F.neg w])
+};
+\definition zeroEquivalence[p: @Permutations.Permutation]: (@Rename.EquivalentKernels p) -> \forall (z: K)(w: K) -> (Related p) z w -> @Logic.PropEquiv[z = @F.zero, w = @F.zero] :=
+  \fun (sameKernels: (@Rename.EquivalentKernels p))(z: K)(w: K)(related: _) => @Logic.PropEquiv[_, _] {
+    ltr := \fun (same: z = @F.zero) => (targetUnique p) sameKernels @F.zero w @F.zero
+      (\idelim z = @F.zero \with a: K => (Related p) a w \by { base: related, equality: same }) (zeroRelated p),
+    rtl := \fun (same: w = @F.zero) => (sourceUnique p) sameKernels z @F.zero @F.zero
+      (\idelim w = @F.zero \with a: K => (Related p) z a \by { base: related, equality: same }) (zeroRelated p),
+  };
+\definition invRelated[p: @Permutations.Permutation]: (@Rename.EquivalentKernels p) -> \forall (z: K)(w: K) -> (Related p) z w -> (Related p) (@F.inv z) (@F.inv w) :=
+  \fun (sameKernels: (@Rename.EquivalentKernels p))(z: K)(w: K)(related: _) => @Logic.orElim _ _ _ (@Classical.excludedMiddle (z = @F.zero))
+    (\fun (sourceZero: _) =>
+      \idelim @F.zero = @F.inv z \with a: K => (Related p) a (@F.inv w) \by {
+        base: \idelim @F.zero = @F.inv w \with b: K => (Related p) @F.zero b \by {
+          base: (zeroRelated p),
+          equality: sym!{K} _ _ (trans!{K} _ _ _ (congr!{K K} @F.inv _ _ (((zeroEquivalence p) sameKernels z w related).ltr sourceZero)) @F.invZero)
+        },
+        equality: sym!{K} _ _ (trans!{K} _ _ _ (congr!{K K} @F.inv _ _ sourceZero) @F.invZero)
+      })
+    (\block {
+      \fun (nonzero: @Logic.Not (z = @F.zero)) \then
+      \takefrom first: Witness[p, z, w] \by related \then
+      \let targetNonzero: @Logic.Not (w = @F.zero) := \fun (same: _) => nonzero (((zeroEquivalence p) sameKernels z w related).rtl same) \then
+      \return \exact(Witness[p, @F.inv z, @F.inv w] {
+        numerator := first.denominator, denominator := first.numerator,
+        nonzero := \fun (same: _) => @Arithmetic.nonzeroProduct z ((value p) first.denominator) nonzero first.nonzero
+          (trans!{K} _ _ _ first.source same),
+        source := @Arithmetic.inverseCross z ((value p) first.numerator) ((value p) first.denominator) nonzero first.source,
+        target := @Arithmetic.inverseCross w ((otherValue p) first.numerator) ((otherValue p) first.denominator) targetNonzero first.target,
+      }, Witness[p, @F.inv z, @F.inv w])
+    });

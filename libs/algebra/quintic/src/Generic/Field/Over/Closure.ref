@@ -1,19 +1,49 @@
-\import F.Polynomial[] \as Polynomials;
-\import F.Partial[] \as Partial;
-\import F.Automorphism[] \as Automorphisms;
-\import std.Set[].Infinite[A := K] \as Infinite;
+\import {
+  @F.Polynomial[] \as Polynomials,
+  @F.Partial[] \as Partial,
+  @F.Automorphism[] \as Automorphisms,
+  std.Set[].Infinite[A := K] \as Infinite,
+  @Partial.CountableTerms[] \as Extension,
+  @RenamingIsomorphism[] \as Initial,
+};
 \structure Conditions: \Prop := {
-  closed: Polynomials.AlgebraicallyClosed (\fun (x: K) => Logic.True),
+  closed: @Polynomials.AlgebraicallyClosed (\fun (x: K) => @Logic.True),
   independent: Independent,
-  injective: Infinite.Injective index,
-  constants: \forall (n: N.Nat^) -> Subfields.Member constants (index n),
-  algebraic: \forall (x: K) -> Polynomials.Algebraic (Subfields.Member splittingField) x,
+  injective: @Infinite.Injective index,
+  constants: \forall (n: @N.Nat^) -> @Subfields.Member constants (index n),
+  algebraic: \forall (x: K) -> @Polynomials.Algebraic (@Subfields.Member splittingField) x,
 };
-\structure Lift[p: Permutations.Permutation]: \Set := {
-  automorphism: Automorphisms.Automorphism,
-  constants: Automorphisms.Fixes (Subfields.Member constants) automorphism,
-  roots: \forall (i: Quintic.Five) -> automorphism.map.apply (roots i) = roots (p.apply i),
+\structure Lift[p: @Permutations.Permutation]: \Set := {
+  automorphism: @Automorphisms.Automorphism,
+  constants: @Automorphisms.Fixes (@Subfields.Member constants) automorphism,
+  roots: \forall (i: @Quintic.Five) -> automorphism.map.apply (roots i) = roots (p.apply i),
 };
-\module For(p: Permutations.Permutation);
-\definition liftExists: Conditions -> \forall (p: Permutations.Permutation) -> \exists Lift[p] :=
-  \fun (conditions: Conditions)(p: Permutations.Permutation) => For[p := p].exists conditions;
+\definition domainAt[p: @Permutations.Permutation][initial: @Initial.Initial[p]]: @Subfields.Included (@Subfields.Member splittingField) (@Subfields.Member initial.isomorphism.domain) :=
+  \fun (x: K)(member: _) => \idelim splittingField = initial.isomorphism.domain \with S: @Subfields.Subfield => @Subfields.Member S x
+    \by { base: member, equality: sym!{@Subfields.Subfield} _ _ initial.domain };
+\definition rangeAt[p: @Permutations.Permutation][initial: @Initial.Initial[p]]: @Subfields.Included (@Subfields.Member splittingField) (@Subfields.Member initial.isomorphism.range) :=
+  \fun (x: K)(member: _) => \idelim splittingField = initial.isomorphism.range \with S: @Subfields.Subfield => @Subfields.Member S x
+    \by { base: member, equality: sym!{@Subfields.Subfield} _ _ initial.range };
+\definition extensionConditionsAt[p: @Permutations.Permutation][initial: @Initial.Initial[p]]: Conditions -> @Extension.Conditions[initial.isomorphism, enumeration, index] :=
+  \fun (conditions: Conditions) => @Extension.Conditions[initial.isomorphism, enumeration, index] {
+    closed := conditions.closed, injective := conditions.injective,
+    domainIndex := \fun (n: @N.Nat^) => (domainAt p initial) (index n) (containsConstant (index n) (conditions.constants n)),
+    rangeIndex := \fun (n: @N.Nat^) => (rangeAt p initial) (index n) (containsConstant (index n) (conditions.constants n)),
+    domainAlgebraic := \fun (x: K) => @Polynomials.algebraicMonotone (@Subfields.Member splittingField) (@Subfields.Member initial.isomorphism.domain) (domainAt p initial) x (conditions.algebraic x),
+    rangeAlgebraic := \fun (x: K) => @Polynomials.algebraicMonotone (@Subfields.Member splittingField) (@Subfields.Member initial.isomorphism.range) (rangeAt p initial) x (conditions.algebraic x),
+  };
+\definition selectedExists[p: @Permutations.Permutation][initial: @Initial.Initial[p]]: Conditions -> \exists Lift[p] := \block {
+  \fun (conditions: Conditions) \then
+  \takefrom extension: @Extension.Extension[initial.isomorphism, enumeration, index] \by @Extension.exists initial.isomorphism enumeration index ((extensionConditionsAt p initial) conditions) \then
+  \return \exact(Lift[p] {
+    automorphism := extension.automorphism,
+    constants := \fun (x: K)(member: _) => trans!{K} _ _ _ (extension.forward x ((domainAt p initial) x (containsConstant x member))) (initial.constants x member),
+    roots := \fun (i: @Quintic.Five) => trans!{K} _ _ _ (extension.forward (roots i) ((domainAt p initial) (roots i) (containsRoot i))) (initial.roots i),
+  }, Lift[p])
+};
+\definition liftExists: Conditions -> \forall (p: @Permutations.Permutation) -> \exists Lift[p] := \block {
+  \fun (conditions: Conditions)(p: @Permutations.Permutation) \then
+  \takefrom initial: @Initial.Initial[p] \by @Initial.initialExists p conditions.independent \then
+  \return selectedExists p initial conditions
+};
+\module For(p: @Permutations.Permutation);
