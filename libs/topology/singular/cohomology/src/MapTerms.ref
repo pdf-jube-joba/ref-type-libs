@@ -1,0 +1,88 @@
+\import {
+  std.Arithmetic[].Int[] \as I,
+  std.Arithmetic[].IntAlgebra[].Ring[] \as Integers,
+  module_theory.Module[].Over[R := @I.Int^, ring := @Integers.ring] \as Modules,
+  @Modules.FreeTerms[] \as Free,
+  std.Data[].Nat[] \as N,
+  std.Data[].FinSet[] \as Fin,
+  std.Logic[].Equality[] \as Equality,
+  @Simplices[A := A, source := source] \as Source,
+  @Simplices[A := B, source := target] \as Target,
+  @Chains[A := A, source := source] \as Domain,
+  @Chains[A := B, source := target] \as Codomain,
+  @ChainTerms[A := A, source := source] \as DomainTerms,
+  @ChainTerms[A := B, source := target] \as CodomainTerms,
+  @AlternatingTerms[] \as Sums,
+  algebraic_topology.Simplex[] \as Simplex,
+  @Simplex.TopologyTerms[] \as Geometry,
+  algebraic_topology.SubspaceContinuityTerms[] \as Continuity,
+  topology.Continuity[A := A, B := B] \as Maps,
+  double_complexes.NonnegativeChain[].Over[R := @I.Int^, ring := @Integers.ring] \as Complexes,
+  @Complexes.Map[C := @Domain.complex, D := @Codomain.complex] \as ChainMaps,
+  @Complexes.MapExtension[C := @Domain.complex, D := @Codomain.complex] \as Extension,
+  @Complexes.ZeroExtension[C := @Domain.complex] \as SourceExtension,
+  @Complexes.ZeroExtension[C := @Codomain.complex] \as TargetExtension,
+  chain_complexes.Chain[].Over[R := @I.Int^, ring := @Integers.ring].Map[C := @Domain.integerComplex, D := @Codomain.integerComplex] \as IntegerMaps,
+};
+\use { @Equality.congr, @Equality.sym, @Equality.trans, @Equality.eq_reason_in };
+\definition Continuous[f: A -> B]: \Prop := @Maps.Continuous source target f;
+\definition postcompose[n: @N.Nat^][f: A -> B][continuous: Continuous f][sigma: @Source.Carrier n]: @Target.Carrier n :=
+  \into[(@Simplex.Carrier n -> B)]((\fun (x: @Simplex.Carrier n) => f (sigma x)), @Target.Carrier n) \by {
+    @Continuity.compose (@Simplex.Carrier n) A B (@Geometry.topology n) source target sigma f
+      (@Source.continuous n sigma) continuous
+  };
+\definition domainTerm[n: @N.Nat^]: @Modules.Bundle := @Modules.bundle (@Domain.Carrier n) (@Domain.space n);
+\definition codomainTerm[n: @N.Nat^]: @Modules.Bundle := @Modules.bundle (@Codomain.Carrier n) (@Codomain.space n);
+\definition pushAt[n: @N.Nat^][f: A -> B][continuous: Continuous f]: @Modules.MapBetween (domainTerm n) (codomainTerm n) :=
+  @Free.push (@Source.Carrier n) (@Target.Carrier n) (postcompose n f continuous);
+\definition onGenerator[n: @N.Nat^]: \forall (f: A -> B)(continuous: Continuous f)(sigma: @Source.Carrier n) ->
+  (pushAt n f continuous).apply (@Domain.generator n sigma) = @Codomain.generator n (postcompose n f continuous sigma) :=
+  \fun (f: A -> B)(continuous: Continuous f) =>
+    @Free.onPushGenerator (@Source.Carrier n) (@Target.Carrier n) (postcompose n f continuous);
+\definition next[n: @N.Nat^]: @N.Nat^ := @N.Nat^::succ n;
+\definition faceNaturality: \forall (n: @N.Nat^)(f: A -> B)(continuous: Continuous f)
+  (i: @Fin.Fin (next (next n)))(sigma: @Source.Carrier (next n)) ->
+  postcompose n f continuous (@Source.face n i sigma) = @Target.face n i (postcompose (next n) f continuous sigma) :=
+  \fun (n: @N.Nat^)(f: A -> B)(continuous: Continuous f)(i: _)(sigma: _) =>
+    \refl(postcompose n f continuous (@Source.face n i sigma));
+\definition afterBoundary[n: @N.Nat^][f: A -> B][continuous: Continuous f]: @Modules.MapBetween (domainTerm (next n)) (codomainTerm n) :=
+  @Modules.composeMaps (domainTerm (next n)) (domainTerm n) (codomainTerm n) (pushAt n f continuous) (@Domain.boundary n);
+\definition beforeBoundary[n: @N.Nat^][f: A -> B][continuous: Continuous f]: @Modules.MapBetween (domainTerm (next n)) (codomainTerm n) :=
+  @Modules.composeMaps (domainTerm (next n)) (codomainTerm (next n)) (codomainTerm n) (@Codomain.boundary n) (pushAt (next n) f continuous);
+\definition onBoundaryGenerator[n: @N.Nat^]: \forall (f: A -> B)(continuous: Continuous f)(sigma: @Source.Carrier (next n)) ->
+  (afterBoundary n f continuous).apply (@Domain.generator (next n) sigma) =
+    (beforeBoundary n f continuous).apply (@Domain.generator (next n) sigma) :=
+  \fun (f: A -> B)(continuous: Continuous f)(sigma: @Source.Carrier (next n)) => eq_reason_in!{{@Codomain.Carrier n} _
+    "=" _ "by" { congr!{{@Domain.Carrier n} {@Codomain.Carrier n}} ((pushAt n f continuous).apply) _ _ (@DomainTerms.onGenerator n sigma) }
+    "=" _ "by" { @Sums.mapSum (@Domain.Carrier n) (@Codomain.Carrier n) (@Domain.space n) (@Codomain.space n)
+      (pushAt n f continuous) (next (next n)) (\fun (i: @Fin.Fin (next (next n))) => @Domain.generator n (@Source.face n i sigma)) }
+    "=" _ "by" { @Sums.congruent (@Codomain.Carrier n) (@Codomain.space n) (next (next n)) _ _
+      (\fun (i: @Fin.Fin (next (next n))) => trans!{{@Codomain.Carrier n}} _ _ _
+        (onGenerator n f continuous (@Source.face n i sigma))
+        (congr!{{@Target.Carrier n} {@Codomain.Carrier n}} (@Codomain.generator n) _ _ (faceNaturality n f continuous i sigma))) }
+    "=" _ "by" { sym!{{@Codomain.Carrier n}} _ _ (@CodomainTerms.onGenerator n (postcompose (next n) f continuous sigma)) }
+    "=" _ "by" { congr!{{@Codomain.Carrier (next n)} {@Codomain.Carrier n}} ((@Codomain.boundary n).apply) _ _
+      (sym!{{@Codomain.Carrier (next n)}} _ _ (onGenerator (next n) f continuous sigma)) }
+  };
+\definition commutes[n: @N.Nat^]: \forall (f: A -> B)(continuous: Continuous f)(x: @Domain.Carrier (next n)) ->
+  (beforeBoundary n f continuous).apply x = (afterBoundary n f continuous).apply x :=
+  \fun (f: A -> B)(continuous: Continuous f)(x: @Domain.Carrier (next n)) => \block {
+    \let onSimplex: @Source.Carrier (next n) -> @Codomain.Carrier n :=
+      \fun (sigma: @Source.Carrier (next n)) => (afterBoundary n f continuous).apply (@Domain.generator (next n) sigma) \then
+    \let equal: (beforeBoundary n f continuous).apply = (afterBoundary n f continuous).apply :=
+      trans!{{@Domain.Carrier (next n) -> @Codomain.Carrier n}} _ _ _
+        (@Free.unique (@Source.Carrier (next n)) (@Codomain.Carrier n) (@Codomain.space n) onSimplex (beforeBoundary n f continuous)
+          (\fun (sigma: @Source.Carrier (next n)) => sym!{{@Codomain.Carrier n}} _ _ (onBoundaryGenerator n f continuous sigma)))
+        (sym!{{@Domain.Carrier (next n) -> @Codomain.Carrier n}} _ _
+          (@Free.unique (@Source.Carrier (next n)) (@Codomain.Carrier n) (@Codomain.space n) onSimplex (afterBoundary n f continuous)
+            (\fun (sigma: @Source.Carrier (next n)) => \refl(onSimplex sigma)))) \then
+    \return congr!{{@Domain.Carrier (next n) -> @Codomain.Carrier n} {@Codomain.Carrier n}}
+      (\fun (g: @Domain.Carrier (next n) -> @Codomain.Carrier n) => g x) _ _ equal
+  };
+\definition push[f: A -> B][continuous: Continuous f]: @ChainMaps.Map := @ChainMaps.Map {
+  apply := \fun (n: @N.Nat^) => (pushAt n f continuous).apply,
+  addition := \fun (n: @N.Nat^) => (pushAt n f continuous).addition,
+  scalar := \fun (n: @N.Nat^) => (pushAt n f continuous).scalar,
+  commutes := \fun (n: @N.Nat^) => commutes n f continuous,
+};
+\definition integerPush[f: A -> B][continuous: Continuous f]: @IntegerMaps.Map := @Extension.map (push f continuous);
