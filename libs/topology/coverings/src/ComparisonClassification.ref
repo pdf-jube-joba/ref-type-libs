@@ -1,0 +1,277 @@
+\import {
+  algebraic_topology.Interval[] \as Interval,
+  @ComparisonNominal[E := E, F := F, B := B, total := total, other := other, base := base,
+    projection := projection, otherProjection := otherProjection] \as Nominal,
+  @ComparisonBasis[E := E, F := F, B := B, total := total, other := other, base := base,
+    projection := projection, otherProjection := otherProjection] \as Forward,
+  @ComparisonBasis[E := F, F := E, B := B, total := other, other := total, base := base,
+    projection := otherProjection, otherProjection := projection] \as Backward,
+  @ComparisonBasis[E := E, F := E, B := B, total := total, other := total, base := base,
+    projection := projection, otherProjection := projection] \as SourceSelf,
+  @ComparisonBasis[E := F, F := F, B := B, total := other, other := other, base := base,
+    projection := otherProjection, otherProjection := otherProjection] \as TargetSelf,
+  @Forward.Extension[] \as Extend,
+  @Backward.Extension[] \as ExtendBack,
+  @Forward.FiberMaps[] \as Fibers,
+  @Backward.FiberMaps[] \as BackFibers,
+  @Projection[E := E, B := B, total := total, base := base, projection := projection] \as Source,
+  @Projection[E := F, B := B, total := other, base := base, projection := otherProjection] \as Target,
+  @Source.TransportTerms[].GroupoidTerms[] \as SourceMoves,
+  @Source.Transport[] \as Transport,
+  @Source.Lifting[] \as Lifting,
+  @Target.TransportTerms[].GroupoidTerms[] \as TargetMoves,
+  fundamental_groups.BridgeOperations[A := B, source := base] \as Bridges,
+  fundamental_groups.Groupoid[A := B, source := base] \as G,
+  fundamental_groups.Paths[A := B, source := base] \as Paths,
+  fundamental_groups.Paths[A := E, source := total] \as TotalPaths,
+  @TotalPaths.Maps[B := B, target := base] \as ProjectPaths,
+  @Paths.ClassTerms[] \as BaseClasses,
+  fundamental_groups.Paths[A := F, source := other] \as OtherPaths,
+  fundamental_groups.Neighborhoods[A := B, source := base] \as Neighborhoods,
+  topology.Composition[A := E, B := F, C := E] \as SourceComposition,
+  topology.Composition[A := F, B := E, C := F] \as TargetComposition,
+  topology.Maps[A := E, B := E].Identity[] \as SourceIdentity,
+  topology.Maps[A := F, B := F].Identity[] \as TargetIdentity,
+  topology.Homeomorphism[A := E, B := F] \as Homeomorphism,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Equality.eq_reason, @Equality.eq_reason_in };
+\definition sourcePoint[point: E]: @Source.Fiber (projection point) :=
+  \into[E](point, @Source.Fiber (projection point)) \by { \refl(projection point) };
+\definition Compatible[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]: \Prop :=
+  @Fibers.Compatible c d (projection point) (sourcePoint point) targetPoint;
+\definition SameSubgroup[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]: \Prop :=
+  @Fibers.SameSubgroup c d (projection point) (sourcePoint point) targetPoint;
+\definition compatibleOfMap[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [map: @Nominal.PointedMap[point, targetPoint]]: Compatible c d point targetPoint := \block {
+  \let b: B := projection point \then
+  \let start: @Source.Fiber b := sourcePoint point \then
+  \let equivariant: @Forward.Equivariant[c, d, map.map] := @Forward.equivariantOfContinuous c d map.map map.continuous \then
+  \return \fun (g: @G.Arrow b b)(fixed: _) => eq_reason_in!{F _
+    "=" _ "by" { congr!{{@Target.Fiber b} F} (@TargetMoves.move d b b g) targetPoint (@Forward.fiber map.map b start) (sym!{F} _ _ map.pointed) }
+    "=" _ "by" { sym!{F} _ _ (equivariant.commutes b b g start) }
+    "=" _ "by" { congr!{E F} map.map.apply _ _ fixed }
+    "=" _ "by" { map.pointed }}
+};
+\definition sameOfIsomorphism[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [iso: @Nominal.PointedIsomorphism[point, targetPoint]]: SameSubgroup c d point targetPoint := \block {
+  \let b: B := projection point \then
+  \let start: @Source.Fiber b := sourcePoint point \then
+  \let map: @Nominal.PointedMap[point, targetPoint] := @Nominal.PointedMap[point, targetPoint] {
+    map := @Nominal.OverMap { apply := iso.data.forward, over := iso.over },
+    continuous := iso.laws.forwardContinuous, pointed := iso.pointed
+  } \then
+  \let equivariant: @Forward.Equivariant[c, d, map.map] := @Forward.equivariantOfContinuous c d map.map map.continuous \then
+  \return \fun (g: @G.Arrow b b) => @Logic.PropEquiv[_, _] {
+    ltr := compatibleOfMap c d point targetPoint map g,
+    rtl := \fun (fixed: _) => eq_reason_in!{E _
+      "=" _ "by" { sym!{E} _ _ (iso.laws.leftInverse (@SourceMoves.move c b b g start)) }
+      "=" _ "by" { congr!{F E} iso.data.backward _ _ (eq_reason_in!{F _
+        "=" _ "by" { equivariant.commutes b b g start }
+        "=" _ "by" { congr!{{@Target.Fiber b} F} (@TargetMoves.move d b b g) (@Forward.fiber map.map b start) targetPoint iso.pointed }
+        "=" _ "by" { fixed }
+        "=" _ "by" { sym!{F} _ _ iso.pointed }}) }
+      "=" _ "by" { iso.laws.leftInverse start }},
+  }
+};
+\definition isoBuilt[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [basis: @Neighborhoods.GoodBasis][bridges: @Bridges.Family (projection point)][connected: @TotalPaths.PathConnected]
+  [otherConnected: @OtherPaths.PathConnected][same: SameSubgroup c d point targetPoint]: @Nominal.PointedIsomorphism[point, targetPoint] := \block {
+  \let b: B := projection point \then
+  \let start: @Source.Fiber b := sourcePoint point \then
+  \let forward: @Nominal.PointedMap[point, targetPoint] :=
+    @Extend.built c d point targetPoint basis bridges connected (\fun (g: @G.Arrow b b) => (same g).ltr) \then
+  \let backFiber: @BackFibers.OrbitMap d c b targetPoint start :=
+    @BackFibers.orbitMap d c b targetPoint start otherConnected (\fun (g: @G.Arrow b b) => (same g).rtl) \then
+  \let backward: @Backward.OverMap := @ExtendBack.data d c b bridges backFiber \then
+  \let backEquiv: @Backward.Equivariant[d, c, backward] := @ExtendBack.equivariant d c b bridges backFiber
+    (@BackFibers.commutes d c b targetPoint start otherConnected backFiber) \then
+  \let regular: _ := @Backward.continuousOfEquivariant d c basis backward backEquiv \then
+  \let pointed: backward.apply targetPoint = point := trans!{E} _ _ _
+    (@ExtendBack.atBase d c b bridges backFiber targetPoint) (@BackFibers.pointed d c b targetPoint start backFiber) \then
+  \let sourceComposite: @SourceSelf.OverMap := @SourceSelf.OverMap {
+    apply := \fun (e: E) => backward.apply (forward.map.apply e),
+    over := \fun (e: E) => trans!{B} _ _ _ (backward.over (forward.map.apply e)) (forward.map.over e),
+  } \then
+  \let targetComposite: @TargetSelf.OverMap := @TargetSelf.OverMap {
+    apply := \fun (f: F) => forward.map.apply (backward.apply f),
+    over := \fun (f: F) => trans!{B} _ _ _ (forward.map.over (backward.apply f)) (backward.over f),
+  } \then
+  \let sourceIdentity: @SourceSelf.OverMap := @SourceSelf.OverMap { apply := \fun (e: E) => e, over := \fun (e: E) => \refl(projection e) } \then
+  \let targetIdentity: @TargetSelf.OverMap := @TargetSelf.OverMap { apply := \fun (f: F) => f, over := \fun (f: F) => \refl(otherProjection f) } \then
+  \let homeomorphism: @Homeomorphism.Data := @Homeomorphism.Data { forward := forward.map.apply, backward := backward.apply } \then
+  \return @Nominal.PointedIsomorphism[point, targetPoint] {
+    data := homeomorphism,
+    laws := @Homeomorphism.Laws[total, other, homeomorphism] {
+      leftInverse := @SourceSelf.unique c c connected sourceComposite sourceIdentity
+        (@SourceComposition.composeContinuous total other total forward.map.apply backward.apply forward.continuous regular)
+        (@SourceIdentity.continuous total) point
+        (trans!{E} _ _ _ (congr!{F E} backward.apply _ _ forward.pointed) pointed),
+      rightInverse := @TargetSelf.unique d d otherConnected targetComposite targetIdentity
+        (@TargetComposition.composeContinuous other total other backward.apply forward.map.apply regular forward.continuous)
+        (@TargetIdentity.continuous other) targetPoint
+        (trans!{F} _ _ _ (congr!{E F} forward.map.apply _ _ pointed) forward.pointed),
+      forwardContinuous := forward.continuous,
+      backwardContinuous := regular,
+    },
+    over := forward.map.over,
+    pointed := forward.pointed,
+  }
+};
+\definition existsIsomorphism[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [basis: @Neighborhoods.GoodBasis][baseConnected: @Paths.PathConnected][connected: @TotalPaths.PathConnected]
+  [otherConnected: @OtherPaths.PathConnected]: SameSubgroup c d point targetPoint -> \exists @Nominal.PointedIsomorphism[point, targetPoint] := \block {
+  \fun (same: _) \then
+  \takefrom bridges: @Bridges.Family (projection point) \by @Bridges.existsFamily (projection point) baseConnected \then
+  \return \exact(isoBuilt c d point targetPoint basis bridges connected otherConnected same, @Nominal.PointedIsomorphism[point, targetPoint])
+};
+\definition pointedClassification[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [basis: @Neighborhoods.GoodBasis][baseConnected: @Paths.PathConnected][connected: @TotalPaths.PathConnected]
+  [otherConnected: @OtherPaths.PathConnected]:
+  @Logic.PropEquiv[\exists @Nominal.PointedIsomorphism[point, targetPoint], SameSubgroup c d point targetPoint] :=
+  @Logic.PropEquiv[_, _] {
+    ltr := \block { \fun (exists: _) \then \takefrom iso: @Nominal.PointedIsomorphism[point, targetPoint] \by exists \then
+      \return sameOfIsomorphism c d point targetPoint iso },
+    rtl := existsIsomorphism c d point targetPoint basis baseConnected connected otherConnected,
+  };
+
+\definition conjugate[b: B][a, g: @G.Arrow b b]: @G.Arrow b b :=
+  @G.compose b b b (@G.compose b b b a g) (@G.inverse b b a);
+\definition removeConjugation[b: B][a, g: @G.Arrow b b]:
+  @G.compose b b b (conjugate b a g) a = @G.compose b b b a g :=
+  @Fibers.cancelRight b (@G.compose b b b a g) a;
+\definition conjugateStabilizer[d: @Target.Covering][b: B][a, g: @G.Arrow b b][point: @Target.Fiber b]:
+  @Logic.PropEquiv[
+    @TargetMoves.move d b b (conjugate b a g) point = point,
+    @TargetMoves.move d b b g (@TargetMoves.move d b b a point) = @TargetMoves.move d b b a point] := \block {
+  \let move: @G.Arrow b b -> @Target.Fiber b -> @Target.Fiber b := @TargetMoves.move d b b \then
+  \let ga: @G.Arrow b b := @G.compose b b b a g \then
+  \let conjugated: @G.Arrow b b := conjugate b a g \then
+  \let inverse: @G.Arrow b b := @G.inverse b b a \then
+  \let moved: @Target.Fiber b := move a point \then
+  \let compared: move conjugated point = move inverse (move g moved) :=
+    trans!{F} (move conjugated point) (move inverse (move ga point)) (move inverse (move g moved))
+      (@TargetMoves.compositionLaw d b b b ga inverse point)
+      (congr!{{@Target.Fiber b} F} (move inverse) (move ga point) (move g moved)
+        (@TargetMoves.compositionLaw d b b b a g point)) \then
+  \let returns: move inverse moved = point :=
+    trans!{F} (move inverse moved) (move (@G.compose b b b a inverse) point) point
+      (sym!{F} (move (@G.compose b b b a inverse) point) (move inverse moved) (@TargetMoves.compositionLaw d b b b a inverse point))
+      (trans!{F} (move (@G.compose b b b a inverse) point) (move (@G.identity b) point) point
+        (congr!{{@G.Arrow b b} F} (\fun (h: @G.Arrow b b) => move h point) (@G.compose b b b a inverse) (@G.identity b) (@G.rightInverse b b a))
+        (@TargetMoves.identityLaw d b point)) \then
+  \return @Logic.PropEquiv[_, _] {
+    ltr := \fun (fixed: move conjugated point = point) => eq_reason!{{move g moved}
+      "=" {move ga point} "by" {sym!{F} (move ga point) (move g moved) (@TargetMoves.compositionLaw d b b b a g point)}
+      "=" {move (@G.compose b b b conjugated a) point} "by" {congr!{{@G.Arrow b b} F} (\fun (h: @G.Arrow b b) => move h point)
+        ga (@G.compose b b b conjugated a) (sym!{{@G.Arrow b b}} (@G.compose b b b conjugated a) ga (removeConjugation b a g))}
+      "=" {move a (move conjugated point)} "by" {@TargetMoves.compositionLaw d b b b conjugated a point}
+      "=" {moved} "by" {congr!{{@Target.Fiber b} F} (move a) (move conjugated point) point fixed}},
+    rtl := \fun (fixed: move g moved = moved) => trans!{F} (move conjugated point) (move inverse (move g moved)) point
+      compared (trans!{F} (move inverse (move g moved)) (move inverse moved) point
+        (congr!{{@Target.Fiber b} F} (move inverse) (move g moved) moved fixed) returns),
+  }
+};
+\definition Conjugates[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [a: @G.Arrow (projection point) (projection point)]: \Prop :=
+  \forall (g: @G.Arrow (projection point) (projection point)) -> @Logic.PropEquiv[
+    @SourceMoves.move c (projection point) (projection point) g (sourcePoint point) = sourcePoint point,
+    @TargetMoves.move d (projection point) (projection point) (conjugate (projection point) a g) targetPoint = targetPoint];
+\definition Conjugate[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]: \Prop :=
+  \exists (a: @G.Arrow (projection point) (projection point) \where Conjugates c d point targetPoint a);
+\definition sameAtMovedPoint[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [a: @G.Arrow (projection point) (projection point)]: Conjugates c d point targetPoint a ->
+  SameSubgroup c d point (@TargetMoves.move d (projection point) (projection point) a targetPoint) :=
+  \fun (conjugates: _)(g: _) => @Logic.PropEquiv[_, _] {
+    ltr := \fun (fixed: _) => (conjugateStabilizer d (projection point) a g targetPoint).ltr ((conjugates g).ltr fixed),
+    rtl := \fun (fixed: _) => (conjugates g).rtl ((conjugateStabilizer d (projection point) a g targetPoint).rtl fixed),
+  };
+\definition conjugateOfIsomorphism[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]:
+  @OtherPaths.PathConnected -> @Nominal.Isomorphism -> Conjugate c d point targetPoint := \block {
+  \fun (connected: _)(iso: @Nominal.Isomorphism) \then
+  \let b: B := projection point \then
+  \let image: @Target.Fiber b := \into[F](iso.data.forward point, @Target.Fiber b) \by { iso.over point } \then
+  \let pointed: @Nominal.PointedIsomorphism[point, image] := @Nominal.PointedIsomorphism[point, image] {
+    data := iso.data, laws := iso.laws, over := iso.over, pointed := \refl(iso.data.forward point),
+  } \then
+  \let same: SameSubgroup c d point image := sameOfIsomorphism c d point image pointed \then
+  \takefrom a: \Cast[@G.Arrow b b] ({a: @G.Arrow b b \where @TargetMoves.move d b b a targetPoint = image})
+    \by @TargetMoves.connectedTransitive d b connected targetPoint image \then
+  \let equal: @TargetMoves.move d b b a targetPoint = image :=
+    \bysub(@G.Arrow b b, {a: @G.Arrow b b \where @TargetMoves.move d b b a targetPoint = image}, a) \then
+  \return @Logic.existsIntro[@G.Arrow b b, {a: @G.Arrow b b \where Conjugates c d point targetPoint a}] a
+    (\fun (g: @G.Arrow b b) => @Logic.PropEquiv[_, _] {
+      ltr := \fun (fixed: _) => (conjugateStabilizer d b a g targetPoint).rtl
+        (\idelim image = @TargetMoves.move d b b a targetPoint \with f: @Target.Fiber b => @TargetMoves.move d b b g f = f
+          \by { base: (same g).ltr fixed, equality: sym!{F} _ _ equal }),
+      rtl := \fun (fixed: _) => (same g).rtl
+        (\idelim @TargetMoves.move d b b a targetPoint = image \with f: @Target.Fiber b => @TargetMoves.move d b b g f = f
+          \by { base: (conjugateStabilizer d b a g targetPoint).ltr fixed, equality: equal }),
+    })
+};
+\definition existsUnpointed[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [basis: @Neighborhoods.GoodBasis][baseConnected: @Paths.PathConnected][connected: @TotalPaths.PathConnected]
+  [otherConnected: @OtherPaths.PathConnected]: Conjugate c d point targetPoint -> \exists @Nominal.Isomorphism := \block {
+  \fun (conjugacy: _) \then
+  \let b: B := projection point \then
+  \takefrom a: \Cast[@G.Arrow b b] ({ a: @G.Arrow b b \where Conjugates c d point targetPoint a }) \by conjugacy \then
+  \let moved: @Target.Fiber b := @TargetMoves.move d b b a targetPoint \then
+  \takefrom iso: @Nominal.PointedIsomorphism[point, moved] \by
+    existsIsomorphism c d point moved basis baseConnected connected otherConnected
+      (sameAtMovedPoint c d point targetPoint a (\bysub(@G.Arrow b b, {a: @G.Arrow b b \where Conjugates c d point targetPoint a}, a))) \then
+  \return \exact(@Nominal.Isomorphism { data := iso.data, laws := iso.laws, over := iso.over }, @Nominal.Isomorphism)
+};
+\definition unpointedClassification[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]
+  [basis: @Neighborhoods.GoodBasis][baseConnected: @Paths.PathConnected][connected: @TotalPaths.PathConnected]
+  [otherConnected: @OtherPaths.PathConnected]:
+  @Logic.PropEquiv[\exists @Nominal.Isomorphism, Conjugate c d point targetPoint] :=
+  @Logic.PropEquiv[_, _] {
+    ltr := \block { \fun (exists: _) \then \takefrom iso: @Nominal.Isomorphism \by exists \then
+      \return conjugateOfIsomorphism c d point targetPoint otherConnected iso },
+    rtl := existsUnpointed c d point targetPoint basis baseConnected connected otherConnected,
+  };
+\definition simplyConnectedFixed[c: @Source.Covering][point: E][simple: @TotalPaths.SimplyConnected]:
+  \forall (g: @G.Arrow (projection point) (projection point)) ->
+  @SourceMoves.move c (projection point) (projection point) g (sourcePoint point) = sourcePoint point -> g = @G.identity (projection point) :=
+  @BaseClasses.induction (projection point) (projection point)
+    (\fun (g: @G.Arrow (projection point) (projection point)) =>
+      @SourceMoves.move c (projection point) (projection point) g (sourcePoint point) = sourcePoint point -> g = @G.identity (projection point))
+    (\block {
+      \fun (p: @Paths.Path (projection point) (projection point))(fixed: @SourceMoves.move c (projection point) (projection point)
+        (@G.class (projection point) (projection point) p) (sourcePoint point) = sourcePoint point) \then
+      \let b: B := projection point \then
+      \let start: @Source.Fiber b := sourcePoint point \then
+      \let lift: @Lifting.PathLift b b p start := @Transport.lift c b b p start \then
+      \let closed: lift @Interval.end = point :=
+        trans!{E} (lift @Interval.end) (@SourceMoves.move c b b (@G.class b b p) start) point
+          (sym!{E} (@SourceMoves.move c b b (@G.class b b p) start) (lift @Interval.end)
+            (@SourceMoves.onClass c b b p start)) fixed \then
+      \let loop: @TotalPaths.Path point point := \into[@TotalPaths.Function](lift, @TotalPaths.Path point point) \by {
+        @TotalPaths.Laws[point, point, lift] {
+          continuous := (@Lifting.pathLaws b b p start lift).continuous,
+          start := (@Lifting.pathLaws b b p start lift).starts,
+          end := closed,
+        }
+      } \then
+      \let mapped: @Paths.Path b b := @ProjectPaths.apply projection c.continuous point point loop \then
+      \let same: mapped = p := \axiom:funext(mapped, p, (@Lifting.pathLaws b b p start lift).projects) \then
+      \let projectedConstant: @Paths.Path b b := @ProjectPaths.apply projection c.continuous point point (@TotalPaths.constant point) \then
+      \let projectedHomotopy: @Paths.Homotopic b b mapped projectedConstant :=
+        @ProjectPaths.respects projection c.continuous point point loop (@TotalPaths.constant point)
+          (simple.unique point point loop (@TotalPaths.constant point)) \then
+      \let pathToConstant: @G.class b b mapped = @G.class b b projectedConstant :=
+        @BaseClasses.sameClass b b mapped projectedConstant projectedHomotopy \then
+      \return trans!{{@G.Arrow b b}} (@G.class b b p) (@G.class b b mapped) (@G.identity b)
+        (congr!{{@Paths.Path b b} {@G.Arrow b b}} (@G.class b b) p mapped (sym!{{@Paths.Path b b}} mapped p same))
+        (trans!{{@G.Arrow b b}} (@G.class b b mapped) (@G.class b b projectedConstant) (@G.identity b)
+          pathToConstant
+          (congr!{{@Paths.Path b b} {@G.Arrow b b}} (@G.class b b) projectedConstant (@Paths.constant b)
+            (@ProjectPaths.mapConstant projection c.continuous point)))
+    });
+\definition simplyConnectedCompatible[c: @Source.Covering][d: @Target.Covering][point: E][targetPoint: @Target.Fiber (projection point)]:
+  @TotalPaths.SimplyConnected -> Compatible c d point targetPoint :=
+  \fun (simple: _)(g: _)(fixed: _) => trans!{F} _ _ _
+    (congr!{{@G.Arrow (projection point) (projection point)} F} (\fun (h: @G.Arrow (projection point) (projection point)) =>
+      @TargetMoves.move d (projection point) (projection point) h targetPoint) _ _ (simplyConnectedFixed c point simple g fixed))
+    (@TargetMoves.identityLaw d (projection point) targetPoint);
