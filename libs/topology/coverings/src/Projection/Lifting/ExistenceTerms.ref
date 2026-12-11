@@ -1,0 +1,113 @@
+\import {
+  std.Logic[].Equality[] \as LiftEquality,
+  @Interval.Subdivision[] \as Subdivision,
+  @Interval.Halves[] \as Halves,
+  topology.Topology[Carrier := @Interval.Carrier] \as Domain,
+  topology.Continuity[A := @Interval.Carrier, B := @Interval.Carrier] \as ParameterMaps,
+  topology.Composition[A := @Interval.Carrier, B := @Interval.Carrier, C := B] \as Compose,
+  topology.Maps[A := @Interval.Carrier, B := @Interval.Carrier].Identity[] \as Identity,
+  @BasePaths.Concatenation[] \as BaseJoin,
+  @TotalPaths.Concatenation[] \as TotalJoin,
+  std.Logic[].Proposition[] \as Logic,
+  @LocalTerms[] \as Local,
+};
+\use { @LiftEquality.eq_reason_in, @Logic.either };
+\definition ChartFamily: \Set := \forall (b: B) -> LocalChart[b];
+\definition chartFamilyExists: Covering -> \exists ChartFamily :=
+  \fun (covering: Covering) => \axiom:classicalIndefiniteChoice(B, (\fun (b: B) => LocalChart[b]), covering.local);
+\definition Preimage[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily][b: B]: \Pow @Interval.Carrier := { t: @Interval.Carrier \where \In[B] (charts b).neighborhood (path t) };
+\definition family[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily]: \Pow (\Pow @Interval.Carrier) :=
+  { V: \Pow @Interval.Carrier \where \exists ( b: B \where V = (Preimage x y path charts) b ) };
+\definition cover[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily]: @Domain.IsOpenCover[@Interval.topology, (family x y path charts), @Domain.Whole] := @Domain.IsOpenCover[@Interval.topology, (family x y path charts), @Domain.Whole] {
+  open := \block {
+    \fun (V: \Pow @Interval.Carrier)(member: \In[\Pow @Interval.Carrier] (family x y path charts) V) \then
+    \takefrom b: \Cast[B] ({ b: B \where V = (Preimage x y path charts) b }) \by member \then
+    \return \idelim (Preimage x y path charts) b = V \with W: \Pow @Interval.Carrier => @Domain.IsOpenIn @Interval.topology W \by {
+      base: (@BasePaths.laws x y path).continuous (charts b).neighborhood (charts b).open,
+      equality: sym!{\Pow @Interval.Carrier} _ _ (\bysub(B, { b: B \where V = (Preimage x y path charts) b }, b))
+    }
+  },
+  covers := \fun (t: @Interval.Carrier)(_ : t = t) => @Domain.unionMemberOf (family x y path charts) ((Preimage x y path charts) (path t)) t
+    (@Logic.existsIntro[B, { b: B \where (Preimage x y path charts) (path t) = (Preimage x y path charts) b }] (path t) (\refl((Preimage x y path charts) (path t))))
+    (charts (path t)).contains,
+};
+\definition trace[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily][f: @Interval.Carrier -> @Interval.Carrier][continuous: @ParameterMaps.Continuous @Interval.topology @Interval.topology f]:
+  @BasePaths.Path (path (f @Interval.start)) (path (f @Interval.end)) :=
+  \into[@BasePaths.Function](\fun (t: @Interval.Carrier) => path (f t), @BasePaths.Path (path (f @Interval.start)) (path (f @Interval.end))) \by {
+    @BasePaths.Laws[path (f @Interval.start), path (f @Interval.end), \fun (t: @Interval.Carrier) => path (f t)] {
+      continuous := @Compose.composeContinuous @Interval.topology @Interval.topology base f path continuous (@BasePaths.laws x y path).continuous,
+      start := \refl(path (f @Interval.start)), end := \refl(path (f @Interval.end)),
+    }
+  };
+\definition Property[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily][f: @Interval.Carrier -> @Interval.Carrier]: \Prop :=
+  \forall (continuous: @ParameterMaps.Continuous @Interval.topology @Interval.topology f)(start: Fiber (path (f @Interval.start))) ->
+    \exists PathLift (path (f @Interval.start)) (path (f @Interval.end)) ((trace x y path charts) f continuous) start;
+\definition combine[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily]: \forall (f: @Interval.Carrier -> @Interval.Carrier) -> (Property x y path charts) (@Subdivision.left f) -> (Property x y path charts) (@Subdivision.right f) -> (Property x y path charts) f := \block {
+  \fun (f: _)(left: _)(right: _)(continuous: _)(start: _) \then
+  \let lc: @ParameterMaps.Continuous @Interval.topology @Interval.topology (@Subdivision.left f) := @Subdivision.leftContinuous f continuous \then
+  \let rc: @ParameterMaps.Continuous @Interval.topology @Interval.topology (@Subdivision.right f) := @Subdivision.rightContinuous f continuous \then
+  \let lp: @BasePaths.Path (path (f (@Halves.lower @Interval.start))) (path (f (@Halves.lower @Interval.end))) := (trace x y path charts) (@Subdivision.left f) lc \then
+  \let rp: @BasePaths.Path (path (f (@Halves.upper @Interval.start))) (path (f (@Halves.upper @Interval.end))) := (trace x y path charts) (@Subdivision.right f) rc \then
+  \let ls: Fiber (path (f (@Halves.lower @Interval.start))) := \into[E](start, Fiber (path (f (@Halves.lower @Interval.start)))) \by {
+    trans!{B} _ _ _ (projectsTo (path (f @Interval.start)) start)
+      (congr!{@Interval.Carrier B} (\fun (t: @Interval.Carrier) => path (f t)) _ _ (sym!{@Interval.Carrier} _ _ @Halves.lowerStart))
+  } \then
+  \takefrom l: PathLift (path (f (@Halves.lower @Interval.start))) (path (f (@Halves.lower @Interval.end))) lp ls \by left lc ls \then
+  \let rs: Fiber (path (f (@Halves.upper @Interval.start))) := \into[E](l @Interval.end, Fiber (path (f (@Halves.upper @Interval.start)))) \by {
+    trans!{B} _ _ _ ((pathLaws _ _ lp ls l).projects @Interval.end)
+      (congr!{@Interval.Carrier B} (\fun (t: @Interval.Carrier) => path (f t)) _ _
+        (trans!{@Interval.Carrier} _ _ _ @Halves.lowerEnd (sym!{@Interval.Carrier} _ _ @Halves.upperStart)))
+  } \then
+  \takefrom r: PathLift (path (f (@Halves.upper @Interval.start))) (path (f (@Halves.upper @Interval.end))) rp rs \by right rc rs \then
+  \let first: @TotalPaths.Path start (l @Interval.end) := asPath _ _ lp ls l \then
+  \let second: @TotalPaths.Path (l @Interval.end) (r @Interval.end) := asPath _ _ rp rs r \then
+  \let joined: @TotalPaths.Path start (r @Interval.end) := @TotalJoin.concatenate start (l @Interval.end) (r @Interval.end) first second \then
+  \let lifted: PathLift (path (f @Interval.start)) (path (f @Interval.end)) ((trace x y path charts) f continuous) start :=
+    \into[@Interval.Carrier -> E](joined, PathLift (path (f @Interval.start)) (path (f @Interval.end)) ((trace x y path charts) f continuous) start) \by {
+      PathLiftLaws[path (f @Interval.start), path (f @Interval.end), (trace x y path charts) f continuous, start, joined] {
+        continuous := (@TotalPaths.laws start (r @Interval.end) joined).continuous,
+        starts := (@TotalPaths.laws start (r @Interval.end) joined).start,
+        projects := \fun (t: @Interval.Carrier) => either!{{(@BaseJoin.covered t)} {projection (joined t) = path (f t)}
+          {\fun (member: _) => eq_reason_in!{B _
+            "=" _ "by" { congr!{E B} projection _ _ (@TotalJoin.onLeft start (l @Interval.end) (r @Interval.end) first second t member) }
+            "=" _ "by" { (pathLaws _ _ lp ls l).projects (@BaseJoin.leftTime t member) }
+            "=" _ "by" { congr!{@Interval.Carrier B} (\fun (s: @Interval.Carrier) => path (f s)) _ _ (@BaseJoin.undoLeft t member) }
+          }}
+          {\fun (member: _) => eq_reason_in!{B _
+            "=" _ "by" { congr!{E B} projection _ _ (@TotalJoin.onRight start (l @Interval.end) (r @Interval.end) first second t member) }
+            "=" _ "by" { (pathLaws _ _ rp rs r).projects (@BaseJoin.rightTime t member) }
+            "=" _ "by" { congr!{@Interval.Carrier B} (\fun (s: @Interval.Carrier) => path (f s)) _ _ (@BaseJoin.undoRight t member) }
+          }}}
+      }
+    } \then
+  \return \exact(lifted, PathLift (path (f @Interval.start)) (path (f @Interval.end)) ((trace x y path charts) f continuous) start)
+};
+\definition local[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily]: \forall (f: @Interval.Carrier -> @Interval.Carrier) -> @ParameterMaps.Continuous @Interval.topology @Interval.topology f ->
+  \forall (V: \Pow @Interval.Carrier) -> \In[\Pow @Interval.Carrier] (family x y path charts) V -> @Subdivision.within f V -> (Property x y path charts) f := \block {
+  \fun (f: _)(fc: _)(V: _)(member: _)(within: _)(continuous: _)(start: _) \then
+  \takefrom b: \Cast[B] ({ b: B \where V = (Preimage x y path charts) b }) \by member \then
+  \let equality: V = (Preimage x y path charts) b := \bysub(B, { b: B \where V = (Preimage x y path charts) b }, b) \then
+  \let contained: \forall (t: @Interval.Carrier) -> \In[B] (charts b).neighborhood (path (f t)) :=
+    \fun (t: @Interval.Carrier) => \idelim V = (Preimage x y path charts) b \with W: \Pow @Interval.Carrier => \In[@Interval.Carrier] W (f t)
+      \by { base: within t, equality: equality } \then
+  \let lift: PathLift _ _ ((trace x y path charts) f continuous) start :=
+    @Local.lift b (charts b).neighborhood _ _ ((trace x y path charts) f continuous) contained start (charts b).chart \then
+  \return \exact(lift, PathLift _ _ ((trace x y path charts) f continuous) start)
+};
+\definition global[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily]: (Property x y path charts) (\fun (t: @Interval.Carrier) => t) := @Subdivision.coverLocalToGlobal (family x y path charts) (cover x y path charts) (Property x y path charts) (combine x y path charts) (local x y path charts);
+\definition existsLift[x, y: B][path: @BasePaths.Path x y][charts: ChartFamily]: \forall (start: Fiber x) -> \exists PathLift x y path start := \block {
+  \fun (start: Fiber x) \then
+  \let first: Fiber (path @Interval.start) := \into[E](start, Fiber (path @Interval.start)) \by {
+    trans!{B} _ _ _ (projectsTo x start) (sym!{B} _ _ (@BasePaths.laws x y path).start)
+  } \then
+  \takefrom lifted: PathLift (path @Interval.start) (path @Interval.end) ((trace x y path charts) (\fun (t: @Interval.Carrier) => t) (@Identity.continuous @Interval.topology)) first
+    \by (global x y path charts) (@Identity.continuous @Interval.topology) first \then
+  \let result: PathLift x y path start := \into[@Interval.Carrier -> E](lifted, PathLift x y path start) \by {
+    PathLiftLaws[x, y, path, start, lifted] {
+      continuous := (pathLaws _ _ ((trace x y path charts) (\fun (t: @Interval.Carrier) => t) (@Identity.continuous @Interval.topology)) first lifted).continuous,
+      starts := (pathLaws _ _ ((trace x y path charts) (\fun (t: @Interval.Carrier) => t) (@Identity.continuous @Interval.topology)) first lifted).starts,
+      projects := (pathLaws _ _ ((trace x y path charts) (\fun (t: @Interval.Carrier) => t) (@Identity.continuous @Interval.topology)) first lifted).projects,
+    }
+  } \then
+  \return \exact(result, PathLift x y path start)
+};
