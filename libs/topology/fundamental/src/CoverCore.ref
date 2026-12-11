@@ -1,0 +1,105 @@
+\import {
+  @Paths[A := A, source := source] \as Based,
+  @Based.Concatenation[] \as Join,
+  @UnbasedPaths[A := A, source := source] \as Paths,
+  algebraic_topology.Interval[] \as I,
+  @I.Halves[] \as Halves,
+  @CoverTrees[A := A, source := source] \as CoverTrees,
+  @Paths.Squares[] \as Edges,
+  algebraic_topology.Cylinder[A := @I.Carrier] \as Square,
+  topology.Topology[Carrier := A] \as Space,
+  std.Logic[].Proposition[] \as Logic,
+  std.Logic[].Equality[] \as Equality,
+  topology.Maps[A := @I.Carrier, B := A] \as Maps,
+  topology.Continuity[A := @I.Carrier, B := A].Covers[] \as Covers,
+  topology.Continuity[A := @I.Carrier, B := @I.Carrier] \as Parameters,
+  @I.Subdivision[] \as Subdivision,
+  topology.Maps[A := @I.Carrier, B := @I.Carrier].Identity[] \as Identity,
+};
+\use { @Equality.sym, @Equality.trans, @Equality.congr, @Logic.either };
+\definition Within[p: @Paths.Carrier][U: \Pow A]: \Prop := \forall (t: @I.Carrier) -> \In[A] U (p t);
+\definition Small[p: @Paths.Carrier]: \Prop := \exists ( U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within p U] );
+\definition firstSmall: \forall (p: @Paths.Carrier) -> Small p -> Small (@Paths.first p) := \block {
+  \fun (p: @Paths.Carrier)(small: Small p) \then
+  \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within p U] }) \by small \then
+  \let data: @Logic.And[\In[\Pow A] family U, Within p U] := \bysub(\Pow A, { U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within p U] }, U) \then
+  \return @Logic.existsIntro[\Pow A, { U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within (@Paths.first p) U] }] U
+    (@Logic.And[_, _]::# data.left (\fun (t: @I.Carrier) => data.right (@Halves.lower t)))
+};
+\definition secondSmall: \forall (p: @Paths.Carrier) -> Small p -> Small (@Paths.second p) := \block {
+  \fun (p: @Paths.Carrier)(small: Small p) \then
+  \takefrom U: \Cast[\Pow A] ({ U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within p U] }) \by small \then
+  \let data: @Logic.And[\In[\Pow A] family U, Within p U] := \bysub(\Pow A, { U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within p U] }, U) \then
+  \return @Logic.existsIntro[\Pow A, { U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within (@Paths.second p) U] }] U
+    (@Logic.And[_, _]::# data.left (\fun (t: @I.Carrier) => data.right (@Halves.upper t)))
+};
+\definition Fine[G: \Set][group: @GroupTypes.Group[G]]: @CoverTrees.Tree[G, group] -> @Paths.Carrier -> \Prop := \induction (tree: @CoverTrees.Tree[G, group]) \return (@Paths.Carrier -> \Prop) \with {
+  | leaf: Small
+  | branch: \fun (l: @CoverTrees.Tree[G, group])(left: @Paths.Carrier -> \Prop)(r: @CoverTrees.Tree[G, group])(right: @Paths.Carrier -> \Prop)(p: @Paths.Carrier) => @Logic.And[left (@Paths.first p), right (@Paths.second p)]
+};
+\definition Partition[G: \Set][group: @GroupTypes.Group[G]][p: @Paths.Carrier]: \Set := \Cast[@CoverTrees.Tree[G, group]] ({ tree: @CoverTrees.Tree[G, group] \where (Fine G group) tree p });
+\definition partitionProperty[G: \Set][group: @GroupTypes.Group[G]][p: @Paths.Carrier][f: @I.Carrier -> @I.Carrier]: \Prop :=
+  \forall (fc: @Parameters.Continuous @I.topology @I.topology f) -> \exists (Partition G group) (@Paths.reparam p f fc);
+\definition combinePartitions[G: \Set][group: @GroupTypes.Group[G]][p: @Paths.Carrier]: \forall (f: @I.Carrier -> @I.Carrier) -> ((partitionProperty G group) p) (@Subdivision.left f) -> ((partitionProperty G group) p) (@Subdivision.right f) -> ((partitionProperty G group) p) f := \block {
+  \fun (f: _)(left: _)(right: _)(fc: _) \then
+  \takefrom l: (Partition G group) (@Paths.reparam p (@Subdivision.left f) (@Subdivision.leftContinuous f fc)) \by left (@Subdivision.leftContinuous f fc) \then
+  \takefrom r: (Partition G group) (@Paths.reparam p (@Subdivision.right f) (@Subdivision.rightContinuous f fc)) \by right (@Subdivision.rightContinuous f fc) \then
+  \return \exact(\into[@CoverTrees.Tree[G, group]](@CoverTrees.Tree[G, group]::branch l r, (Partition G group) (@Paths.reparam p f fc)) \by {
+    @Logic.And[_, _]::#
+      (\bysub(@CoverTrees.Tree[G, group], (Partition G group) (@Paths.reparam p (@Subdivision.left f) (@Subdivision.leftContinuous f fc)), l))
+      (\bysub(@CoverTrees.Tree[G, group], (Partition G group) (@Paths.reparam p (@Subdivision.right f) (@Subdivision.rightContinuous f fc)), r))
+  }, (Partition G group) (@Paths.reparam p f fc))
+};
+\definition localPartition[G: \Set][group: @GroupTypes.Group[G]][p: @Paths.Carrier]: \forall (f: @I.Carrier -> @I.Carrier) -> @Parameters.Continuous @I.topology @I.topology f ->
+  \forall (V: \Pow @I.Carrier) -> \In[\Pow @I.Carrier] (@Maps.PullbackFamily p family) V -> @Subdivision.within f V -> ((partitionProperty G group) p) f :=
+  \fun (f: _)(fc: _)(V: _)(member: _)(within: _)(continuous: _) => @Maps.pullbackElim p family V
+    (\exists (Partition G group) (@Paths.reparam p f continuous))
+    (\fun (U: \Pow A)(inFamily: _)(same: _) => \exact(\into[@CoverTrees.Tree[G, group]](@CoverTrees.Tree[G, group]::leaf, (Partition G group) (@Paths.reparam p f continuous)) \by {
+      @Logic.existsIntro[\Pow A, { U: \Pow A \where @Logic.And[\In[\Pow A] family U, Within (@Paths.reparam p f continuous) U] }] U
+        (@Logic.And[_, _]::# inFamily (\fun (t: @I.Carrier) => \idelim V = @Maps.Preimage p U
+          \with W: \Pow @I.Carrier => \In[@I.Carrier] W (f t) \by { base: within t, equality: same }))
+    }, (Partition G group) (@Paths.reparam p f continuous))) member;
+\definition existsPartitionFor[G: \Set][group: @GroupTypes.Group[G]][p: @Paths.Carrier]: @Space.IsOpenCover[source, family, @Space.Whole] -> \exists (Partition G group) p := \block {
+  \fun (cover: _) \then
+  \takefrom tree: (Partition G group) (@Paths.reparam p (\fun (t: @I.Carrier) => t) (@Identity.continuous @I.topology)) \by
+    @Subdivision.coverLocalToGlobal (@Maps.PullbackFamily p family) (@Covers.pullback @I.topology source p (@Paths.continuous p) family cover) ((partitionProperty G group) p) ((combinePartitions G group) p) ((localPartition G group) p) (@Identity.continuous @I.topology) \then
+  \return \idelim @Paths.reparam p (\fun (t: @I.Carrier) => t) (@Identity.continuous @I.topology) = p \with q: @Paths.Carrier => \exists (Partition G group) q \by {
+    base: \exact(tree, (Partition G group) (@Paths.reparam p (\fun (t: @I.Carrier) => t) (@Identity.continuous @I.topology))),
+    equality: \axiom:funext(@Paths.reparam p (\fun (t: @I.Carrier) => t) (@Identity.continuous @I.topology), p, \fun (t: @I.Carrier) => \refl(p t))
+  }
+};
+\definition SmallPath: \Set := \Cast[@Paths.Carrier] ({ p: @Paths.Carrier \where Small p });
+\definition asSmall[p: @Paths.Carrier][small: Small p]: SmallPath := \into[@Paths.Carrier](p, SmallPath) \by { small };
+\definition firstSmallPath[p: SmallPath]: SmallPath := asSmall (@Paths.first p) (firstSmall p (\bysub(@Paths.Carrier, SmallPath, p)));
+\definition secondSmallPath[p: SmallPath]: SmallPath := asSmall (@Paths.second p) (secondSmall p (\bysub(@Paths.Carrier, SmallPath, p)));
+\structure LocalData[G: \Set, group: @GroupTypes.Group[G]]: \Set := {
+  value: SmallPath -> G,
+  split: \forall (p: SmallPath) -> value p = group.op (value (firstSmallPath p)) (value (secondSmallPath p)),
+};
+\definition localValueFor[G: \Set][group: @GroupTypes.Group[G]][data: LocalData[G, group]][p: @Paths.Carrier][small: Small p]: G := data.value (asSmall p small);
+\definition ConstantLawFor[G: \Set][group: @GroupTypes.Group[G]][data: LocalData[G, group]]: \Prop :=
+  \forall (x: A)(small: Small (@Paths.forget x x (@Based.constant x))) ->
+    (localValueFor G group) data (@Paths.forget x x (@Based.constant x)) small = group.unit;
+\definition withinSquare[F: @Edges.Family][U: \Pow A]: \Prop := \forall (q: @Square.Carrier) -> \In[A] U (F q);
+\definition bottomSmallOnSquare[F: @Edges.Family][U: \Pow A][member: \In[\Pow A] family U][within: withinSquare F U]: Small (@Edges.bottom F) :=
+  @Logic.existsIntro[\Pow A, { V: \Pow A \where @Logic.And[\In[\Pow A] family V, Within (@Edges.bottom F) V] }] U
+    (@Logic.And[_, _]::# member (\fun (t: @I.Carrier) => within (@Square.at t @I.start)));
+\definition rightSmallOnSquare[F: @Edges.Family][U: \Pow A][member: \In[\Pow A] family U][within: withinSquare F U]: Small (@Edges.right F) :=
+  @Logic.existsIntro[\Pow A, { V: \Pow A \where @Logic.And[\In[\Pow A] family V, Within (@Edges.right F) V] }] U
+    (@Logic.And[_, _]::# member (\fun (t: @I.Carrier) => within (@Square.at @I.end t)));
+\definition leftSmallOnSquare[F: @Edges.Family][U: \Pow A][member: \In[\Pow A] family U][within: withinSquare F U]: Small (@Edges.left F) :=
+  @Logic.existsIntro[\Pow A, { V: \Pow A \where @Logic.And[\In[\Pow A] family V, Within (@Edges.left F) V] }] U
+    (@Logic.And[_, _]::# member (\fun (t: @I.Carrier) => within (@Square.at @I.start t)));
+\definition topSmallOnSquare[F: @Edges.Family][U: \Pow A][member: \In[\Pow A] family U][within: withinSquare F U]: Small (@Edges.top F) :=
+  @Logic.existsIntro[\Pow A, { V: \Pow A \where @Logic.And[\In[\Pow A] family V, Within (@Edges.top F) V] }] U
+    (@Logic.And[_, _]::# member (\fun (t: @I.Carrier) => within (@Square.at t @I.end)));
+\definition LocalSquareLawFor[G: \Set][group: @GroupTypes.Group[G]][data: LocalData[G, group]]: \Prop := \forall (F: @Edges.Family)(U: \Pow A)(member: \In[\Pow A] family U)(within: withinSquare F U) ->
+  group.op ((localValueFor G group) data (@Edges.bottom F) (bottomSmallOnSquare F U member within)) ((localValueFor G group) data (@Edges.right F) (rightSmallOnSquare F U member within)) =
+  group.op ((localValueFor G group) data (@Edges.left F) (leftSmallOnSquare F U member within)) ((localValueFor G group) data (@Edges.top F) (topSmallOnSquare F U member within));
+\module IntegralTerms;
+\structure LocalFunctor[G: \Set, group: @GroupTypes.Group[G]]: \Set := {
+  data: LocalData[G, group],
+  constant: (ConstantLawFor G group) data,
+  square: (LocalSquareLawFor G group) data,
+};
+\module DescentTerms;
