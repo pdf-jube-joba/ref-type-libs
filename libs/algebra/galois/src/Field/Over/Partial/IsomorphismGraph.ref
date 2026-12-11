@@ -1,0 +1,99 @@
+\import {
+  std.Set[].ExtensionTerms[A := K, B := K] \as Extensions,
+};
+\definition Relation: \PropKind := K -> K -> \Prop;
+\definition transpose[R: Relation][w, z: K]: \Prop := R z w;
+\definition Unique[R: Relation]: \Prop := \forall (z, w, v: K) -> R z w -> R z v -> w = v;
+\structure Closed[R: Relation]: \Prop := {
+  zero: R zero zero,
+  one: R one one,
+  add: \forall (z, v, w, t: K) -> R z w -> R v t -> R (add z v) (add w t),
+  mul: \forall (z, v, w, t: K) -> R z w -> R v t -> R (mul z v) (mul w t),
+  neg: \forall (z, w: K) -> R z w -> R (neg z) (neg w),
+  inv: \forall (z, w: K) -> R z w -> R (inv z) (inv w),
+};
+\definition transposeClosed[R: Relation][laws: Closed[R]]: Closed[transpose R] := Closed[transpose R] {
+  zero := laws.zero, one := laws.one,
+  add := \fun (w, t, z, v: K)(left: R z w)(right: R v t) => laws.add z v w t left right,
+  mul := \fun (w, t, z, v: K)(left: R z w)(right: R v t) => laws.mul z v w t left right,
+  neg := \fun (w, z: K) => laws.neg z w,
+  inv := \fun (w, z: K) => laws.inv z w,
+};
+\definition Fiber[R: Relation][z: K]: \Pow K := { w: K \where R z w };
+\definition Partner[R: Relation][z: K]: \Set := \Cast[K] (Fiber R z);
+\definition related[R: Relation][z: K][w: Partner R z]: R z w := \bysub(K, (Fiber R z), w);
+\definition Projected[R: Relation][z: K]: \Prop := \exists Partner R z;
+\definition projected[R: Relation][z, w: K][law: R z w]: Projected R z :=
+  @Logic.existsIntro[K, (Fiber R z)] w law;
+\definition projectedClosed[R: Relation][laws: Closed[R]]: @Subfields.Closed[Projected R] := @Subfields.Closed[Projected R] {
+  zero := projected R zero zero laws.zero,
+  one := projected R one one laws.one,
+  add := \block {
+    \fun (z, v: K)(left: Projected R z)(right: Projected R v) \then
+    \takefrom w: Partner R z \by left \then
+    \takefrom t: Partner R v \by right \then
+    \return projected R (add z v) (add w t) (laws.add z v w t (related R z w) (related R v t))
+  },
+  mul := \block {
+    \fun (z, v: K)(left: Projected R z)(right: Projected R v) \then
+    \takefrom w: Partner R z \by left \then
+    \takefrom t: Partner R v \by right \then
+    \return projected R (mul z v) (mul w t) (laws.mul z v w t (related R z w) (related R v t))
+  },
+  neg := \block {
+    \fun (z: K)(member: Projected R z) \then
+    \takefrom w: Partner R z \by member \then
+    \return projected R (neg z) (neg w) (laws.neg z w (related R z w))
+  },
+  inv := \block {
+    \fun (z: K)(member: Projected R z) \then
+    \takefrom w: Partner R z \by member \then
+    \return projected R (inv z) (inv w) (laws.inv z w (related R z w))
+  },
+};
+\definition Points[R: Relation]: \Pow K := { z: K \where Projected R z };
+\definition subfield[R: Relation][laws: Closed[R]]: @Subfields.Subfield :=
+  \into[\Pow K](Points R, @Subfields.Subfield) \by { projectedClosed R laws };
+\definition restricted[R: Relation][unique: Unique R][z: \Cast[K] (Points R)]: Partner R z :=
+  \choice (Partner R z) \by {
+    existence: \bysub(K, (Points R), z),
+    uniqueness: \fun (w, v: Partner R z) => unique z w v (related R z w) (related R z v)
+  };
+\definition apply[R: Relation][unique: Unique R]: K -> K :=
+  @Extensions.extend (Points R) (\fun (z: \Cast[K] (Points R)) => restricted R unique z) zero;
+\definition application[R: Relation][unique: Unique R][z: K][member: Projected R z]: R z (apply R unique z) :=
+  \block {
+    \let point: \Cast[K] (Points R) := \into[K](z, (Points R)) \by { member } \then
+    \let equal: restricted R unique point = apply R unique z := sym!{K} _ _
+      (@Extensions.inside (Points R) (\fun (v: \Cast[K] (Points R)) => restricted R unique v) zero point) \then
+    \return \idelim restricted R unique point = apply R unique z \with w: K => R z w
+      \by { base: related R point (restricted R unique point), equality: equal }
+  };
+\definition determines[R: Relation][unique: Unique R][z, w: K][edge: R z w]: apply R unique z = w :=
+  unique z (apply R unique z) w (application R unique z (projected R z w edge)) edge;
+\definition isomorphism[R: Relation][laws: Closed[R]][forward: Unique R][backward: Unique (transpose R)]: Isomorphism := Isomorphism {
+  domain := subfield R laws, range := subfield (transpose R) (transposeClosed R laws),
+  forward := apply R forward, backward := apply (transpose R) backward,
+  image := \fun (z: K)(member: Projected R z) =>
+    projected (transpose R) (apply R forward z) z (application R forward z member),
+  preimage := \fun (w: K)(member: Projected (transpose R) w) =>
+    projected R (apply (transpose R) backward w) w (application (transpose R) backward w member),
+  left := \fun (z: K)(member: Projected R z) =>
+    determines (transpose R) backward (apply R forward z) z (application R forward z member),
+  right := \fun (w: K)(member: Projected (transpose R) w) =>
+    determines R forward (apply (transpose R) backward w) w (application (transpose R) backward w member),
+  hom := Hom[subfield R laws, apply R forward] {
+    zero := determines R forward zero zero laws.zero,
+    one := determines R forward one one laws.one,
+    add := \fun (z, v: K)(left: Projected R z)(right: Projected R v) =>
+      determines R forward (add z v) (add (apply R forward z) (apply R forward v))
+        (laws.add z v (apply R forward z) (apply R forward v) (application R forward z left) (application R forward v right)),
+    mul := \fun (z, v: K)(left: Projected R z)(right: Projected R v) =>
+      determines R forward (mul z v) (mul (apply R forward z) (apply R forward v))
+        (laws.mul z v (apply R forward z) (apply R forward v) (application R forward z left) (application R forward v right)),
+    neg := \fun (z: K)(member: Projected R z) =>
+      determines R forward (neg z) (neg (apply R forward z)) (laws.neg z (apply R forward z) (application R forward z member)),
+    inv := \fun (z: K)(member: Projected R z) =>
+      determines R forward (inv z) (inv (apply R forward z)) (laws.inv z (apply R forward z) (application R forward z member)),
+  },
+};

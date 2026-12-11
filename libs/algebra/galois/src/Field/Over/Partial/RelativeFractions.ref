@@ -1,0 +1,198 @@
+\import {
+  @RelativeFractionCoefficients[] \as Values,
+  @RelativeKernel[] \as Kernel,
+  @ArithmeticTerms[K := K, field := field] \as Arithmetic,
+  std.Alg[].Ring[] \as Rings,
+  algebra.Group[].Of[Carrier := K, group := @Rings.additiveGroup K @Arithmetic.underlyingRing] \as FieldSum,
+  algebra.Monoid[].Of[Carrier := K, monoid := @Arithmetic.multiplicative] \as FieldProduct,
+};
+\use { @Equality.eq_reason_in };
+\structure Witness[p: Isomorphism, x, y, z, w: K]: \Set := {
+  numerator: @Values.Restricted[p],
+  denominator: @Values.Restricted[p],
+  nonzero: @Logic.Not ((@Values.sourceValue p x) denominator = zero),
+  source: mul z ((@Values.sourceValue p x) denominator) = (@Values.sourceValue p x) numerator,
+  target: mul w ((@Values.targetValue p y) denominator) = (@Values.targetValue p y) numerator,
+};
+\definition Related[p: Isomorphism][x, y: K][z: K][w: K]: \Prop := \exists Witness[p, x, y, z, w];
+\definition denominatorNonzero[p: Isomorphism][x, y: K]: (@Kernel.Equivalent p x y) -> \forall (z: K)(w: K)(witness: Witness[p, x, y, z, w]) -> @Logic.Not ((@Values.targetValue p y) witness.denominator = zero) :=
+  \fun (kernels: (@Kernel.Equivalent p x y))(z: K)(w: K)(witness: Witness[p, x, y, z, w])(impossible: _) =>
+    witness.nonzero ((kernels witness.denominator.coefficients witness.denominator.over).rtl impossible);
+\definition crossCoefficients[p: Isomorphism][x, y: K][a, b, c, d: @Values.Restricted[p]]: @Values.Restricted[p] :=
+  @Values.plus p (@Values.times p a d) (@Values.negative p (@Values.times p c b));
+\definition crossValue[p: Isomorphism][x, y: K]: \forall (a, b, c, d: @Values.Restricted[p]) -> (@Values.sourceValue p x) ((crossCoefficients p x y) a b c d) =
+  add (mul ((@Values.sourceValue p x) a) ((@Values.sourceValue p x) d)) (neg (mul ((@Values.sourceValue p x) c) ((@Values.sourceValue p x) b))) :=
+  \fun (a, b, c, d: @Values.Restricted[p]) => trans!{K} _ _ _ ((@Values.sourcePlus p x) (@Values.times p a d) (@Values.negative p (@Values.times p c b)))
+    (congr!{K K K} add _ _ _ _ ((@Values.sourceTimes p x) a d)
+      (trans!{K} _ _ _ ((@Values.sourceNegative p x) (@Values.times p c b)) (congr!{K K} neg _ _ ((@Values.sourceTimes p x) c b))));
+\definition otherCrossValue[p: Isomorphism][x, y: K]: \forall (a, b, c, d: @Values.Restricted[p]) -> (@Values.targetValue p y) ((crossCoefficients p x y) a b c d) =
+  add (mul ((@Values.targetValue p y) a) ((@Values.targetValue p y) d)) (neg (mul ((@Values.targetValue p y) c) ((@Values.targetValue p y) b))) :=
+  \fun (a, b, c, d: @Values.Restricted[p]) => trans!{K} _ _ _ ((@Values.targetPlus p y) (@Values.times p a d) (@Values.negative p (@Values.times p c b)))
+    (congr!{K K K} add _ _ _ _ ((@Values.targetTimes p y) a d)
+      (trans!{K} _ _ _ ((@Values.targetNegative p y) (@Values.times p c b)) (congr!{K K} neg _ _ ((@Values.targetTimes p y) c b))));
+\definition targetUnique[p: Isomorphism][x, y: K]: (@Kernel.Equivalent p x y) -> \forall (z: K)(w, v: K) -> (Related p x y) z w -> (Related p x y) z v -> w = v := \block {
+  \fun (kernels: (@Kernel.Equivalent p x y))(z: K)(w, v: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, x, y, z, w] \by left \then
+  \takefrom second: Witness[p, x, y, z, v] \by right \then
+  \let cross: mul ((@Values.sourceValue p x) first.numerator) ((@Values.sourceValue p x) second.denominator) = mul ((@Values.sourceValue p x) second.numerator) ((@Values.sourceValue p x) first.denominator) :=
+    @Arithmetic.crossProducts z _ _ _ _ first.source second.source \then
+  \let polynomial: @Values.Restricted[p] := (crossCoefficients p x y) first.numerator first.denominator second.numerator second.denominator \then
+  \let vanished: (@Values.sourceValue p x) polynomial = zero := eq_reason_in!{K _
+    "=" _ "by" { (crossValue p x y) first.numerator first.denominator second.numerator second.denominator }
+    "=" _ "by" { congr!{K K} (\fun (a: K) => add a (neg (mul ((@Values.sourceValue p x) second.numerator) ((@Values.sourceValue p x) first.denominator)))) _ _ cross }
+    "=" _ "by" { @FieldSum.inverseRight _ }
+  } \then
+  \let transferred: add (mul ((@Values.targetValue p y) first.numerator) ((@Values.targetValue p y) second.denominator))
+    (neg (mul ((@Values.targetValue p y) second.numerator) ((@Values.targetValue p y) first.denominator))) = zero :=
+    trans!{K} _ _ _ (sym!{K} _ _ ((otherCrossValue p x y) first.numerator first.denominator second.numerator second.denominator)) ((kernels polynomial.coefficients polynomial.over).ltr vanished) \then
+  \return @Arithmetic.crossCancel w v _ _ _ _ ((denominatorNonzero p x y) kernels z w first) ((denominatorNonzero p x y) kernels z v second) first.target second.target
+    (@Arithmetic.differenceZero _ _ transferred)
+};
+\definition sourceUnique[p: Isomorphism][x, y: K]: (@Kernel.Equivalent p x y) -> \forall (z, v: K)(w: K) -> (Related p x y) z w -> (Related p x y) v w -> z = v := \block {
+  \fun (kernels: (@Kernel.Equivalent p x y))(z, v: K)(w: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, x, y, z, w] \by left \then
+  \takefrom second: Witness[p, x, y, v, w] \by right \then
+  \let cross: mul ((@Values.targetValue p y) first.numerator) ((@Values.targetValue p y) second.denominator) = mul ((@Values.targetValue p y) second.numerator) ((@Values.targetValue p y) first.denominator) :=
+    @Arithmetic.crossProducts w _ _ _ _ first.target second.target \then
+  \let polynomial: @Values.Restricted[p] := (crossCoefficients p x y) first.numerator first.denominator second.numerator second.denominator \then
+  \let vanished: (@Values.targetValue p y) polynomial = zero := eq_reason_in!{K _
+    "=" _ "by" { (otherCrossValue p x y) first.numerator first.denominator second.numerator second.denominator }
+    "=" _ "by" { congr!{K K} (\fun (a: K) => add a (neg (mul ((@Values.targetValue p y) second.numerator) ((@Values.targetValue p y) first.denominator)))) _ _ cross }
+    "=" _ "by" { @FieldSum.inverseRight _ }
+  } \then
+  \let transferred: add (mul ((@Values.sourceValue p x) first.numerator) ((@Values.sourceValue p x) second.denominator))
+    (neg (mul ((@Values.sourceValue p x) second.numerator) ((@Values.sourceValue p x) first.denominator))) = zero :=
+    trans!{K} _ _ _ (sym!{K} _ _ ((crossValue p x y) first.numerator first.denominator second.numerator second.denominator)) ((kernels polynomial.coefficients polynomial.over).rtl vanished) \then
+  \return @Arithmetic.crossCancel z v _ _ _ _ (first.nonzero) (second.nonzero) first.source second.source
+    (@Arithmetic.differenceZero _ _ transferred)
+};
+\definition constantRelated[p: Isomorphism][x, y, c: K][member: @Subfields.Member p.domain c]: Related p x y c (p.forward c) :=
+  \exact(Witness[p, x, y, c, p.forward c] {
+    numerator := @Values.constant p c member, denominator := @Values.constant p one (@Subfields.laws p.domain).one,
+    nonzero := \fun (same: _) => @Arithmetic.oneNonzero (trans!{K} _ _ _
+      (sym!{K} _ _ (@Values.sourceConstant p x one (@Subfields.laws p.domain).one)) same),
+    source := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul c) _ _ (@Values.sourceConstant p x one (@Subfields.laws p.domain).one) }
+      "=" _ "by" { @FieldProduct.zeroRight c }
+      "=" _ "by" { sym!{K} _ _ (@Values.sourceConstant p x c member) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul (p.forward c)) _ _ (trans!{K} _ _ _
+        (@Values.targetConstant p y one (@Subfields.laws p.domain).one) p.hom.one) }
+      "=" _ "by" { @FieldProduct.zeroRight (p.forward c) }
+      "=" _ "by" { sym!{K} _ _ (@Values.targetConstant p y c member) }
+    },
+  }, Witness[p, x, y, c, p.forward c]);
+\definition zeroRelated[p: Isomorphism][x, y: K]: Related p x y zero zero :=
+  \idelim p.forward zero = zero \with w: K => Related p x y zero w
+    \by { base: constantRelated p x y zero (@Subfields.laws p.domain).zero, equality: p.hom.zero };
+\definition oneRelated[p: Isomorphism][x, y: K]: Related p x y one one :=
+  \idelim p.forward one = one \with w: K => Related p x y one w
+    \by { base: constantRelated p x y one (@Subfields.laws p.domain).one, equality: p.hom.one };
+\definition variableRelated[p: Isomorphism][x, y: K]: Related p x y x y :=
+  \exact(Witness[p, x, y, x, y] {
+    numerator := @Values.variable p, denominator := @Values.constant p one (@Subfields.laws p.domain).one,
+    nonzero := \fun (same: _) => @Arithmetic.oneNonzero (trans!{K} _ _ _
+      (sym!{K} _ _ (@Values.sourceConstant p x one (@Subfields.laws p.domain).one)) same),
+    source := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul x) _ _ (@Values.sourceConstant p x one (@Subfields.laws p.domain).one) }
+      "=" _ "by" { @FieldProduct.zeroRight x }
+      "=" _ "by" { sym!{K} _ _ (@Values.sourceVariable p x) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul y) _ _ (trans!{K} _ _ _
+        (@Values.targetConstant p y one (@Subfields.laws p.domain).one) p.hom.one) }
+      "=" _ "by" { @FieldProduct.zeroRight y }
+      "=" _ "by" { sym!{K} _ _ (@Values.targetVariable p y) }
+    },
+  }, Witness[p, x, y, x, y]);
+\definition addRelated[p: Isomorphism][x, y: K]: \forall (z, v: K)(w, t: K) -> (Related p x y) z w -> (Related p x y) v t -> (Related p x y) (add z v) (add w t) := \block {
+  \fun (z, v: K)(w, t: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, x, y, z, w] \by left \then
+  \takefrom second: Witness[p, x, y, v, t] \by right \then
+  \return \exact(Witness[p, x, y, add z v, add w t] {
+    numerator := @Values.plus p (@Values.times p first.numerator second.denominator) (@Values.times p second.numerator first.denominator),
+    denominator := @Values.times p first.denominator second.denominator,
+    nonzero := \fun (same: _) => @Arithmetic.nonzeroProduct _ _ first.nonzero second.nonzero
+      (trans!{K} _ _ _ (sym!{K} _ _ ((@Values.sourceTimes p x) first.denominator second.denominator)) same),
+    source := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul (add z v)) _ _ ((@Values.sourceTimes p x) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.sumCross z v _ _ _ _ first.source second.source }
+      "=" _ "by" { sym!{K} _ _ (trans!{K} _ _ _ ((@Values.sourcePlus p x) (@Values.times p first.numerator second.denominator) (@Values.times p second.numerator first.denominator))
+          (congr!{K K K} add _ _ _ _ ((@Values.sourceTimes p x) first.numerator second.denominator) ((@Values.sourceTimes p x) second.numerator first.denominator))) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul (add w t)) _ _ ((@Values.targetTimes p y) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.sumCross w t _ _ _ _ first.target second.target }
+      "=" _ "by" { sym!{K} _ _ (trans!{K} _ _ _ ((@Values.targetPlus p y) (@Values.times p first.numerator second.denominator) (@Values.times p second.numerator first.denominator))
+          (congr!{K K K} add _ _ _ _ ((@Values.targetTimes p y) first.numerator second.denominator) ((@Values.targetTimes p y) second.numerator first.denominator))) }
+    },
+  }, Witness[p, x, y, add z v, add w t])
+};
+\definition mulRelated[p: Isomorphism][x, y: K]: \forall (z, v: K)(w, t: K) -> (Related p x y) z w -> (Related p x y) v t -> (Related p x y) (mul z v) (mul w t) := \block {
+  \fun (z, v: K)(w, t: K)(left: _)(right: _) \then
+  \takefrom first: Witness[p, x, y, z, w] \by left \then
+  \takefrom second: Witness[p, x, y, v, t] \by right \then
+  \return \exact(Witness[p, x, y, mul z v, mul w t] {
+    numerator := @Values.times p first.numerator second.numerator,
+    denominator := @Values.times p first.denominator second.denominator,
+    nonzero := \fun (same: _) => @Arithmetic.nonzeroProduct _ _ first.nonzero second.nonzero
+      (trans!{K} _ _ _ (sym!{K} _ _ ((@Values.sourceTimes p x) first.denominator second.denominator)) same),
+    source := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul (mul z v)) _ _ ((@Values.sourceTimes p x) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.productCross z v _ _ _ _ first.source second.source }
+      "=" _ "by" { sym!{K} _ _ ((@Values.sourceTimes p x) first.numerator second.numerator) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { congr!{K K} (mul (mul w t)) _ _ ((@Values.targetTimes p y) first.denominator second.denominator) }
+      "=" _ "by" { @Arithmetic.productCross w t _ _ _ _ first.target second.target }
+      "=" _ "by" { sym!{K} _ _ ((@Values.targetTimes p y) first.numerator second.numerator) }
+    },
+  }, Witness[p, x, y, mul z v, mul w t])
+};
+\definition negRelated[p: Isomorphism][x, y: K]: \forall (z: K)(w: K) -> (Related p x y) z w -> (Related p x y) (neg z) (neg w) := \block {
+  \fun (z: K)(w: K)(related: _) \then
+  \takefrom first: Witness[p, x, y, z, w] \by related \then
+  \return \exact(Witness[p, x, y, neg z, neg w] {
+    numerator := @Values.negative p first.numerator, denominator := first.denominator, nonzero := first.nonzero,
+    source := eq_reason_in!{K _
+      "=" _ "by" { @Arithmetic.mulNegLeft z ((@Values.sourceValue p x) first.denominator) }
+      "=" _ "by" { congr!{K K} neg _ _ first.source }
+      "=" _ "by" { sym!{K} _ _ ((@Values.sourceNegative p x) first.numerator) }
+    },
+    target := eq_reason_in!{K _
+      "=" _ "by" { @Arithmetic.mulNegLeft w ((@Values.targetValue p y) first.denominator) }
+      "=" _ "by" { congr!{K K} neg _ _ first.target }
+      "=" _ "by" { sym!{K} _ _ ((@Values.targetNegative p y) first.numerator) }
+    },
+  }, Witness[p, x, y, neg z, neg w])
+};
+\definition zeroEquivalence[p: Isomorphism][x, y: K]: (@Kernel.Equivalent p x y) -> \forall (z: K)(w: K) -> (Related p x y) z w -> @Logic.PropEquiv[z = zero, w = zero] :=
+  \fun (kernels: (@Kernel.Equivalent p x y))(z: K)(w: K)(related: _) => @Logic.PropEquiv[_, _] {
+    ltr := \fun (same: z = zero) => (targetUnique p x y) kernels zero w zero
+      (\idelim z = zero \with a: K => (Related p x y) a w \by { base: related, equality: same }) (zeroRelated p x y),
+    rtl := \fun (same: w = zero) => (sourceUnique p x y) kernels z zero zero
+      (\idelim w = zero \with a: K => (Related p x y) z a \by { base: related, equality: same }) (zeroRelated p x y),
+  };
+\definition invRelated[p: Isomorphism][x, y: K]: (@Kernel.Equivalent p x y) -> \forall (z: K)(w: K) -> (Related p x y) z w -> (Related p x y) (inv z) (inv w) :=
+  \fun (kernels: (@Kernel.Equivalent p x y))(z: K)(w: K)(related: _) => @Logic.orElim _ _ _ (@Classical.excludedMiddle (z = zero))
+    (\fun (sourceZero: _) =>
+      \idelim zero = inv z \with a: K => (Related p x y) a (inv w) \by {
+        base: \idelim zero = inv w \with b: K => (Related p x y) zero b \by {
+          base: (zeroRelated p x y),
+          equality: sym!{K} _ _ (trans!{K} _ _ _ (congr!{K K} inv _ _ (((zeroEquivalence p x y) kernels z w related).ltr sourceZero)) invZero)
+        },
+        equality: sym!{K} _ _ (trans!{K} _ _ _ (congr!{K K} inv _ _ sourceZero) invZero)
+      })
+    (\block {
+      \fun (nonzero: @Logic.Not (z = zero)) \then
+      \takefrom first: Witness[p, x, y, z, w] \by related \then
+      \let targetNonzero: @Logic.Not (w = zero) := \fun (same: _) => nonzero (((zeroEquivalence p x y) kernels z w related).rtl same) \then
+      \return \exact(Witness[p, x, y, inv z, inv w] {
+        numerator := first.denominator, denominator := first.numerator,
+        nonzero := \fun (same: _) => @Arithmetic.nonzeroProduct z ((@Values.sourceValue p x) first.denominator) nonzero first.nonzero
+          (trans!{K} _ _ _ first.source same),
+        source := @Arithmetic.inverseCross z ((@Values.sourceValue p x) first.numerator) ((@Values.sourceValue p x) first.denominator) nonzero first.source,
+        target := @Arithmetic.inverseCross w ((@Values.targetValue p y) first.numerator) ((@Values.targetValue p y) first.denominator) targetNonzero first.target,
+      }, Witness[p, x, y, inv z, inv w])
+    });

@@ -1,0 +1,92 @@
+\import {
+  @RelativeCoefficients[] \as Coefficients,
+  @AmbientPolynomialEvaluation[] \as Evaluation,
+  @Polynomial[] \as Polynomial,
+  @Polynomial.Raw[] \as Raw,
+  @Raw.Operations[] \as Operations,
+  @ArithmeticTerms[K := K, field := field] \as Arithmetic,
+  std.Alg[].Ring[] \as Rings,
+  algebra.Group[].Of[Carrier := K, group := @Rings.additiveGroup K @Arithmetic.underlyingRing] \as FieldSum,
+  algebra.Monoid[].Of[Carrier := K, monoid := @Arithmetic.multiplicative] \as FieldProduct,
+  algebra.Polynomial[].Over[R := K, coefficients := @Fields.fieldAsCommutativeRing K field] \as Abstract,
+  @Abstract.Universal[K := K, target := @Fields.fieldAsCommutativeRing K field] \as Universal,
+  @Raw.In[L := K, target := @Fields.fieldAsCommutativeRing K field] \as Into,
+};
+\use { @Equality.eq_reason_in };
+\structure Restricted[p: Isomorphism]: \Set := {
+  coefficients: @Coefficients.Coefficients,
+  over: @Coefficients.Over p coefficients,
+};
+\definition plus[p: Isomorphism][s, t: Restricted[p]]: Restricted[p] := Restricted[p] {
+  coefficients := @Raw.plus s.coefficients t.coefficients,
+  over := @Operations.plusOver (@Subfields.Member p.domain) (@Subfields.laws p.domain) s.coefficients t.coefficients s.over t.over,
+};
+\definition times[p: Isomorphism][s, t: Restricted[p]]: Restricted[p] := Restricted[p] {
+  coefficients := @Raw.times s.coefficients t.coefficients,
+  over := @Coefficients.timesOver p.domain t.coefficients t.over s.coefficients s.over,
+};
+\definition negativeOneOver[p: Isomorphism]: @Subfields.Member p.domain (neg one) :=
+  (@Subfields.laws p.domain).neg one (@Subfields.laws p.domain).one;
+\definition negative[p: Isomorphism][s: Restricted[p]]: Restricted[p] := Restricted[p] {
+  coefficients := @Raw.scale (neg one) s.coefficients,
+  over := @Operations.scaleOver (@Subfields.Member p.domain) (@Subfields.laws p.domain) (neg one) (negativeOneOver p) s.coefficients s.over,
+};
+\definition constant[p: Isomorphism][c: K][over: @Subfields.Member p.domain c]: Restricted[p] := Restricted[p] {
+  coefficients := @Lists.List[K]::cons c @Lists.List[K]::nil, over := @Logic.And[_, _]::# over @Logic.True::intro,
+};
+\definition variable[p: Isomorphism]: Restricted[p] := Restricted[p] {
+  coefficients := @Lists.List[K]::cons zero (@Lists.List[K]::cons one @Lists.List[K]::nil),
+  over := @Logic.And[_, _]::# (@Subfields.laws p.domain).zero (@Logic.And[_, _]::# (@Subfields.laws p.domain).one @Logic.True::intro),
+};
+\definition sourceValue[p: Isomorphism][a: K][s: Restricted[p]]: K := @Evaluation.value a s.coefficients;
+\definition targetValue[p: Isomorphism][b: K][s: Restricted[p]]: K := @Evaluation.value b (@Coefficients.mapped p s.coefficients);
+\definition sourcePlus[p: Isomorphism][a: K][s, t: Restricted[p]]: sourceValue p a (plus p s t) = add (sourceValue p a s) (sourceValue p a t) :=
+  @Evaluation.onPlus a s.coefficients t.coefficients;
+\definition targetPlus[p: Isomorphism][b: K][s, t: Restricted[p]]: targetValue p b (plus p s t) = add (targetValue p b s) (targetValue p b t) :=
+  trans!{K} _ _ _
+    (congr!{@Coefficients.Coefficients K} (@Evaluation.value b) _ _ (@Coefficients.mappedPlus p s.coefficients t.coefficients s.over t.over))
+    (@Evaluation.onPlus b (@Coefficients.mapped p s.coefficients) (@Coefficients.mapped p t.coefficients));
+\definition sourceTimes[p: Isomorphism][a: K][s, t: Restricted[p]]: sourceValue p a (times p s t) = mul (sourceValue p a s) (sourceValue p a t) :=
+  @Evaluation.onTimes a s.coefficients t.coefficients;
+\definition targetTimes[p: Isomorphism][b: K][s, t: Restricted[p]]: targetValue p b (times p s t) = mul (targetValue p b s) (targetValue p b t) :=
+  trans!{K} _ _ _
+    (congr!{@Coefficients.Coefficients K} (@Evaluation.value b) _ _ (@Coefficients.mappedTimes p t.coefficients t.over s.coefficients s.over))
+    (@Evaluation.onTimes b (@Coefficients.mapped p s.coefficients) (@Coefficients.mapped p t.coefficients));
+\definition rawScale[a, c: K][s: @Coefficients.Coefficients]: @Evaluation.value a (@Raw.scale c s) = mul c (@Evaluation.value a s) :=
+  eq_reason_in!{K _
+    "=" _ "by" { sym!{K} _ _ (@Evaluation.rawAgreement a (@Raw.scale c s)) }
+    "=" _ "by" { congr!{@Abstract.Carrier K} (@Evaluation.eval a) _ _ (@Raw.scaleLaw c s) }
+    "=" _ "by" { (@Into.lawsAt @Evaluation.identity a).mul (@Abstract.constant c) (@Raw.asPolynomial s) }
+    "=" _ "by" { congr!{K K K} mul _ _ _ _ (@Universal.constants @Evaluation.identity a c) (@Evaluation.rawAgreement a s) }
+  };
+\definition sourceNegative[p: Isomorphism][a: K][s: Restricted[p]]: sourceValue p a (negative p s) = neg (sourceValue p a s) :=
+  trans!{K} _ _ _ (rawScale a (neg one) s.coefficients) (@Arithmetic.negOneMul (sourceValue p a s));
+\definition targetNegative[p: Isomorphism][b: K][s: Restricted[p]]: targetValue p b (negative p s) = neg (targetValue p b s) :=
+  eq_reason_in!{K _
+    "=" _ "by" { congr!{@Coefficients.Coefficients K} (@Evaluation.value b) _ _
+      (@Coefficients.mappedScale p (neg one) (negativeOneOver p) s.coefficients s.over) }
+    "=" _ "by" { rawScale b (p.forward (neg one)) (@Coefficients.mapped p s.coefficients) }
+    "=" _ "by" { congr!{K K} (\fun (c: K) => mul c (targetValue p b s)) _ _
+      (trans!{K} _ _ _ (p.hom.neg one (@Subfields.laws p.domain).one) (congr!{K K} neg _ _ p.hom.one)) }
+    "=" _ "by" { @Arithmetic.negOneMul (targetValue p b s) }
+  };
+\definition rawConstant[a, c: K]: @Evaluation.value a (@Lists.List[K]::cons c @Lists.List[K]::nil) = c :=
+  trans!{K} _ _ _ (congr!{K K} (add c) _ _ (field.ring.ring.semiring.zeroAbsorbsRight a)) (@FieldSum.zeroRight c);
+\definition rawVariable[a: K]: @Evaluation.value a (@Lists.List[K]::cons zero (@Lists.List[K]::cons one @Lists.List[K]::nil)) = a :=
+  eq_reason_in!{K _
+    "=" _ "by" { congr!{K K} (\fun (c: K) => add zero (mul a c)) _ _ (rawConstant a one) }
+    "=" _ "by" { @FieldSum.zeroLeft (mul a one) }
+    "=" _ "by" { @FieldProduct.zeroRight a }
+  };
+\definition sourceConstant[p: Isomorphism][a, c: K][over: @Subfields.Member p.domain c]:
+  sourceValue p a (constant p c over) = c := rawConstant a c;
+\definition targetConstant[p: Isomorphism][b, c: K][over: @Subfields.Member p.domain c]:
+  targetValue p b (constant p c over) = p.forward c := rawConstant b (p.forward c);
+\definition sourceVariable[p: Isomorphism][a: K]: sourceValue p a (variable p) = a := rawVariable a;
+\definition targetVariable[p: Isomorphism][b: K]: targetValue p b (variable p) = b :=
+  eq_reason_in!{K _
+    "=" _ "by" { congr!{@Coefficients.Coefficients K} (@Evaluation.value b) _ _
+      (congr!{K @Coefficients.Coefficients @Coefficients.Coefficients} @Lists.List[K]::cons _ _ _ _ p.hom.zero
+        (congr!{K @Coefficients.Coefficients} (\fun (c: K) => @Lists.List[K]::cons c @Lists.List[K]::nil) _ _ p.hom.one)) }
+    "=" _ "by" { rawVariable b }
+  };
