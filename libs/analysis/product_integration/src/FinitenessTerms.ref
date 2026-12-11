@@ -1,0 +1,95 @@
+\import {
+  std.Logic[].Equality[] \as Equality,
+  functional_analysis.Measure[A := A] \as M,
+  @M.Sigma[] \as Sigma,
+  @M.ValueLaws[] \as V,
+  @M.FiniteTerms[] \as Finite,
+  @M.ValueLaws[].SupAdd[] \as SupAdd,
+  topology.Topology[Carrier := A] \as Sets,
+  std.Logic[].Proposition[] \as Logic,
+  real.Analysis[] \as Real,
+  @Real.Estimates[].Product[] \as Product,
+  dedekind_reals.DedekindReal[] \as R,
+  @R.Completeness[] \as Complete,
+  @R.Arithmetic[].Prop[] \as Laws,
+  @Cuts[A := A] \as Cuts,
+};
+\use { @Equality.sym, @Equality.congr, @Equality.eq_reason_in };
+\definition subsetFinite[mu: @M.Measure]: \forall (S, T: \Pow A) -> @M.Measurable mu.sigma S -> @Sets.Subset S T -> FiniteSetOf[A, mu, T] -> FiniteSetOf[A, mu, S] :=
+  \fun (S, T: \Pow A) (valid: @M.Measurable mu.sigma S) (included: @Sets.Subset S T) (finite: FiniteSetOf[A, mu, T]) => \block {
+    \takefrom b: \Cast[@Real.Real] ({ b: @Real.Real \where \forall (r: @Real.Real) -> @M.below (mu.value T) r -> @R.Le r b }) \by finite.bounded \then
+    \let upper: \forall (r: @Real.Real) -> @M.below (mu.value T) r -> @R.Le r b :=
+      \bysub(@Real.Real, { b: @Real.Real \where \forall (r: @Real.Real) -> @M.below (mu.value T) r -> @R.Le r b }, b) \then
+    \return FiniteSetOf[A, mu, S] {
+      measurable := valid,
+      bounded := @Logic.existsIntro[@Real.Real, { b: @Real.Real \where \forall (r: @Real.Real) -> @M.below (mu.value S) r -> @R.Le r b }] b
+        (\fun (r: @Real.Real) (member: @M.below (mu.value S) r) => upper r ((@Finite.monotone mu) S T valid finite.measurable included r member)),
+    }
+  };
+\definition finiteLaw[mu: @M.Measure][S: (FiniteSetsOf A mu)]: FiniteSetOf[A, mu, S] := \bysub(\Pow A, { S: \Pow A \where FiniteSetOf[A, mu, S] }, S);
+\definition massExists[mu: @M.Measure]: \forall (S: (FiniteSetsOf A mu)) -> \exists ( v: @Real.Real \where @Complete.LeastUpperBound[mu.value S, v] ) :=
+  \fun (S: (FiniteSetsOf A mu)) => @Complete.complete (mu.value S)
+    (\exact(\into[@Real.Real](@Real.neg @Real.one, mu.value S) \by {
+      ((@Finite.laws mu).nonnegative S ((finiteLaw mu) S).measurable).negative (@Real.neg @Real.one) (@Laws.negativeNegOfPositive @Real.one @Product.onePositive)
+    }, \Cast[@Real.Real] (mu.value S))) ((finiteLaw mu) S).bounded;
+\definition Mass[mu: @M.Measure][S: (FiniteSetsOf A mu)]: \Set := \Cast[@Real.Real] ({ v: @Real.Real \where @Complete.LeastUpperBound[mu.value S, v] });
+\definition massUnique[mu: @M.Measure]: \forall (S: (FiniteSetsOf A mu)) (u, v: (Mass mu) S) -> u = v :=
+  \fun (S: (FiniteSetsOf A mu)) (u, v: (Mass mu) S) => @Complete.leastUpperBoundUnique (mu.value S) u v
+    (\bysub(@Real.Real, { u: @Real.Real \where @Complete.LeastUpperBound[mu.value S, u] }, u))
+    (\bysub(@Real.Real, { v: @Real.Real \where @Complete.LeastUpperBound[mu.value S, v] }, v));
+\definition mass[mu: @M.Measure][S: (FiniteSetsOf A mu)]: @Real.Real := \choice (Mass mu) S \by { existence: (massExists mu) S, uniqueness: (massUnique mu) S };
+\definition massLaw[mu: @M.Measure][S: (FiniteSetsOf A mu)]: @Complete.LeastUpperBound[mu.value S, (mass mu) S] :=
+  \bysub(@Real.Real, { v: @Real.Real \where @Complete.LeastUpperBound[mu.value S, v] },
+    \choice (Mass mu) S \by { existence: (massExists mu) S, uniqueness: (massUnique mu) S });
+\definition massNonnegative[mu: @M.Measure]: \forall (S: (FiniteSetsOf A mu)) -> @R.Le @Real.zero ((mass mu) S) :=
+  \fun (S: (FiniteSetsOf A mu)) => (@Cuts.supremum @Real.zero).least ((mass mu) S)
+    (\fun (r: @Real.Real) (negative: @R.Lt r @Real.zero) => ((massLaw mu) S).upper r
+      (((@Finite.laws mu).nonnegative S ((finiteLaw mu) S).measurable).negative r negative));
+\definition massCut[mu: @M.Measure]: \forall (S: (FiniteSetsOf A mu)) -> mu.value S = { r: @Real.Real \where @R.Lt r ((mass mu) S) } :=
+  \fun (S: (FiniteSetsOf A mu)) => \axiom:setext(mu.value S, { r: @Real.Real \where @R.Lt r ((mass mu) S) },
+    \fun (r: @Real.Real) (member: @M.below (mu.value S) r) => \block {
+      \takefrom t: \Cast[@Real.Real] ({ t: @Real.Real \where @Logic.And[@R.Lt r t, @M.below (mu.value S) t] })
+        \by ((@Finite.laws mu).nonnegative S ((finiteLaw mu) S).measurable).rounded r member \then
+      \let above: @Logic.And[@R.Lt r t, @M.below (mu.value S) t] :=
+        \bysub(@Real.Real, { t: @Real.Real \where @Logic.And[@R.Lt r t, @M.below (mu.value S) t] }, t) \then
+      \return @R.ltLeTrans r t ((mass mu) S) above.left (((massLaw mu) S).upper t above.right)
+    },
+    \fun (r: @Real.Real) (less: @R.Lt r ((mass mu) S)) => \block {
+      \takefrom t: \Cast[@Real.Real] ({ t: @Real.Real \where @Logic.And[@M.below (mu.value S) t, @R.Lt r t] })
+        \by @SupAdd.above (mu.value S) ((mass mu) S) r ((massLaw mu) S) less \then
+      \let above: @Logic.And[@M.below (mu.value S) t, @R.Lt r t] :=
+        \bysub(@Real.Real, { t: @Real.Real \where @Logic.And[@M.below (mu.value S) t, @R.Lt r t] }, t) \then
+      \return ((@Finite.laws mu).nonnegative S ((finiteLaw mu) S).measurable).downward r t above.right above.left
+    });
+\definition intersection[mu: @M.Measure][S: (FiniteSetsOf A mu)] [T: \Pow A] [valid: @M.Measurable mu.sigma T]: (FiniteSetsOf A mu) :=
+  \into[\Pow A](@Sets.Intersection S T, (FiniteSetsOf A mu)) \by {
+    (subsetFinite mu) (@Sets.Intersection S T) S
+      (@Sigma.intersectionMeasurable mu.sigma S T ((finiteLaw mu) S).measurable valid)
+      (\fun (x: A) (member: @Sets.Member (@Sets.Intersection S T) x) => member.left) ((finiteLaw mu) S)
+  };
+\definition difference[mu: @M.Measure][S: (FiniteSetsOf A mu)] [T: \Pow A] [valid: @M.Measurable mu.sigma T]: (FiniteSetsOf A mu) :=
+  (intersection mu) S (@Sets.Complement T) ((@Sigma.laws mu.sigma).complement T valid);
+\definition massMono[mu: @M.Measure]: \forall (S, T: (FiniteSetsOf A mu)) -> @Sets.Subset S T -> @R.Le ((mass mu) S) ((mass mu) T) :=
+  \fun (S, T: (FiniteSetsOf A mu)) (included: @Sets.Subset S T) => ((massLaw mu) S).least ((mass mu) T)
+    (\fun (r: @Real.Real) (member: @M.below (mu.value S) r) => ((massLaw mu) T).upper r
+      ((@Finite.monotone mu) S T ((finiteLaw mu) S).measurable ((finiteLaw mu) T).measurable included r member));
+\definition partitionValue[mu: @M.Measure]: \forall (S: (FiniteSetsOf A mu)) (T: \Pow A) (valid: @M.Measurable mu.sigma T) ->
+  mu.value S = @M.add (mu.value ((intersection mu) S T valid)) (mu.value ((difference mu) S T valid)) :=
+  \fun (S: (FiniteSetsOf A mu)) (T: \Pow A) (valid: @M.Measurable mu.sigma T) => eq_reason_in!{@M.Value _
+    "=" _ "by" { congr!{{\Pow A} @M.Value} mu.value _ _ (@Finite.partitionBy S T) }
+    "=" _ "by" { (@Finite.additivity mu) (@Sigma.difference S T) (@Sets.Intersection S T)
+      (@Sigma.differenceMeasurable mu.sigma S T ((finiteLaw mu) S).measurable valid)
+      (@Sigma.intersectionMeasurable mu.sigma S T ((finiteLaw mu) S).measurable valid) (@Finite.partitionDisjoint S T) }
+    "=" _ "by" { @V.addComm (mu.value (@Sigma.difference S T)) (mu.value (@Sets.Intersection S T)) }
+  };
+\definition massPartition[mu: @M.Measure]: \forall (S: (FiniteSetsOf A mu)) (T: \Pow A) (valid: @M.Measurable mu.sigma T) ->
+  (mass mu) S = @Real.add ((mass mu) ((intersection mu) S T valid)) ((mass mu) ((difference mu) S T valid)) :=
+  \fun (S: (FiniteSetsOf A mu)) (T: \Pow A) (valid: @M.Measurable mu.sigma T) =>
+    @Complete.leastUpperBoundUnique (mu.value S) ((mass mu) S) (@Real.add ((mass mu) ((intersection mu) S T valid)) ((mass mu) ((difference mu) S T valid))) ((massLaw mu) S)
+      (\idelim @M.add (mu.value ((intersection mu) S T valid)) (mu.value ((difference mu) S T valid)) = mu.value S
+        \with v: @M.Value => @Complete.LeastUpperBound[v, @Real.add ((mass mu) ((intersection mu) S T valid)) ((mass mu) ((difference mu) S T valid))] \by {
+          base: @SupAdd.leastUpper (mu.value ((intersection mu) S T valid)) (mu.value ((difference mu) S T valid))
+            ((mass mu) ((intersection mu) S T valid)) ((mass mu) ((difference mu) S T valid)) ((massLaw mu) ((intersection mu) S T valid)) ((massLaw mu) ((difference mu) S T valid)),
+          equality: sym!{@M.Value} _ _ ((partitionValue mu) S T valid) });
+
+\module RestrictTerms;

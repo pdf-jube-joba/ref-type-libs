@@ -3,6 +3,7 @@
   real.Analysis[].Algebra[] \as Algebra,
   @WholeValue[mu := mu] \as Whole,
   @Finiteness[A := A, mu := mu] \as F,
+  @MassTerms[] \as MassTerms,
   @M.Integral[mu := mu] \as Integral,
   @Integral.Scaling[] \as Scaling,
   @F.Indicator[S := @Whole.value] \as One,
@@ -26,10 +27,7 @@
   @Integral.Zero[] \as Zero,
 };
 \use { @Equality.sym, @Equality.congr, @Equality.trans, @Equality.eq_reason_in };
-\definition finite[S: \Pow A] [valid: @M.Measurable mu.sigma S]: @F.FiniteMeasurableSet :=
-  \into[\Pow A](S, @F.FiniteMeasurableSet) \by {
-    @F.subsetFinite S @Sets.Whole valid (\fun (x: A) (_: @Sets.Member S x) => \refl(x)) (@F.finiteLaw (whole mu))
-  };
+\definition finite[S: \Pow A] [valid: @M.Measurable mu.sigma S]: @F.FiniteMeasurableSet := @MassTerms.finite mu S valid;
 \definition constant[c: @Real.Real]: @Integral.Representatives :=
   \into[A -> @Real.Real]((\fun (_: A) => c), @Integral.Representatives) \by {
     \idelim (\fun (x: A) => @Real.mul c (@One.representative x)) = (\fun (_: A) => c)
@@ -65,33 +63,11 @@
   \into[A -> @Real.Real](f, @Integral.Representatives) \by { boundedIntegrable c f valid bound };
 \definition constantMeasurable: \forall (c: @Real.Real) -> @M.IsMeasurable mu (\fun (_: A) => c) :=
   \fun (c: @Real.Real) => (@Integral.integralLaw (constant c)).integrable.left;
-\definition mass[S: \Pow A] [valid: @M.Measurable mu.sigma S]: @Real.Real := @F.mass (finite S valid);
-\definition massLaw: \forall (S: \Pow A) (valid: @M.Measurable mu.sigma S) -> @Complete.LeastUpperBound[mu.value S, mass S valid] :=
-  \fun (S: \Pow A) (valid: @M.Measurable mu.sigma S) => @F.massLaw (finite S valid);
-\definition massZero: \forall (S: \Pow A) (valid: @M.Measurable mu.sigma S) -> mu.value S = @M.zero -> mass S valid = @Real.zero :=
-  \fun (S: \Pow A) (valid: @M.Measurable mu.sigma S) (null: mu.value S = @M.zero) =>
-    @Complete.leastUpperBoundUnique (mu.value S) (mass S valid) @Real.zero (massLaw S valid)
-      (\idelim @M.zero = mu.value S \with v: @M.Value => @Complete.LeastUpperBound[v, @Real.zero] \by {
-        base: @Zero.zeroSup, equality: sym!{@M.Value} _ _ null });
-\definition massBound: \forall (S: \Pow A) (valid: @M.Measurable mu.sigma S) -> @R.Le (mass S valid) (@F.mass (whole mu)) :=
-  \fun (S: \Pow A) (valid: @M.Measurable mu.sigma S) => @F.massMono (finite S valid) (whole mu) (\fun (x: A) (_: @Sets.Member S x) => \refl(x));
+\definition mass[S: \Pow A] [valid: @M.Measurable mu.sigma S]: @Real.Real := @MassTerms.mass mu S valid;
+\definition massLaw: \forall (S: \Pow A) (valid: @M.Measurable mu.sigma S) -> @Complete.LeastUpperBound[mu.value S, mass S valid] := @MassTerms.massLaw mu;
+\definition massZero: \forall (S: \Pow A) (valid: @M.Measurable mu.sigma S) -> mu.value S = @M.zero -> mass S valid = @Real.zero := @MassTerms.massZero mu;
+\definition massBound: \forall (S: \Pow A) (valid: @M.Measurable mu.sigma S) -> @R.Le (mass S valid) (@F.mass (whole mu)) := @MassTerms.massBound mu;
 \definition differenceSup: \forall (S, T: \Pow A) (a, b: @Real.Real) ->
   @M.Measurable mu.sigma S -> @M.Measurable mu.sigma T -> @Sets.Subset T S ->
   @Complete.LeastUpperBound[mu.value S, a] -> @Complete.LeastUpperBound[mu.value T, b] ->
-  @Complete.LeastUpperBound[mu.value (@Sigma.difference S T), @Real.sub a b] :=
-  \fun (S, T: \Pow A) (a, b: @Real.Real) (s: @M.Measurable mu.sigma S) (t: @M.Measurable mu.sigma T)
-    (included: @Sets.Subset T S) (sa: @Complete.LeastUpperBound[mu.value S, a]) (tb: @Complete.LeastUpperBound[mu.value T, b]) => \block {
-      \let d: @F.FiniteMeasurableSet := finite (@Sigma.difference S T) (@Sigma.differenceMeasurable mu.sigma S T s t) \then
-      \let split: mu.value S = @M.add (mu.value T) (mu.value d) := eq_reason_in!{@M.Value _
-        "=" _ "by" { congr!{{\Pow A} @M.Value} mu.value _ _ (@MeasureFinite.subsetDecomposition T S included) }
-        "=" _ "by" { @MeasureFinite.additivity T d t (@F.finiteLaw d).measurable (@MeasureFinite.subsetDisjoint T S) }
-      } \then
-      \let sumSup: @Complete.LeastUpperBound[mu.value S, @Real.add b (@F.mass d)] :=
-        \idelim @M.add (mu.value T) (mu.value d) = mu.value S \with v: @M.Value => @Complete.LeastUpperBound[v, @Real.add b (@F.mass d)] \by {
-          base: @SupAdd.leastUpper (mu.value T) (mu.value d) b (@F.mass d) tb (@F.massLaw d), equality: sym!{@M.Value} _ _ split } \then
-      \let same: a = @Real.add b (@F.mass d) := @Complete.leastUpperBoundUnique (mu.value S) a (@Real.add b (@F.mass d)) sa sumSup \then
-      \let subtract: @Real.sub a b = @F.mass d := @Laws.addCancelLeft b (@Real.sub a b) (@F.mass d)
-        (trans!{@Real.Real} _ _ _ (@Estimates.addSubCancel a b) same) \then
-      \return \idelim @F.mass d = @Real.sub a b \with v: @Real.Real => @Complete.LeastUpperBound[mu.value d, v] \by {
-        base: @F.massLaw d, equality: sym!{@Real.Real} _ _ subtract }
-    };
+  @Complete.LeastUpperBound[mu.value (@Sigma.difference S T), @Real.sub a b] := @MassTerms.differenceSup mu;
